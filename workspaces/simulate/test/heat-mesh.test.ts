@@ -7,7 +7,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import type { DisplayMesh } from "@fission/core";
 import { newHeatStudy, setHeatMesh, type HeatMesh } from "../src/heat-study.ts";
-import { downTo3, FINE_REFUSED, FINE_SHARE, meshSizeOf, heatMeshWords, kernelSizeOf, KERNEL_THIN_LAYERS, MOST_DIRECTIONS, partBoxes, partDirections, SAME_DIRECTION, SINGLE_PRECISION } from "../src/heat-mesh.ts";
+import { downTo3, FINE_REFUSED, FINE_SHARE, meshArea, meshSizeOf, meshVolume, MIN_CELLS, THIN_BELOW, THIN_UP_TO, stressMeshSizeOf, wallsTooThin, heatMeshWords, kernelSizeOf, KERNEL_THIN_LAYERS, MOST_DIRECTIONS, partBoxes, partDirections, SAME_DIRECTION, SINGLE_PRECISION } from "../src/heat-mesh.ts";
 
 type V = [number, number, number];
 type Mesh = Pick<DisplayMesh, "positions" | "indices" | "triangle_faces">;
@@ -255,4 +255,89 @@ test("SINGLE_PRECISION: a box read up to 0.9× of it too big still gets Fine und
   const read = (e: number) => boxMesh(100, t * (1 + e), t * (1 + e));
   assert.ok((meshSizeOf("fine", read(0.9 * SINGLE_PRECISION)) as number) <= half);
   assert.ok((meshSizeOf("fine", read(1.1 * SINGLE_PRECISION)) as number) > half);
+});
+
+/** A prism's mesh: the convex pieces of its outline (each a list of x, y corners, counter-clockwise) and the outline itself, extruded `h`. */
+function prismMesh(outline: [number, number][], pieces: number[][], h: number) {
+  const n = outline.length;
+  const positions = [0, h].flatMap((z) => outline.flatMap(([x, y]) => [x, y, z]));
+  const indices: number[] = [];
+  const triangle_faces: number[] = [];
+  for (const [a, b, c] of pieces) {
+    indices.push(a, c, b, n + a, n + b, n + c);
+    triangle_faces.push(0, 1);
+  }
+  outline.forEach((_, i) => {
+    const j = (i + 1) % n;
+    indices.push(i, j, n + j, i, n + j, n + i);
+    triangle_faces.push(2 + i, 2 + i);
+  });
+  return { positions, indices, triangle_faces };
+}
+/** An L-bracket: a 60 tall leg and a 60 long arm, both 5 thick, 30 wide. */
+const BRACKET = prismMesh([[0, 0], [5, 0], [5, 55], [60, 55], [60, 60], [0, 60]], [[0, 1, 2], [0, 2, 5], [2, 3, 4], [2, 4, 5]], 30);
+
+test("hand-worked: an L-bracket's stress mesh is sized by its volume, not half its box", () => {
+  // 5 × 60 + 55 × 5 = 575 mm² of L, 30 wide: 17,250 mm³. Over 500 cells, 34.5 mm³ each, 3.2553 mm a side: 3.25.
+  near(meshVolume(BRACKET), 17250);
+  assert.equal(MIN_CELLS, 500);
+  // Its box is 60 × 60 × 30: the kernel's own size is half of 30, 15 mm, three times the legs' thickness.
+  assert.equal(Math.min(...partBoxes(BRACKET).map((b) => kernelSizeOf(b)!)), 15);
+  assert.equal(stressMeshSizeOf("normal", BRACKET), 3.25);
+  assert.equal(stressMeshSizeOf("fine", BRACKET), 1.62); // half of it, 1.625
+  assert.equal(stressMeshSizeOf("coarse", BRACKET), 6.5); // twice it, under the cap 30/1.5
+  // Heat keeps the kernel's own.
+  assert.equal(meshSizeOf("normal", BRACKET), undefined);
+});
+
+test("a stress mesh is never coarser than the kernel's own: a plate keeps it, either side of where the two rules meet", () => {
+  // 100 × 100 × 4: 40,000 mm³ over 500 is 80, 4.31 mm; the kernel's own 2.358 is finer already.
+  const plate = boxMesh(100, 100, 4);
+  for (const m of ["coarse", "normal", "fine"] as const) assert.deepEqual(stressMeshSizeOf(m, plate), meshSizeOf(m, plate));
+  // A 10 × 10 bar L long: the kernel's own is 5; the volume rule gives cbrt(L / 5), which is 5 at L = 625, where the
+  // diagonal's sixtieth (10.4) is capped at 10/1.5 = 6.667. So the rules meet at cbrt(L/5) = 6.667: L = 1,481.5.
+  // Below it the volume rule's cbrt(266.67) = 6.4366 is past 0.85 of the wall (twice 133,335 over 53,534 mm², 4.9813 mm
+  // for a bar 10 thick, a careful reading), so 4.23.
+  assert.equal(stressMeshSizeOf("normal", boxMesh(0.9 * 1481.5, 10, 10)), 4.23);
+  assert.equal(stressMeshSizeOf("normal", boxMesh(1.1 * 1481.5, 10, 10)), undefined);
+});
+
+/** An L with 60 mm legs `t` thick, `d` wide. */
+const angle = (t: number, d: number) => prismMesh([[0, 0], [t, 0], [t, 60 - t], [60, 60 - t], [60, 60], [0, 60]], [[0, 1, 2], [0, 2, 5], [2, 3, 4], [2, 4, 5]], d);
+
+test("hand-worked: thin walls get a mesh a little finer than the wall, or the kernel's own where that asks for too many points", () => {
+  assert.deepEqual([THIN_BELOW, THIN_UP_TO], [0.85, 1.3]);
+  // The bracket (5 thick): 2 × 575 + 240 × 30 = 8,350 mm² of surface, a wall of 34,500 / 8,350 = 4.13 mm; the volume
+  // rule's 3.2553 is 0.79 of it, under 0.85 (0.93×): kept, 3.25 above.
+  near(meshArea(BRACKET), 8350);
+  // 4 thick, 40 wide: 464 mm² × 40 = 18,560 mm³, 3.336 mm by the volume; 928 + 9,600 = 10,528 mm², a wall of 3.5258:
+  // 0.946 of it, past 0.85 (1.11×): 0.85 × 3.5258 = 2.9969.
+  assert.equal(stressMeshSizeOf("normal", angle(4, 40)), 2.99);
+  assert.equal(stressMeshSizeOf("fine", angle(4, 40)), 1.49);
+  // 3 thick, 50 wide: 17,550 mm³, 3.274; 12,702 mm², a wall of 2.7633: 1.185 of it, under 1.3 (0.91×): 0.85 × it, 2.3488.
+  assert.equal(stressMeshSizeOf("normal", angle(3, 50)), 2.34);
+  // 3 thick, 100 wide: 35,100 mm³, 4.125; 24,702 mm², a wall of 2.8419: 1.451 of it, past 1.3 (1.12×): the kernel's own.
+  for (const m of ["coarse", "normal", "fine"] as const) assert.deepEqual(stressMeshSizeOf(m, angle(3, 100)), meshSizeOf(m, angle(3, 100)));
+  assert.equal(stressMeshSizeOf("normal", angle(3, 100)), undefined);
+});
+
+test("walls too thin for the mesh: read from an answer's own surface and size, at 0.9 and 1.1 of each limit", () => {
+  const said = (m: { positions: number[]; indices: number[] }, size: number) => wallsTooThin({ points: m.positions, triangles: m.indices, size });
+  // 3 thick, 100 wide (1.451 of its wall, past 1.3): 4.125 mm is what the volume asks for.
+  assert.equal(said(angle(3, 100), 1.1 * 4.125), true);
+  assert.equal(said(angle(3, 100), 0.9 * 4.125), false, "a mesh fine enough, whoever asked for it");
+  // 3 thick, 50 wide (1.185, under 1.3): never, however coarse; nor the bracket on Coarse, nor a plate at the kernel's own.
+  assert.equal(said(angle(3, 50), 25), false);
+  assert.equal(said(BRACKET, 6.5), false);
+  assert.equal(said(boxMesh(100, 100, 4), 2.358), false);
+  assert.equal(said({ positions: [], indices: [] }, 5), false);
+});
+
+test("a mesh's volume holds its figures far from the origin, and a part that can't be measured is left to the kernel", () => {
+  const far = { ...BRACKET, positions: BRACKET.positions.map((x) => x + 1e6) };
+  near(meshVolume(far), 17250);
+  near(meshArea(far), 8350);
+  const none = { positions: [], indices: [], triangle_faces: [] };
+  assert.equal(stressMeshSizeOf("normal", none), undefined);
+  assert.ok(typeof stressMeshSizeOf("fine", none) === "object");
 });

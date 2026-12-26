@@ -72,7 +72,7 @@ export interface MeshCheck {
   stressChange: number;
   bend: Settles;
   bendChange: number;
-  /** Where Fine's biggest stress sits, when it did not settle: at a sharp inside corner, at a held face (both can be). */
+  /** Where the higher of the two biggest stresses sits (Fine's when it climbs, Normal's when it drops), when they did not settle: at a sharp inside corner, at a held face (both can be). */
   why: ("corner" | "held")[];
   away: Away;
 }
@@ -142,7 +142,7 @@ const runOf = (r: StressTestResult): MeshCheckRun => ({ stress: Math.max(r.maxVo
 
 /**
  * The check of two checked answers for one set-up, one on the Normal mesh and one on the Fine. The reason is looked for
- * around Fine's biggest stress, within one of Fine's elements (its `size`), the radius the suggestions use.
+ * around the higher run's biggest stress, within one of that run's elements (its `size`).
  */
 export function meshCheckOf(normal: StressTestResult, fine: StressTestResult): MeshCheck {
   const [n, f] = [runOf(normal), runOf(fine)];
@@ -150,10 +150,12 @@ export function meshCheckOf(normal: StressTestResult, fine: StressTestResult): M
   const bendChange = meshChange(normal.maxDisplacement, fine.maxDisplacement);
   const stress = settles(stressChange);
   const why: MeshCheck["why"] = [];
-  if (stress === "climbs") {
-    const at = fine.maxPrincipal > fine.maxVonMises ? fine.maxPrincipalAt : fine.maxVonMisesAt;
-    if (insideCornerNear(fine, at, fine.size)) why.push("corner");
-    if (heldNear(fine, at, fine.size)) why.push("held");
+  if (stress !== "settled") {
+    // Where the higher of the two numbers was read: Fine's when it climbs, Normal's when it drops.
+    const high = stress === "climbs" ? fine : normal;
+    const at = high.maxPrincipal > high.maxVonMises ? high.maxPrincipalAt : high.maxVonMisesAt;
+    if (insideCornerNear(high, at, high.size)) why.push("corner");
+    if (heldNear(high, at, high.size)) why.push("held");
   }
   const away = awayOf(normal, fine);
   return { normal: n, fine: f, finer: f.points >= FINER * n.points, stress, stressChange, bend: settles(bendChange), bendChange, why, away };
@@ -206,6 +208,8 @@ export function meshCheckLines(c: MeshCheck, shown: MeshShown = "run"): string[]
     return out;
   }
   if (c.stress === "settled") out.push("Normal's mesh is fine enough for this number.");
+  else if (c.stress === "drops" && c.why.length > 0)
+    out.push(`On Normal it is ${[...(c.why.includes("corner") ? ["at a sharp inside corner"] : []), ...(c.why.includes("held") ? ["where the part is held"] : [])].join(", ")}. The stress this kind of model works out at such a spot has no top, so it depends on the mesh, and neither number is the one true one.`);
   else if (c.stress === "drops") out.push("Normal's mesh was too coarse to catch it well. Fine's number is the nearer of the two, though it may not have settled either.");
   else {
     if (c.why.includes("corner"))

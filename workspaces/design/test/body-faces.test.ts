@@ -9,6 +9,10 @@ import assert from "node:assert/strict";
 import { RepresentationRegistry, emptyProject, type BodyReference, type DisplayMesh, type FaceReference, type StableId } from "@fission/core";
 import { nodeKernel } from "../../../packages/testing/src/node-kernel.ts";
 import { changePreset, insertPreset, partDocument, type DesignDocument } from "../src/document.ts";
+import { insertCombine } from "../src/combine.ts";
+import { insertMove, NO_MOVE } from "../src/move.ts";
+import { insertPattern } from "../src/pattern.ts";
+import { BodyCache, rebuildTimeline, takenInDoc } from "../src/rebuild.ts";
 import { registerDesign } from "../src/representations.ts";
 import { deleteItem, hideBody } from "../src/timeline-edits.ts";
 
@@ -101,4 +105,61 @@ test("the bodies the kernel holds come back to where they started after every lo
   await registry.facesOf("design", projectWith(doc), body("body:feature-1"), []);
   await assert.rejects(registry.facesOf("design", projectWith(deleteItem(insertPreset(doc, "box", 1, 1, 1).doc, "feature-2")), body("body:feature-2"), []));
   assert.equal(await kernel.call("body_count"), before);
+});
+
+/** The design as Design keeps it once built: its bodies numbered and named. */
+async function built(doc: DesignDocument): Promise<DesignDocument> {
+  const cache = BodyCache.ofItsOwn(kernel);
+  try {
+    return takenInDoc(doc, await rebuildTimeline(doc, cache, kernel));
+  } finally {
+    await cache.close();
+  }
+}
+
+/** A 60 × 40 × 20 box with a groove 10 wide cut right through its height, `x` and `y` where the 20 × 10 × 30 cutter stands. */
+async function grooved(x: number, y: number): Promise<{ whole: DesignDocument; cut: DesignDocument }> {
+  const whole = await built(partDocument("box", 60, 40, 20));
+  const cutter = insertPreset(whole, "box", 20, 10, 30);
+  const placed = insertMove(cutter.doc, [`body:${cutter.id}`], { ...NO_MOVE, x, y, z: -5 }).doc;
+  return { whole, cut: await built(insertCombine(placed, "body:feature-1", [`body:${cutter.id}`], "cut", false).doc) };
+}
+const areaOf = (mesh: DisplayMesh, f: number) => Math.round(onFace(mesh, f).area * 1e6) / 1e6;
+
+test("a face an edit cut into pieces is said, never moved to the largest; a groove beside it leaves it followed (bug-reports #79)", async () => {
+  // The left face, x = 0, is 40 × 20 = 800 mm². A groove over y 10 to 20 leaves it 10 × 20 = 200 and 20 × 20 = 400.
+  const { whole, cut } = await grooved(-5, 10);
+  const first = await registry.facesOf("design", projectWith(whole), body("body:feature-1"), []);
+  const left = first.faces[first.labels.indexOf("Left face")]!;
+  assert.equal(areaOf(first.mesh, first.labels.indexOf("Left face")), 800);
+  const after = await registry.facesOf("design", projectWith(cut), body("body:feature-1"), [left]);
+  assert.deepEqual(after.found[0], { status: "gone", why: "the last edit cut it into pieces" });
+
+  // A piece picked after the cut is found as that piece, and said once the cut is gone and its face is whole again.
+  const small = after.faces.findIndex((f, i) => f !== null && after.labels[i] === "Left face" && areaOf(after.mesh, i) === 200);
+  assert.ok(small >= 0, "the 200 mm² piece has a name of its own");
+  const again = await registry.facesOf("design", projectWith(cut), body("body:feature-1"), [after.faces[small]!]);
+  assert.deepEqual(again.found[0], { status: "found", face: small });
+  const back = await registry.facesOf("design", projectWith(whole), body("body:feature-1"), [after.faces[small]!]);
+  assert.deepEqual(back.found[0], { status: "gone", why: "it is part of a bigger face, or a different size, after the last edit" });
+
+  const beside = await grooved(20, 10);
+  const clear = await registry.facesOf("design", projectWith(beside.cut), body("body:feature-1"), [left]);
+  assert.equal(clear.found[0].status, "found");
+  assert.equal(areaOf(clear.mesh, (clear.found[0] as { face: number }).face), 800);
+});
+
+test("every face a body offers is found again as itself; a later copy of a pattern offers none it can't keep (bug-reports #79)", async () => {
+  const doc = await built(insertPattern(partDocument("box", 20, 20, 10), ["body:feature-1"], { kind: "linear", direction: "X", spacing: 30, count: 3, join: false } as Parameters<typeof insertPattern>[2]).doc);
+  assert.equal(doc.bodies!.length, 3);
+  const offered: number[] = [];
+  for (const b of doc.bodies!) {
+    const { faces } = await registry.facesOf("design", projectWith(doc), body(b.id), []);
+    const named = faces.flatMap((f, i) => (f === null ? [] : [{ f, i }]));
+    offered.push(named.length);
+    const { found } = await registry.facesOf("design", projectWith(doc), body(b.id), named.map((n) => n.f));
+    assert.deepEqual(found, named.map((n) => ({ status: "found", face: n.i })), b.id);
+  }
+  // The box and the first copy keep their six; the second copy's names are the first copy's.
+  assert.deepEqual(offered, [6, 6, 0]);
 });

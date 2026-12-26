@@ -16,6 +16,7 @@
 import type { AnalysisOverlay, DisplayMesh, Mechanical, StressTest, StressTestResult } from "@fission/core";
 import { weakerWay } from "@fission/core";
 import { mpaWords } from "./materials.ts";
+import { wallsTooThin } from "./heat-mesh.ts";
 import { bends, bentMesh, boxDiagonal, loadSize, drawnScale, ESTIMATE, factorFigure, figure, FROM_CHECK, safetyBand, STALE_SUMMARY, safetyWords, scaleColour, vertexColours, type SafetyBand } from "./run.ts";
 import { amountWords, directionWords, isPressure, type HeldFace, type Load, type MeshSize, type Study } from "./study.ts";
 import { downloadTestFile, fineRecordOf, testFileOf, type RunRecord } from "./test-file.ts";
@@ -277,6 +278,9 @@ export function couldRest(s: { held: readonly HeldFace[]; loads: readonly Pick<L
   return ((pressed || weighed) && s.held.length >= 2) || (pressed && s.held.some((f) => /^bottom face/i.test(f.label)));
 }
 
+/** Said beside the safety factor when the walls are too thin for the mesh (heat-mesh.ts wallsTooThin). Measured on U shapes with 2 to 3 mm walls: up to 11% over a finer mesh's. */
+export const THIN_WORDS = "This part's walls are thin for its size, so the mesh is coarser than they need and the safety factor can read too strong, by about a tenth on parts we measured. Check the mesh runs Fine as well, where this part allows it: count on the lower of the two.";
+
 /** The card's set-up lines, each a label and its parts (a face named is a part of its own): the part, what it is made of, each load, what holds it. */
 export function cardParts(r: Result): { label: string; parts: CardPart[] }[] {
   const m = r.material.mechanical;
@@ -303,6 +307,7 @@ export function summaryText(r: Result, stale = false): string {
     ...cardLines(r).map((l) => `${l.label}: ${l.words}`),
     ...(limit === null ? [] : [limit]),
     ...(factorSum(r) === null ? [] : [factorSum(r)!]),
+    ...(wallsTooThin(r.answer) ? [THIN_WORDS] : []),
     ...(couldRest(r.setUp) ? [REST_WORDS] : []),
     SCOPE_WORDS,
     "An estimate, not a promise.",
@@ -380,7 +385,9 @@ export function resultSection(doc: Document, r: Result, by: ColourBy, stale: boo
     dd.append(...line.parts.map((p) => (typeof p === "string" ? doc.createTextNode(p) : facePart(p))));
     setUp.append(el("dt", undefined, line.label), dd);
   }
-  card.append(head, setUp);
+  card.append(head);
+  if (wallsTooThin(r.answer)) card.append(el("p", "testlab-rest testlab-thin", THIN_WORDS));
+  card.append(setUp);
   const limit = limitWords(r);
   if (limit !== null) card.append(el("p", "testlab-results-limit", limit));
   if (band !== "fails") card.append(el("p", "testlab-results-bend", `Bends at most ${figure(r.answer.maxDisplacement)} mm.`));

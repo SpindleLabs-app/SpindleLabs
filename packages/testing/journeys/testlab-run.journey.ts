@@ -96,7 +96,9 @@ test("hand-worked: a steel bar pulled and bent, the kernel's answers against bea
   assert.ok(Math.abs(E - 199948) < 1);
   // Pulled: σ = F/A = 1000 N / 100 mm² = 10 MPa; δ = FL/(EA) = 1000 · 100 / (199,948 · 100) = 0.0050013 mm. The clamp
   // stops the held end narrowing (Poisson), which stiffens the bar a little near it: the end moves slightly less, by
-  // under 1%, and the stress at the clamp's edges reads a little higher than 10 MPa.
+  // under 1%, and the stress at the clamp's edges reads higher than 10 MPa: it has no top there, so the number is the
+  // mesh's (10.8 at the kernel's own 5 mm, 13.7 at the 2.71 mm the app asks for), the careful side. That the rest of the
+  // bar reads 10 is checked point by point in testlab-file.journey.ts.
   // The facts by label: Biggest bend, Biggest stress, and (H4q) Biggest pull when the pull sets the safety factor.
   const fact = (label: string) => {
     const dts = [...t.ctx.properties.querySelectorAll(".testlab-results-facts dt")];
@@ -108,12 +110,12 @@ test("hand-worked: a steel bar pulled and bent, the kernel's answers against bea
   const shownBend = Number(facts()[0].replace(" mm", ""));
   assert.ok(shownBend <= delta * 1.000001 && shownBend >= delta * 0.99, `bend ${shownBend} mm against ${delta} mm`);
   const stress = Number(facts()[1].split(" ")[0]);
-  assert.ok(stress >= 10 && stress <= 12, `stress ${stress} MPa against 10 MPa`);
+  assert.ok(stress >= 10 && stress <= 15, `stress ${stress} MPa against 10 MPa`);
   // Safety factor: since kernel 0.33.102 the strength over the larger of the biggest von Mises stress and the largest
   // tension. Pulled along one line they would be equal (10 MPa); at the clamp's edges, where the held end can't narrow,
-  // the bar is pulled three ways and the largest tension passes von Mises there (about 13.4 against 10.8 MPa on this
-  // mesh), so the factor is under 248.2 / 10.8 = 23, never over it, and still far above 1: safe. Bounded below by the
-  // tension at the clamp edge at most half again the stress (factor >= 248.2 / (1.5 · 10.8) = 15.3).
+  // the bar is pulled three ways and the largest tension passes von Mises there (13.4 against
+  // 10.8 MPa on a 5 mm mesh), so the factor is under 248.2 over the biggest stress, never over it, and still far above
+  // 1: safe. Bounded below by the tension at the clamp edge at most half again the stress.
   assert.equal(t.last(".testlab-results-factor")!.getAttribute("data-band"), "safe");
   const factor = Number(t.last(".testlab-results-factor-value")!.textContent);
   assert.ok(factor <= (yieldMpa / stress) * 1.01 && factor >= yieldMpa / (1.5 * stress), `factor ${factor} against ${yieldMpa / stress}`);

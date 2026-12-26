@@ -91,7 +91,7 @@ test("hand-worked: the split top of a cut bar is named by rule 3, each piece tag
   assert.equal(sceneReference("face", scene, wall)?.id, "face:feature-2/right");
   // The top named on the whole face (a selection made before the Cut): the larger piece, 60 × 20 = 1200 mm² against
   // 30 × 20 = 600 mm² (a selection has no point it was picked at; a sketch has, below).
-  assert.deepEqual(findInScene(face("face:feature-1/top"), scene), { status: "found", index: farTop });
+  assert.deepEqual(findInScene(face("face:feature-1/top"), scene), { status: "found", index: farTop, resized: "split" }); // and says so: a load or hold must not follow it quietly
   // A tag no piece has finds nothing (never a guess): the bar's own right wall is on the far piece only, with the
   // tool's left wall, which is on the near one.
   assert.deepEqual(findInScene(face("face:feature-1/top#face:feature-1/right,face:feature-2/left"), scene), { status: "gone" });
