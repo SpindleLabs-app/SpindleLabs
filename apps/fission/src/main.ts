@@ -415,6 +415,8 @@ if (__TEST_HOOKS__ && new URLSearchParams(location.search).has("test-hooks"))
       clip: () => viewer.main.clipRange(),
       restoreCamera: (pose: Parameters<typeof viewer.main.restorePose>[0]) => viewer.main.restorePose(pose),
       splitView: () => split?.view ?? null,
+      // What the view really shows, whoever drew it (e2e/back-to-design.mjs): the body's corners and the sketches.
+      drawn: () => ({ corners: [...(viewer.bodyShown()?.positions ?? [])], sketches: viewer.sketchesShown }),
       bodyCount: () => kernel.call("body_count"),
       // Body stores of their own still at work (an STL export's rebuild, a check of an edit): their bodies are the kernel's
       // until each is closed, so the monkey waits for them before it counts a leak (bug-reports #23).
@@ -709,6 +711,7 @@ function closeSplit() {
   soon.replaceChildren();
   document.body.dataset.split = "";
   $("split-toggle").setAttribute("aria-pressed", "false");
+  if (pool.showing("main") === "design") pool.awake("main")?.view.wake?.(); // the closed one may have drawn over its body
   showNotes();
 }
 // Split only with every workspace listed (?all-workspaces): the public app lists no second workspace to show beside Design.

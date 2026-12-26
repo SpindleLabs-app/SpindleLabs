@@ -3070,12 +3070,13 @@ function mount(ctx: WorkspaceContext): MountedWorkspace {
 
   /** Whether the shell was last told a shape is half drawn (its Undo button says what it would do). */
   let toldDrawing = false;
-  /** Draws every sketch, the edited one with its grid, points and preview. */
+  /** Draws every sketch, the edited one with its grid, points and preview; nothing while asleep (wake draws them). */
   function drawSketches() {
     if (drawingBegun() !== toldDrawing) {
       toldDrawing = !toldDrawing;
       queueMicrotask(() => putAway || ctx.toolChanged?.());
     }
+    if (!shown) return;
     // A point being dragged (47d3) shows the sketch as its last solved step left it, until it is let go and recorded.
     // A dimension's value being typed (batch 3) shows the sketch as the solver puts it at that value, until Enter or Escape.
     const again = newFace();
@@ -5501,12 +5502,24 @@ function mount(ctx: WorkspaceContext): MountedWorkspace {
    */
   function showBodies(scene: Scene) {
     const { mesh, bodies } = bodyMesh(scene);
-    viewport.showBody(mesh);
+    drawBody(mesh);
     // Each body in its own colour (step 66b), face by face as drawn.
     viewport.showFaceColours?.(faceColours(bodies, barDropDrawn()?.next ?? aiDrawnNow()?.next ?? combineResultDrawn?.doc ?? moveDrawnNow()?.next ?? designDoc()));
     viewport.element.dataset.drawnBox = meshBox(mesh.positions);
     viewport.element.dataset.drawnVolume = String(bodies.reduce((v, b) => v + ((b.view as { volume?: number }).volume ?? 0), 0)); // read by the e2e tests: what is drawn, frame by frame
     showLines(); // a line about a design no longer open (the AI's, A6-6) goes as the new design is drawn
+  }
+  /** The mesh Design last drew: another workspace's in its place (TestLab's bent part, SliceLab's plate) is found by it on the way back. */
+  let drawnMesh: DisplayMesh | null = null;
+  function drawBody(mesh: DisplayMesh) {
+    viewport.showBody(mesh);
+    drawnMesh = viewport.bodyShown?.() ?? null;
+  }
+  /** Design's own bodies, colours and eyes back in the shared view if another workspace drew over them: from the meshes kept, nothing rebuilt. */
+  function drawAgain() {
+    if (lastScene === null || missed || (viewport.bodyShown?.() ?? null) === drawnMesh) return;
+    if (moveBox.shown) previewMove();
+    else showBodies(lastScene);
   }
   /** The box round mesh corners `p`, in mm to 0.001, "lo x y z hi x y z" ("" for none): read by the e2e tests. */
   function meshBox(p: readonly number[]): string {
@@ -7762,7 +7775,7 @@ function mount(ctx: WorkspaceContext): MountedWorkspace {
     const id = moveBox.editing;
     askMoveResult(id, v);
     if (moveDrawnNow() !== null) return showBodies(lastScene), showMoveHandles();
-    viewport.showBody(v === null ? lastScene.mesh : id === null ? movedMesh(lastScene, moveBodies, v) : editedMoveMesh(lastScene, designDoc(), resultsNow, id, v, moveBodies));
+    drawBody(v === null ? lastScene.mesh : id === null ? movedMesh(lastScene, moveBodies, v) : editedMoveMesh(lastScene, designDoc(), resultsNow, id, v, moveBodies));
     viewport.showFaceColours?.(faceColours(lastScene.bodies, designDoc())); // a Move's preview keeps every face where it was in the list
     showMoveHandles();
   }
@@ -8522,10 +8535,11 @@ function mount(ctx: WorkspaceContext): MountedWorkspace {
     moveHint.hidden = true;
     showStart(); // hidden while asleep; wake shows it again if it still applies
     sketchBar.closeMenu();
-    // Asleep, the sketches stay drawn as finished ones: no grid, no planes to pick.
+    // Asleep, nothing of Design's own is over the view: no lines of words, no planes to pick, no sketches (they are not
+    // part of what a slicer or a strength test shows).
+    showLines();
     viewport.showPlanes([]);
-    const doc = ctx.project.workspaces.design as DesignDocument | undefined;
-    viewport.showSketches(doc ? sketchDrawings(doc, null, placedNow, lostSketches()) : []);
+    viewport.showSketches([]);
     viewport.showSelection(NO_HIGHLIGHT);
     stopWatching();
   }
@@ -8843,7 +8857,7 @@ function mount(ctx: WorkspaceContext): MountedWorkspace {
     },
     shortcut,
     wake() {
-      if (shown) return;
+      if (shown) return drawAgain(); // on screen already: a workspace beside it (split view) has closed
       shown = true;
       explodeBar.hidden = explodeSpread === null; // its bar back with DesignLab (A6-9)
       toolsChanged();
@@ -8853,11 +8867,14 @@ function mount(ctx: WorkspaceContext): MountedWorkspace {
       refreshArea();
       showBuildAreaWords();
       showRefusals();
+      drawAgain();
+      drawSketches();
+      showLines();
       showPrintCheck();
       // A build that finished while asleep was not drawn: show the document again
       // (never rebuilt from the size boxes, which would add a box to a design with
       // no body; hunt 2026-10-21). Otherwise the body is still in the viewport;
-      // redraw what others may have changed.
+      // redraw what others may have changed (drawAgain, above).
       if (missed) {
         const back = whenBack;
         whenBack = null;

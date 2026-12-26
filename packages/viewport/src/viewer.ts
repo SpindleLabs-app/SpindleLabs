@@ -2214,6 +2214,16 @@ export class Viewer implements SharedViewport {
     if (shapes !== null && this.savedGone === null) gone?.(); // nothing to show: gone at once
   }
 
+  /** The mesh on show, as it was given to showBody; null with none. */
+  bodyShown(): DisplayMesh | null {
+    return this.mesh;
+  }
+
+  /** How many sketches are drawn (read by the e2e tests). */
+  get sketchesShown(): number {
+    return this.lastSketches?.length ?? 0;
+  }
+
   showBody(mesh: DisplayMesh) {
     this.showSavedShapes(null); // a body drawn is the design: the saved shapes shown while it rebuilt go
     this.dropBody();
