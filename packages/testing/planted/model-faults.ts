@@ -392,7 +392,7 @@ export const PLANTS: Record<ModelFault, Plant> = {
   },
   "lost-plane-not-held": {
     what: "settleKept never holds a lost face sketch's placement, so it goes back to where it was drawn",
-    edits: [{ file: REBUILD, find: "      else if (held === undefined) keep = (await wasAt(content.id))?.plane;", replace: "      else if (held === undefined) keep = undefined;" }],
+    edits: [{ file: REBUILD, find: "          keep = last?.plane;", replace: "          keep = undefined;" }],
     run: ["timeline"],
     caught: "the rebuild differs from the model",
   },
