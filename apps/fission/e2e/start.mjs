@@ -238,3 +238,19 @@ export async function pickPlane(page, id = "XY", tap) {
   const sel = (await page.isVisible(`#float-plane-${id}`)) ? `#float-plane-${id}` : `#sketch-plane-${id}`;
   await (tap ? page.tap(sel) : page.click(sel));
 }
+
+/**
+ * Modify ▾ > Mirror of the bodies already picked, across `plane` ("xy", "xz", "yz" or "construct-feature-2"), and OK
+ * (the bar over the view's Finish on a phone). `before` runs once the plane is chosen, the mirror image drawn.
+ */
+export async function mirrorAcross(page, plane, tap = false, before = async () => {}) {
+  const press = (sel) => (tap ? page.tap(sel) : page.click(sel));
+  await press("#modify-menu");
+  await press("#modify-menu-mirror");
+  await page.waitForSelector(`#mirror-plane-${plane}`, { state: "visible" });
+  await press(`#mirror-plane-${plane}`);
+  await page.waitForFunction(() => document.getElementById("copy-ok")?.disabled === false);
+  await before();
+  await press((await page.isVisible("#copy-ok")) ? "#copy-ok" : "#float-finish");
+  await page.waitForFunction(() => document.getElementById("copy-panel")?.hidden === true);
+}

@@ -276,7 +276,7 @@ try {
         }
         assert.deepEqual(lists, {
           "create-menu": ["revolve", "hole", "pattern", "sweep", "loft"],
-          "modify-menu": ["combine", "chamfer", "fillet", "shell", "draft"], // Duplicate (duplicate.mjs), Scale and Mirror body (mirror-scale.mjs) are real now
+          "modify-menu": ["combine", "chamfer", "fillet", "shell", "draft"], // Duplicate (duplicate.mjs), Scale and Mirror (mirror-scale.mjs) are real now
           "construct-menu": ["plane", "axis", "point"],
           "inspect-menu": ["section"],
         });

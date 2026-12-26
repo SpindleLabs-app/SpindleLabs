@@ -31,7 +31,7 @@ import { type FileFormat, ActionRegistry, CLIPBOARD_CHORDS, chordLabel, chordOf,
 import { ProjectGone, shellTabs, Stayed, type ShellTabs } from "./design-tabs.ts";
 import type { LiveShell } from "@fission/live";
 import { keepTyping } from "./keep-typing.ts";
-import { showAppVersion, startKeyFocus, closeOnBackdrop, sendBugReport, historyPanel, baseNameOf, startDesignDefaults, readGridSize, readGridSnap, readBuildTimes, bugReportDialog, bugReportEndpoint, feedbackDialog, shrinkPicture, startCounts, startPresence, countUsage, firstBodyMade, COUNTS_KEY, changeNote, fileMenu, fileSections, shellCommands, type FileMenuParts, holdSkeleton, type HeldSkeleton, keepTypingVisible, PLAIN_PROJECT_KIND, PROJECT_KIND, repeatGuard, saveFile, type FileHandle, iconSvg, openElsewhere, shortcutList, parseWhatsNew, whatsNewList, whatsNewNote, defaultSplit, showPlaceholder, workspaceEta, SPLIT_MIN_WIDTH_PX, splitChoices, WarmPool, fillSettings, SETTINGS_KEY, SettingsStore, startTheme, startUnits, readUnitChoice, startTemperatures, readTemperatureChoice, startMouse, readMouseChoice, startTooltips, readThemeChoice, applyCustom, readCustom, withIcon, workspaceSwitcher, homeScreen, projectNameBox, HOME_MOTION_KEY, motionChoiceOf, type MotionChoice } from "@fission/ui";
+import { showAppVersion, startKeyFocus, closeOnBackdrop, sendBugReport, historyPanel, baseNameOf, startDesignDefaults, readGridSize, readGridSnap, readBuildTimes, bugReportDialog, bugReportEndpoint, feedbackDialog, shrinkPicture, startCounts, startPresence, countUsage, firstBodyMade, COUNTS_KEY, changeNote, fileMenu, fileSections, shellCommands, NEW_ID, type FileMenuParts, holdSkeleton, type HeldSkeleton, keepTypingVisible, PLAIN_PROJECT_KIND, PROJECT_KIND, repeatGuard, saveFile, type FileHandle, iconSvg, openElsewhere, shortcutList, parseWhatsNew, whatsNewList, whatsNewNote, defaultSplit, showPlaceholder, workspaceEta, SPLIT_MIN_WIDTH_PX, splitChoices, WarmPool, fillSettings, SETTINGS_KEY, SettingsStore, startTheme, startUnits, readUnitChoice, startTemperatures, readTemperatureChoice, startMouse, readMouseChoice, startTooltips, readThemeChoice, applyCustom, readCustom, withIcon, workspaceSwitcher, homeScreen, projectNameBox, HOME_MOTION_KEY, motionChoiceOf, type MotionChoice } from "@fission/ui";
 import { paneViewports, Viewer, type ViewportView } from "@fission/viewport";
 import { communityPage } from "@fission/community";
 import { bringForward, forget, listWithHeld, openAsStored, MAX_PROJECT_NAME, ProjectChangedError, rename as renameKept, keepStorage, keptEntry, localStore, OPENING_KEY, recoverUnsaved, reopenGuard, startAutosave, STORAGE_ANSWER_MS, storedCopyOf, type Autosave, type ProjectSummary, type AutosaveStatus, type OpeningChannel } from "@fission/storage";
@@ -1184,11 +1184,13 @@ const file = fileMenu(document, fileParts);
 $("file-bar").prepend(file.element);
 // The command search box (S) lists the shell's own commands after the workspace's (issue #523): Undo and Redo, File ▾'s
 // entries as File ▾ has them now (Export STL off with File ▾'s reason on an empty design) and Settings.
+/** Other words the search box finds File ▾'s entries by. */
+const SHELL_WORDS: Record<string, { words: string }[]> = { "file-export-stl": [{ words: "print 3d printer download" }], "file-save": [{ words: "keep download" }], [NEW_ID]: [{ words: "start blank empty clear" }] };
 shellCommands(document, () => [
-  { id: "shell-undo", label: "Undo", key: fileKey("Mod+Z"), off: ctx.history.undoLabel() === null ? "Nothing to undo" : undefined, run: () => undoRedo("undo") },
-  { id: "shell-redo", label: "Redo", key: fileKey("Mod+Shift+Z"), off: ctx.history.redoLabel() === null ? "Nothing to redo" : undefined, run: () => undoRedo("redo") },
-  ...fileSections(fileParts).flatMap((sec) => sec.items).map((i) => ({ id: `shell-${i.id}`, label: i.label, key: i.key, off: i.off, run: i.run })),
-  { id: "shell-settings", label: "Settings", run: () => $("settings-open").click() },
+  { id: "shell-undo", label: "Undo", icon: "undo", key: fileKey("Mod+Z"), off: ctx.history.undoLabel() === null ? "Nothing to undo" : undefined, run: () => undoRedo("undo") },
+  { id: "shell-redo", label: "Redo", icon: "redo", key: fileKey("Mod+Shift+Z"), off: ctx.history.redoLabel() === null ? "Nothing to redo" : undefined, run: () => undoRedo("redo") },
+  ...fileSections(fileParts).flatMap((sec) => sec.items).map((i) => ({ id: `shell-${i.id}`, label: i.label, key: i.key, off: i.off, icon: i.icon, also: SHELL_WORDS[i.id], run: i.run })),
+  { id: "shell-settings", label: "Settings", icon: "settings", also: [{ words: "options preferences units inches theme dark light mouse" }], run: () => $("settings-open").click() },
 ]);
 /** What Open says when the last project's changes, refused because another tab saved, were kept as project `name`. */
 const keptApartWords = (name: string) => `Your changes in this tab couldn't be saved, because the project was changed in another tab meanwhile. Nothing is lost: they're kept in this browser as a separate project, “${name}” (File > Projects in this browser opens it).`;
@@ -2281,6 +2283,8 @@ phone.addEventListener("change", () => {
       (props.querySelector("#shell-panel:not([hidden])") !== null && document.querySelector("#shell-hint[hidden]") !== null) ||
       // Pattern's boxes and OK once a body is picked (or an edited Pattern's), its hint over the view gone (61c).
       (props.querySelector("#pattern-panel:not([hidden])") !== null && document.querySelector("#pattern-hint[hidden]") !== null) ||
+      // Mirror's planes and OK once a body is picked, its hint over the view gone.
+      (props.querySelector("#copy-panel:not([hidden])") !== null && document.querySelector("#copy-hint[hidden]") !== null) ||
       // Construct's rows, lists and number (step 59a2): the sheet opens with it, a tap on the view puts it away to pick.
       props.querySelector("#construct-panel:not([hidden])") !== null;
     const again = (props.querySelector<HTMLElement>("#combine-panel:not([hidden])") ?? props.querySelector<HTMLElement>("#pattern-panel:not([hidden])") ?? props.querySelector<HTMLElement>("#construct-panel:not([hidden])"))?.dataset.shows ?? "";

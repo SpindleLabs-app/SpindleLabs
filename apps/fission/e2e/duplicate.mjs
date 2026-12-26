@@ -1,5 +1,6 @@
 // Browser check of Duplicate body (step 35e2, duplicate.ts): Modify ▾'s
-// Duplicate is off, saying why, with nothing picked; with the box picked it
+// Duplicate with nothing picked asks for the body, as Move does (Escape
+// records nothing); the box clicked, it at once
 // makes "Copy 1" in the timeline ("Copy of Box 1", Body 2) and opens the
 // Move panel on the copy, as Insert does on a new body. Moved 50 along X
 // and OK, the exported STL holds both, worked by hand: the box x 0..40, the
@@ -85,19 +86,23 @@ async function check(name, fn) {
 try {
   for (const [width, height, tap] of [[1280, 800, false], [375, 667, true]]) {
     const at = `${width} px${tap ? ", taps" : ""}`;
-    await check(`${at}: Duplicate is off with nothing picked; with the box picked it makes Copy 1 and opens Move on it; the STL has both, by hand; Undo takes each step back`, async () => {
+    await check(`${at}: Duplicate with nothing picked asks for the body; the box pressed, it makes Copy 1 and opens Move on it; the STL has both, by hand; Undo takes each step back`, async () => {
       const page = await fresh(width, height, tap);
       try {
-        let item = await duplicateItem(page, tap);
-        assert.deepEqual(item, { off: true, title: "Pick one or more bodies first, then Duplicate.", coming: false }, "nothing picked: off, saying why, and no longer coming soon");
+        const item = await duplicateItem(page, tap);
+        assert.deepEqual([item.off, item.coming], [false, false], "nothing picked: on, as Move is, and no longer coming soon");
+        await press(page, "#modify-menu-duplicate", tap);
+        await until(page, () => document.getElementById("copy-panel")?.hidden === false, null, "it asks for the body");
+        assert.deepEqual(await page.evaluate(() => [document.getElementById("copy-title").textContent, document.getElementById("copy-hint").textContent, document.getElementById("copy-hint").hidden, document.getElementById("copy-ok").hidden]), ["Duplicate", "Duplicate: click or tap the body to copy", false, true]);
+        if (tap) assert.deepEqual(await page.$$eval("#phone-float button", (l) => l.map((b) => b.id)), ["float-cancel"], "nothing to finish: a tap on a body does it");
+        if (shots) await page.screenshot({ path: `${shots}/duplicate-asks-${width}.png` });
         await page.keyboard.press("Escape");
-        await until(page, () => document.getElementById("modify-menu-menu").hidden, null, "Modify ▾ closed");
+        assert.equal(await page.isVisible("#copy-panel"), false, "Escape puts it away");
+        assert.deepEqual(await items(page), ["feature-1"], "nothing recorded");
+        await press(page, "#modify-menu", tap);
+        await press(page, "#modify-menu-duplicate", tap);
         // The middle of the box's top, (20, 15, 20): picks its top face, which stands for the box.
         await pressAt(page, [20, 15, 20], tap);
-        await until(page, () => document.body.dataset.selection === "face:feature-1/top", null, "the box's top picked");
-        item = await duplicateItem(page, tap);
-        assert.equal(item.off, false, "on once a body is picked");
-        await press(page, "#modify-menu-duplicate", tap);
         await until(page, () => document.getElementById("move-panel")?.hidden === false, null, "the Move panel open on the copy");
         await rebuilt(page);
         assert.match(await undoTitle(page), /Duplicate bodies/);

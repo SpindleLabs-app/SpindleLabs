@@ -1,8 +1,7 @@
-// Mirror body's live preview (live previews batch 3, Ben's rule of 16 Dec 2026: a change shows its end result before
-// it is made). Mirror body is a one-click Modify ▾ row, so its preview is drawn while the pointer is on the row (or
-// the row has the focus, or a finger rests on it): each picked body's mirror image across the row's plane, drawn
-// see-through as the copies OK makes. The rebuild mirrors the source's spec with the kernel (duplicate.ts
-// `mirrorMotion`); a reflection maps the body's surface onto the mirrored body's surface exactly, so the picked
+// Mirror's live preview (live previews batch 3, Ben's rule of 16 Dec 2026: a change shows its end result before it is
+// made). Once Mirror's panel (copy-panel.ts) has its bodies and a plane is chosen or pointed at, each picked body's
+// mirror image across it is drawn see-through as the copies OK makes. The rebuild mirrors the source's spec with the
+// kernel (duplicate.ts `mirrorMotion`); a reflection maps the body's surface onto the mirrored body's surface exactly, so the picked
 // bodies' meshes reflected across the same plane are the copies' shape, drawn from the meshes on screen.
 
 import type { DisplayMesh } from "@fission/core";
@@ -57,7 +56,33 @@ export function mirroredMesh(drawn: readonly PreviewBody[], bodies: readonly str
   return out;
 }
 
-/** Under the view while a Mirror row is previewed. */
-export const mirrorPreviewWords = (count: number, across: string) => `Preview: the see-through ${count === 1 ? "body is the mirror image" : `bodies are the ${count} mirror images`} Mirror makes across ${across}.`;
+/**
+ * Whether mirroring puts every one of `bodies` back where it already is (a box standing on the origin, across the side
+ * plane): the mirror image's box is the body's own, to a thousandth of its size. The preview then shows nothing new.
+ */
+export function landsInPlace(drawn: readonly PreviewBody[], bodies: readonly string[], point: readonly number[], normal: readonly number[]): boolean {
+  const shown = drawn.filter((b) => bodies.includes(b.body));
+  return shown.length > 0 && shown.every((b) => {
+    const p = b.view.mesh.positions;
+    const [lo, hi, mirroredLo, mirroredHi] = [Infinity, -Infinity, Infinity, -Infinity].map((x): Point => [x, x, x]);
+    for (let n = 0; n + 2 < p.length; n += 3) {
+      const q = reflectPoint([p[n], p[n + 1], p[n + 2]], point, normal);
+      for (const k of [0, 1, 2]) {
+        lo[k] = Math.min(lo[k], p[n + k]);
+        hi[k] = Math.max(hi[k], p[n + k]);
+        mirroredLo[k] = Math.min(mirroredLo[k], q[k]);
+        mirroredHi[k] = Math.max(mirroredHi[k], q[k]);
+      }
+    }
+    const near = Math.max(...hi.map((h, k) => h - lo[k])) / 1000;
+    return [0, 1, 2].every((k) => Math.abs(lo[k] - mirroredLo[k]) <= near && Math.abs(hi[k] - mirroredHi[k]) <= near);
+  });
+}
+
+/** What the panel says of the preview: `count` bodies drawn, `inPlace` when they land on the bodies they mirror. */
+export const mirrorPreviewWords = (count: number, inPlace: boolean): string =>
+  inPlace
+    ? `The mirror image lands exactly where the ${count === 1 ? "body is" : "bodies are"}. To see both, press Cancel and move ${count === 1 ? "it" : "them"} to one side first.`
+    : `The see-through ${count === 1 ? "body is the mirror image" : "bodies are the mirror images"} OK makes.`;
 /** Too many points to draw quickly: nothing drawn, and the line says so. */
-export const MIRROR_TOO_BIG = "No preview: these bodies are too detailed to draw quickly. Choose the row to make the mirror images.";
+export const MIRROR_TOO_BIG = "No preview: these bodies are too detailed to draw quickly. OK still makes the mirror images.";

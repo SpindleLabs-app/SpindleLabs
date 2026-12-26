@@ -1,15 +1,17 @@
 // The command search box (Fusion's S shortcut box, Ben's keys of 10-29): a
 // box over the view listing every command the workspace has, by name, with
-// its key; typing narrows the list, ArrowUp and ArrowDown move through it,
-// Enter runs the one marked (the first, unless moved), a click runs the one
-// clicked, and Escape or a press outside closes it. A command that is off
-// stays in the list, dimmed, saying why, and can't be run, so the box never
-// does anything the toolbar could not. The workspace gives the commands as
-// they are now (read each time the box opens, and again when one is run,
-// SL #891), then the shell's own (Undo,
-// Save, Settings…: shellCommands, issue #523). Styles:
+// its picture and key. Typing narrows the list, by the name or by other
+// words for the same job ("bigger" finds Scale), then saying what to do
+// with it; ArrowUp and ArrowDown move through it, Enter runs the one marked
+// (the first, unless moved), a click runs the one clicked, and Escape or a
+// press outside closes it. A command that is off stays in the list, dimmed,
+// saying why, and can't be run, so the box never does anything the toolbar
+// could not. The workspace gives the commands as they are now (read each
+// time the box opens, and again when one is run, SL #891), then the shell's
+// own (Undo, Save, Settings…: shellCommands, issue #523). Styles:
 // src/styles/command-search.css.
 import { closeOnBackdrop } from "./backdrop.ts";
+import { iconSvg, type IconName } from "./icons.ts";
 
 export interface Command {
   id: string;
@@ -18,20 +20,56 @@ export interface Command {
   key?: string;
   /** Why the command is off; an off command can't be run. */
   off?: string;
+  /** In place of the reason while nothing is typed, e.g. "Late 2027". */
+  note?: string;
+  icon?: IconName;
+  /** Other words people type for it, and what to do with it for those words, shown under its name when they found it. */
+  also?: readonly { words: string; says?: string }[];
+  /** Listed only once typed for: an answer, not a command. */
+  onlySearched?: boolean;
   run(): void;
 }
 
+/** What `c` says when `words` are found among its other words (each word's start, from two letters on); null when one is in neither those nor its name. */
+function foundBy(c: Command, words: readonly string[]): { says: string } | null {
+  const label = c.label.toLowerCase();
+  let says = "";
+  for (const w of words) {
+    if (label.includes(w)) continue;
+    const by = w.length < 2 ? undefined : c.also?.find((a) => a.words.split(" ").some((x) => x.startsWith(w)));
+    if (by === undefined) return null;
+    says ||= by.says ?? "";
+  }
+  return { says };
+}
+
+/** Words that say nothing of what is wanted: "make a hole" is "hole". Kept when nothing else is typed. */
+const FILLER = new Set(["a", "an", "the", "to", "in", "on", "it", "my", "i", "of", "how", "do", "make", "put", "want", "something"]);
+
 /**
  * The commands whose names hold every word of `query` (any case, each word
- * anywhere in the name), those whose name starts with the query first, in
- * the order given otherwise. An empty query keeps them all.
+ * anywhere in the name), those whose name starts with the query first; then
+ * those found by their other words (`also`), the ones that can be run
+ * first; in the order given otherwise. An empty query keeps every command.
  */
 export function matchCommands(commands: readonly Command[], query: string): Command[] {
-  const words = query.toLowerCase().split(/\s+/).filter((w) => w !== "");
-  const q = words.join(" ");
-  const hits = commands.filter((c) => words.every((w) => c.label.toLowerCase().includes(w)));
-  const starts = (c: Command) => (q !== "" && c.label.toLowerCase().startsWith(q) ? 0 : 1);
-  return hits.map((c, i) => ({ c, i })).sort((a, b) => starts(a.c) - starts(b.c) || a.i - b.i).map((x) => x.c);
+  const typed = query.toLowerCase().split(/\s+/).filter((w) => w !== "");
+  const q = typed.join(" ");
+  if (q === "") return commands.filter((c) => !c.onlySearched);
+  const kept = typed.filter((w) => !FILLER.has(w));
+  const rank = (c: Command): number => {
+    const label = c.label.toLowerCase();
+    if (label.startsWith(q) || (kept.length > 0 && label.startsWith(kept.join(" ")))) return 0;
+    if ([typed, kept].some((ws) => ws.length > 0 && ws.every((w) => label.includes(w)))) return 1;
+    if (kept.length === 0 || foundBy(c, kept) === null) return -1;
+    return c.off ? 3 : 2;
+  };
+  return commands.map((c, i) => ({ c, i, rank: rank(c) })).filter((x) => x.rank >= 0).sort((a, b) => a.rank - b.rank || a.i - b.i).map((x) => x.c);
+}
+
+/** What `c` says under its name for `query`: what to do with it, when the words typed aren't its name's; else "". */
+export function commandSays(c: Command, query: string): string {
+  return foundBy(c, query.toLowerCase().split(/\s+/).filter((w) => w !== "" && !FILLER.has(w)))?.says ?? "";
 }
 
 /** The shell's commands for each page (issue #523): listed after the workspace's in every box opened there. */
@@ -71,7 +109,7 @@ export function commandSearch(doc: Document, commands: () => readonly Command[])
     box.setAttribute("aria-modal", "true");
     box.setAttribute("aria-label", "Search the commands");
     const input = doc.createElement("input");
-    Object.assign(input, { id: "command-search-input", type: "text", placeholder: "Type a command…", autocomplete: "off", spellcheck: false });
+    Object.assign(input, { id: "command-search-input", type: "text", placeholder: "What do you want to do?", autocomplete: "off", spellcheck: false });
     input.setAttribute("aria-label", "Command");
     input.setAttribute("role", "combobox");
     input.setAttribute("aria-controls", "command-search-list");
@@ -119,10 +157,24 @@ export function commandSearch(doc: Document, commands: () => readonly Command[])
           li.id = `command-search-${c.id}`;
           li.setAttribute("role", "option");
           li.dataset.command = c.id;
+          const icon = doc.createElement("span");
+          icon.className = "command-search-icon";
+          if (c.icon) icon.append(iconSvg(doc, c.icon));
+          const words = doc.createElement("span");
+          words.className = "command-search-words";
           const name = doc.createElement("span");
           name.className = "command-search-label";
           name.textContent = c.label;
-          li.append(name);
+          words.append(name);
+          li.append(icon, words);
+          const typed = input.value.trim() !== "";
+          const under = c.off ? (typed || !c.note ? c.off : "") : commandSays(c, input.value);
+          if (under) {
+            const says = doc.createElement("span");
+            says.className = c.off ? "command-search-off" : "command-search-says";
+            says.textContent = under;
+            words.append(says);
+          }
           if (c.key) {
             const key = doc.createElement("kbd");
             key.textContent = c.key;
@@ -131,17 +183,19 @@ export function commandSearch(doc: Document, commands: () => readonly Command[])
           if (c.off) {
             li.setAttribute("aria-disabled", "true");
             li.title = c.off;
-            const why = doc.createElement("span");
-            why.className = "command-search-off";
-            why.textContent = c.off;
-            li.append(why);
+            if (!under && c.note) {
+              const note = doc.createElement("span");
+              note.className = "command-search-note";
+              note.textContent = c.note;
+              li.append(note);
+            }
           }
           // An off one does nothing, and the focus stays in the box, so Escape still closes it (issue #523).
           li.addEventListener("click", () => (c.off ? input.focus() : run(c)));
           return li;
         }),
       );
-      empty.textContent = shown.length > 0 ? "" : "No command by that name."; // the box stays, so a screen reader hears its words come
+      empty.textContent = shown.length > 0 ? "" : `Nothing found for “${input.value.trim()}”. Try a simpler word, like move, copy or box.`; // the box stays, so a screen reader hears its words come
       mark();
     };
     input.addEventListener("input", show);

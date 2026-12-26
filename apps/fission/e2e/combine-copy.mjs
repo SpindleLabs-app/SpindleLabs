@@ -1,9 +1,9 @@
-// Browser check of Duplicate and Mirror body of a Combine's result (35f1f2c;
+// Browser check of Duplicate and Mirror of a Combine's result (35f1f2c;
 // rebuild.ts `copyBody`, built-body.ts `copiedFaceName`): a file with Box 1
 // (40 × 30 × 20 at the origin), Box 2 (the same, moved (20, 15, 10) by Move 1)
 // and Combine 1 joining Box 2 to Box 1: x 0..60, y 0..45, z 0..30, worked
 // from the boxes' corners. The joined body picked by its Bodies row, then
-// Modify ▾ Mirror body across YZ makes Mirror 1 (before 35f1f2c it failed
+// Modify ▾ Mirror across the side plane (YZ) makes Mirror 1 (before 35f1f2c it failed
 // "can't mirror a Combine's result yet"): the STL holds the join and its
 // mirror image x −60..0, so x −60..60, and no row fails. A sketch is then
 // made on the mirror's copy of Box 2's top (z 30, clicked at (−40, 30, 30)),
@@ -18,7 +18,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { bounds, launch } from "./browser.mjs";
 import { preview } from "vite";
-import { closePanels, openPanel, sheetsClearFor } from "./start.mjs";
+import { closePanels, mirrorAcross, openPanel, sheetsClearFor } from "./start.mjs";
 
 const server = await preview({ preview: { port: 4344, strictPort: true }, logLevel: "error" });
 const url = "http://localhost:4344/?test-hooks";
@@ -158,12 +158,13 @@ async function check(name, fn) {
 
 try {
   for (const [width, height, tap] of [[1280, 800, false], [375, 667, true]]) {
-    await check(`${width} px${tap ? ", taps" : ""}: Mirror body of Combine 1's joined body across YZ, a sketch on the mirror's face following an edit of Move 1, undo, redo, reload; then Duplicate`, async () => {
+    await check(`${width} px${tap ? ", taps" : ""}: Mirror of Combine 1's joined body across YZ, a sketch on the mirror's face following an edit of Move 1, undo, redo, reload; then Duplicate`, async () => {
       const page = await fresh(width, height, tap);
       try {
         near(await stlBounds(page, tap), [[0, 60], [0, 45], [0, 30]], "as made");
         await pickJoined(page, tap);
-        await modify(page, tap, "#modify-menu-mirror-yz");
+        await mirrorAcross(page, "yz", tap);
+        await rebuilt(page);
         assert.deepEqual(await items(page), [...ITEMS, "feature-5"]);
         assert.deepEqual(await failedRows(page), [], "no row fails");
         // The join and its mirror image across YZ (x → −x): x −60..60.
