@@ -6,6 +6,7 @@
 // in it, so no tool runs behind it. What goes in it, and its styles, are its feature's own.
 // Styles: src/styles/dialog-shell.css.
 import { closeOnBackdrop } from "./backdrop.ts";
+import { arrowKeys } from "./key-focus.ts";
 
 /** How big a pop-up is, and where a phone puts it. */
 export type DialogSize = "question" | "typed-question" | "page";
@@ -95,7 +96,10 @@ export function dialogShell(doc: Document, parts: DialogShellParts): DialogShell
       e.preventDefault(); // else the browser's cancel follows, and `leave` runs twice
       leave();
     }
-    e.stopPropagation(); // the app's shortcuts listen on the document
+    if (!e.defaultPrevented) arrowKeys(e); // along a row of choices
+    // The app's shortcuts listen on the document: none hears a key pressed here, but for Ctrl+S, Ctrl+O and Ctrl+D, which
+    // the app runs nothing for over a dialog and keeps from the browser's own boxes (Save page, Open, Bookmark).
+    if (!((e.ctrlKey || e.metaKey) && ["s", "o", "d"].includes(e.key.toLowerCase()))) e.stopPropagation();
   });
 
   return {

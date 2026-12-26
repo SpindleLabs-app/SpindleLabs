@@ -4,7 +4,8 @@
 // drag into it.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { BUG_REPORT_EMPTY, BUG_REPORT_ORIGINS, BUG_REPORT_SERVICE, bugReportEndpoint, MAX_DESIGN_BYTES, bugDesignFile, bugReportBody, bugReportDialog, bugReportPayload, bugReportTitle, bugReportUrl, ISSUES_NEW, MAX_REPORT_URL, sendBugReport, type BugReport } from "../src/bug-report.ts";
+import { BUG_REPORT_EMPTY, BUG_REPORT_ORIGINS, BUG_REPORT_SERVICE, bugReportEndpoint, MAX_DESIGN_BYTES, bugDesignFile, bugReportBody, bugReportPayload, bugReportTitle, bugReportUrl, ISSUES_NEW, MAX_REPORT_URL, sendBugReport, type BugReport } from "../src/bug-report.ts";
+import { feedbackDialog } from "../src/feedback.ts";
 
 const { Window } = await import("happy-dom");
 
@@ -114,14 +115,17 @@ function dialogIn(o: { endpoint: string; fetch?: typeof fetch; design?: { name: 
   const doc = window.document as unknown as Document;
   const opened: string[] = [];
   const downloads: { name: string; text: string }[] = [];
-  const d = bugReportDialog(doc, {
+  const bug = {
     facts: () => ({ version: "0.35.2", browser: "Firefox 140", screen: "1280 × 800", workspace: "Design", errors: ["Kernel: refused"] }),
     design: () => (o.design === undefined ? { name: "Bracket", text: '{"kind":"project"}' } : o.design),
     open: (url) => opened.push(url),
     download: (name, text) => downloads.push({ name, text }),
     endpoint: o.endpoint,
     fetch: o.fetch,
-  });
+  };
+  // The one form (feedback.ts), opened as Settings' Report a bug does.
+  const form = feedbackDialog(doc, { facts: () => ({ appVersion: "0.35.2", kernelVersion: "0.33.110", browser: "Firefox 140", screen: "1280 × 800", workspace: "Design" }), picture: async () => null, endpoint: o.endpoint, bug, open: (url) => opened.push(url), fetch: o.fetch });
+  const d = { dialog: form.dialog, send: form.send, show: () => form.show("problem") };
   const $ = <T extends HTMLElement>(id: string) => doc.getElementById(id) as T;
   return { d, doc, opened, downloads, $ };
 }
@@ -130,7 +134,8 @@ test("the dialog: one optional box and the design ticked; Send with nothing type
   const { f, calls } = okFetch({ issue: 7 });
   const { d, $, opened } = dialogIn({ endpoint: "https://example.org/report", fetch: f });
   d.show();
-  assert.equal(d.dialog.querySelectorAll("textarea").length, 1, "one box");
+  assert.equal([...d.dialog.querySelectorAll("textarea")].filter((t) => !t.closest("[hidden]")).length, 1, "one box");
+  assert.equal($("feedback-kind-problem").getAttribute("aria-checked"), "true", "Problem is chosen");
   assert.equal($<HTMLInputElement>("bug-report-design").checked, true, "the design is ticked");
   assert.equal($("bug-report-go").textContent, "Send");
   await d.send();
@@ -140,7 +145,10 @@ test("the dialog: one optional box and the design ticked; Send with nothing type
   assert.deepEqual(sent.design, { name: "Bracket.spindle.json", text: '{"kind":"project"}' });
   assert.ok(sent.body.includes("Kernel: refused"), "recent errors go along");
   assert.equal($("bug-report-status").textContent, "Sent as report 7. Thank you!");
+  assert.deepEqual(Object.keys(sent).sort(), ["body", "design", "title"], "a bug report, nothing of Feedback's");
   assert.equal(opened.length, 0, "no GitHub tab");
+  assert.equal($("bug-report-go").textContent, "Done");
+  assert.ok($("bug-report-cancel").hidden && $("feedback-kind-idea").closest<HTMLElement>("[role=radiogroup]")!.hidden, "only the answer and Done are left");
 });
 
 test("the dialog: unticking the design with nothing typed is refused in words, nothing sent", async () => {

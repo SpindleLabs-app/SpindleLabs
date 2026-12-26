@@ -98,7 +98,7 @@ test("sendFeedback: a number is sent, picture kept only when the service says so
   assert.deepEqual(await sendFeedback("https://x/r", p, down), { failed: "Couldn't reach the feedback service." });
 });
 
-function dialogIn(o: { endpoint: string; fetch?: typeof fetch; picture?: Blob | null; onBug?: () => void }) {
+function dialogIn(o: { endpoint: string; fetch?: typeof fetch; picture?: Blob | null }) {
   const window = new Window({ url: "https://example.org/" });
   const doc = window.document as unknown as Document;
   const opened: string[] = [];
@@ -109,7 +109,14 @@ function dialogIn(o: { endpoint: string; fetch?: typeof fetch; picture?: Blob | 
     endpoint: o.endpoint,
     open: (url) => opened.push(url),
     onSent: () => sent++,
-    onBug: o.onBug,
+    bug: {
+      facts: () => ({ version: "0.36.1 (kernel v0.33.110)", browser: "Firefox 140", screen: "1280 × 800", workspace: "Design", errors: ["Kernel: refused"] }),
+      design: () => ({ name: "Bracket", text: '{"kind":"project"}' }),
+      open: (url) => opened.push(url),
+      download: () => {},
+      endpoint: o.endpoint,
+      fetch: o.fetch,
+    },
     fetch: o.fetch,
   });
   const $ = <T extends HTMLElement>(id: string) => doc.getElementById(id) as T;
@@ -156,11 +163,12 @@ test("the dialog: ticking the picture shows it first, and it goes with the messa
   for (let i = 0; i < 20 && $("feedback-preview").hidden; i++) await new Promise((r) => setTimeout(r, 5));
   assert.equal($("feedback-preview").hidden, false, "shown before sending");
   $<HTMLTextAreaElement>("feedback-words").value = "Look at this";
-  $<HTMLButtonElement>("feedback-kind-problem").click();
+  $<HTMLButtonElement>("feedback-kind-praise").click();
   await d.send();
   const body = JSON.parse(String(calls[0].init.body));
   assert.deepEqual(body.picture, { name: "view.png", base64: "iVBO" });
-  assert.equal(body.title, "Feedback (Problem): Look at this");
+  assert.equal(body.title, "Feedback (Praise): Look at this");
+  assert.equal(body.design, null);
 });
 
 test("the dialog: an old service that drops the picture is said honestly", async () => {
@@ -222,16 +230,68 @@ test("the dialog: a bad address is refused and focused; off SpindleLabs' pages S
   assert.equal(b.opened.length, 1);
 });
 
-test("the dialog: Problem offers Report a bug, which closes this and opens that", () => {
-  let bug = 0;
-  const { d, $ } = dialogIn({ endpoint: "https://example.org/report", onBug: () => bug++ });
+test("the dialog: a Problem is a bug report: its own box, note and tick, with no address and no picture", async () => {
+  const { f, calls } = okFetch({ issue: 6 });
+  const { d, $, sent } = dialogIn({ endpoint: "https://example.org/report", fetch: f });
   d.show();
-  assert.equal($("feedback-bug-hint").hidden, true, "not for an idea");
+  const shown = (id: string) => !$(id).closest("[hidden]");
+  assert.ok(shown("feedback-words") && shown("feedback-go") && !shown("bug-report-what") && !shown("bug-report-go"));
+  assert.match($("feedback-note").textContent!, /Your design isn't sent/);
+  $<HTMLTextAreaElement>("feedback-words").value = "It broke";
+  $<HTMLInputElement>("feedback-email").value = "ada@example.com";
   $<HTMLButtonElement>("feedback-kind-problem").click();
-  assert.equal($("feedback-bug-hint").hidden, false);
-  $<HTMLButtonElement>("feedback-to-bug").click();
-  assert.equal(bug, 1);
-  assert.equal(d.dialog.open, false);
+  for (const id of ["feedback-words", "feedback-email", "feedback-picture", "feedback-note", "feedback-go", "feedback-cancel"]) assert.equal(shown(id), false, `${id} is out of sight`);
+  assert.ok(shown("bug-report-what") && shown("bug-report-design") && shown("bug-report-go"));
+  assert.match($("bug-report-note").textContent!, /your design \(when ticked\).*any recent errors go privately/);
+  assert.equal($<HTMLTextAreaElement>("bug-report-what").value, "It broke", "the words come along");
+  assert.equal($<HTMLInputElement>("bug-report-design").checked, false, "a design goes from here only when asked");
+  await d.send();
+  const body = JSON.parse(String(calls[0].init.body));
+  assert.deepEqual(Object.keys(body).sort(), ["body", "design", "title"]);
+  assert.equal(body.title, "Bug: It broke");
+  assert.equal(body.design, null, "not ticked, not sent");
+  assert.ok(!body.body.includes("ada"), "the address stays here");
+  assert.equal(sent(), 0, "a bug report isn't counted as feedback");
+});
+
+test("the dialog: the design goes with a Problem only while its box is ticked, and never with an idea", async () => {
+  const { f, calls } = okFetch({ issue: 6 });
+  const { d, $, doc } = dialogIn({ endpoint: "https://example.org/report", fetch: f });
+  const box = $<HTMLInputElement>("bug-report-design");
+  const tick = (on: boolean) => {
+    box.checked = on;
+    box.dispatchEvent(new (doc.defaultView as unknown as { Event: typeof Event }).Event("change"));
+  };
+  d.show("problem");
+  assert.equal(box.checked, true, "Report a bug starts with it on");
+  tick(false);
+  d.dialog.close();
+  d.show("problem");
+  assert.equal(box.checked, false, "a tick the person changed stays as they left it");
+  tick(true);
+  $<HTMLTextAreaElement>("bug-report-what").value = "It broke";
+  $<HTMLButtonElement>("feedback-kind-idea").click();
+  assert.equal($<HTMLTextAreaElement>("feedback-words").value, "It broke");
+  await d.send();
+  assert.equal(JSON.parse(String(calls[0].init.body)).design, null, "ticked for a Problem, but this went as an idea");
+  d.show("problem");
+  await d.send();
+  assert.equal(JSON.parse(String(calls[1].init.body)).design.name, "Bracket.spindle.json");
+});
+
+test("the dialog: Feedback opens on Idea after a finished Report a bug, and on what was left half-written", () => {
+  const { d, $ } = dialogIn({ endpoint: "https://example.org/report" });
+  d.show("problem");
+  d.dialog.close();
+  d.show();
+  assert.equal($("feedback-kind-idea").getAttribute("aria-checked"), "true");
+  $<HTMLButtonElement>("feedback-kind-problem").click();
+  assert.equal($<HTMLInputElement>("bug-report-design").checked, false, "Report a bug's tick doesn't follow into Feedback");
+  $<HTMLTextAreaElement>("bug-report-what").value = "Half";
+  d.dialog.close();
+  d.show();
+  assert.equal($("feedback-kind-problem").getAttribute("aria-checked"), "true");
+  assert.equal($<HTMLTextAreaElement>("bug-report-what").value, "Half");
 });
 
 test("the dialog: arrow keys move between the kinds", () => {

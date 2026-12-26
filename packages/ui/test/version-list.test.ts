@@ -79,9 +79,15 @@ test("no versions yet, a project not kept yet, and a list that can't be read eac
   const none = page({ list: async () => ({ name: "Bracket", times: [] }) });
   await none.list.show();
   assert.equal(none.status(), NO_VERSIONS);
+  const noteOf = (p: typeof none) => p.doc.querySelector<HTMLElement>("#versions .project-list-note")!;
+  assert.equal(noteOf(none).hidden, true, "said once");
   const notKept = page({ list: async () => null });
   await notKept.list.show();
   assert.equal(notKept.status(), NOT_KEPT);
+  assert.equal(noteOf(notKept).hidden, true);
+  const some = page();
+  await some.list.show();
+  assert.equal(noteOf(some).hidden, false, "with versions, the note says what Restore does");
   assert.equal(notKept.doc.getElementById("versions-title")!.textContent, "Earlier versions");
   const refused = page({ list: async () => Promise.reject(new Error("browser storage didn't answer")) });
   await refused.list.show();

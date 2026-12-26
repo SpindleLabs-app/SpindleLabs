@@ -233,3 +233,27 @@ test("hover: an element that draws its own card (data-own-tip, the timeline's it
   assert.equal(i.matches("[title]"), true);
   t.stop();
 });
+
+test("the box goes when its element leaves the page, or with what holds it: no pointerout ever comes for it", async () => {
+  const { window, doc } = page();
+  doc.body.innerHTML = `<ul><li id="row" title="Fillet: round the edges you pick.">Fillet</li><li id="other">x</li></ul>`;
+  const tips = startTooltips(doc);
+  const box = doc.getElementById("tooltip")!;
+  const later = () => new Promise((r) => setTimeout(r, 5));
+  const row = doc.getElementById("row")!;
+  fire(window, row, "pointerover", { pointerType: "mouse" });
+  doc.getElementById("other")!.remove();
+  await later();
+  assert.equal(box.hidden, false, "another row going leaves it");
+  row.remove();
+  await later();
+  assert.equal(box.hidden, true);
+  assert.equal(row.getAttribute("title"), "Fillet: round the edges you pick.", "its title is back");
+  doc.body.querySelector("ul")!.append(row);
+  fire(window, row, "pointerover", { pointerType: "mouse" });
+  assert.equal(box.hidden, false);
+  doc.body.querySelector("ul")!.remove();
+  await later();
+  assert.equal(box.hidden, true);
+  tips.stop();
+});

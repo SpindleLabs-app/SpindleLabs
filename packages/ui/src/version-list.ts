@@ -4,9 +4,9 @@
 // and nothing asks first. Signed in, with the project kept in the account (My designs), the account's versions are
 // listed too (account features 2: the copy each save replaces, kept on the account's side), so one saved on another
 // device can be restored here; one kept in both places is listed once. The shell does the restoring (apps/fission
-// main.ts `restoreVersion`). The dialog wears the project list's look (styles/project-list.css).
+// main.ts `restoreVersion`). Its rows wear the project list's look (styles/project-list.css).
 
-import { closeOnBackdrop } from "./backdrop.ts";
+import { dialogButton, dialogShell } from "./dialog-shell.ts";
 import { savedWhen } from "./project-list.ts";
 
 export const VERSIONS_TITLE = "Earlier versions";
@@ -70,23 +70,16 @@ export interface VersionList {
 
 const message = (e: unknown) => (e instanceof Error ? e.message : String(e));
 
-/** The dialog, appended to `doc`'s body (id `versions`). */
+/** The pop-up, appended to `doc`'s body (id `versions`). */
 export function versionList(doc: Document, parts: VersionListParts): VersionList {
   const el = <K extends keyof HTMLElementTagNameMap>(tag: K, props: Partial<HTMLElementTagNameMap[K]> = {}) => Object.assign(doc.createElement(tag), props);
-  const dialog = el("dialog", { id: "versions", className: "project-list version-list" });
-  dialog.setAttribute("aria-labelledby", "versions-title");
-  const head = el("div", { className: "project-list-head" });
-  const title = el("h2", { id: "versions-title", textContent: VERSIONS_TITLE });
-  const close = el("button", { type: "button", id: "versions-close", className: "project-list-button", textContent: "Close" });
-  head.append(title, close);
-  const note = el("p", { className: "project-list-note", textContent: VERSIONS_NOTE });
+  const shell = dialogShell(doc, { id: "versions", title: VERSIONS_TITLE, className: "project-list version-list", leave: () => finish() });
+  const { dialog, title } = shell;
+  const note = el("p", { className: "project-list-note dialog-shell-note", textContent: VERSIONS_NOTE });
   const status = el("p", { id: "versions-status", className: "project-list-status" });
   status.setAttribute("role", "status");
   const items = el("ul", { id: "versions-items", className: "project-list-items" });
-  const body = el("div", { className: "project-list-body" });
-  body.append(note, status, items);
-  dialog.append(head, body);
-  doc.body.append(dialog);
+  shell.body.append(note, status, items);
 
   let filling = 0;
   let busy = false;
@@ -110,6 +103,7 @@ export function versionList(doc: Document, parts: VersionListParts): VersionList
     const account = found?.account ?? null;
     const rows = found === null ? [] : versionRows(found.times, now, versionTime, account && "times" in account ? account.times : []);
     note.textContent = account && "times" in account ? `${VERSIONS_NOTE} ${ACCOUNT_NOTE}` : VERSIONS_NOTE;
+    note.hidden = rows.length === 0; // the one sentence under it says how to get a first one
     items.replaceChildren(...rows.map(rowFor));
     if (found === null) say(NOT_KEPT);
     else if (account && "problem" in account) say(`Your account's versions can't be listed right now. ${account.problem} ${rows.length ? "These are the ones kept in this browser." : ""}`.trim());
@@ -125,7 +119,9 @@ export function versionList(doc: Document, parts: VersionListParts): VersionList
     if (row.where === "account") name.append(" ", el("span", { className: "version-account-tag", textContent: ACCOUNT_TAG }));
     words.append(name, el("span", { className: "project-row-when", textContent: row.when }));
     const actions = el("div", { className: "project-row-actions" });
-    const restore = el("button", { type: "button", className: "project-list-button version-restore", textContent: "Restore", title: `Put the version from ${row.time} in place of what you have now (Undo takes it back)` });
+    const restore = dialogButton(doc, "Restore");
+    restore.classList.add("version-restore");
+    restore.title = `Put the version from ${row.time} in place of what you have now (Undo takes it back)`;
     restore.addEventListener("click", () => void act(row.at, row.where));
     actions.append(restore);
     li.append(words, actions);
@@ -150,38 +146,22 @@ export function versionList(doc: Document, parts: VersionListParts): VersionList
 
   const finish = () => {
     filling++;
-    if (dialog.open) dialog.close();
+    shell.finish();
   };
-  close.addEventListener("click", finish);
-  dialog.addEventListener("cancel", (e) => {
-    e.preventDefault();
-    finish();
-  });
-  closeOnBackdrop(dialog, () => finish());
-  dialog.addEventListener("keydown", (e) => {
-    if (e.key === "Escape") {
-      e.preventDefault();
-      finish();
-    }
-    e.stopPropagation(); // the app's shortcuts listen on the document: keys pressed here stay here
-  });
 
   return {
     async show() {
       say("");
       note.textContent = VERSIONS_NOTE;
+      note.hidden = false;
       items.replaceChildren();
       title.textContent = VERSIONS_TITLE;
-      if (!dialog.open) {
-        if (typeof dialog.showModal === "function") dialog.showModal();
-        else dialog.setAttribute("open", "");
-      }
-      close.focus();
+      shell.show();
       await fill();
     },
     close: finish,
     get open() {
-      return dialog.open;
+      return shell.open;
     },
     element: dialog,
   };

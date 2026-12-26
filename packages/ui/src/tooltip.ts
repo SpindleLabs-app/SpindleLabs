@@ -186,7 +186,12 @@ export function startTooltips(doc: Document): Tooltips {
     on?.removeAttribute("aria-describedby");
   };
 
+  // An element taken off the page sends no pointerout: its tip goes with it.
+  const gone = new win.MutationObserver(() => {
+    if (on && !on.isConnected) hide();
+  });
   const hide = () => {
+    gone.disconnect();
     restore();
     on = null;
     pinned = false;
@@ -209,6 +214,7 @@ export function startTooltips(doc: Document): Tooltips {
     box.classList.toggle("pinned", full);
     shownFull = full;
     box.hidden = false;
+    gone.observe(doc.documentElement, { childList: true, subtree: true });
     el.setAttribute("aria-describedby", box.id);
     place(el);
   };

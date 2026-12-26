@@ -5,7 +5,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { Window } from "happy-dom";
-import { parseWhatsNew, whatsNewDate, whatsNewList, whatsNewNote } from "../src/whats-new.ts";
+import { parseWhatsNew, whatsNewDate, whatsNewDialog, whatsNewList, whatsNewNote } from "../src/whats-new.ts";
 
 const SAMPLE = `# What's new
 
@@ -53,12 +53,12 @@ test("the list: one section per version with its date, every word escaped", () =
   const html = whatsNewList([{ version: "0.35.41", date: "2026-11-07", entries: ["Fixed <b>bold</b> & \"quotes\"."] }]);
   assert.equal(
     html,
-    '<section data-version="0.35.41"><h3>0.35.41 <time datetime="2026-11-07">7 Nov 2026</time></h3><ul><li>Fixed &lt;b&gt;bold&lt;/b&gt; &amp; &quot;quotes&quot;.</li></ul></section>',
+    '<section data-version="0.35.41"><h3><time datetime="2026-11-07">7 Nov 2026</time> <span class="whats-new-version">0.35.41</span></h3><ul><li>Fixed &lt;b&gt;bold&lt;/b&gt; &amp; &quot;quotes&quot;.</li></ul></section>',
   );
   const window = new Window();
   const box = window.document.createElement("div");
   box.innerHTML = whatsNewList(parseWhatsNew(SAMPLE));
-  assert.deepEqual([...box.querySelectorAll("h3")].map((h) => h.textContent), ["0.35.41 7 Nov 2026", "0.35.36 6 Nov 2026"]);
+  assert.deepEqual([...box.querySelectorAll("h3")].map((h) => h.textContent), ["7 Nov 2026 0.35.41", "6 Nov 2026 0.35.36"]);
   assert.equal(box.querySelectorAll("li").length, 3);
   assert.equal(box.querySelector("b"), null);
   assert.match(whatsNewList([]), /Nothing to show yet/);
@@ -94,9 +94,29 @@ test("the build's times go to their own versions, and a version without one has 
   assert.equal("time" in b!, false);
 });
 
-test("the note names the version only when the build knew it", () => {
-  assert.match(whatsNewNote("0.35.41"), /^You have SpindleLabs 0\.35\.41\. /);
-  assert.doesNotMatch(whatsNewNote(null), /You have/);
+test("versions of one day: the first heads the day, the ones under it are marked, and each still has its own date", () => {
+  const v = (version: string, date: string) => ({ version, date, entries: ["x"] });
+  const box = new Window().document.createElement("div");
+  // Three on the 7th, then two on the 6th: the 2nd, 3rd and 5th come under a day already said.
+  box.innerHTML = whatsNewList([v("0.3.5", "2026-11-07"), v("0.3.4", "2026-11-07"), v("0.3.3", "2026-11-07"), v("0.3.2", "2026-11-06"), v("0.3.1", "2026-11-06")]);
+  assert.deepEqual([...box.querySelectorAll("section")].map((s) => s.hasAttribute("data-same-day")), [false, true, true, false, true]);
+  assert.deepEqual([...box.querySelectorAll("time")].map((t) => t.textContent), ["7 Nov 2026", "7 Nov 2026", "7 Nov 2026", "6 Nov 2026", "6 Nov 2026"]);
+  assert.deepEqual([...box.querySelectorAll(".whats-new-version")].map((t) => t.textContent), ["0.3.5", "0.3.4", "0.3.3", "0.3.2", "0.3.1"]);
+});
+
+test("a note only when the build's version isn't in the list, naming it, so the top bar's number is never unexplained", () => {
+  const versions = parseWhatsNew(SAMPLE);
+  assert.equal(whatsNewNote("0.35.41", versions), "");
+  assert.equal(whatsNewNote("0.35.36", versions), "");
+  assert.equal(whatsNewNote(null, versions), "", "a build that doesn't know its version makes up none");
+  assert.equal(whatsNewNote("0.35.42", versions), "You have 0.35.42, which changed nothing you would notice.");
+  const shown = (version: string | null) => {
+    const doc = new Window().document as unknown as Document;
+    whatsNewDialog(doc, version, () => versions).show();
+    return [doc.querySelector(".whats-new-note")?.textContent ?? null, doc.querySelectorAll("#whats-new .whats-new-body section").length];
+  };
+  assert.deepEqual(shown("0.35.41"), [null, 2]);
+  assert.deepEqual(shown("0.35.42"), ["You have 0.35.42, which changed nothing you would notice.", 2]);
 });
 
 test("the real WHATS_NEW.md: every version heading shows, each with its lines, newest first", () => {
