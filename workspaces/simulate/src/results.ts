@@ -18,7 +18,7 @@ import type { AnalysisOverlay, DisplayMesh, Mechanical, StressTest, StressTestRe
 import { weakerWay } from "@fission/core";
 import { mpaWords } from "./materials.ts";
 import { wallsTooThin } from "./heat-mesh.ts";
-import { bends, bentMesh, boxDiagonal, loadSize, drawnScale, ESTIMATE, factorFigure, figure, FROM_CHECK, safetyBand, STALE_SUMMARY, safetyWords, scaleColour, vertexColours, type SafetyBand } from "./run.ts";
+import { bends, bentMesh, boxDiagonal, loadSize, drawnScale, ESTIMATE, factorFigure, figure, FROM_CHECK, safetyBand, STALE_SUMMARY, safetyWords, vertexColours, type SafetyBand } from "./run.ts";
 import { amountWords, directionWords, isPressure, type HeldFace, type Load, type MeshSize, type Study } from "./study.ts";
 import { downloadTestFile, fineRecordOf, testFileOf, type RunRecord } from "./test-file.ts";
 import { atMost, suggestSection } from "./suggest.ts";
@@ -107,7 +107,7 @@ export function drawnAt(r: Result, at: readonly number[]): [number, number, numb
 }
 
 /**
- * The two dots over the coloured part, each its own overlay so the view's legend has a line for each in its dot's colour
+ * The two dots over the coloured part, each its own overlay so the key by the part (view-scale.ts) has a line for each in its dot's colour
  * (Ben, 19 Nov: one red line for both left the violet dot unexplained): red at the biggest stress, violet at the
  * biggest bend.
  */
@@ -115,6 +115,7 @@ export function resultOverlays(r: Result): AnalysisOverlay[] {
   return [
     {
       id: RESULT_OVERLAY,
+      ownKey: true,
       label: "Red dot: biggest stress",
       detail:
         governingPull(r) === null
@@ -125,12 +126,37 @@ export function resultOverlays(r: Result): AnalysisOverlay[] {
     },
     {
       id: BEND_OVERLAY,
+      ownKey: true,
       label: "Violet dot: biggest bend",
       detail: "The violet dot is where the part moves most under the loads.",
       marks: [],
       places: [{ severity: "info", point: drawnAt(r, r.answer.maxDisplacementAt) }],
     },
   ];
+}
+
+/** At least this share of the strength and the reddest spot is said to be close to it: the verdict's own "Holds, just" (a safety factor under 2). */
+const CLOSE = 0.5;
+
+/**
+ * What red is on a part coloured by stress. The colours run to this part's own biggest stress, whatever its size, so
+ * red is only "the hardest-worked spot"; where that spot itself is close to or past what the material can take, it says
+ * so. The strength is the one the verdict used: a print's across its layers, the weaker way. Where a pull, not this
+ * stress, sets the safety factor (governingPull), red is not what decides, and it says that.
+ */
+export function redWords(r: Result): string {
+  const m = r.material.mechanical;
+  if (r.answer.safetyFactor === null || !(r.answer.maxVonMises > 0)) return "Nothing in the part is stressed.";
+  const strength = weakerWay(m).strength;
+  const across = m.printed ? " across its layers" : "";
+  const mpa = strength / 1e6; // the library is in Pa, the answer in MPa
+  const share = r.answer.maxVonMises / mpa;
+  const limit = `${r.material.name} ${m.strengthKind === "yield" ? "starts to bend for good" : "breaks"}${across} at about ${mpaWords(strength)}`;
+  if (share > 1) return `The reddest spot is past what ${r.material.name} can take${across} (about ${mpaWords(strength)}).`;
+  const pull = governingPull(r);
+  if (pull !== null && pull / mpa > CLOSE) return `Red is this part's biggest stress. The safety factor goes by its biggest pull, ${figure(pull)} MPa: ${limit}.`;
+  if (share > CLOSE) return `The reddest spot is close to what ${r.material.name} can take${across} (about ${mpaWords(strength)}).`;
+  return `Red is only this part's hardest-worked spot. ${limit}.`;
 }
 
 /** "Drawn 2,000 times bigger than the real bend", that it is drawn as it is, or (below 1) that a bend too big to draw truly is drawn smaller. */
@@ -476,10 +502,7 @@ export function resultSection(doc: Document, r: Result, by: ColourBy, stale: boo
   foot.append(copied);
   card.append(foot);
   box.append(card);
-  // T5c6: ways to make it hold more, read from this result (suggest.ts).
-  const help = suggestSection(doc, r);
-  if (help !== null) box.append(help);
-  // The colour scale: what the colours mean, from 0 to the largest.
+  // What the view's colours show; the scale and what red means are over the view, by the part (view-scale.ts).
   const choose = el("div", "testlab-results-by");
   choose.setAttribute("role", "group");
   choose.setAttribute("aria-label", "Colour the part by");
@@ -494,12 +517,12 @@ export function resultSection(doc: Document, r: Result, by: ColourBy, stale: boo
     b.addEventListener("click", () => colourBy(value));
     choose.append(b);
   }
-  const top = by === "stress" ? `${figure(r.answer.maxVonMises)} MPa` : `${figure(r.answer.maxDisplacement)} mm`;
-  const legend = el("div", "testlab-results-legend");
-  const bar = el("span", "testlab-results-bar");
-  bar.style.background = `linear-gradient(to right, ${[0, 0.25, 0.5, 0.75, 1].map((t) => `rgb(${scaleColour(t).map((c) => Math.round(c * 255)).join(", ")})`).join(", ")})`;
-  legend.append(el("span", undefined, by === "stress" ? "0 MPa" : "0 mm"), bar, el("span", undefined, top));
-  box.append(choose, legend);
+  box.append(choose);
+  // On a phone the key by the part keeps only its scale while this sheet is open, so what red means is said here too (hidden on a wide screen: testlab-results.css).
+  if (by === "stress") box.append(el("p", "testlab-results-red", redWords(r)));
+  // T5c6: ways to make it hold more, read from this result (suggest.ts).
+  const help = suggestSection(doc, r);
+  if (help !== null) box.append(help);
   // H4h: Check the mesh, Normal against Fine (mesh-check.ts), when the page can run one.
   if (check) box.append(meshCheckSection(doc, { ran: r.setUp.mesh ?? "normal", ...check }));
   // Everything else, behind "How it was worked out": past breaking, first that the numbers are not real.

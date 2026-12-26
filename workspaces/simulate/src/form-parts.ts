@@ -83,7 +83,7 @@ export const moreWords = (mesh: MeshSize): string => (mesh === "normal" ? "More 
 /** "More options", shut to one line; `open` is kept by the page, since each edit draws it afresh. */
 export function moreOptions(doc: Document, mesh: MeshSize, open: boolean, toggle: (open: boolean) => void, body: readonly HTMLElement[]): HTMLElement {
   const box = doc.createElement("details");
-  box.className = "testlab-form testlab-form-more";
+  box.className = "fold testlab-form testlab-form-more";
   box.dataset.testlab = "more-options";
   box.open = open;
   const summary = doc.createElement("summary");

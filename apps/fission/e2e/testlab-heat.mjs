@@ -7,7 +7,7 @@
 //   The part's resistance L/(k·A) = 0.02 / (0.182 · 1.2e-3) = 91.58 K/W, the air's 1/(h·A) = 1/(5 · 1.2e-3) =
 //   166.67 K/W, in series 258.24 K/W: Q = 60 / 258.24 = 0.2323 W, and the top sits at 20 + 0.2323 · 166.67 = 58.7 °C.
 //   The card: hottest 80 °C, coldest 58.7 °C, the hold puts 0.232 W in, the air takes 0.232 W away; the view in the
-//   colour map, the red and violet dots each with its legend line; the legend bar from 58.7 °C to 80 °C.
+//   colour map, the red and violet dots each with its line in the key by the part; its bar from 58.7 °C to 80 °C.
 // - The cooling changed to your own 10,000 W/(m²·K) on the front face (y = 0) beside the held bottom: the answer goes
 //   past the temperatures set (the mesh is too coarse where they meet), the card warns in words and shows its numbers;
 //   H4m: the words name the 0.0182 mm layer and the spacing that clears it, never promising Fine shrinks it.
@@ -197,9 +197,9 @@ for (const width of [1280, 375]) {
     const setUp = await page.locator(".testlab-heat-card .testlab-results-setup").evaluate((dl) => [...dl.children].map((e) => e.textContent));
     assert.deepEqual(setUp, ["Part", "Body 1", "Made of", "PLA (lets heat through at 0.182 W/(m·K))", "Hold 1", "Held at 80 °C on 1 face: puts 0.232 W in", "Cooling 1", "Still air at 20 °C (5 W/(m²·K)) on 1 face: takes 0.232 W away"]);
     assert.equal(await page.locator(".testlab-heat-outside").count(), 0);
-    const legend = await page.locator(".testlab-heat-results .testlab-results-legend").textContent();
+    const legend = await page.locator("#viewport .testlab-scale-row").textContent();
     assert.equal(legend, "58.7 °C80 °C");
-    const lines = await page.locator("#viewport .overlay-legend li").evaluateAll((lis) => lis.map((li) => [li.textContent, li.dataset.severity]));
+    const lines = await page.locator("#viewport .testlab-scale li").evaluateAll((lis) => lis.map((li) => [li.textContent, li.dataset.severity]));
     assert.deepEqual(lines, [["Red dot: hottest", "error"], ["Violet dot: coldest", "info"]]);
     await openPanel(page, "properties", tap);
     await scrollToShow(page, ".testlab-heat-card");
@@ -494,11 +494,11 @@ for (const width of [1280, 375]) {
     const setUp = await page.locator(".testlab-heat-card .testlab-results-setup").evaluate((dl) => [...dl.children].map((e) => e.textContent));
     assert.equal(setUp[5], "Held at 176 °F on 1 face: puts 0.232 W in");
     assert.equal(setUp[7], "Still air at 68 °F (5 W/(m²·K)) on 1 face: takes 0.232 W away");
-    assert.equal(await page.locator(".testlab-heat-results .testlab-results-legend").textContent(), "137.7 °F176 °F");
+    assert.equal(await page.locator("#viewport .testlab-scale-row").textContent(), "137.7 °F176 °F");
     assert.equal(await page.inputValue("fieldset[data-kind=held] input[name=temperature]"), "176");
     assert.equal(await page.locator("fieldset[data-kind=held] .testlab-heat-unit").textContent(), "°F");
     // The view's dots say it too, and the page says no bare °C anywhere (a quoted source keeps its °C with the °F after it).
-    const words = await page.evaluate(() => document.querySelector("section[aria-label='TestLab study']").textContent + [...document.querySelectorAll("#viewport .overlay-legend li")].map((li) => li.textContent + (li.title ?? "")).join(""));
+    const words = await page.evaluate(() => document.querySelector("section[aria-label='TestLab study']").textContent + [...document.querySelectorAll("#viewport .testlab-scale li")].map((li) => li.textContent + (li.title ?? "")).join(""));
     assert.deepEqual([...words.matchAll(/.{0,30}°C(?! \([^)]*°F\))(?!\/).{0,10}/g)].map((m) => m[0]), [], "no bare °C on the page");
     await scrollToShow(page, ".testlab-heat-card");
     if (shots) {

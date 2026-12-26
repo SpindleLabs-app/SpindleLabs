@@ -26,6 +26,8 @@ export interface AnalysisOverlay {
   label: string;
   /** Longer text for the legend's tooltip. */
   detail?: string;
+  /** The page explains this one in a key of its own by the part, so the viewport's legend leaves it out. */
+  ownKey?: true;
   marks: OverlayMark[];
   /**
    * Places in the world to point at (36d), drawn over everything in the

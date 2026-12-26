@@ -10,16 +10,10 @@
 .testlab-aim button:not(#none) { min-height: 32px; }
 .testlab-aim.testlab-aim-size { font-size: 13px; color: var(--text-dim); overflow-wrap: anywhere; }
 /* The look every fold has (packages/ui fold.css), for as long as aim-panel.ts leaves the class "fold" off. */
-.testlab-aim.testlab-aim-size > summary { display: grid; grid-template-columns: 18px minmax(0, 1fr); align-items: center; min-height: 40px; padding: var(--look-space-1) 0; font-size: 14px; font-weight: 600; line-height: 1.35; color: var(--text-body); cursor: pointer; }
-.testlab-aim.testlab-aim-size > summary::before { content: ""; justify-self: start; width: 6px; height: 6px; margin-left: 2px; border-right: 2px solid var(--text-dim); border-bottom: 2px solid var(--text-dim); transform: rotate(-45deg); }
-.testlab-aim.testlab-aim-size[open] > summary::before { transform: translateY(-2px) rotate(45deg); }
 .testlab-aim.testlab-aim-size:is(details) > summary { font-size: 13px; font-weight: 400; } /* a whole sentence, not a heading */
 .testlab-aim.testlab-aim-size p { margin: 4px 0; }
 /* Phone width: boxes and buttons big enough for a finger. */
 @media (max-width: 640px) {
   .testlab-aim .testlab-aim-angle input { min-height: 40px; }
   .testlab-aim button:not(#none) { min-height: 40px; }
-}
-@media (max-width: 640px), ((pointer: coarse) and (max-width: 1199px)) {
-  .testlab-aim.testlab-aim-size > summary { min-height: var(--look-target-touch); }
 }

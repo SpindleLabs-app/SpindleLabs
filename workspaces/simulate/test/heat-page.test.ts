@@ -910,17 +910,19 @@ test("a plan that ended: the heat result stays as it was, and Run and Check the 
   await readyStudy(c);
   await c.click("[data-testlab=run]");
   const ran = c.kernel.tests.length;
-  const card = c.q(".testlab-heat-results")!.textContent;
+  // Word for word but for the locked button, which now names the plan it needs.
+  const cardNow = () => c.q(".testlab-heat-results")!.textContent!.replace("Check the mesh (Pro)", "Check the mesh");
+  const card = cardNow();
   try {
     setPlanGate({ locked: true, paid: false });
     await new Promise((r) => setTimeout(r, 0));
-    assert.equal(c.q(".testlab-heat-results")!.textContent, card);
+    assert.equal(cardNow(), card);
     await c.click("[data-testlab=check-mesh]");
     assert.equal(c.kernel.tests.length, ran);
     assert.ok(c.q(".testlab-pro [data-extra=mesh-check]"));
     await c.click("[data-testlab=run]");
     assert.equal(c.kernel.tests.length, ran);
-    assert.equal(c.q(".testlab-heat-results")!.textContent, card, "a Run that is stopped leaves the last result");
+    assert.equal(cardNow(), card, "a Run that is stopped leaves the last result");
   } finally {
     setPlanGate(null);
     setHeatShown(null);

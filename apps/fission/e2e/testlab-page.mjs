@@ -29,7 +29,7 @@
 //   (testlab-aim-drag-*, testlab-aim-dragged-*.png).
 // - TV3: the card's scope line (an estimate for a load that stays still, and what it leaves out) and its link, which opens the guide
 //   in place at the TestLab chapter; Escape closes it and the result is still there, at 1280 and 375 px.
-//   Each dot's legend line has one mark: a round swatch in its colour, no "●" in the words (UI review R3c follow-up).
+//   Each dot's line in the key by the part has one mark: a round swatch in its colour, no "●" in the words (UI review R3c follow-up).
 // Screenshots: E2E_SHOTS=<dir> saves testlab-1280.png, testlab-taller-1280.png, testlab-lost-1280.png, testlab-375.png, the picking hint over the view as testlab-hint-1280.png and testlab-hint-375.png, and the cards as testlab-card-holds-1280.png and testlab-card-breaks-{1280,375}.png (with testlab-page-breaks-*.png), and the suggestions as testlab-suggest-{1280,375}.png, and a face shown from the card as testlab-face-top-1280.png and testlab-face-front-{1280,375}.png, and the Mesh choice (H4g) as testlab-mesh-fine-{1280,375}.png and testlab-mesh-fine-page-{1280,375}.png, and Check the mesh (H4h, with H4i's line away from sharp spots) as testlab-meshcheck-{1280,375}.png and testlab-meshcheck-page-{1280,375}.png, Fine's result shown (H4j) as testlab-meshcheck-fine-{1280,375}.png and testlab-meshcheck-fine-page-{1280,375}.png, and the view turned to the amber dot as testlab-meshcheck-away-{1280,375}.png, and the biggest pull that sets the safety factor (H4q) as testlab-pull-{1280,375}.png, and the scope line (TV3) as testlab-scope-{1280,375}.png with the guide it opens as testlab-scope-guide-{1280,375}.png.
 import { readFileSync, writeFileSync } from "node:fs";
 import assert from "node:assert/strict";
@@ -229,21 +229,42 @@ async function onlyTheAnswer(page) {
 }
 
 /**
- * Ben (19 Nov): each dot over the result has its own legend line, in the dot's own colour and naming it (the one red
- * "Biggest stress and bend" left the violet dot unexplained); the lines wholly on screen.
+ * Ben (19 Nov): each dot over the result has its own line, naming it, with one round swatch in the dot's own colour. The
+ * lines are in the key by the part (view-scale.ts), once, with what red means against what the material can take, since a
+ * beginner reads red as danger on any part. The key is wholly in the view and clear of its button bar, Undo and Redo and
+ * a phone's open sheet, and takes no presses.
  */
 async function dotsExplained(page) {
-  const lines = await page.locator("#viewport .overlay-legend li").evaluateAll((lis) => lis.map((li) => {
-    const r = li.getBoundingClientRect();
-    const before = getComputedStyle(li, "::before");
-    return { words: li.textContent, severity: li.dataset.severity, colour: getComputedStyle(li).color, inside: r.left >= 0 && r.right <= innerWidth && r.top >= 0 && r.bottom <= innerHeight, swatch: before.content !== "none" ? `${before.borderRadius} ${before.backgroundColor}` : "none" };
-  }));
-  assert.deepEqual(lines.map((l) => [l.words, l.severity]), [["Red dot: biggest stress", "error"], ["Violet dot: biggest bend", "info"]]);
-  assert.notEqual(lines[0].colour, lines[1].colour, "each line in its own dot's colour");
-  assert.ok(lines.every((l) => l.inside), JSON.stringify(lines));
-  // One mark per line (UI review R3c follow-up): the key's swatch is round like the dot it stands for, in the line's colour,
-  // and the words carry no dot of their own (they once began "● ", which showed as a square then a dot).
-  for (const l of lines) assert.equal(l.swatch, `50% ${l.colour}`, `${l.words}: one round swatch in its own colour ${JSON.stringify(l)}`);
+  const key = await page.evaluate(() => {
+    const box = document.querySelector("#viewport .testlab-scale");
+    const r = box.getBoundingClientRect();
+    const v = document.getElementById("viewport").getBoundingClientRect();
+    const seen = (e) => e !== null && e.getClientRects().length > 0 && getComputedStyle(e).visibility !== "hidden";
+    const over = [...document.querySelectorAll("#view-controls, #undo, #redo, #history, #viewport .view-cube, #properties, #browser")].filter(seen).filter((e) => {
+      const o = e.getBoundingClientRect();
+      return o.width > 0 && o.height > 0 && o.left < r.right - 0.5 && r.left < o.right - 0.5 && o.top < r.bottom - 0.5 && r.top < o.bottom - 0.5;
+    }).map((e) => e.id || e.className);
+    const sheet = document.querySelector(".testlab-results-red");
+    return {
+      lines: [...box.querySelectorAll("li")].map((li) => {
+        const before = getComputedStyle(li, "::before");
+        return { words: li.textContent, severity: li.dataset.severity, round: before.borderRadius, colour: before.backgroundColor };
+      }),
+      listed: [...document.querySelectorAll("#viewport .overlay-legend li")].map((li) => li.textContent),
+      ends: box.querySelector(".testlab-scale-row").textContent,
+      means: [box.querySelector(".testlab-scale-means"), sheet].filter(seen).map((e) => e.textContent),
+      inside: r.left >= v.left && r.right <= v.right && r.top >= v.top && r.bottom <= v.bottom,
+      over,
+      presses: getComputedStyle(box).pointerEvents,
+    };
+  });
+  assert.deepEqual(key.lines.map((l) => [l.words, l.severity, l.round]), [["Red dot: biggest stress", "error", "50%"], ["Violet dot: biggest bend", "info", "50%"]]);
+  assert.notEqual(key.lines[0].colour, key.lines[1].colour, "each swatch in its own dot's colour");
+  assert.deepEqual(key.listed, [], "said once: not in the view's own legend too");
+  assert.match(key.ends, /^0[\d.,]+ MPa$/);
+  assert.equal(key.means.length, 1, `what red means, said once in sight: ${JSON.stringify(key)}`);
+  assert.match(key.means[0], /^(Red is|The reddest spot is) .*\d MPa/);
+  assert.ok(key.inside && key.over.length === 0 && key.presses === "none", JSON.stringify(key));
 }
 
 /**
@@ -508,9 +529,9 @@ try {
     const jumped = await page.evaluate(() => window.fissionTest.camera());
     assert.ok(degrees(jumped, before) < 0.5, `under reduced motion the view is at the front at once (${degrees(jumped, before).toFixed(1)}° off)`);
     await page.emulateMedia({ reducedMotion: "no-preference" });
-    // Colour by Bend: the legend runs 0 mm to the biggest bend.
+    // Colour by Bend: the key runs 0 to the biggest bend.
     await page.click("[data-testlab-by=bend]");
-    await until(page, () => /^0 mm.* mm$/.test(document.querySelector(".testlab-results-legend")?.textContent ?? ""), null, "the bend's legend");
+    await until(page, () => /^0[\d.]+ mm$/.test(document.querySelector("#viewport .testlab-scale-row")?.textContent ?? ""), null, "the bend's key");
     assert.equal(await page.getAttribute("[data-testlab-by=bend]", "aria-pressed"), "true");
     assert.ok((await page.getAttribute("[data-colour-map]", "data-colour-map")) !== null);
 

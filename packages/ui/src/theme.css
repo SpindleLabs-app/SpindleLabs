@@ -29,6 +29,7 @@
   --look-space-4: 16px;
   --look-target: 36px;
   --look-target-touch: 44px;
+  --view-cover: 0px; /* how much of a view its phone sheet covers; the viewer sets it on the view (cover.ts) */
   --look-float: var(--shade-21-27-38-096);
   --look-float-raised: var(--shade-29-37-51-098);
   --look-field: var(--page);

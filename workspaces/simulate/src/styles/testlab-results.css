@@ -53,8 +53,11 @@
 .testlab-results .testlab-results-by { display: grid; grid-template-columns: 1fr 1fr; gap: 2px; margin: var(--look-space-3) 0 0; padding: 3px; border: 1px solid var(--look-edge); border-radius: var(--look-radius-m); background: var(--surface); }
 .testlab-results .testlab-results-by button:not(#none) { min-height: 32px; margin: 0; border-color: transparent; background: transparent; box-shadow: none; color: var(--text-dim); }
 .testlab-results .testlab-results-by button[aria-pressed="true"]:not(#none) { border-color: var(--look-accent); background: var(--look-active-fill); color: var(--look-accent-text); font-weight: 600; }
-.testlab-results .testlab-results-legend { display: flex; align-items: center; gap: var(--look-space-1); margin: var(--look-space-2) 0 0; font-size: 13px; }
-.testlab-results .testlab-results-bar { flex: 1; height: 10px; border-radius: 5px; border: 1px solid var(--look-edge); }
+/* What red means, on a phone only: a wide screen says it in the key by the part (testlab-scale.css). */
+.testlab-results .testlab-results-red { display: none; margin: var(--look-space-1) 0 0; font-size: 13px; line-height: 1.45; }
+@media (max-width: 640px) {
+  .testlab-results .testlab-results-red { display: block; }
+}
 .testlab-results .testlab-results-how { margin: var(--look-space-2) 0 0; font-size: 13px; color: var(--text-dim); }
 /* A face named on the card is a button that turns the view to it (Ben, 19 Nov): a chip inside the sentence, big enough
    for a finger (28 px tall), a target mark before the name; one the design no longer has is struck through and dim. */

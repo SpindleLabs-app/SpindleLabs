@@ -13,7 +13,7 @@ import type { AnalysisOverlay, DisplayMesh, HeatLimits, HeatTest, HeatTestResult
 import { temperatureSign } from "@fission/core";
 import { changeOf, temperatureWords } from "./temperatures.ts";
 import { foldFor } from "./fold.ts";
-import { bentMesh, boxDiagonal, figure, FROM_CHECK, scaleColour, STALE_SUMMARY, vertexColours } from "./run.ts";
+import { bentMesh, boxDiagonal, figure, FROM_CHECK, STALE_SUMMARY, vertexColours } from "./run.ts";
 import { coolerWords, groupName, heaterWords, heldWords, type HeatMesh, type HeatStudy } from "./heat-study.ts";
 
 export { temperatureWords } from "./temperatures.ts";
@@ -187,11 +187,11 @@ export function surfaceAt(r: HeatResult, at: readonly number[]): [number, number
   return [p[best], p[best + 1], p[best + 2]];
 }
 
-/** The two dots over the coloured part, each its own legend line in its colour: red at the hottest, violet at the coldest. */
+/** The two dots over the coloured part, each its own line in the key by the part (view-scale.ts) in its colour: red at the hottest, violet at the coldest. */
 export function heatOverlays(r: HeatResult, unit: TemperatureUnit): AnalysisOverlay[] {
   return [
-    { id: HOTTEST_OVERLAY, label: "Red dot: hottest", detail: `The red dot is the hottest place: ${temperatureWords(r.answer.hottest, unit)}.`, marks: [], places: [{ severity: "error", point: surfaceAt(r, r.answer.hottestAt) }] },
-    { id: COLDEST_OVERLAY, label: "Violet dot: coldest", detail: `The violet dot is the coldest place: ${temperatureWords(r.answer.coldest, unit)}.`, marks: [], places: [{ severity: "info", point: surfaceAt(r, r.answer.coldestAt) }] },
+    { id: HOTTEST_OVERLAY, ownKey: true, label: "Red dot: hottest", detail: `The red dot is the hottest place: ${temperatureWords(r.answer.hottest, unit)}.`, marks: [], places: [{ severity: "error", point: surfaceAt(r, r.answer.hottestAt) }] },
+    { id: COLDEST_OVERLAY, ownKey: true, label: "Violet dot: coldest", detail: `The violet dot is the coldest place: ${temperatureWords(r.answer.coldest, unit)}.`, marks: [], places: [{ severity: "info", point: surfaceAt(r, r.answer.coldestAt) }] },
   ];
 }
 
@@ -484,11 +484,6 @@ export function heatResultSection(doc: Document, r: HeatResult, stale: boolean, 
   foot.append(copied);
   card.append(foot);
   box.append(card);
-  const legend = el("div", "testlab-results-legend");
-  const bar = el("span", "testlab-results-bar");
-  bar.style.background = `linear-gradient(to right, ${[0, 0.25, 0.5, 0.75, 1].map((t) => `rgb(${scaleColour(t).map((c) => Math.round(c * 255)).join(", ")})`).join(", ")})`;
-  legend.append(el("span", undefined, temperatureWords(r.answer.coldest, unit)), bar, el("span", undefined, temperatureWords(r.answer.hottest, unit)));
-  box.append(legend);
   const how = foldFor(doc, r, "How it was worked out", "testlab-results-how");
   const facts = el("dl", "testlab-results-facts");
   facts.append(el("dt", undefined, "Biggest heat flow"), el("dd", undefined, `${figure(r.answer.maxFlux)} W/m² through the material, where it is most crowded`));

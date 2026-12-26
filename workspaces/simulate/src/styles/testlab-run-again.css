@@ -1,0 +1,5 @@
+/* TestLab's Run once the last result is old (page.ts placeRun): kept in sight at the panel's bottom edge, with what
+   changed over it, while the set-up and the old result scroll under it. Tokens only. */
+.testlab-run-again { position: sticky; bottom: -16px; z-index: 1; margin: var(--look-space-3) -16px -16px; padding: var(--look-space-2) 16px 16px; border-top: 1px solid var(--line); background: var(--surface); }
+@media (max-width: 640px) { .testlab-run-again { margin-inline: calc(-1 * var(--look-space-3)); padding-inline: var(--look-space-3); } }
+.testlab-run-again .testlab-page-state { margin: 0 0 var(--look-space-1); font-weight: 600; }

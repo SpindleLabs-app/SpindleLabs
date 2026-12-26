@@ -1,0 +1,26 @@
+/* TestLab's key by the coloured part (view-scale.ts): the scale, what red means, the dots and how to read a spot, in the
+   view's lower left above its button bar. Tokens only. It takes no presses: a drag or a tap on it reaches the part. */
+.testlab-scale { position: absolute; left: 12px; bottom: 68px; box-sizing: border-box; width: 272px; max-width: calc(100% - 24px); margin: 0; padding: 10px 12px; pointer-events: none; font-size: 13px; line-height: 1.4; color: var(--text-body); background: var(--look-float); border: 1px solid var(--look-edge); border-radius: var(--look-radius-m); box-shadow: var(--look-top-light), var(--look-shadow-1); }
+.testlab-scale .testlab-scale-row { display: flex; align-items: center; gap: var(--look-space-1); font-weight: 600; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.testlab-scale .testlab-scale-bar { flex: 1; min-width: 40px; height: 10px; border-radius: 5px; border: 1px solid var(--look-edge); }
+.testlab-scale .testlab-scale-means { margin: 6px 0 0; }
+.testlab-scale .testlab-scale-dots { display: flex; flex-direction: column; gap: 2px; margin: 8px 0 0; padding: 0; list-style: none; }
+.testlab-scale .testlab-scale-dot { display: flex; align-items: center; gap: 8px; }
+.testlab-scale .testlab-scale-dot::before { content: ""; flex: none; box-sizing: border-box; width: 11px; height: 11px; border: 1px solid var(--text-dim); border-radius: 50%; background: var(--text-info); }
+.testlab-scale .testlab-scale-dot[data-severity="error"]::before { background: var(--danger); }
+.testlab-scale .testlab-scale-dot[data-severity="warning"]::before { background: var(--warn); }
+.testlab-scale .testlab-scale-notes { margin: 6px 0 0; color: var(--text-dim); }
+/* A phone: clear of Undo, Redo and History, docked at the right. */
+@media (max-width: 640px) {
+  .testlab-scale { left: 8px; bottom: 112px; width: auto; max-width: min(300px, calc(100% - 76px)); padding: 8px 10px; } /* over the button bar's two rows */
+  .testlab-scale :is(.testlab-scale-means, .testlab-scale-drawn) { display: none; } /* the sheet says what red means */
+  /* The sheet open: only the scale and the dots, just above it. */
+  .testlab-scale:is([data-view-cover] > .testlab-scale) { bottom: calc(var(--view-cover) + 8px); max-width: calc(100% - 180px); padding: 6px 10px; }
+  .testlab-scale:is([data-view-cover] > .testlab-scale) .testlab-scale-notes { display: none; }
+  .testlab-scale:is([data-view-cover] > .testlab-scale) .testlab-scale-dots { gap: 0; margin-top: 2px; }
+}
+/* A phone held sideways: no room for sentences over the part. */
+@media (max-height: 500px) {
+  .testlab-scale { padding: 6px 10px; }
+  .testlab-scale :is(.testlab-scale-means, .testlab-scale-notes) { display: none; }
+}
