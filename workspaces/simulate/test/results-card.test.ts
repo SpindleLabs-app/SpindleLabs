@@ -4,7 +4,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { materialLibrary, type StableId, type StressTestResult } from "@fission/core";
 import { FROM_CHECK } from "../src/run.ts";
-import { BEND_OVERLAY, cardLines, fineResultOf, limitWords, pushedWords, RESULT_OVERLAY, resultOf, resultOverlays, resultSection, summaryText, THIN_WORDS, verdictWords, type RunSetUp } from "../src/results.ts";
+import { BEND_OVERLAY, cardLimitWords, cardLines, fineResultOf, limitWords, LIMITS_WORDS, meansWords, pushedWords, REST_WORDS, RESULT_OVERLAY, resultOf, resultOverlays, resultSection, SCOPE_LINK, shareWords, summaryText, THIN_WORDS, verdictWords, type RunSetUp } from "../src/results.ts";
 import { SUGGESTS } from "./shape-words.ts";
 import { loadWords, type Load } from "../src/study.ts";
 import type { RunRecord } from "../src/test-file.ts";
@@ -74,7 +74,7 @@ test("Ben's run: 'Would break', where it is pushed and held, the material, and w
   assert.equal(card.querySelector(".testlab-results-verdict")!.getAttribute("data-band"), "fails");
   assert.equal(card.querySelector(".testlab-results-factor-value")!.textContent, "0.182");
   assert.doesNotMatch(card.textContent!, /192|8\.03/);
-  assert.match(card.textContent!, /It would start to break at about 1,780 N\./);
+  assert.equal(card.querySelector(".testlab-results-limit")!.textContent, "It would start to break at about 1,780 N, about 18% of this load.");
   const how = box.querySelector("details.testlab-results-how")!;
   assert.match(how.textContent!, /Worked out as if the part stayed in one piece: it would break before these loads are reached, so the bend and stress below are bigger than a real part would show\./);
   assert.match(how.textContent!, /Biggest bend8\.03 mm/);
@@ -120,7 +120,7 @@ test("a part that holds shows its biggest bend on the card, and no past-breaking
   const card = box.querySelector(".testlab-results-card")!;
   assert.match(card.textContent!, /Bends at most 0\.002 mm\./);
   // 3.5 × 9,800 = 34,300 N.
-  assert.match(card.textContent!, /It could take about 34,300 N before it starts to break\./);
+  assert.equal(card.querySelector(".testlab-results-limit")!.textContent, "It could take about 34,300 N before it starts to break: about 3.5 times this load.");
   assert.doesNotMatch(box.textContent!, /as if the part stayed in one piece/);
 });
 
@@ -267,4 +267,77 @@ test("walls too thin for the mesh: said right after the safety factor on the car
   assert.equal(resultSection(doc, sheet(5), "stress", false, () => {}).querySelector(".testlab-thin"), null);
   assert.ok(!summaryText(sheet(5)).includes(THIN_WORDS));
   assert.doesNotMatch(THIN_WORDS, SUGGESTS);
+});
+
+test("hand-worked: the share of the load it breaks at, in plain words that never promise more than the factor", () => {
+  // 0.36 is 1.08 thirds: a third, said low. 0.35 / 0.333 = 1.05. 0.182 is 0.91 of a fifth (a fifth would promise more
+  // than it takes) and 1.82 tenths, so it is said as a percentage, rounded down.
+  const cases: [number, string][] = [
+    [0.36, "about a third of"], [0.5, "about half of"], [0.25, "about a quarter of"], [0.2, "about a fifth of"], [0.1, "about a tenth of"],
+    [0.67, "about two thirds of"], [0.75, "about three quarters of"], [0.9, "about nine tenths of"],
+    [0.182, "about 18% of"], [0.0579, "about 5% of"], [0.0099, "less than a hundredth of"], [0.95, "just under"], [0.999, "just under"],
+  ];
+  for (const [f, words] of cases) assert.equal(shareWords(f), words, String(f));
+  // Every named share is at most 3% over the factor and at most a tenth under it; every percentage at or under it.
+  const named: Record<string, number> = { "a tenth": 0.1, "a fifth": 0.2, "a quarter": 0.25, "a third": 1 / 3, half: 0.5, "two thirds": 2 / 3, "three quarters": 0.75, "nine tenths": 0.9 };
+  for (let f = 0.01; f < 0.95; f += 0.0007) {
+    const words = /^about (.*) of$/.exec(shareWords(f))![1];
+    const said = words.endsWith("%") ? parseFloat(words) / 100 : named[words];
+    assert.ok(said !== undefined && said <= f * (words.endsWith("%") ? 1 + 1e-9 : 1.0315), `${f}: ${words}`);
+  }
+});
+
+test("hand-worked: what the safety factor means, said once and honestly at every band", () => {
+  const says = (sf: number | null, material = pla, loads = [load({ amount: 5, unit: "kg" })]) => {
+    const r = resultOf(answer(sf, sf === null ? 0 : 35 / sf, 1), material, { ...bens, loads });
+    return [meansWords(r), cardLimitWords(r)];
+  };
+  const two = [load({}), load({ id: "load-2", amount: 3, direction: "+x" as const })];
+  // Under 1: 5 × 0.36 = 1.8 kg, a third of it.
+  assert.deepEqual(says(0.36), [null, "It would start to break at about 1.8 kg, about a third of this load."]);
+  assert.deepEqual(says(0.97, steel), [null, "It would start to bend for good at about 4.85 kg, just under this load."]);
+  assert.deepEqual(says(0.36, pla, two), [null, "It would start to break at about a third of these loads."]);
+  // Just over 1: little to spare. 5 × 1.02 = 5.1 kg.
+  assert.deepEqual(says(1.02), ["It holds, but with little to spare: a weaker print or a bigger load could make it break.", "It could take about 5.1 kg before it starts to break: about 1.02 times this load."]);
+  assert.deepEqual(says(1.001, steel), ["It holds, but with little to spare: a weaker piece of the material or a bigger load could make it bend for good.", "It could take about 5 kg before it starts to bend for good: about this load and no more."]);
+  assert.equal(says(1, pla, two)[1], "It could take about these loads, and no more, before it starts to break.");
+  // With room: 5 × 72 = 360 kg, 72 times it.
+  assert.deepEqual(says(72), [null, "It could take about 360 kg before it starts to break: about 72 times this load."]);
+  assert.deepEqual(says(3, pla, two), [null, "It could take about 3 times these loads before it starts to break."]);
+  assert.deepEqual(says(5000), [null, "It could take over 1,000 times these loads before it starts to break."]);
+  assert.deepEqual(says(null), ["Nothing in the part is stressed by these loads, so there is no safety factor to give.", null]);
+  // Never a promise, never the estimate as a fact, never a change of shape.
+  for (const sf of [0.05, 0.36, 0.97, 1, 1.02, 1.9, 2, 72, 5000, null]) for (const w of says(sf)) if (w !== null) {
+    assert.doesNotMatch(w, SUGGESTS);
+    assert.doesNotMatch(w, /\bsafe\b|stronger than it needs|strong enough/i);
+  }
+});
+
+test("the card's order: verdict, thin walls, what it means, the load it takes, the bend, resting, the limits once, then Details and the buttons", () => {
+  const doc = new Window().document as unknown as Document;
+  // Held by two faces and pushed down, factor 1.5: every line but the thin walls' shows.
+  const r = resultOf(answer(1.5, 23.3, 0.3), pla, { body: "Shelf", held: [face("A"), face("B")], loads: [load({})] });
+  const card = resultSection(doc, r, "stress", false, () => {}).querySelector(".testlab-results-card")!;
+  assert.deepEqual([...card.children].map((e) => e.className), ["testlab-results-head", "testlab-results-means", "testlab-results-limit", "testlab-results-bend", "testlab-rest", "testlab-results-scope", "fold testlab-results-details", "testlab-results-foot"]);
+  assert.equal(card.querySelector(".testlab-rest")!.textContent, REST_WORDS);
+  assert.equal(card.querySelector(".testlab-results-scope")!.textContent, `${LIMITS_WORDS} ${SCOPE_LINK}`);
+  // "An estimate, not a promise" is on the card once, in sight.
+  assert.equal(card.textContent!.split("An estimate, not a promise").length - 1, 1);
+  // The set-up and the sum wait in the fold; nothing that warns does.
+  const fold = card.querySelector<HTMLDetailsElement>("details.testlab-results-details")!;
+  assert.equal(fold.open, false);
+  assert.equal(fold.querySelector("summary > span")!.textContent, "Details");
+  assert.ok(fold.querySelector(".testlab-results-setup") && fold.querySelector(".testlab-results-sum"));
+  assert.equal(fold.querySelector(".testlab-rest, .testlab-thin, .testlab-results-scope, .testlab-results-means"), null);
+});
+
+test("a fold stays as the person left it when the panel is drawn again, for that result only", () => {
+  const doc = new Window().document as unknown as Document;
+  const r = resultOf(answer(3.5, 10, 0.002), pla, bens);
+  const draw = (x: typeof r) => resultSection(doc, x, "stress", false, () => {}).querySelector<HTMLDetailsElement>("details.testlab-results-details")!;
+  const first = draw(r);
+  first.open = true;
+  first.dispatchEvent(new (doc.defaultView as unknown as { Event: typeof Event }).Event("toggle"));
+  assert.equal(draw(r).open, true, "still open after Stress or Bend is pressed");
+  assert.equal(draw(resultOf(answer(3.5, 10, 0.002), pla, bens)).open, false, "a new run starts shut");
 });
