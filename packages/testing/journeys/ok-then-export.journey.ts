@@ -7,7 +7,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { ActionRegistry } from "@fission/core";
-import { DOWNLOAD_STL, insertMove, insertPreset, NO_MOVE, partDocument, registerDesignActions, setCombineShown, type DesignDocument } from "@fission/design";
+import { DOWNLOAD_STL, insertCombine, insertMove, insertPreset, NO_MOVE, partDocument, registerDesignActions, setCombineShown, type DesignDocument } from "@fission/design";
 import { registerMeshActions } from "../../../workspaces/design/src/mesh-export.ts";
 import { app, kernel } from "./design-app.ts";
 
@@ -21,12 +21,12 @@ function start(): DesignDocument {
   return insertMove(b.doc, [`body:${b.id}`], { ...NO_MOVE, x: 4, y: -1, z: -1 }).doc;
 }
 
-async function opened(): Promise<App> {
+async function opened(design = start()): Promise<App> {
   // The workspace's own events (properties-reveal) are made with the page's Event, which in a browser is the global one.
   const actions = new ActionRegistry();
   registerDesignActions(actions, (bytes, name) => void saved.push({ name, bytes: bytes.slice() }), async () => {});
   registerMeshActions(actions, (bytes, name) => void saved.push({ name, bytes: bytes.slice() }));
-  const a = await app(start(), undefined, { actions });
+  const a = await app(design, undefined, { actions });
   (globalThis as { Event: unknown }).Event = a.window.Event;
   return a;
 }
@@ -161,3 +161,67 @@ for (const edit of [true, false])
     else assert.doesNotMatch(note, /design changed/);
     await a.close();
   });
+
+// Private bug-reports #107 (26 Dec 2026): Design left while the bodies an OK made were still being built. The build ends
+// off screen and is not drawn, and an export checked its bodies against the ones drawn before it: the new body was "not
+// shown", so no file came, and nothing was said, not even back in Design; a body cut in two gave a file with half of it. The file must come, whole, while Design is away.
+// (An Extrude's OK, Export and away: press-pairs.journey.ts.)
+for (const format of ["stl", "3mf"] as const)
+  test(`bug-reports #107: a size that cuts Box 1 in two, Export ${format.toUpperCase()}, then straight to another workspace: the whole file comes, and its words are there on coming back`, async () => {
+    saved.length = 0;
+    // Box 1, 5 · 4 · 2, less Box 2's x 4..6 over all its depth and height: one piece, x 0..4. Made 10 wide it is two,
+    // x 0..4 and 6..10, each 4 · 4 · 2 = 32 mm³. The second is a new body, with no number until the build is taken in.
+    const b = insertPreset(partDocument("box", 5, 4, 2), "box", 2, 6, 4);
+    const moved = insertMove(b.doc, [`body:${b.id}`], { ...NO_MOVE, x: 4, y: -1, z: -1 }).doc;
+    const a = await opened(insertCombine(moved, "body:feature-1", [`body:${b.id}`], "cut").doc);
+    assert.ok(Math.abs(a.volume() - 32) < 1e-6, `one piece at the start: ${a.volume()}`);
+    a.selection.set([body("body:feature-1")]);
+    await a.settle();
+    a.hold(); // a slow kernel: nothing is built until Design is left
+    const width = a.$("#width") as HTMLInputElement;
+    width.value = "10";
+    for (const e of ["input", "change"]) width.dispatchEvent(new a.window.Event(e, { bubbles: true }) as never);
+    if (format === "stl") void a.command({ op: "export_stl" });
+    else a.$("#export-choice-3mf")!.click();
+    a.sleep();
+    await a.release();
+    assert.equal(a.doc().timeline.features[0].intent.parameters.width, 10);
+    assert.equal(saved.length, 1, "a file is saved while Design is away");
+    if (format === "stl") assert.ok(Math.abs(stlVolume(saved[0].bytes) - 64) < 1e-3, `volume ${stlVolume(saved[0].bytes)}`);
+    await a.away(); // back in Design
+    assert.match(a.$("#action-note")?.textContent ?? "", new RegExp(`^Exported .*\\.${format}\\.`), "said on coming back");
+    assert.equal(a.$("#solid-badge")!.hidden, false, "with the file's check");
+    assert.ok(Math.abs(a.volume() - 64) < 1e-6, `drawn: ${a.volume()}`);
+    await a.close();
+  });
+
+test("bug-reports #107: an export that can't be made while Design is away says so on coming back", async () => {
+  saved.length = 0;
+  const a = await opened();
+  const call = kernel.call;
+  const check = heldCheck();
+  try {
+    a.$("#export-choice-3mf")!.click();
+    await check.reached;
+    a.sleep();
+    check.go();
+    // The file itself fails: the saver throws, as a browser out of space does.
+    const push = saved.push;
+    saved.push = () => {
+      throw new Error("The disk is full.");
+    };
+    try {
+      await a.settle();
+    } finally {
+      saved.push = push;
+    }
+  } finally {
+    check.back();
+  }
+  assert.equal(kernel.call, call);
+  assert.equal(saved.length, 0);
+  await a.away();
+  await a.settle();
+  assert.match(a.$("#action-note")?.textContent ?? "", /The disk is full\./);
+  await a.close();
+});

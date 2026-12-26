@@ -1470,10 +1470,24 @@ function mount(ctx: WorkspaceContext): MountedWorkspace {
   async function exportReady(verb: string): Promise<boolean> {
     if (exportWaits(verb)) return false;
     if (await builtNow()) return !exportWaits(verb); // a tool opened while it waited
-    if (shown) panel.showActionNote(stillRebuilding(verb), true, true);
+    sayOnScreen(() => panel.showActionNote(stillRebuilding(verb), true, true));
     return false;
   }
 
+  /** What an action has to say that came while Design was off screen, for when it is back. */
+  let sayWhenBack: (() => void) | null = null;
+  /** `words`, an action's words and marks in Design's panel: now, or once Design is back on screen (a file that could not be made was never said, private bug-reports #107). */
+  function sayOnScreen(words: () => void) {
+    if (shown) words();
+    else if (!putAway) sayWhenBack = words;
+  }
+  /** Design is back, its bodies drawn (drawing them takes a passing note away): what was kept is said. */
+  function sayKept() {
+    if (!shown || sayWhenBack === null) return;
+    const words = sayWhenBack;
+    sayWhenBack = null;
+    words();
+  }
   /** `runAction` as a press's work: over once the action has the design as it was in its turn (`read`), not once its file is written. */
   function actionRead(id: string, targets: () => readonly Selected[], note?: () => string): Promise<void> {
     return new Promise((read) => void runAction(id, targets, note, read).finally(read));
@@ -1491,7 +1505,9 @@ function mount(ctx: WorkspaceContext): MountedWorkspace {
     }
     // Design's own runs know the bodies drawn (actions.ts, DesignRun: the precision overlay marks only those that warned);
     // the shell's context stays the prototype, so its getters (the project, the graph) read live as ever.
-    const run: DesignRun = Object.assign(Object.create(ctx) as WorkspaceContext, { scene: lastScene, failed: failedNow });
+    // An export reads the bodies as built (`builtScene`), which are not drawn yet when Design was left while they were made:
+    // checked against the ones drawn before them, the new body was "not shown" and the file was lost (private bug-reports #107).
+    const run: DesignRun = Object.assign(Object.create(ctx) as WorkspaceContext, { scene: verb !== undefined ? builtScene : lastScene, failed: failedNow });
     // The project and its file's name as they are now: what is pressed next must not reach a file still being made
     // (private bug-reports #76, M1-9: the right shape saved under the next project's name).
     const [project, fileName] = [{ ...ctx.project, workspaces: { ...ctx.project.workspaces } }, ctx.fileName?.() ?? null];
@@ -1499,21 +1515,23 @@ function mount(ctx: WorkspaceContext): MountedWorkspace {
     const working = action.run(targets, run);
     read();
     const outcome = await working;
-    // The design changed while the file was made and checked (seconds, on a big part): the file is the design at the press, so its card
-    // and marks are not put on the new shape, and the note says so (private bug-reports #66, D1-1).
-    const since = verb !== undefined && project.workspaces.design !== ctx.project.workspaces.design && (outcome.solid !== undefined || !outcome.bad);
-    if (outcome.solid && shown && !since) {
-      solidCard.show(outcome.solid, (outcome as DesignOutcome).notes);
-      solidFor = ctx.project.workspaces.design as DesignDocument | undefined;
-    } else if (verb !== undefined && shown && (since || solidFor !== undefined)) {
-      // An export whose check could not run (or that saved nothing): the last export's card is not about this file, so
-      // it must not go on saying "Checked solid" under the note that the check could not run (SL #764 item 3).
-      solidCard.hide();
-      ctx.viewport.clearOverlay(SOLID_OVERLAY);
-      solidFor = undefined;
-    }
     const mild = (outcome as DesignOutcome).mild === true;
-    if (shown) panel.showActionNote([outcome.message, note, since ? CHANGED_WHILE_EXPORTING : ""].filter(Boolean).join(" "), outcome.bad || since, !outcome.bad && !since, mild || (since && !outcome.bad));
+    sayOnScreen(() => {
+      // The design changed while the file was made and checked (seconds, on a big part): the file is the design at the press, so its card
+      // and marks are not put on the new shape, and the note says so (private bug-reports #66, D1-1).
+      const since = verb !== undefined && project.workspaces.design !== ctx.project.workspaces.design && (outcome.solid !== undefined || !outcome.bad);
+      if (outcome.solid && !since) {
+        solidCard.show(outcome.solid, (outcome as DesignOutcome).notes);
+        solidFor = ctx.project.workspaces.design as DesignDocument | undefined;
+      } else if (verb !== undefined && (since || solidFor !== undefined)) {
+        // An export whose check could not run (or that saved nothing): the last export's card is not about this file, so
+        // it must not go on saying "Checked solid" under the note that the check could not run (SL #764 item 3).
+        solidCard.hide();
+        ctx.viewport.clearOverlay(SOLID_OVERLAY);
+        solidFor = undefined;
+      }
+      panel.showActionNote([outcome.message, note, since ? CHANGED_WHILE_EXPORTING : ""].filter(Boolean).join(" "), outcome.bad || since, !outcome.bad && !since, mild || (since && !outcome.bad));
+    });
     if (verb !== undefined && (!outcome.bad || mild)) firstPath.exported(); // Start here's last step: a file saved
   }
 
@@ -1624,6 +1642,7 @@ function mount(ctx: WorkspaceContext): MountedWorkspace {
     buildTimes.record(build, timing.times());
     rebuiltMs = performance.now() - started;
     builtFor = doc;
+    builtScene = joinBodies(drawn, build);
     builtBodies = new Set(Object.keys(build.bodies));
     slowNow = new Set(Object.keys(build.results).filter((id) => { const r = build.results[id]; return r.status === "failed" && r.cause === "timed-out"; }));
     stoppedNow = new Set(Object.keys(build.results).filter((id) => { const r = build.results[id]; return r.status === "failed" && r.cause === "stopped"; }));
@@ -1636,7 +1655,7 @@ function mount(ctx: WorkspaceContext): MountedWorkspace {
     // A part whose body a later Combine used up did not fail (part-failure.ts).
     const failure = partFailure(doc.timeline.features, feature, build);
     const followed = takenInDoc(doc, build);
-    return { scene: joinBodies(drawn, build), results: build.results, warnings: warningsOf(doc, build, followed), failure, followed };
+    return { scene: builtScene, results: build.results, warnings: warningsOf(doc, build, followed), failure, followed };
   }
   /**
    * The rebuild's warnings in timeline order: an extrude built from its kept
@@ -2141,6 +2160,8 @@ function mount(ctx: WorkspaceContext): MountedWorkspace {
   let failedNow: ReadonlySet<string> = new Set();
   /** The design `failedNow` was last worked out for (the same design with its points followed counts, `takeIn`): an export reads nothing until it is the design as it is now (`builtNow`). */
   let builtFor: DesignDocument | null = null;
+  /** The bodies the rebuild of `builtFor` shows, drawn or not (`lastScene` stays behind while Design is off screen): what an export takes. */
+  let builtScene: Scene | null = null;
   /** The bodies the rebuild of `builtFor` made: a paste copies only these (SL #820 B-4). */
   let builtBodies: ReadonlySet<string> = new Set();
   /** show() calls not yet ended, and who waits for the last to end (`builtNow`). */
@@ -2737,19 +2758,20 @@ function mount(ctx: WorkspaceContext): MountedWorkspace {
     try {
       const { current, value } = await build(doc);
       if (!current) return;
+      // Points pinned to a face's edges (26f) where this rebuild found them, taken into the edit's own undo step (the
+      // typing in a box still one step): drawn there, and held there should their edge go. An edit's settling has
+      // followed them already, so this takes in a file opened with its points elsewhere (or an edit whose settling
+      // failed). Not while an undo or redo is putting a snapshot back (it was taken in when that step was made), nor
+      // once the design has changed again.
+      // Off screen too: a Combine's new piece has no number until then, so a file made meanwhile was without it (private bug-reports #107).
+      const taken = !putAway && value.followed !== doc && designDoc() === doc && !ctx.history.restoring() && !fromOutside.has(doc);
+      if (taken) takeIn(doc, value.followed);
       if (!shown) return void (missed = true);
       missed = false;
       const { scene, failure } = value;
       // The app's own rebuild has the bodies now: a sketch's live ones (batch 4b) give way, asked again if still ahead.
       sketchLive = null;
       sketchLiveAsked = null;
-      // Points pinned to a face's edges (26f) where this rebuild found them, taken into the edit's own undo step (the
-      // typing in a box still one step): drawn there, and held there should their edge go. An edit's settling has
-      // followed them already, so this takes in a file opened with its points elsewhere (or an edit whose settling
-      // failed). Not while an undo or redo is putting a snapshot back (it was taken in when that step was made), nor
-      // once the design has changed again.
-      const taken = value.followed !== doc && designDoc() === doc && !ctx.history.restoring() && !fromOutside.has(doc);
-      if (taken) takeIn(doc, value.followed);
       // The rows were drawn before the rebuild said what failed: a failed item has no Body row. Nor had a Combine's new
       // piece its number then (numberPieces, in what was just taken in): 35f4, Fusion check F2's Body 3 had no row.
       if (taken || !sameIds(rowsFailed, failedNow)) drawBrowser(taken ? value.followed : doc);
@@ -8793,11 +8815,12 @@ function mount(ctx: WorkspaceContext): MountedWorkspace {
       if (missed) {
         const back = whenBack;
         whenBack = null;
-        if (back === null) return void show(designDoc(), shape);
-        return void presses.press(() => show(designDoc(), shape).then(presses.within(back)), { opens: true });
+        if (back === null) return void show(designDoc(), shape).then(sayKept);
+        return void presses.press(() => show(designDoc(), shape).then(sayKept).then(presses.within(back)), { opens: true });
       }
       showSelection();
       markStale();
+      sayKept();
     },
     unmount() {
       putAway = true;
