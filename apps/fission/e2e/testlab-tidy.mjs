@@ -6,8 +6,8 @@
 //   "10 N square into the face on 1 face".
 // - R3c: the view's legend reads as a key: "Held here" and "Load 1" side by side on one line, each after a swatch in
 //   its own colour (the colour its faces are marked in).
-// - R3f: PLA chosen, Made of shows one line of numbers; which way a print's numbers are, its notes and their sources
-//   wait under "More about PLA", shut. On a phone Made of stays under a third of the screen.
+// - R3f: PLA chosen, Material shows one line of numbers; which way a print's numbers are, its notes and their sources
+//   wait under "More about PLA", shut. On a phone Material stays under a third of the screen.
 // - R3b: two faces tapped 0.3 s apart are both held, and the first tapped again 0.8 s later is let go (the review saw
 //   such a second tap ignored); in the situation guide's pick step two faces 0.8 s apart are both held.
 // - R3g: the situation guide asks the material first, as the set-up by hand does.
@@ -143,13 +143,14 @@ const bodiesCard = (page) =>
       const range = document.createRange();
       range.selectNodeContents(label.lastChild);
       const name = range.getBoundingClientRect();
-      return { radioLeft: radio.left, radioWidth: radio.width, labelLeft: label.getBoundingClientRect().left, radioRight: radio.right, nameLeft: name.left, text: label.textContent.trim() };
+      const swatch = li.querySelector(".testlab-bodies-swatch").getBoundingClientRect();
+      return { swatchLeft: swatch.left, swatchRight: swatch.right, swatchWidth: swatch.width, radioLeft: radio.left, radioWidth: radio.width, labelLeft: label.getBoundingClientRect().left, radioRight: radio.right, nameLeft: name.left, text: label.textContent.trim() };
     });
     return { list: shown(list), card: shown(card), rows };
   });
 
 async function setUp(width) {
-  // One body: no card. Then a load before any face, the key, Made of, and quick taps.
+  // One body: no card. Then a load before any face, the key, Material, and quick taps.
   const { context, page, tap } = await newPage(width, ONE);
   await until(page, () => document.querySelector("[data-testlab=situation-skip]") !== null, null, "What is it for? offered");
   const one = await bodiesCard(page);
@@ -174,7 +175,7 @@ async function setUp(width) {
   assert.equal(made.summary, "More about PLA");
   assert.equal(made.open, false, "More about PLA starts shut");
   assert.equal(made.layersShown, false, "the layers' words wait under More about");
-  if (tap) assert.ok(made.height < made.screen / 3, `Made of under a third of the phone's screen ${JSON.stringify(made)}`);
+  if (tap) assert.ok(made.height < made.screen / 3, `Material under a third of the phone's screen ${JSON.stringify(made)}`);
   await shot(page, "made", width);
 
   // R3e: a load before any face says so in words.
@@ -234,7 +235,9 @@ async function twoBodies(width) {
   // The radio its own size at the row's start (with the row's width it sat in the middle), the name just after it.
   for (const r of two.rows) {
     assert.ok(r.radioWidth <= 24 && r.radioLeft - r.labelLeft <= 8, `the radio at the start of ${r.text}'s row ${JSON.stringify(r)}`);
-    assert.ok(r.nameLeft - r.radioRight >= 0 && r.nameLeft - r.radioRight <= 16, `the radio beside ${r.text} ${JSON.stringify(r)}`);
+    // Its colour's swatch between the two, each just after the one before.
+    assert.ok(r.swatchLeft - r.radioRight >= 0 && r.swatchLeft - r.radioRight <= 16 && r.swatchWidth >= 8, `the swatch beside the radio of ${r.text} ${JSON.stringify(r)}`);
+    assert.ok(r.nameLeft - r.swatchRight >= 0 && r.nameLeft - r.swatchRight <= 16, `the name beside its swatch ${r.text} ${JSON.stringify(r)}`);
   }
   await shot(page, "two-bodies", width);
   await context.close();
@@ -270,7 +273,7 @@ async function guideMaterialFirst(width) {
 try {
   for (const width of [1280, 375]) {
     const how = width <= 640 ? "375 px with taps" : "1280 px";
-    await check(`${how}: one body, no card; a load before its face in words; the key side by side; Made of short; quick taps all held`, () => setUp(width));
+    await check(`${how}: one body, no card; a load before its face in words; the key side by side; Material short; quick taps all held`, () => setUp(width));
     await check(`${how}: two bodies listed, each radio beside its name`, () => twoBodies(width));
     await check(`${how}: the situation guide asks the material first; quick taps held there too`, () => guideMaterialFirst(width));
   }

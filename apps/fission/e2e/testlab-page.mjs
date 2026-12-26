@@ -36,7 +36,7 @@ import assert from "node:assert/strict";
 import { preview } from "vite";
 import { launch, listenErrors } from "./browser.mjs";
 import { openPanel, chooseShape, closePanels, startWithBox } from "./start.mjs";
-import { openStep, setStored, stepsFollow } from "./testlab-step.mjs";
+import { openMore, setStored, setUpMyself, stepsFollow } from "./testlab-step.mjs";
 import { pinProperties } from "./properties.mjs";
 
 const PORT = 4637;
@@ -142,7 +142,7 @@ async function hintShows(page, words, shot, faces = true) {
 
 /** Holds the front face, adds a 5 kg load on the top, all by clicks or taps on the body. */
 async function setUpStudy(page, tap) {
-  await until(page, () => document.querySelector("section[aria-label='TestLab study'] h2")?.textContent === "Study 1: static stress", null, "Study 1 set up");
+  await setUpMyself(page, tap);
   await press(page, "[data-testlab=pick-held]", tap);
   if (tap) await page.waitForTimeout(300); // the sheet sliding away, the part moving down into the room it leaves
   await hintShows(page, "Tap the faces to hold. Tap a held face to let it go.", "testlab-hint");
@@ -162,7 +162,7 @@ async function setUpStudy(page, tap) {
   // T2: what it is made of, asked once; PLA across its layers: the lower of 2160 and 2370 MPa, and 35 MPa (the maker's sheet).
   assert.match(await status(page), /Choose what the part is made of\./);
   // The common materials (10 Dec 2026): 23 in three groups; one chosen shows its own numbers, wholly on screen.
-  await page.selectOption(".testlab-page select[name=material]", "pa6-cf"); // on a phone this opens Made of first
+  await page.selectOption(".testlab-page select[name=material]", "pa6-cf"); // on a phone this opens Material first
   const groups = await page.locator(".testlab-page select[name=material] optgroup").evaluateAll((gs) => gs.map((g) => [g.label, g.children.length]));
   assert.deepEqual(groups, [["3D printing filaments", 15], ["Metals", 7], ["Plastic sheet", 1]]);
   // PA6-CF across the layers: min(2170, 2240) = 2,170 MPa and 48 MPa (its maker's sheet); 1.09 g/cm³.
@@ -173,7 +173,7 @@ async function setUpStudy(page, tap) {
     const b = d.getBoundingClientRect();
     return { left: b.left, right: b.right, width: innerWidth, spill: d.scrollWidth - d.clientWidth };
   });
-  assert.ok(spill.left >= 0 && spill.right <= spill.width && spill.spill <= 0, `Made of on screen: ${JSON.stringify(spill)}`);
+  assert.ok(spill.left >= 0 && spill.right <= spill.width && spill.spill <= 0, `Material on screen: ${JSON.stringify(spill)}`);
   // The longest name in the choice never widens the page (it did, to 1,335 px at 1280, before the choice's width: 100%).
   const wide = await page.evaluate(() => document.documentElement.scrollWidth);
   assert.ok(wide <= page.viewportSize().width, `the page is ${wide} px wide with every material in the choice`);
@@ -609,7 +609,7 @@ try {
       for (const w of [verdict, ...lines]) assert.doesNotMatch(w, /\b(fillets?|round(ed|ing|s)?|chamfers?|radius|thick(er|en)|reshape|add(ing)?|change it|try)\b/i);
       assert.equal(await page.locator(".testlab-meshcheck a").count(), 0, "no link in the check");
       assert.equal(await page.locator(".testlab-results-factor-value").textContent(), factor, "the Run's result stays as it was");
-      await openStep(page, "mesh"); // on a phone, the set-up's steps (H5g3)
+      await openMore(page);
       assert.equal(await page.locator("select[name=mesh]").inputValue(), "normal");
       if (shots) await page.locator(".testlab-meshcheck").screenshot({ path: `${shots}/testlab-meshcheck-${width}.png` });
       if (shots) await page.screenshot({ path: `${shots}/testlab-meshcheck-page-${width}.png` });

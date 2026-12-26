@@ -12,7 +12,7 @@ import assert from "node:assert/strict";
 import { preview } from "vite";
 import { launch, listenErrors } from "./browser.mjs";
 import { openPanel, pressUntil, startWithBox } from "./start.mjs";
-import { stepsFollow } from "./testlab-step.mjs";
+import { asksWhatFor, setUpMyself, stepsFollow } from "./testlab-step.mjs";
 import { screenOf } from "./view-point.mjs";
 
 const PORT = 4657;
@@ -100,9 +100,9 @@ for (const width of [1280, 375]) {
     const { context, page, tap } = await newPage("?testlab&heat&test-hooks", width);
     await startWithBox(page, tap);
     await toTestLab(page);
-    await until(page, () => document.querySelector("section[aria-label='TestLab study'] h2")?.textContent === "Study 1: static stress", null, "Study 1 set up");
+    await asksWhatFor(page);
     await press(page, "[data-testlab=kind-heat]", tap);
-    await until(page, () => /^Heat study \d+: heat$/.test(document.querySelector("section[aria-label='TestLab study'] h2")?.textContent ?? ""), null, "the heat study");
+    await setUpMyself(page, tap, "Heat test");
     await openPanel(page, "properties", tap);
     await page.selectOption(".testlab-page select[name=heat-material]", "pla");
     await press(page, "[data-testlab=add-held]", tap);

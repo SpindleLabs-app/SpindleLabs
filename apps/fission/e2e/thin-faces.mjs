@@ -13,7 +13,7 @@ import assert from "node:assert/strict";
 import { launch } from "./browser.mjs";
 import { preview } from "vite";
 import { openPanel, sheetsClearFor } from "./start.mjs";
-import { stepsFollow } from "./testlab-step.mjs";
+import { setUpMyself, stepsFollow } from "./testlab-step.mjs";
 import { screenOf } from "./view-point.mjs";
 
 const PORT = 4991;
@@ -73,7 +73,7 @@ async function hit(page, s, tap) {
 /** TestLab picking the holds, the part seen from Home. */
 async function pickingHolds(page, tap) {
   await page.evaluate(() => (location.hash = "#simulate"));
-  await until(page, () => document.querySelector("section[aria-label='TestLab study'] h2")?.textContent === "Study 1: static stress", null, "Study 1 set up");
+  await setUpMyself(page, tap);
   await openPanel(page, "properties", tap);
   if (tap) await page.tap("[data-testlab=pick-held]");
   else await page.click("[data-testlab=pick-held]");

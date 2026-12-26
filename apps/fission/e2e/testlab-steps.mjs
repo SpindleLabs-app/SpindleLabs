@@ -1,10 +1,10 @@
 // Browser check of the phone set-up as numbered steps (TestLab H5g3, behind ?testlab), in a real Chromium on the real
 // kernel, with taps on two phones: 375 × 667 and 393 × 852.
-// - A 40 × 20 × 10 mm block. The Properties sheet shows the stress set-up as 1 Made of, 2 What holds it, 3 What pushes,
-//   4 Mesh, 5 Run, one open at a time: Made of first (nothing chosen yet), the others one line each.
+// - A 40 × 20 × 10 mm block. The Properties sheet shows the stress set-up as 1 Material, 2 Held in place, 3 Pushed,
+//   4 Run, one open at a time: Material first (nothing chosen yet), the others one line each.
 // - PLA chosen: step 1 stays open and gets its tick. Next opens step 2; Pick faces to hold puts the sheet away, a tap
 //   holds the front face; the sheet again: step 2 still open, "1 face held" once closed.
-// - Step 3: Add load, a tap pushes the top; step 5: Run on the real kernel, the result card under the steps (in sight
+// - Step 3: Add load, a tap pushes the top; step 4: Run on the real kernel, the result card under the steps (in sight
 //   whichever step is open, as the status is).
 // - Every heading tapped shut: the whole set-up one line a step.
 // - The sheet never covers the bottom bar (undo, redo, the view's buttons, the timeline), and nothing runs off the side.
@@ -123,7 +123,7 @@ async function stepsOnPhone(width, height) {
   await openPanel(page, "properties", true);
   await page.tap("[data-testlab=situation-skip]");
   await until(page, () => document.querySelector(".testlab-steps") !== null, null, "the steps");
-  assert.deepEqual(await steps(page), ["1 Made of: OPEN", "2 What holds it: No face held yet", "3 What pushes: No load yet", "4 Mesh ✓: Normal", "5 Run: 3 things to set up first"]);
+  assert.deepEqual(await steps(page), ["1 Material: OPEN", "2 Held in place: No face held yet", "3 Pushed: No load yet", "4 Run: 3 things to set up first"]);
   // The headings are big enough for a finger.
   const small = await page.evaluate(() => [...document.querySelectorAll(".testlab-step-head")].filter((b) => b.getBoundingClientRect().height < 44).length);
   assert.equal(small, 0, "every step heading at least 44 px tall");
@@ -133,7 +133,7 @@ async function stepsOnPhone(width, height) {
 
   await page.selectOption(".testlab-steps select[name=material]", "pla");
   await until(page, () => document.querySelector(".testlab-steps > li[data-step=made]")?.dataset.done === "true", null, "PLA chosen, step 1 ticked");
-  assert.equal((await steps(page))[0], "1 Made of ✓: OPEN", "step 1 stays open once chosen");
+  assert.equal((await steps(page))[0], "1 Material ✓: OPEN", "step 1 stays open once chosen");
   await page.tap("[data-testlab=step-next]");
   await until(page, () => document.querySelector(".testlab-steps > li[data-open=true]")?.dataset.step === "held", null, "Next opens step 2");
   await page.waitForTimeout(300);
@@ -147,7 +147,7 @@ async function stepsOnPhone(width, height) {
   await tapOn(page, [20, 0, 5]);
   await openPanel(page, "properties", true);
   await until(page, () => [...document.querySelectorAll(".testlab-page-held .testlab-page-faces li:not(.testlab-page-none)")].map((li) => li.querySelector("span")?.textContent).join() === "Front face", null, "the front face held");
-  assert.equal((await steps(page))[1], "2 What holds it ✓: OPEN", "step 2 still open while picking");
+  assert.equal((await steps(page))[1], "2 Held in place ✓: OPEN", "step 2 still open while picking");
   await shot(page, "held", width, "step 2 open with the front face held");
   await page.tap("[data-testlab=pick-held]"); // Done picking
 
@@ -174,16 +174,16 @@ async function stepsOnPhone(width, height) {
   }
   await opening;
   assert.equal(await panelLooking(), null, "no look-up under way once openStep is back");
-  assert.equal((await steps(page))[1], "2 What holds it ✓: 1 face held");
+  assert.equal((await steps(page))[1], "2 Held in place ✓: 1 face held");
   await page.tap("[data-testlab=add-load]");
   await tapOn(page, [20, 10, 10]);
   await openPanel(page, "properties", true);
   await until(page, () => [...document.querySelectorAll(".testlab-page-load .testlab-page-faces li:not(.testlab-page-none)")].map((li) => li.querySelector("span")?.textContent).join() === "Top face", null, "the top pushed");
   await page.tap("[data-testlab=pick-load]"); // Done picking
 
-  // Step 5: Run on the real kernel; the card in the Run step.
+  // Step 4: Run on the real kernel; the card in the Run step.
   await openStep(page, "run");
-  assert.deepEqual((await steps(page)).slice(0, 4), ["1 Made of ✓: PLA", "2 What holds it ✓: 1 face held", "3 What pushes ✓: 1 load on 1 face", "4 Mesh ✓: Normal"]);
+  assert.deepEqual((await steps(page)).slice(0, 3), ["1 Material ✓: PLA", "2 Held in place ✓: 1 face held", "3 Pushed ✓: 1 load on 1 face"]);
   await page.tap("[data-testlab=run]");
   await until(page, () => document.querySelector(".testlab-steps ~ .testlab-results .testlab-results-card") !== null, null, "the result under the steps", 120000);
   await openPanel(page, "properties", true);
@@ -193,13 +193,13 @@ async function stepsOnPhone(width, height) {
   // Every step shut: the set-up one line a step.
   await page.tap("[data-testlab=step-run]");
   await until(page, () => document.querySelector(".testlab-steps > li[data-open=true]") === null, null, "all shut");
-  assert.deepEqual(await steps(page), ["1 Made of ✓: PLA", "2 What holds it ✓: 1 face held", "3 What pushes ✓: 1 load on 1 face", "4 Mesh ✓: Normal", "5 Run ✓: Up to date"]);
+  assert.deepEqual(await steps(page), ["1 Material ✓: PLA", "2 Held in place ✓: 1 face held", "3 Pushed ✓: 1 load on 1 face", "4 Run ✓: Up to date"]);
   await shot(page, "closed", width, "all steps shut");
   await context.close();
 }
 
 try {
-  await check("375 × 667 taps: the set-up as five numbered steps, one open, Run on the real kernel, the bottom bar clear", () => stepsOnPhone(375, 667));
+  await check("375 × 667 taps: the set-up as four numbered steps, one open, Run on the real kernel, the bottom bar clear", () => stepsOnPhone(375, 667));
   await check("393 × 852 taps: the same", () => stepsOnPhone(393, 852));
   assert.deepEqual(errors, []);
 } finally {

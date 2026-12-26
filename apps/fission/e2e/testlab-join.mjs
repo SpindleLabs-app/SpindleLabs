@@ -13,7 +13,7 @@ import assert from "node:assert/strict";
 import { preview } from "vite";
 import { launch, listenErrors } from "./browser.mjs";
 import { openPanel } from "./start.mjs";
-import { stepsFollow } from "./testlab-step.mjs";
+import { setUpMyself, stepsFollow } from "./testlab-step.mjs";
 import { screenOf } from "./view-point.mjs";
 
 const PORT = 4639;
@@ -106,7 +106,7 @@ async function joinAndRun(width) {
   await until(page, () => document.querySelector(".testlab-page-body")?.textContent === "Joined for this test: Body 1 and Body 2. The design isn't changed.", null, "the joined words");
   assert.equal(await page.locator(".testlab-page-bodies li[data-joined=true]").count(), 2);
   // Body 1's front held, Body 2's top pushed (10 N square into it, the starting load: down), steel.
-  await inProperties(page, tap);
+  await setUpMyself(page, tap, "Strength test", "Joined for this test");
   await page.selectOption(".testlab-page select[name=material]", "steel-a36");
   await press(page, "[data-testlab=pick-held]", tap);
   await at(page, [25, 0, 5], tap); // on a phone above the open sheet (UI review R2c)
@@ -137,7 +137,7 @@ async function joinAndRun(width) {
   await until(page, () => document.body.dataset.activeWorkspace === "simulate", null, "TestLab shown");
   await inBrowser(page, tap);
   await press(page, "[data-testlab=unjoin]", tap);
-  await until(page, () => document.querySelector(".testlab-page-body")?.textContent === "Testing Body 1 from Design.", null, "Body 1 alone");
+  await until(page, () => document.querySelector(".testlab-page-body")?.textContent === "Testing Body 1", null, "Body 1 alone");
   assert.match(await status(page), /Took Top face of Body 2 off: it is on a body no longer tested\./);
   await context.close();
 }

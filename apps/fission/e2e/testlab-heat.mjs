@@ -36,7 +36,7 @@ import { preview } from "vite";
 import { launch, listenErrors } from "./browser.mjs";
 import { pinProperties } from "./properties.mjs";
 import { closePanels, openPanel, pressUntil, startWithBox } from "./start.mjs";
-import { openStep, scrollToShow, stepsFollow } from "./testlab-step.mjs";
+import { asksWhatFor, openMore, scrollToShow, setUpMyself, stepsFollow } from "./testlab-step.mjs";
 import { screenOf } from "./view-point.mjs";
 
 const PORT = 4641;
@@ -143,9 +143,9 @@ async function fitsInside(page, selector, what) {
 
 /** Heat, PLA, the bottom held at 80 °C, the top in still air at 20 °C, all by clicks or taps. */
 async function setUpHeat(page, tap, width) {
-  await until(page, () => document.querySelector("section[aria-label='TestLab study'] h2")?.textContent === "Study 1: static stress", null, "Study 1 set up");
+  await asksWhatFor(page);
   await press(page, "[data-testlab=kind-heat]", tap);
-  await until(page, () => /^Heat study \d+: heat$/.test(document.querySelector("section[aria-label='TestLab study'] h2")?.textContent ?? ""), null, "the heat study");
+  await setUpMyself(page, tap, "Heat test");
   await openPanel(page, "properties", tap);
   await page.selectOption(".testlab-page select[name=heat-material]", "pla");
   await until(page, () => /Lets heat through at 0\.182 W\/\(m·K\)\./.test(document.querySelector(".testlab-page-material")?.textContent ?? ""), null, "PLA's conductivity");
@@ -249,7 +249,7 @@ for (const width of [1280, 375]) {
     assert.equal(await page.locator(".testlab-heat-extreme[data-which=coldest] .testlab-heat-extreme-value").textContent(), "58.7 °C");
     assert.match(await page.locator(".testlab-heat-results .testlab-results-how").textContent(), /A fine mesh of [\d,]+ tetrahedra \(ten points each\) with [\d,]+ points, about 4\.99 mm apart/);
     await openPanel(page, "properties", tap);
-    await openStep(page, "mesh"); // on a phone, the set-up's steps (H5g3)
+    await openMore(page);
     await scrollToShow(page, ".testlab-heat-mesh");
     if (shots) await page.screenshot({ path: `${shots}/testlab-heat-mesh-${width}.png` });
     await fits(page, "fine result");
@@ -401,9 +401,9 @@ for (const width of [1280, 375]) {
     const { context, page, tap } = await newPage("?testlab&heat&test-hooks", width);
     await startWithBox(page, tap);
     await toTestLab(page);
-    await until(page, () => document.querySelector("section[aria-label='TestLab study'] h2")?.textContent === "Study 1: static stress", null, "Study 1 set up");
+    await asksWhatFor(page);
     await press(page, "[data-testlab=kind-heat]", tap);
-    await until(page, () => /^Heat study \d+: heat$/.test(document.querySelector("section[aria-label='TestLab study'] h2")?.textContent ?? ""), null, "the heat study");
+    await setUpMyself(page, tap, "Heat test");
     await openPanel(page, "properties", tap);
     await page.selectOption(".testlab-page select[name=heat-material]", "pla");
     await press(page, "[data-testlab=add-held]", tap);
@@ -525,7 +525,7 @@ await check("without ?heat there is no Strength or Heat choice", async () => {
   const { context, page, tap } = await newPage("?testlab&test-hooks");
   await startWithBox(page, tap);
   await toTestLab(page);
-  await until(page, () => document.querySelector("section[aria-label='TestLab study'] h2")?.textContent === "Study 1: static stress", null, "Study 1 set up");
+  await asksWhatFor(page);
   assert.equal(await page.locator("[data-testlab=kind-heat]").count(), 0);
   await context.close();
 });
