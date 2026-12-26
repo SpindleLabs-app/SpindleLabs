@@ -26,6 +26,8 @@ import { isClosed, modelOutline, openWords, shoelace } from "../../../packages/t
 import { TOUCHING_CURVES as TOUCHING } from "../../../workspaces/design/src/sketch.ts";
 import { gridSnapOn, startWithBox, pickPlane, PROFILE_READY } from "./start.mjs";
 
+/** The panel's words for why an outline is open: a loose end is "the outline has a gap" (where it is, the kernel's own checks hold). */
+const said = (outline) => openWords(outline).replace(/^the end at \(.*\) is not joined to another line or arc$/, "the outline has a gap");
 const server = await preview({ preview: { port: 4196, strictPort: true }, logLevel: "error" });
 const url = "http://localhost:4196/";
 const browser = await launch();
@@ -146,8 +148,8 @@ function expected(m, sketchLabel = "Create sketch") {
     const outline = modelOutline(m.lines, m.circles);
     if (isClosed(outline)) status = { exact: `${words}, a closed outline.` };
     // The kernel's reason, or (two curves named: crossing, touching, too close) the app's plain words (beginner play-test 2026-10-28).
-    else if (outline.kind === "not a profile") status = { prefix: `${words}, not closed: ${openWords(outline)}`, or: `${words}, not closed: ${TOUCHING}.` };
-    else status = { exact: `${words}, not closed: ${openWords(outline)}.` };
+    else if (outline.kind === "not a profile") status = { prefix: `${words}, not closed: ${said(outline)}`, or: `${words}, not closed: ${TOUCHING}.` };
+    else status = { exact: `${words}, not closed: ${said(outline)}.` };
   }
   const shown = pointsOf(m);
   if (m.pending) shown.add(key(m.pending));
