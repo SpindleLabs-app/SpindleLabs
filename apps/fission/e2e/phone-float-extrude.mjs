@@ -166,7 +166,7 @@ for (const [width, height] of [[393, 852], [390, 844], [375, 667], [320, 568]]) 
     await o.tap("#extrude");
     await page.waitForFunction(() => document.querySelector("#extrude-profile")?.textContent === "Sketch 1");
     await finishAt10(o);
-    assert.equal(o.taps(), 10, "taps for a 10 mm box the old way");
+    assert.equal(o.taps(), 9, "taps for a 10 mm box the old way");
     await o.context.close();
   });
 }

@@ -191,3 +191,20 @@ test("the hint moves clear of the box typed in: up over it, or under it with no 
   assert.equal(at(300, rect(210, 330, 80, 40)), "300px");
   assert.equal(at(300, rect(300, 300, 80, 40)), "300px");
 });
+
+test("the typed boxes stop 8 px short of the open Properties panel, and go on to the view's edge once it is folded", () => {
+  // The panel's left edge is at 972, so 964 is as far as they go. Placed at 900 they are drawn from 918 to 1104, 140 px
+  // over it: left 900 - 140 = 760. Folded, 1104 is well inside the 1280 px view.
+  const { host, draw } = setup(0, 0, 1280, 720);
+  const panel = document.createElement("aside");
+  panel.id = "properties";
+  panel.getBoundingClientRect = () => rect(972, 112, 300, 400) as DOMRect;
+  document.body.append(panel);
+  const boxes = typedBoxes(host, { locks: () => {}, enter: () => {}, escape: () => {} });
+  draw(boxes.element, 18, 14, 186, 52);
+  boxes.show(["length", "angle"], {}, 900, 300);
+  assert.equal(boxes.element.style.left, "760px");
+  panel.dataset.folded = "true";
+  boxes.show(["length", "angle"], {}, 900, 300);
+  assert.equal(boxes.element.style.left, "900px");
+});

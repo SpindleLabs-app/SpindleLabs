@@ -19,6 +19,8 @@
 .extrude label.extrude-flip:has(input:checked) { background: var(--look-active-fill); border-color: var(--look-accent); color: var(--look-accent-text); }
 .extrude label.extrude-flip:has(input:focus-visible) { outline: 2px solid var(--look-accent); outline-offset: 2px; }
 .extrude label.extrude-flip input:not(#none) { position: absolute; inset: 0; width: 100%; height: 100%; min-height: 0; margin: 0; opacity: 0; cursor: pointer; }
+/* Edit feature's preview words come and go as sizes are typed, up to two lines: their room is kept, so OK never jumps. */
+.extrude:is(#feature-edit) .tool-message { min-height: 37px; }
 /* The face it stops at, under Ends. */
 .extrude .extrude-face:not(#none) { min-height: 40px; }
 .extrude .extrude-face:not([data-wait], #none) { color: var(--look-accent-text); }
@@ -32,6 +34,7 @@
 }
 /* A phone's sheet opens low: the distance first, then what the extrude does. */
 @media (max-width: 640px) {
+  .extrude:is(#feature-edit) .tool-message { min-height: 0; }
   .extrude:is(#extrude-panel) > :is(h2, .extrude-distance-row) { order: -2; }
   .extrude:is(#extrude-panel) > :is(.operation-pictures, .extrude-bodies) { order: -1; }
 }

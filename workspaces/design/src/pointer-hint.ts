@@ -73,6 +73,12 @@ export function keepInside(el: HTMLElement, host: HTMLElement, floor = Infinity,
   if (dy !== 0) el.style.top = `${parseFloat(el.style.top) + dy}px`;
 }
 
+/** The open Properties panel floats over the view's right side: 8 px short of its left edge is as far as anything at the pointer goes. */
+export function panelWall(host: HTMLElement): number {
+  const panel = host.ownerDocument.querySelector("#properties:not([data-folded])")?.getBoundingClientRect();
+  return panel !== undefined && panel.width > 0 && panel.left > host.getBoundingClientRect().left ? panel.left - 8 : Infinity;
+}
+
 /** Moves `el` straight up clear of `others` where it lies over one (down under it when there is no room above), so the box typed in is always seen. */
 export function keepClear(el: HTMLElement, host: HTMLElement, others: Iterable<Element>): void {
   const GAP = 6;
@@ -102,10 +108,7 @@ export function pointerHint(host: HTMLElement): PointerHint {
       el.hidden = false;
       el.style.left = `${Math.round(x)}px`;
       el.style.top = `${Math.round(y)}px`;
-      // The open Properties panel floats over the view's right side: its left edge is as far as the hint goes.
-      const panel = host.ownerDocument.querySelector("#properties:not([data-folded])")?.getBoundingClientRect();
-      const over = panel !== undefined && panel.width > 0 && panel.left > host.getBoundingClientRect().left ? panel.left - 8 : Infinity;
-      keepInside(el, host, Infinity, over);
+      keepInside(el, host, Infinity, panelWall(host));
       keepClear(el, host, host.querySelectorAll(".typed-entry:not([hidden])"));
     },
     hide() {
