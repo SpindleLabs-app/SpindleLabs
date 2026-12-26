@@ -1,0 +1,2 @@
+Quick presses, 52306349039492: 1 kind(s) of failure
+failure: export | model 3 move-cancel extrude-ok export-3mf away: export | fast: Extrude Sketch 2 (at 3) | slow: Extrude Sketch 2 (at 3) | replay: npm run presses -w @fission/testing -- row "model 3 move-cancel extrude-ok export-3mf away"
