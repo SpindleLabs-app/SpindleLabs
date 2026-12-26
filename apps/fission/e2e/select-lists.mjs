@@ -17,7 +17,9 @@ import assert from "node:assert/strict";
 import { preview } from "vite";
 import { assertNoErrors, launch, watchErrors } from "./browser.mjs";
 import { openSlice } from "./slice-page-lib.mjs";
-import { startWithBox } from "./start.mjs";
+import { pinProperties } from "./properties.mjs";
+import { gridSnapOn, openPanel, pickPlane, startWithBox, switchTo } from "./start.mjs";
+import { clickPlane, TOP } from "./sketch-screen.mjs";
 
 const server = await preview({ preview: { port: 4199, strictPort: true }, logLevel: "error" });
 const url = "http://localhost:4199/";
@@ -120,6 +122,85 @@ for (const [width, tap] of [[1280, false], [375, true]]) {
     }
   });
 }
+
+// Ben, 26 Dec 2026: TestLab's Material and Mesh were the browser's raw grey boxes beside Design's styled ones. Every list
+// in every lab takes the base look (packages/ui theme.css), in every theme, off and focused too; so do tick boxes.
+const LOOK = ["appearance", "backgroundColor", "backgroundImage", "borderTopColor", "borderTopWidth", "borderRadius", "color", "fontFamily", "fontSize", "minHeight", "paddingLeft", "paddingRight"];
+/** Each select that shows, by id or class, as [name, its look]; the ones on the drawing and over the preview are small on purpose. */
+const looks = (page) =>
+  page.$$eval("select", (ss, props) => ss.filter((s) => s.getClientRects().length > 0 && !s.disabled && !s.matches(".fit-tag, #print-preview-speed, .fission-planted")).map((s) => [s.id || s.name || s.className || s.parentElement.textContent.slice(0, 30), JSON.stringify(props.map((p) => getComputedStyle(s)[p]))]), LOOK);
+/** A closed 40 × 30 rectangle, which LaserLab lists with its Cut, Score or Engrave list. Drawn at desktop width: sketching on a phone is checked elsewhere. */
+async function sketchForLaser(page, size) {
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await page.evaluate(() => (location.hash = "#design"));
+  await page.waitForFunction(() => document.body.dataset.activeWorkspace === "design");
+  await page.click("#create-sketch");
+  await pickPlane(page, "XY", false);
+  await page.waitForFunction(() => document.querySelector("#viewport").dataset.sketching === "true");
+  await gridSnapOn(page);
+  await page.click("#sketch-tool-rectangle");
+  for (const p of [[0, 0], [40, 30]]) await clickPlane(page, p, TOP);
+  await page.waitForFunction(() => document.querySelector("#sketch-status")?.textContent === "4 lines, a closed outline.");
+  await page.click("#finish-sketch");
+  await page.waitForFunction(() => document.querySelector("#viewport").dataset.sketching !== "true");
+  await page.setViewportSize(size);
+}
+const LABS = [["design", null], ["simulate", ".testlab-page select"], ["slice", ".slice-page select"], ["laser", ".laser-page select"]];
+for (const [width, tap] of [[1280, false], [768, true], [375, true]])
+  for (const theme of width === 768 ? ["dark"] : ["dark", "light", "custom"]) {
+    await check(`${width} px, ${theme}: one look for every list in DesignLab, TestLab, SliceLab and LaserLab`, async () => {
+      const context = await browser.newContext({ viewport: { width, height: tap ? 740 : 800 }, hasTouch: tap, isMobile: tap });
+      watchErrors(context);
+      const page = await context.newPage();
+      try {
+        await page.addInitScript((t) => {
+          indexedDB.deleteDatabase("fission");
+          localStorage.setItem("spindlelabs-settings", JSON.stringify({ theme: t }));
+        }, theme);
+        await page.goto(`${url}?all-workspaces&testlab&heat&laser&test-hooks#design`);
+        await startWithBox(page, tap);
+        const seen = new Map();
+        for (const [lab, wait] of LABS) {
+          if (lab === "laser") await sketchForLaser(page, { width, height: tap ? 740 : 800 });
+          if (lab !== "design") await switchTo(page, lab, tap);
+          else {
+            await pinProperties(page); // the Shape list
+            await openPanel(page, "properties", tap);
+          }
+          if (wait) await page.locator(wait).first().waitFor({ state: "attached", timeout: 30000 });
+          if (lab !== "design" && (await page.locator(wait).evaluateAll((ss) => ss.every((s) => s.getClientRects().length === 0)))) await openPanel(page, lab === "laser" ? "browser" : "properties", tap);
+          await page.mouse.move(2, 2);
+          await page.evaluate(() => document.activeElement?.blur());
+          const found = await looks(page);
+          if (shots) await page.screenshot({ path: `${shots}/lists-${lab}-${width}-${theme}.png` });
+          assert.ok(found.length > 0, `${lab} shows a list to look at`);
+          for (const [name, look] of found) seen.set(`${lab}: ${name}`, look);
+        }
+        const kinds = [...new Set(seen.values())];
+        assert.equal(kinds.length, 1, `one look, not ${kinds.length}:\n${[...seen].map(([n, l]) => `${n} ${l}`).join("\n")}`);
+        const [appearance, background, image] = JSON.parse(kinds[0]);
+        assert.equal(appearance, "none", "never the browser's own box");
+        assert.notEqual(background, "rgba(0, 0, 0, 0)");
+        assert.match(image, /linear-gradient/, "its arrow drawn");
+        const height = await page.$eval("select:not([hidden])", (s) => parseFloat(getComputedStyle(s).minHeight));
+        assert.equal(height, tap ? 44 : 36);
+        // A raw list and a feature's own "background" both take the look; so does a tick box, and both show the focus.
+        const planted = await page.evaluate(() => {
+          const box = document.body.appendChild(document.createElement("div"));
+          box.innerHTML = '<select class="fission-planted" style=""><option>One</option></select><input type="checkbox" checked><input type="radio"><select disabled><option>Off</option></select>';
+          const [select, tick, radio, off] = box.children;
+          const look = [select, tick, radio].map((e) => getComputedStyle(e).appearance);
+          const border = [getComputedStyle(select).borderTopStyle, getComputedStyle(off).borderTopStyle];
+          const cursor = getComputedStyle(off).cursor;
+          box.remove();
+          return { look, border, cursor };
+        });
+        assert.deepEqual(planted, { look: ["none", "none", "none"], border: ["solid", "dashed"], cursor: "not-allowed" });
+      } finally {
+        await context.close();
+      }
+    });
+  }
 
 try {
   assertNoErrors();
