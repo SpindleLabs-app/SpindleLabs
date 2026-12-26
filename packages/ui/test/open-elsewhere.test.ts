@@ -36,6 +36,9 @@ test("the confirm button answers yes and closes; it has the focus", async () => 
   const answer = ask.ask("car.png", "a PNG image", "Image", "Design");
   assert.equal(ask.open, true);
   assert.equal(doc.getElementById("open-elsewhere-heading")!.textContent, "Open in Image?");
+  assert.equal(doc.getElementById("open-elsewhere-title")!.textContent, "Open in Image?", "the question is the pop-up's title");
+  assert.deepEqual([...dialog.querySelectorAll(".dialog-shell-foot button")].map((b) => b.id), ["open-elsewhere-cancel", "open-elsewhere-confirm"], "Cancel first, the main one last");
+  assert.ok(doc.getElementById("open-elsewhere-confirm")!.classList.contains("dialog-shell-main"));
   assert.equal(doc.activeElement?.id, "open-elsewhere-confirm");
   assert.equal(doc.getElementById("open-elsewhere-confirm")!.textContent, "Open in Image");
   (doc.getElementById("open-elsewhere-confirm") as HTMLButtonElement).click();

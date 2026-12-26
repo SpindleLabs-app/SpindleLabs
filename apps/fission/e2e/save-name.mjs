@@ -18,6 +18,7 @@ import { projectText } from "./saved-project.mjs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { launch, listenErrors } from "./browser.mjs";
+import { checkFrame } from "./dialog-frame.mjs";
 import { chooseFile, insertPreset, startWithBox } from "./start.mjs";
 import { preview } from "vite";
 
@@ -149,11 +150,12 @@ for (const [width, tap] of [[1280, false], [393, true]]) {
       assert.equal(await page.inputValue(".save-name input"), "Untitled");
       assert.equal(await page.textContent(".save-name .ext"), ".spindle");
       assert.equal(await page.evaluate(() => document.activeElement?.id), "save-name-input", "the name box has the focus");
-      // On the screen with a 16 px gutter, at most 40% of the height, 44 px buttons.
-      const b = await page.$eval(".save-name form", (f) => f.getBoundingClientRect().toJSON());
+      // On the screen with a 16 px gutter, at most 40% of the height, 40 px buttons, 44 to tap.
+      const b = await page.$eval("#save-name", (f) => f.getBoundingClientRect().toJSON());
       assert.ok(b.left >= 16 - 0.5 && b.right <= width - 16 + 0.5 && b.top >= 0, `fits: ${JSON.stringify(b)}`);
+      await checkFrame(page, "save-name");
       assert.ok(b.height <= 0.4 * (width < 700 ? 852 : 800), `box height ${b.height}`);
-      for (const h of await page.$$eval(".save-name button", (bs) => bs.map((x) => x.getBoundingClientRect().height))) assert.ok(h >= 44, `button ${h}px tall`);
+      for (const h of await page.$$eval(".save-name button", (bs) => bs.map((x) => x.getBoundingClientRect().height))) assert.ok(h >= (tap ? 44 : 40), `button ${h}px tall`);
       assert.ok((await page.$eval(".save-name input", (i) => parseFloat(getComputedStyle(i).fontSize))) >= 16, "16 px text, so iOS doesn't zoom");
       // Typing a name and saving downloads it.
       await page.fill(".save-name input", "Bracket v2");

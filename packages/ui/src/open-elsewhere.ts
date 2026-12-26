@@ -3,8 +3,8 @@
 // without a word). The shell asks when a file opened, dropped or pasted
 // belongs to a workspace not on screen: "Open in Image?" with Cancel and
 // Open in Image. Cancel, Escape or a click outside keep you where you were
-// and open nothing. Styles: src/styles/open-elsewhere.css.
-import { closeOnBackdrop } from "./backdrop.ts";
+// and open nothing. It is all the shared frame's look (dialog-shell.ts).
+import { dialogButton, dialogShell } from "./dialog-shell.ts";
 
 /** The words of the question: the heading and the line under it. */
 export function openElsewhereWords(fileName: string, kind: string, workspace: string, from: string | null): { heading: string; words: string; confirm: string } {
@@ -22,53 +22,29 @@ export interface OpenElsewhere {
   readonly open: boolean;
 }
 
-/** The question's modal dialog, appended to `doc`'s body (id `open-elsewhere`). */
+/** The question's pop-up (dialog-shell.ts), appended to `doc`'s body (id `open-elsewhere`). */
 export function openElsewhere(doc: Document): OpenElsewhere {
-  const dialog = doc.createElement("dialog");
-  dialog.id = "open-elsewhere";
-  dialog.className = "open-elsewhere";
-  dialog.setAttribute("aria-labelledby", "open-elsewhere-heading");
-  dialog.setAttribute("aria-describedby", "open-elsewhere-words");
-  const heading = doc.createElement("h2");
+  const shell = dialogShell(doc, { id: "open-elsewhere", title: "", className: "open-elsewhere", size: "question", leave: () => finish(false) });
+  shell.dialog.setAttribute("aria-describedby", "open-elsewhere-words");
+  const heading = doc.createElement("span");
   heading.id = "open-elsewhere-heading";
+  shell.title.append(heading);
   const words = doc.createElement("p");
   words.id = "open-elsewhere-words";
-  const actions = doc.createElement("div");
-  actions.className = "open-elsewhere-actions";
-  const cancel = doc.createElement("button");
-  cancel.type = "button";
-  cancel.id = "open-elsewhere-cancel";
-  cancel.textContent = "Cancel";
-  const go = doc.createElement("button");
-  go.type = "button";
-  go.id = "open-elsewhere-confirm";
-  actions.append(cancel, go);
-  dialog.append(heading, words, actions);
-  doc.body.append(dialog);
+  shell.body.append(words);
+  const cancel = dialogButton(doc, "Cancel", "plain", "open-elsewhere-cancel");
+  const go = dialogButton(doc, "", "main", "open-elsewhere-confirm");
+  shell.foot.append(cancel, go);
 
   let answer: ((yes: boolean) => void) | null = null;
   const finish = (yes: boolean) => {
     const a = answer;
     answer = null;
-    if (dialog.open) dialog.close();
+    shell.finish();
     a?.(yes);
   };
   cancel.addEventListener("click", () => finish(false));
   go.addEventListener("click", () => finish(true));
-  // Escape (the browser's cancel) and a click on the backdrop answer no.
-  dialog.addEventListener("cancel", (e) => {
-    e.preventDefault();
-    finish(false);
-  });
-  closeOnBackdrop(dialog, () => finish(false));
-  // The app's shortcuts listen on the document: keys pressed here stay here.
-  dialog.addEventListener("keydown", (e) => {
-    if (e.key === "Escape") {
-      e.preventDefault();
-      finish(false);
-    }
-    e.stopPropagation();
-  });
 
   return {
     ask(fileName, kind, workspace, from) {
@@ -77,13 +53,11 @@ export function openElsewhere(doc: Document): OpenElsewhere {
       heading.textContent = w.heading;
       words.textContent = w.words;
       go.textContent = w.confirm;
-      if (typeof dialog.showModal === "function") dialog.showModal();
-      else dialog.setAttribute("open", "");
-      go.focus();
+      shell.show(go);
       return new Promise<boolean>((resolve) => (answer = resolve));
     },
     get open() {
-      return dialog.open;
+      return shell.open;
     },
   };
 }
