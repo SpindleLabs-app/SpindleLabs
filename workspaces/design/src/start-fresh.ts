@@ -4,9 +4,9 @@
 // File ▾ > New (U0f2a, `entry`; the toolbar's Start fresh button it
 // replaces went with it); the dialog asks first, says what goes, and that
 // Undo brings it back until the page is reloaded or closed (the stored
-// project is the cleared one by then; real-use hunt B4). Styles: src/styles/start-fresh.css.
+// project is the cleared one by then; real-use hunt B4). The box is the shared frame (dialog-shell.ts).
 
-import { closeOnBackdrop } from "@fission/ui";
+import { dialogButton, dialogShell } from "@fission/ui";
 import type { FileEntry } from "@fission/core";
 import { DESIGN_VERSION, isSketchItem, type DesignDocument } from "./document.ts";
 
@@ -67,55 +67,25 @@ export const SKETCHING_TITLE = "New: finish or cancel the sketch first.";
  */
 export function startFresh(slot: HTMLElement, events: { current(): DesignDocument; ask(): void; confirm(): void }): StartFresh {
   const document = slot.ownerDocument;
-  const dialog = document.createElement("dialog");
-  dialog.id = "start-fresh-dialog";
-  // Styled by its own class (start-fresh.css): the slot it lives in, the toolbar since U0, has none.
-  dialog.className = "start-fresh";
-  dialog.setAttribute("aria-labelledby", "start-fresh-heading");
-  dialog.setAttribute("aria-describedby", "start-fresh-words");
-  const heading = document.createElement("h2");
-  heading.id = "start-fresh-heading";
-  heading.textContent = "Start fresh?";
+  const box = dialogShell(document, { id: "start-fresh-dialog", title: "Start fresh?", className: "start-fresh", size: "question", into: slot });
+  box.title.id = "start-fresh-heading";
+  box.dialog.setAttribute("aria-labelledby", box.title.id);
+  box.dialog.setAttribute("aria-describedby", "start-fresh-words");
   const words = document.createElement("p");
   words.id = "start-fresh-words";
-  const actions = document.createElement("div");
-  actions.className = "start-fresh-actions";
-  const cancel = document.createElement("button");
-  cancel.type = "button";
-  cancel.id = "start-fresh-cancel";
-  cancel.textContent = "Cancel";
-  const go = document.createElement("button");
-  go.type = "button";
-  go.id = "start-fresh-confirm";
-  go.textContent = "Start fresh";
-  actions.append(cancel, go);
-  dialog.append(heading, words, actions);
-  slot.append(dialog);
-
-  const close = () => {
-    if (dialog.open) dialog.close();
-  };
-  cancel.addEventListener("click", close);
+  box.body.append(words);
+  const cancel = dialogButton(document, "Cancel", "plain", "start-fresh-cancel");
+  const go = dialogButton(document, "Start fresh", "danger", "start-fresh-confirm");
+  box.foot.append(cancel, go);
+  cancel.addEventListener("click", () => box.finish());
   go.addEventListener("click", () => {
-    close();
+    box.finish();
     events.confirm();
-  });
-  // A click on the backdrop (outside the box) is a cancel.
-  closeOnBackdrop(dialog, () => close());
-  // The app's shortcuts listen on the document: keep this dialog's keys to itself (Escape still closes it, natively).
-  dialog.addEventListener("keydown", (e) => {
-    if (e.key === "Escape") {
-      e.preventDefault();
-      close();
-    }
-    e.stopPropagation();
   });
 
   const ask = (doc: DesignDocument) => {
     words.textContent = `This clears everything in the design (${clearedWords(doc)}) and starts again from an empty design, as a new project opens. Undo brings it all back until you reload or close this page, so use Save first to keep it as a file.`;
-    if (typeof dialog.showModal === "function") dialog.showModal();
-    else dialog.setAttribute("open", "");
-    cancel.focus();
+    box.show(cancel);
   };
   return {
     entry(doc, sketching) {
@@ -129,7 +99,7 @@ export function startFresh(slot: HTMLElement, events: { current(): DesignDocumen
     },
     ask,
     get open() {
-      return dialog.open;
+      return box.open;
     },
   };
 }

@@ -30,6 +30,9 @@
 .start-path .start-path-close:not(#none) { position: absolute; top: 7px; right: 7px; width: 34px; height: 34px; padding: 0; background: none; border: 1px solid transparent; border-radius: var(--look-radius-pill); color: var(--text-dim); font-size: 13px; line-height: 1; cursor: pointer; }
 .start-path .start-path-close:not(#none):hover, .start-path .start-path-close:not(#none):focus-visible { color: var(--text); background: var(--fill-263142); border-color: var(--line-strong); }
 
+/* Done and open, its Close is the one way out; folded, its ✕ is. */
+.start-path[data-current="done"][data-open="true"] .start-path-close:not(#none) { display: none; }
+
 .start-path .start-path-body { padding: 8px 14px 0; }
 /* The steps: numbered dots joined by a line; a ticked dot turns green with a tick, the step now is lit. */
 .start-path .start-path-steps { display: flex; margin: 0; padding: 0; list-style: none; gap: 0; }

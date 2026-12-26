@@ -17,7 +17,7 @@ export const frameOf = (page, id) =>
     const surface = wanted.color;
     probe.remove();
     const style = getComputedStyle(dialog);
-    const title = document.getElementById(`${id}-title`);
+    const title = dialog.querySelector(".dialog-shell-head > h2");
     const small = [...dialog.querySelectorAll("button, select, input:not([type=checkbox], [type=radio], [type=color], [type=file]), textarea")]
       .filter((b) => b.checkVisibility() && !b.closest("[inert]"))
       .map((b) => ({ what: b.id || b.className || b.localName, height: px(b.getBoundingClientRect().height) }));

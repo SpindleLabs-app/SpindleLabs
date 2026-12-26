@@ -185,10 +185,16 @@ async function follows(page, width, tap) {
   assert.equal(await page.getAttribute("#start-path", "data-current"), "done");
   assert.equal(await stored(page), "done", "remembered at once");
   assert.equal(await ringed(page), "");
-  await page.locator(".solid-badge").waitFor();
-  await clear(page, `${what}, done beside the export badge`);
+  // The export's check came out clean: its card has nothing to add to the last word here, so it stays away.
+  await page.locator('.solid-badge[data-state="solid"]').waitFor({ state: "attached" });
+  assert.equal(await page.isVisible(".solid-badge"), false, "no second card over the part");
+  await clear(page, `${what}, done`);
   await shot(page, `${width}-5-done`);
-  await press(page, "#start-path-close", tap);
+  // One way out: its Close, or on a phone's one line, which says the part is made, the ✕.
+  const [out, other] = tap ? ["#start-path-close", "#start-path-quick"] : ["#start-path-finish", "#start-path-close"];
+  assert.equal(await page.isVisible(other), false, `${other} beside ${out}`);
+  if (tap) assert.equal((await page.locator("#start-path-toggle").innerText()).trim(), "You made a part");
+  await press(page, out, tap);
   assert.equal(await page.isVisible("#start-path"), false, "Close puts it away");
   await page.reload();
   await page.locator("#topbar").waitFor();

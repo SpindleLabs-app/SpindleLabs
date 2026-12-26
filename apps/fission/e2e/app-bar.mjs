@@ -17,6 +17,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { projectText } from "./saved-project.mjs";
 import { launch } from "./browser.mjs";
+import { checkFrame } from "./dialog-frame.mjs";
 import { preview } from "vite";
 import { chooseFile, closePanels, fileItem, insertPreset, openPanel, switchTo, pickPlane } from "./start.mjs";
 
@@ -265,11 +266,12 @@ try {
         await chooseFile(page, "start-fresh", tap);
         await until(page, () => document.getElementById("start-fresh-dialog").open, null, "the dialog");
         assert.match(await page.textContent("#start-fresh-words"), /\(1 feature\)/);
-        // Its own styles (start-fresh.css), not the browser's white box: the near-black blue panel #161d2a =
-        // rgb(22, 29, 42) (UX2) and the warning-red confirm #6b2328 = rgb(107, 35, 40), hex to decimal by hand
-        // (Ben's screenshot, 0.32.x: unstyled).
-        const look = await page.evaluate(() => [getComputedStyle(document.getElementById("start-fresh-dialog")).backgroundColor, getComputedStyle(document.getElementById("start-fresh-confirm")).backgroundColor]);
-        assert.deepEqual(look, ["rgb(22, 29, 42)", "rgb(107, 35, 40)"]);
+        // The shared frame, not the browser's white box (Ben's screenshot, 0.32.x: unstyled): the near-black blue panel
+        // #161d2a = rgb(22, 29, 42) (UX2) and the confirm edged in the warning red #ff6b6b = rgb(255, 107, 107), hex to
+        // decimal by hand.
+        await checkFrame(page, "start-fresh-dialog");
+        const look = await page.evaluate(() => [getComputedStyle(document.getElementById("start-fresh-dialog")).backgroundColor, getComputedStyle(document.getElementById("start-fresh-confirm")).borderTopColor]);
+        assert.deepEqual(look, ["rgb(22, 29, 42)", "rgb(255, 107, 107)"]);
         if (shots) await page.screenshot({ path: `${shots}/file-menu-${width}-new-ask.png` });
         await press(page, "#start-fresh-confirm", tap);
         await until(page, () => document.getElementById("start-hint")?.hidden === false, null, "the empty design's hint");

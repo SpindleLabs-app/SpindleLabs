@@ -19,6 +19,8 @@ export interface DialogShellParts {
   className?: string;
   /** "page" when not given. */
   size?: DialogSize;
+  /** Where it is put: the page's body when not given; a workspace's own slot, so it goes when the workspace does. */
+  into?: HTMLElement;
   /** What Close, Escape and a press on the page round it do; closing the dialog when not given. */
   leave?: () => void;
 }
@@ -58,7 +60,7 @@ export function dialogButtonLook(b: HTMLElement, look: DialogButtonLook): void {
   b.classList.toggle("dialog-shell-danger", look === "danger");
 }
 
-/** The pop-up, appended to `doc`'s body, closed. */
+/** The pop-up, closed, in `into` or `doc`'s body. */
 export function dialogShell(doc: Document, parts: DialogShellParts): DialogShell {
   const dialog = doc.createElement("dialog");
   dialog.id = parts.id;
@@ -78,7 +80,7 @@ export function dialogShell(doc: Document, parts: DialogShellParts): DialogShell
   const foot = doc.createElement("div");
   foot.className = "dialog-shell-foot";
   dialog.append(head, body, foot);
-  doc.body.append(dialog);
+  (parts.into ?? doc.body).append(dialog);
 
   const finish = () => {
     if (dialog.open) dialog.close();
