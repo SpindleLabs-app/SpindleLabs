@@ -133,6 +133,10 @@ function noteForm(label, buttons) {
             const r = await call(b.ask(note.value.trim()));
             say(r.done === false ? "Nothing changed (it was already that way)." : `${b.label}: done.`);
             await b.after();
+            if (b.link) {
+              const { link } = await call({ do: "link", share: b.link });
+              say(`${b.label.replace(/ \(.*/, "")}: done. The link is ${link && !link.removed_at && !link.off_at ? "up" : "down"} now.`);
+            }
           }),
       }, b.label),
     );
@@ -289,8 +293,8 @@ function claimsTable(claims, after) {
             c.share_id ? el("button", { onclick: () => guarded(() => showLink(c.share_id)) }, "Its link") : null,
             c.outcome === "open"
               ? noteForm("Decide the claim", [
-                  { label: "Uphold (link stays down)", danger: true, ask: (note) => ({ do: "decide-claim", claim: c.id, outcome: "upheld", note }), after },
-                  { label: "Reject (link back if this claim took it down)", ask: (note) => ({ do: "decide-claim", claim: c.id, outcome: "rejected", note }), after },
+                  { label: "Uphold (link stays down)", danger: true, ask: (note) => ({ do: "decide-claim", claim: c.id, outcome: "upheld", note }), after, link: c.share_id },
+                  { label: "Reject (link back if only claims took it down)", ask: (note) => ({ do: "decide-claim", claim: c.id, outcome: "rejected", note }), after, link: c.share_id },
                 ])
               : null,
           )),

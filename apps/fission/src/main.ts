@@ -1094,6 +1094,7 @@ async function saveOnce(asNew: boolean): Promise<boolean> {
         nameBox.refresh();
       }
       fileOf(projectToJson(ctx.project), { handle: savedTo, name: projectFile, carry }); // an Undo back to here finds this file
+      accountHooks?.saved(true); // My designs: a big design doesn't wait its turn
     }
     fileStatus("");
     const again = saveAgain;

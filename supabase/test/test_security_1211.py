@@ -120,13 +120,15 @@ class PreviewPassword(Base):
                 self.assertEqual(self.enter(f"wrong-{i}", uid), "wrong")
         self.assertEqual(self.enter(PASSWORD, BO), "in")
 
-    def test_thirty_people_guessing_wrong_in_an_hour_closes_it_to_new_people(self):
+    def test_three_hundred_people_guessing_wrong_in_an_hour_closes_it_to_new_people(self):
+        # 270 other people already guessed wrong this hour: the 30 here reach the everyone-limit of 300.
+        self.owner("insert into preview_password_tries (who) select encode(sha256(g::text::bytea), 'hex') from generate_series(1, 270) g;")
         people = [self.new_account(f"p{n}@example.com") for n in range(30)]
         for uid in people[:29]:
             self.assertEqual(self.enter("wrong", uid), "wrong")
-        self.assertEqual(self.enter(PASSWORD, ADA), "in", "29 people (0.97x): a new person still gets in")
+        self.assertEqual(self.enter(PASSWORD, ADA), "in", "299 people: a new person still gets in")
         self.assertEqual(self.enter("wrong", people[29]), "wrong")
-        self.assertEqual(self.enter(PASSWORD, BO), "busy", "30 people: a new person waits")
+        self.assertEqual(self.enter(PASSWORD, BO), "busy", "300 people: a new person waits")
         self.assertEqual(self.enter("wrong-again", people[0]), "wrong", "someone already counted keeps their own five")
         # Deleting the 30 accounts doesn't open it again.
         for uid in people:
@@ -137,7 +139,7 @@ class PreviewPassword(Base):
 
     def test_the_limits_say_what_they_count(self):
         lim = json.loads(self.owner("select preview_password_limits();"))
-        self.assertEqual((lim["wrong_per_account"], lim["wrong_people_everyone"], lim["window_seconds"]), (5, 30, 3600))
+        self.assertEqual((lim["wrong_per_account"], lim["wrong_people_everyone"], lim["window_seconds"]), (5, 300, 3600))
 
     def test_getting_in_forgets_only_that_persons_tries(self):
         self.enter("wrong", ADA)
@@ -284,7 +286,7 @@ class ProjectCeiling(Base):
         started = json.loads(self.value("select live_start('Box', '7ab00000-0000-4000-8000-00000000ada0');", ADA))
         self.ceiling(-1)
         self.assertEqual(self.owner("select project_full();"), "t")
-        self.assertEqual(json.loads(self.value("select save_design(null, null, 'Box', 'design', '{}', null, now());", ADA)), {"status": "full"})
+        self.assertEqual(json.loads(self.value("select save_design(null, null, 'Box', 'design', '{}', null, now());", ADA)), {"status": "full", "why": "service"})
         self.assertEqual(json.loads(self.value("select share_design('Box', '{\"name\":\"Box\"}', null);", ADA)), {"status": "full"})
         self.assertEqual(json.loads(self.value("select begin_publish('Bracket', 'An L bracket.', 'CC-BY-4.0', array['bracket'], null);", ADA)), {"status": "full"})
         self.assertEqual(json.loads(self.value("select live_start('Box', '7ab00000-0000-4000-8000-00000000ada0');", ADA)), {"status": "full"})
