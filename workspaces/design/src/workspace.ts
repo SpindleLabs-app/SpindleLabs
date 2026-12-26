@@ -162,6 +162,21 @@ let framedKind: PartKind | null = null;
  */
 let putAwayByRestore: object | null = null;
 /**
+ * What the person did on the Design an Undo or Redo still in line then put away, which stands in no line itself: the
+ * toolbar menu they opened (and the item the focus was on), and where they moved the pointer in the sketch. The Design
+ * mounted in its place takes it over: the menu shut under the next click (private bug-reports #106), and a size typed
+ * after the move had no direction to go (a line typed straight after an Undo was not drawn).
+ */
+let leftByRestore: { menu: { button: string; item: string } | null; pointer: KeptPointer | null } | null = null;
+/** The sketch's pointer: its moves counted, the last one, and where it was (`moves`, `lastMove`, `pointerAt` in `mount`). */
+interface KeptPointer {
+  moves: number;
+  lastMove: LastMove;
+  at: SketchXY | null;
+}
+/** The pointer's last move over the sketch: where it was, its pixel, and the kernel's rounding of it on the way. */
+type LastMove = { at: SketchXY; pixel: number | undefined; rounded: Promise<SketchXY> } | null;
+/**
  * Rebuilds asked for and not answered yet, per view element: its `data-rebuilding` says whether any is, so a test reads
  * the page only once it shows the last edit (the monkey). Counted across mounts: every Undo remounts Design on the same
  * view, and a rebuild of the Design put away that ends first must not say "done" while the new one's still runs
@@ -761,6 +776,8 @@ function mount(ctx: WorkspaceContext): MountedWorkspace {
   if (putAwayByRestore !== null && !restored) stopEditingSketch(); // that sketch was the old project's
   let keepCamera = ctx.history.restoring() || restored;
   putAwayByRestore = null;
+  const left = restored ? leftByRestore : null;
+  leftByRestore = null;
   /** Whether Body facts' press is what shows the numbers now, on a wide screen (the fold's reveal) or a phone (the sheet). */
   let factsByFold = false;
   let factsBySheet = false;
@@ -866,6 +883,7 @@ function mount(ctx: WorkspaceContext): MountedWorkspace {
     insertExample: (example: ExampleModel) => typedFirst(() => void insertExample(example)),
     landExample,
     duplicate: (bodies?: readonly string[], mirror?: MirrorPlane) => typedFirst(() => whenBuilt(() => duplicateBodies(bodies, mirror))),
+    askFresh: () => fresh.askNow(),
     startFresh: () => (ctx.startedFresh?.(), clearDesign()),
     openItem: (id: string) => typedFirst(() => onDrawn(id, () => openItem(id))),
     menuEntry: (id: string, action: MenuEntry["action"], many: readonly string[] | null) => typedFirst(() => (action === "edit" ? onDrawn(id, () => menuEntry(id, action, many)) : menuEntry(id, action, many))),
@@ -1029,7 +1047,7 @@ function mount(ctx: WorkspaceContext): MountedWorkspace {
   const meshChoice = exportChoice(ctx.toolbar, (format) => void press.exportMesh(format.action, format.name));
   // A Cut or Join whose tools change nothing asks before OK records it (Ben, 11 Nov).
   const missAsk = cutAsk(ctx.toolbar);
-  const fresh = startFresh(ctx.toolbar, { current: () => designDoc(), confirm: () => void press.startFresh() });
+  const fresh = startFresh(ctx.toolbar, { current: () => designDoc(), ask: () => void press.askFresh(), confirm: () => void press.startFresh() });
   /** Draws the build area again (set once the build area's own state exists below; wake() calls it, after the Slice page may have ticked the warm-up loop or Better grip). */
   let refreshArea = () => {};
   /** File ▾ > Slice for printing (and DESIGN ▾'s Slice with the page off): the Slice page, unless a tool is still open (#639), which it says (SP5b2c). */
@@ -1470,10 +1488,24 @@ function mount(ctx: WorkspaceContext): MountedWorkspace {
   async function exportReady(verb: string): Promise<boolean> {
     if (exportWaits(verb)) return false;
     if (await builtNow()) return !exportWaits(verb); // a tool opened while it waited
-    if (shown) panel.showActionNote(stillRebuilding(verb), true, true);
+    sayOnScreen(() => panel.showActionNote(stillRebuilding(verb), true, true));
     return false;
   }
 
+  /** What an action has to say that came while Design was off screen, for when it is back. */
+  let sayWhenBack: (() => void) | null = null;
+  /** `words`, an action's words and marks in Design's panel: now, or once Design is back on screen (a file that could not be made was never said, private bug-reports #107). */
+  function sayOnScreen(words: () => void) {
+    if (shown) words();
+    else if (!putAway) sayWhenBack = words;
+  }
+  /** Design is back, its bodies drawn (drawing them takes a passing note away): what was kept is said. */
+  function sayKept() {
+    if (!shown || sayWhenBack === null) return;
+    const words = sayWhenBack;
+    sayWhenBack = null;
+    words();
+  }
   /** `runAction` as a press's work: over once the action has the design as it was in its turn (`read`), not once its file is written. */
   function actionRead(id: string, targets: () => readonly Selected[], note?: () => string): Promise<void> {
     return new Promise((read) => void runAction(id, targets, note, read).finally(read));
@@ -1491,7 +1523,9 @@ function mount(ctx: WorkspaceContext): MountedWorkspace {
     }
     // Design's own runs know the bodies drawn (actions.ts, DesignRun: the precision overlay marks only those that warned);
     // the shell's context stays the prototype, so its getters (the project, the graph) read live as ever.
-    const run: DesignRun = Object.assign(Object.create(ctx) as WorkspaceContext, { scene: lastScene, failed: failedNow });
+    // An export reads the bodies as built (`builtScene`), which are not drawn yet when Design was left while they were made:
+    // checked against the ones drawn before them, the new body was "not shown" and the file was lost (private bug-reports #107).
+    const run: DesignRun = Object.assign(Object.create(ctx) as WorkspaceContext, { scene: verb !== undefined ? builtScene : lastScene, failed: failedNow });
     // The project and its file's name as they are now: what is pressed next must not reach a file still being made
     // (private bug-reports #76, M1-9: the right shape saved under the next project's name).
     const [project, fileName] = [{ ...ctx.project, workspaces: { ...ctx.project.workspaces } }, ctx.fileName?.() ?? null];
@@ -1499,21 +1533,23 @@ function mount(ctx: WorkspaceContext): MountedWorkspace {
     const working = action.run(targets, run);
     read();
     const outcome = await working;
-    // The design changed while the file was made and checked (seconds, on a big part): the file is the design at the press, so its card
-    // and marks are not put on the new shape, and the note says so (private bug-reports #66, D1-1).
-    const since = verb !== undefined && project.workspaces.design !== ctx.project.workspaces.design && (outcome.solid !== undefined || !outcome.bad);
-    if (outcome.solid && shown && !since) {
-      solidCard.show(outcome.solid, (outcome as DesignOutcome).notes);
-      solidFor = ctx.project.workspaces.design as DesignDocument | undefined;
-    } else if (verb !== undefined && shown && (since || solidFor !== undefined)) {
-      // An export whose check could not run (or that saved nothing): the last export's card is not about this file, so
-      // it must not go on saying "Checked solid" under the note that the check could not run (SL #764 item 3).
-      solidCard.hide();
-      ctx.viewport.clearOverlay(SOLID_OVERLAY);
-      solidFor = undefined;
-    }
     const mild = (outcome as DesignOutcome).mild === true;
-    if (shown) panel.showActionNote([outcome.message, note, since ? CHANGED_WHILE_EXPORTING : ""].filter(Boolean).join(" "), outcome.bad || since, !outcome.bad && !since, mild || (since && !outcome.bad));
+    sayOnScreen(() => {
+      // The design changed while the file was made and checked (seconds, on a big part): the file is the design at the press, so its card
+      // and marks are not put on the new shape, and the note says so (private bug-reports #66, D1-1).
+      const since = verb !== undefined && project.workspaces.design !== ctx.project.workspaces.design && (outcome.solid !== undefined || !outcome.bad);
+      if (outcome.solid && !since) {
+        solidCard.show(outcome.solid, (outcome as DesignOutcome).notes);
+        solidFor = ctx.project.workspaces.design as DesignDocument | undefined;
+      } else if (verb !== undefined && (since || solidFor !== undefined)) {
+        // An export whose check could not run (or that saved nothing): the last export's card is not about this file, so
+        // it must not go on saying "Checked solid" under the note that the check could not run (SL #764 item 3).
+        solidCard.hide();
+        ctx.viewport.clearOverlay(SOLID_OVERLAY);
+        solidFor = undefined;
+      }
+      panel.showActionNote([outcome.message, note, since ? CHANGED_WHILE_EXPORTING : ""].filter(Boolean).join(" "), outcome.bad || since, !outcome.bad && !since, mild || (since && !outcome.bad));
+    });
     if (verb !== undefined && (!outcome.bad || mild)) firstPath.exported(); // Start here's last step: a file saved
   }
 
@@ -1624,6 +1660,7 @@ function mount(ctx: WorkspaceContext): MountedWorkspace {
     buildTimes.record(build, timing.times());
     rebuiltMs = performance.now() - started;
     builtFor = doc;
+    builtScene = joinBodies(drawn, build);
     builtBodies = new Set(Object.keys(build.bodies));
     slowNow = new Set(Object.keys(build.results).filter((id) => { const r = build.results[id]; return r.status === "failed" && r.cause === "timed-out"; }));
     stoppedNow = new Set(Object.keys(build.results).filter((id) => { const r = build.results[id]; return r.status === "failed" && r.cause === "stopped"; }));
@@ -1636,7 +1673,7 @@ function mount(ctx: WorkspaceContext): MountedWorkspace {
     // A part whose body a later Combine used up did not fail (part-failure.ts).
     const failure = partFailure(doc.timeline.features, feature, build);
     const followed = takenInDoc(doc, build);
-    return { scene: joinBodies(drawn, build), results: build.results, warnings: warningsOf(doc, build, followed), failure, followed };
+    return { scene: builtScene, results: build.results, warnings: warningsOf(doc, build, followed), failure, followed };
   }
   /**
    * The rebuild's warnings in timeline order: an extrude built from its kept
@@ -2141,6 +2178,8 @@ function mount(ctx: WorkspaceContext): MountedWorkspace {
   let failedNow: ReadonlySet<string> = new Set();
   /** The design `failedNow` was last worked out for (the same design with its points followed counts, `takeIn`): an export reads nothing until it is the design as it is now (`builtNow`). */
   let builtFor: DesignDocument | null = null;
+  /** The bodies the rebuild of `builtFor` shows, drawn or not (`lastScene` stays behind while Design is off screen): what an export takes. */
+  let builtScene: Scene | null = null;
   /** The bodies the rebuild of `builtFor` made: a paste copies only these (SL #820 B-4). */
   let builtBodies: ReadonlySet<string> = new Set();
   /** show() calls not yet ended, and who waits for the last to end (`builtNow`). */
@@ -2737,19 +2776,20 @@ function mount(ctx: WorkspaceContext): MountedWorkspace {
     try {
       const { current, value } = await build(doc);
       if (!current) return;
+      // Points pinned to a face's edges (26f) where this rebuild found them, taken into the edit's own undo step (the
+      // typing in a box still one step): drawn there, and held there should their edge go. An edit's settling has
+      // followed them already, so this takes in a file opened with its points elsewhere (or an edit whose settling
+      // failed). Not while an undo or redo is putting a snapshot back (it was taken in when that step was made), nor
+      // once the design has changed again.
+      // Off screen too: a Combine's new piece has no number until then, so a file made meanwhile was without it (private bug-reports #107).
+      const taken = !putAway && value.followed !== doc && designDoc() === doc && !ctx.history.restoring() && !fromOutside.has(doc);
+      if (taken) takeIn(doc, value.followed);
       if (!shown) return void (missed = true);
       missed = false;
       const { scene, failure } = value;
       // The app's own rebuild has the bodies now: a sketch's live ones (batch 4b) give way, asked again if still ahead.
       sketchLive = null;
       sketchLiveAsked = null;
-      // Points pinned to a face's edges (26f) where this rebuild found them, taken into the edit's own undo step (the
-      // typing in a box still one step): drawn there, and held there should their edge go. An edit's settling has
-      // followed them already, so this takes in a file opened with its points elsewhere (or an edit whose settling
-      // failed). Not while an undo or redo is putting a snapshot back (it was taken in when that step was made), nor
-      // once the design has changed again.
-      const taken = value.followed !== doc && designDoc() === doc && !ctx.history.restoring() && !fromOutside.has(doc);
-      if (taken) takeIn(doc, value.followed);
       // The rows were drawn before the rebuild said what failed: a failed item has no Body row. Nor had a Combine's new
       // piece its number then (numberPieces, in what was just taken in): 35f4, Fusion check F2's Body 3 had no row.
       if (taken || !sameIds(rowsFailed, failedNow)) drawBrowser(taken ? value.followed : doc);
@@ -2927,7 +2967,7 @@ function mount(ctx: WorkspaceContext): MountedWorkspace {
   let locks: Locks = {};
   let screen = { x: 0, y: 0 };
   /** Where on the edited sketch's plane the pointer was last (the raw point, before snapping): `screen` again after the view changes size. */
-  let pointerAt: SketchXY | null = null;
+  let pointerAt: SketchXY | null = left?.pointer?.at ?? null;
   const typed = typedBoxes(viewport.element, {
     locks: (next) => ((locks = next), scheduleDimensionLive(), drawSketches()),
     enter: () => enterTyped(),
@@ -7982,15 +8022,14 @@ function mount(ctx: WorkspaceContext): MountedWorkspace {
     return r.op === "snap_to_grid" ? kernel.call("snap_to_grid", ...r.args) : kernel.call("place_freely", ...r.args);
   };
   /** The pointer's moves counted, the pointer leaving the view among them: a move's rounding answered after a later move is dropped, so it never shows a snap where the pointer was. */
-  let moves = 0;
+  let moves = left?.pointer?.moves ?? 0;
   /** The last hover the kernel has answered (its move's count, where the pointer was, rounded, its pixel); null once the pointer left the view. */
   let hovered: { move: number; at: SketchXY; rounded: SketchXY; pixel: number | undefined } | null = null;
   /**
    * The pointer's last move since the last click (its count, where it was, its pixel, and the kernel's rounding of it
    * on the way), or null: an Enter places from where the pointer was as Enter was pressed, once that move is rounded.
    */
-  let lastMove: LastMove = null;
-  type LastMove = { at: SketchXY; pixel: number | undefined; rounded: Promise<SketchXY> } | null;
+  let lastMove: LastMove = left?.pointer?.lastMove ?? null;
   /**
    * An Enter in the typed boxes placed a point and the pointer has not moved since: a second Enter with nothing typed
    * places nothing (typed-sizes hunt 2026-11-01: "10, Tab, 0, Enter, Enter" drew a stray line to where the pointer had
@@ -8731,6 +8770,16 @@ function mount(ctx: WorkspaceContext): MountedWorkspace {
   // button unlit: nothing said why they were out of place or how to put them back (Undo hunt 2026-11-12, #623). The
   // bar and the button say so again. Opened any other way (another project, another workspace left) it starts off.
   if (explodeSpread !== null) setExploded(ctx.history.restoring() ? explodeSpread : null);
+  if (left?.menu) {
+    // A menu opened behind the Undo that mounted this Design: open still, unless its button is not there now (a sketch open or shut by the Undo).
+    const button = ctx.toolbar.querySelector<HTMLElement>(`#${left.menu.button}`);
+    const Click = button?.ownerDocument.defaultView?.MouseEvent;
+    if (button && Click && button.closest("[hidden]") === null) {
+      button.dispatchEvent(new Click("click", { bubbles: true, detail: 1 })); // as a pointer opens it: the focus stays on the button
+      if (left.menu.item !== "") button.parentElement!.querySelector<HTMLElement>(`#${left.menu.item}`)?.focus();
+    }
+  }
+
   return {
     ready: first.then(
       () => {},
@@ -8793,11 +8842,12 @@ function mount(ctx: WorkspaceContext): MountedWorkspace {
       if (missed) {
         const back = whenBack;
         whenBack = null;
-        if (back === null) return void show(designDoc(), shape);
-        return void presses.press(() => show(designDoc(), shape).then(presses.within(back)), { opens: true });
+        if (back === null) return void show(designDoc(), shape).then(sayKept);
+        return void presses.press(() => show(designDoc(), shape).then(sayKept).then(presses.within(back)), { opens: true });
       }
       showSelection();
       markStale();
+      sayKept();
     },
     unmount() {
       putAway = true;
@@ -8814,6 +8864,9 @@ function mount(ctx: WorkspaceContext): MountedWorkspace {
       for (const d of [pointDrag, liveDrag]) if (d) cancelDrag(d);
       putAwayByRestore = ctx.history.restoring() ? ctx.project : null;
       if (putAwayByRestore === null) stopEditingSketch();
+      const menu = ctx.toolbar.querySelector<HTMLElement>('.menu-button-toggle[aria-expanded="true"]');
+      const item = menu === null ? "" : (menu.parentElement!.querySelector<HTMLElement>(".menu-button-item:focus")?.id ?? "");
+      leftByRestore = putAwayByRestore === null ? null : { menu: menu && { button: menu.id, item }, pointer: mode.kind === "edit" && presses.waiting() > 0 ? { moves, lastMove, at: pointerAt } : null };
       // A click, Enter or hover still waiting on the kernel was for the sketch shown until now; an undo that puts the
       // workspace away may have taken that sketch out, so it is dropped as a tool change drops it (app sweep 2026-10-28).
       toolChanges++;
