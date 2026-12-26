@@ -7,7 +7,7 @@
 // Run with `npm run e2e` (after `npm run build`).
 import assert from "node:assert/strict";
 import { chosen, launch, listenErrors } from "./browser.mjs";
-import { chooseFile } from "./start.mjs";
+import { chooseFile, leaveHome } from "./start.mjs";
 import { preview } from "vite";
 
 const PORT = 4871;
@@ -68,9 +68,8 @@ async function opened(flags = "combine") {
   page.on("dialog", (d) => (asked.push(`${d.type()}: ${d.message().slice(0, 80)}`), d.accept().catch(() => {})));
   await page.goto(`http://localhost:${PORT}/?test-hooks&${flags}#design`);
   if (flags === "all") {
-    // The home screen comes first there: closed, as a person would to reach the design.
-    await page.locator("#home-close").waitFor({ timeout: 40000 });
-    await page.click("#home-close");
+    // The home screen comes first there: past it, as a person would to reach the design.
+    await leaveHome(page);
   }
   await page.locator("#start-hint").waitFor();
   return { context, page, errors, asked };

@@ -31,6 +31,8 @@ export interface MenuItem {
   off?: string;
   /** The icon before the name (U0f). */
   icon?: IconName;
+  /** What it is for in a few words, on a second line under the name. */
+  detail?: string;
   /** A few words at the item's right in place of a key, e.g. "Coming soon" (U0f2b). */
   note?: string;
   /** The one item that is what the button now shows (DESIGN ▾'s workspace on screen, U0f2b): aria-current, marked. */
@@ -48,8 +50,8 @@ export interface MenuSection {
   heading?: string;
   /** The group's name for a screen reader, where no heading shows it. */
   label?: string;
-  /** Set for seldom-used items: they are behind this one row, closed each time the menu opens. */
-  fold?: { id: string; label: string; title?: string; icon?: IconName };
+  /** Set for seldom-used items: they are behind this one row, closed each time the menu opens (unless `open`: one of them is the current one). */
+  fold?: { id: string; label: string; title?: string; icon?: IconName; open?: boolean };
   items: MenuItem[];
 }
 
@@ -76,6 +78,8 @@ export interface MenuButtonOptions {
   iconSize?: number;
   /** The sections, read each time the menu opens (so an item's off state is current). */
   sections: () => readonly MenuSection[];
+  /** What the menu is about (File ▾: the open project's name), read each time it opens; shown at its head where the bar has no room for it (under 1200 px). */
+  about?: () => string;
 }
 
 /** The gap between the button and its menu, and the least room kept to the window's edges, in px. */
@@ -169,12 +173,20 @@ export function menuButton(doc: Document, options: MenuButtonOptions): MenuButto
     const at = menu.getBoundingClientRect();
     if (at.bottom > height) menu.style.maxHeight = `${height - at.top - MENU_GAP}px`;
     box.lastElementChild?.scrollIntoView?.({ block: "nearest" });
+    row.scrollIntoView?.({ block: "nearest" }); // a long fold starts at its own row, which says what these are
   }
 
   function fill() {
     previewOff();
     menu.replaceChildren();
     menu.style.maxHeight = "";
+    const about = options.about?.() ?? "";
+    if (about !== "") {
+      const head = doc.createElement("div");
+      head.className = "menu-button-title";
+      head.textContent = head.title = about;
+      menu.append(head);
+    }
     for (const section of options.sections()) {
       if (section.items.length === 0) continue;
       const group = doc.createElement("div");
@@ -193,6 +205,10 @@ export function menuButton(doc: Document, options: MenuButtonOptions): MenuButto
         const { row, box } = foldRow(section.fold);
         group.append(row, box);
         into = box;
+        if (section.fold.open) {
+          box.hidden = false;
+          row.setAttribute("aria-expanded", "true");
+        }
       }
       for (const item of section.items) {
         const b = doc.createElement("button");
@@ -207,6 +223,13 @@ export function menuButton(doc: Document, options: MenuButtonOptions): MenuButto
         if (item.icon) name.append(iconSvg(doc, item.icon, 16));
         name.append(item.label);
         b.append(name);
+        if (item.detail) {
+          const detail = doc.createElement("span");
+          detail.className = "menu-button-detail";
+          detail.textContent = item.detail;
+          b.append(detail);
+          b.classList.add("menu-button-two");
+        }
         if (item.key) {
           const key = doc.createElement("kbd");
           key.className = "menu-button-key";

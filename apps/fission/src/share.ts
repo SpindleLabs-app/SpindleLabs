@@ -4,7 +4,7 @@
 // or saving.
 
 import { type AuthClient, FAILURE_WORDS, LIKE_WORDS, likesApi, sharesApi } from "@fission/account";
-import { type LikeParts, type LikeState, SHARE_REFUSALS, shareDialog, sharedView, type ShareDialog, type ShareParts } from "@fission/ui";
+import { type LikeParts, type LikeState, SHARE_REFUSALS, shareDialog, sharedProblem, type SharedTrouble, sharedView, type ShareDialog, type ShareParts } from "@fission/ui";
 import { textForShare } from "./share-text.ts";
 
 /** What the shell lends the sharing code (main.ts). */
@@ -17,7 +17,12 @@ export interface ShareHost {
   picture(): string | null;
   /** Opens file text as a new project in this browser (replacing the open one, which is kept); throws when it can't be read. */
   openText(text: string, name: string): Promise<void>;
+  /** A new, empty design in place of the open one (which is kept), as File > New does. */
+  startNew(): Promise<void>;
 }
+
+/** Opens the sign-in box: `title` says what for, `words` what the person should know about it first. */
+export type AskSignIn = (words: string, title?: string) => void;
 
 export { SHARE_SWITCH } from "./share-switch.ts";
 import { SHARE_SWITCH } from "./share-switch.ts";
@@ -65,7 +70,7 @@ export function likeParts(client: Pick<AuthClient, "asPerson" | "asAnyone" | "st
 /** Said when a dialog opened for one person is used after another signed in (in another tab). */
 export const PERSON_CHANGED = "someone else is signed in here now. Close this and open it again.";
 
-export function startShares(client: AuthClient, host: ShareHost, signInWords: (words: string) => void) {
+export function startShares(client: AuthClient, host: ShareHost, signIn: AskSignIn) {
   const api = sharesApi(client);
   const base = () => location.origin + location.pathname;
   const person = () => {
@@ -125,54 +130,74 @@ export function startShares(client: AuthClient, host: ShareHost, signInWords: (w
     show(): void {
       openedFor = person();
       if (openedFor !== null) void dialogFor().show();
-      else signInWords("Sign in to make a sharing link. People opening a link don't need an account.");
+      else signIn("People opening the link don't need an account.", "Sign in to share this design");
     },
     /** Account dialog > My links: just the list of links that are on, or Sign in when signed out. */
     links(): void {
       if (client.state().kind === "signed-in") void linksFor().show();
-      else signInWords("Sign in to see your sharing links.");
+      else signIn("", "Sign in to see your links");
     },
     /** Another person, or nobody, is signed in here now: what these dialogs show was the last one's. */
     close(): void {
       dialog?.close();
       linksDialog?.close();
     },
-    /** A link opened: its frozen copy with Open my own copy and Report, or why there is none. */
+    /** A link opened: its frozen copy with Open my own copy and Report, or why there is none and what to do about it. */
     async openLink(id: string): Promise<void> {
-      const r = await api.open(id);
-      const say = (w: string) => {
-        cleanAddress();
-        signInWords(w);
-      };
-      if (r.kind !== "ok") return say(`This shared design couldn't be opened right now. ${r.kind === "signed-out" ? "" : FAILURE_WORDS[r.reason]}`.trim());
-      if (r.value === null) return say("This link doesn't open anything: its owner turned it off, it was taken down, or it was never made.");
-      const copy = r.value;
-      const view = sharedView(
-        document,
-        { name: copy.name, picture: copy.picture, createdAt: copy.createdAt },
-        {
-          openCopy: async () => {
-            try {
-              await host.openText(copy.body, copy.name);
-            } catch (e) {
-              throw new Error(`this shared file couldn't be opened (${e instanceof Error ? e.message : String(e)}). Nothing was changed.`);
-            }
-          },
-          report: async (kind, reason) => {
-            const rr = await api.report(id, kind as never, reason);
-            if (rr.kind !== "ok") throw new Error(words(rr));
-            return rr.value;
-          },
-          closed: () => {
-            cleanAddress();
-            view.element.remove();
-          },
-          like: likeParts(client, id),
+      const why = await tryLink(id);
+      if (why !== true) this.linkTrouble(why, () => tryLink(id));
+    },
+    /** Says why a link can't be opened; the address keeps it until the person closes that, so a reload asks again. */
+    linkTrouble(why: SharedTrouble, again: () => Promise<true | SharedTrouble> = async () => "gone"): void {
+      let shown = false;
+      const box = sharedProblem(document, why, {
+        again: async () => {
+          const r = await again();
+          shown = r === true;
+          return r;
         },
-      );
-      await view.show();
+        startNew: () => host.startNew(),
+        closed: () => {
+          if (!shown) cleanAddress();
+          box.element.remove();
+        },
+      });
+      void box.show();
     },
   };
+
+  /** Shows link `id`'s design: true once it is on screen, else why it can't be. */
+  async function tryLink(id: string): Promise<true | SharedTrouble> {
+    const r = await api.open(id);
+    if (r.kind !== "ok") return r.kind === "failed" && r.reason === "offline" ? "offline" : "trouble";
+    if (r.value === null) return "gone";
+    const copy = r.value;
+    const view = sharedView(
+      document,
+      { name: copy.name, picture: copy.picture, createdAt: copy.createdAt },
+      {
+        openCopy: async () => {
+          try {
+            await host.openText(copy.body, copy.name);
+          } catch (e) {
+            throw new Error(`this shared file couldn't be opened (${e instanceof Error ? e.message : String(e)}). Nothing was changed.`);
+          }
+        },
+        report: async (kind, reason) => {
+          const rr = await api.report(id, kind as never, reason);
+          if (rr.kind !== "ok") throw new Error(words(rr));
+          return rr.value;
+        },
+        closed: () => {
+          cleanAddress();
+          view.element.remove();
+        },
+        like: likeParts(client, id),
+      },
+    );
+    void view.show();
+    return true;
+  }
 }
 
 export type Shares = ReturnType<typeof startShares>;

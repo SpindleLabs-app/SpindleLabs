@@ -74,7 +74,7 @@ export const CHAPTERS: Chapter[] = [
     text: [
       "SpindleLabs is free, exact CAD for designing real parts, with the rest of the workflow built in. You draw a part with exact sizes, and the same project is sliced for a 3D printer right here. Laser cutting and strength and heat testing are built and can be tried in the guided tour, and milling on a CNC machine comes later.",
       "This guide goes from what you see on screen down to the maths underneath. Scroll or press Next to move through it, and the picture follows. Contents jumps to any chapter.",
-      "Each card keeps to plain words. More, at the bottom of a card, opens the technical side and explains its special words.",
+      "Each card keeps to plain words. Read more, at the bottom of a card, opens the technical side and explains its special words.",
     ],
     terms: [
       { term: "CAD", meaning: "Computer-aided design: drawing real objects on a computer with exact sizes, so they can be made." },

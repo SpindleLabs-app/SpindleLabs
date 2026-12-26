@@ -4,9 +4,10 @@
 // words for the same job ("bigger" finds Scale), then saying what to do
 // with it; ArrowUp and ArrowDown move through it, Enter runs the one marked
 // (the first, unless moved), a click runs the one clicked, and Escape or a
-// press outside closes it. A command that is off stays in the list, dimmed,
-// saying why, and can't be run, so the box never does anything the toolbar
-// could not. The workspace gives the commands as they are now (read each
+// press outside closes it. A command that is off stays in the list, after
+// those that can be run, dimmed, saying why under its name, and can't be
+// run, so the box never does anything the toolbar could not. A tool not made
+// yet is listed only once typed for, last, saying when it comes. The workspace gives the commands as they are now (read each
 // time the box opens, and again when one is run, SL #891), then the shell's
 // own (Undo, Save, Settings…: shellCommands, issue #523). Styles:
 // src/styles/command-search.css.
@@ -20,7 +21,7 @@ export interface Command {
   key?: string;
   /** Why the command is off; an off command can't be run. */
   off?: string;
-  /** In place of the reason while nothing is typed, e.g. "Late 2027". */
+  /** When a tool not made yet comes, e.g. "Late 2027", shown at its right. */
   note?: string;
   icon?: IconName;
   /** Other words people type for it, and what to do with it for those words, shown under its name when they found it. */
@@ -50,17 +51,23 @@ const FILLER = new Set(["a", "an", "the", "to", "in", "on", "it", "my", "i", "of
  * The commands whose names hold every word of `query` (any case, each word
  * anywhere in the name), those whose name starts with the query first; then
  * those found by their other words (`also`), the ones that can be run
- * first; in the order given otherwise. An empty query keeps every command.
+ * first; tools not made yet (`note`) last; in the order given otherwise. An
+ * empty query keeps every command there is, the ones that can be run first.
  */
 export function matchCommands(commands: readonly Command[], query: string): Command[] {
   const typed = query.toLowerCase().split(/\s+/).filter((w) => w !== "");
   const q = typed.join(" ");
-  if (q === "") return commands.filter((c) => !c.onlySearched);
+  if (q === "") {
+    const made = commands.filter((c) => !c.onlySearched && !c.note);
+    return [...made.filter((c) => !c.off), ...made.filter((c) => c.off)];
+  }
   const kept = typed.filter((w) => !FILLER.has(w));
+  const words = (label: string) => [typed, kept].some((ws) => ws.length > 0 && ws.every((w) => label.includes(w)));
   const rank = (c: Command): number => {
     const label = c.label.toLowerCase();
+    if (c.note && (words(label) || (kept.length > 0 && foundBy(c, kept) !== null))) return 4;
     if (label.startsWith(q) || (kept.length > 0 && label.startsWith(kept.join(" ")))) return 0;
-    if ([typed, kept].some((ws) => ws.length > 0 && ws.every((w) => label.includes(w)))) return 1;
+    if (words(label)) return 1;
     if (kept.length === 0 || foundBy(c, kept) === null) return -1;
     return c.off ? 3 : 2;
   };
@@ -167,8 +174,7 @@ export function commandSearch(doc: Document, commands: () => readonly Command[])
           name.textContent = c.label;
           words.append(name);
           li.append(icon, words);
-          const typed = input.value.trim() !== "";
-          const under = c.off ? (typed || !c.note ? c.off : "") : commandSays(c, input.value);
+          const under = c.off ?? commandSays(c, input.value);
           if (under) {
             const says = doc.createElement("span");
             says.className = c.off ? "command-search-off" : "command-search-says";
@@ -182,8 +188,7 @@ export function commandSearch(doc: Document, commands: () => readonly Command[])
           }
           if (c.off) {
             li.setAttribute("aria-disabled", "true");
-            li.title = c.off;
-            if (!under && c.note) {
+            if (c.note) {
               const note = doc.createElement("span");
               note.className = "command-search-note";
               note.textContent = c.note;

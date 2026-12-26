@@ -22,6 +22,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { launch, listenErrors } from "./browser.mjs";
+import { checkFrame } from "./dialog-frame.mjs";
 import { preview } from "vite";
 
 const server = await preview({ preview: { port: 4351, strictPort: true }, logLevel: "error" });
@@ -109,6 +110,7 @@ try {
     assert.equal(asked.go, "Delete Body 2");
     assert.equal(asked.focus, "cut-ask-cancel", "Cancel has the focus");
     // The whole box shows on the screen (a phone too), its buttons big enough to tap.
+    await checkFrame(page, "cut-ask");
     const r = await page.locator("#cut-ask").boundingBox();
     assert.ok(r.x >= 0 && r.x + r.width <= width && r.y >= 0, `the box fits at ${width} px: ${JSON.stringify(r)}`);
     if (phone) assert.ok((await page.locator("#cut-ask-go").boundingBox()).height >= 44, "a finger-sized button");

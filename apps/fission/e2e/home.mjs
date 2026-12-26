@@ -1,13 +1,14 @@
 // Browser check of the home screen (U6b, home.config.mjs), in a real Chromium.
 // - On the normal build (the home screen is off until released) there is no #home and File has no Home entry; that is all
 //   it checks there. `npm run e2e:home` builds one with the screen on (dist-home/, E2E_DIST names another) and checks:
-// - A first visit opens on the home screen with no card and says nothing is kept; "Back to my project" shows the empty design.
+// - A first visit opens on the home screen with no card and says nothing is kept, with no Back; New project, the one main
+//   button, shows the empty design, and Home then offers "Back to Untitled".
 // - After three projects were kept (a box, "Bracket", "Gear Box"), a reload opens on the screen with the card "Carry on with
 //   Gear Box" (the last opened), the three listed most recently used first, each with its DESIGN chip; Carry on shows the
 //   project as it was (24,000 mm³).
 // - Search "brack" lists only Bracket; the Design filter lists all three; a search matching nothing says so.
-// - Open on Bracket opens it (body project id is its id); Rename changes its name for good (reload); an empty name is
-//   refused in words; Delete asks, Keep it keeps, Delete removes it for good; the open project has no Rename or Delete.
+// - A press on a row opens it (body project id is its id); Rename, in its "…" menu, changes its name for good (reload); an
+//   empty name is refused in words; Delete asks, Keep it keeps, Delete removes it for good; the open project has no menu.
 // - New project shows the empty design; Open file… asks for a file; the guide link opens the guide; File ▾ Home brings the
 //   screen back; Escape goes back to the project.
 // - At 393 px with taps: nothing runs off the side, every button is 44 px tall; screenshots (SHOTS=<dir>) at 1280 and 393 px
@@ -19,7 +20,7 @@ import { fileURLToPath } from "node:url";
 import { preview } from "vite";
 import { chosen, launch, listenErrors } from "./browser.mjs";
 import { pinProperties } from "./properties.mjs";
-import { chooseFile, startWithBox } from "./start.mjs";
+import { chooseFile, homeMenu, startWithBox } from "./start.mjs";
 
 const DIST = process.env.E2E_DIST ? process.env.E2E_DIST.replace(/\/?$/, "/") : fileURLToPath(new URL("../dist/", import.meta.url));
 if (!existsSync(DIST + "index.html")) throw new Error("build the app first (npm run build, or npm run e2e:home)");
@@ -71,7 +72,7 @@ if (!WITH_HOME) {
   async function withThree(width = 1280, touch = false, scheme = "dark") {
     const { context, page } = await newPage(width, touch, scheme);
     await homeShown(page);
-    await page.click("#home-close");
+    await page.click("#home-new");
     await startWithBox(page, touch);
     await saved(page);
     const [download] = await Promise.all([page.waitForEvent("download"), touch ? chooseFile(page, "file-save", true) : page.click("#save")]);
@@ -86,7 +87,7 @@ if (!WITH_HOME) {
   }
   const reload = async (page) => (await page.reload(), await homeShown(page));
 
-  await check("a first visit opens on the home screen with nothing kept, and Back shows the empty design", async () => {
+  await check("a first visit opens on the home screen with nothing kept and nothing to go back to; New project, the one main button, shows the empty design", async () => {
     const { context, page } = await newPage();
     await homeShown(page);
     assert.equal(await page.isHidden("#home-card"), true);
@@ -94,9 +95,20 @@ if (!WITH_HOME) {
     // Nothing to search: no search box or filter (UI review 2026-12-10, item 14); "kept projects" below has them back.
     assert.equal(await page.isHidden("#home-search"), true, "no search box with nothing kept");
     assert.equal(await page.isHidden("#home-filter"), true, "no filter with nothing kept");
-    await page.click("#home-close");
+    assert.equal(await page.isHidden("#home-close"), true, "nothing is open, so there is no Back");
+    assert.deepEqual(await page.$$eval("#home button", (b) => b.filter((x) => x.checkVisibility() && getComputedStyle(x).backgroundImage.includes("gradient")).map((x) => x.id)), ["home-new"], "one gradient button");
+    assert.deepEqual(await page.$$eval("#home *", (l) => l.filter((x) => x.checkVisibility() && [...x.childNodes].some((n) => n.nodeType === 3 && n.data.trim() !== "") && parseFloat(getComputedStyle(x).fontSize) < 13).map((x) => x.className)), [], "no words under 13 px");
+    await page.click("#home-new");
     await homeGone(page);
     await page.locator("#start-hint").waitFor();
+    // Something in it, kept or not yet, is something to go back to: by its name.
+    await startWithBox(page);
+    await chooseFile(page, "file-home");
+    await homeShown(page);
+    assert.equal(await page.textContent("#home-close"), "Back to Untitled");
+    await page.click("#home-close");
+    await homeGone(page);
+    await volume(page, "24,000 mm³");
     await context.close();
   });
 
@@ -129,23 +141,23 @@ if (!WITH_HOME) {
     await context.close();
   });
 
-  await check("Open, Rename (refusal in words), Delete (asks first) and the open project's missing buttons", async () => {
+  await check("A press on a row opens it; its … menu has Rename (refusal in words) and Delete (asks first); the open project has no menu", async () => {
     const { context, page } = await withThree();
     await reload(page);
     // The open project is on the card, not in the list; found by a search, its row has no Rename or Delete.
     assert.equal(await page.$('#home-items .home-row[data-open="true"]'), null);
     await page.fill("#home-search", "gear");
     await until(page, () => document.querySelector('#home-items .home-row[data-open="true"]') !== null, null, "Gear Box found");
-    assert.equal(await page.$('#home-items .home-row[data-open="true"] .home-rename'), null);
-    assert.equal(await page.$('#home-items .home-row[data-open="true"] .home-delete'), null);
+    assert.equal(await page.$('#home-items .home-row[data-open="true"] .home-more'), null, "no menu on the open project");
+    assert.equal(await page.$eval('#home-items .home-row[data-open="true"]', (r) => r.querySelectorAll("button").length), 1, "only the row itself to press");
     await page.fill("#home-search", "");
     // Rename "Untitled" to "Lid"; an empty name is refused.
     const row = (n) => page.locator("#home-items .home-row", { has: page.locator(".home-row-name", { hasText: new RegExp(`^${n}$`) }) });
-    await row("Untitled").locator(".home-rename").click();
+    await homeMenu(page, await row("Untitled").getAttribute("data-id"), "rename");
     await page.fill(".home-rename-box", "");
     await page.click(".home-rename-ok");
     await until(page, () => /needs a name/.test(document.getElementById("home-status").textContent), null, "the refusal");
-    await row("Untitled").locator(".home-rename").click();
+    await homeMenu(page, await row("Untitled").getAttribute("data-id"), "rename");
     await page.fill(".home-rename-box", "Lid");
     await page.click(".home-rename-ok");
     await until(page, () => [...document.querySelectorAll(".home-row-name")].some((n) => n.textContent === "Lid"), null, "Lid");
@@ -154,18 +166,26 @@ if (!WITH_HOME) {
     assert.match(await page.textContent("#home-card"), /Carry on with\s*Lid/);
     assert.deepEqual((await names(page)).sort(), ["Bracket", "Gear Box", "Lid"]);
     // Delete: Keep it keeps, Delete removes for good.
-    await row("Bracket").locator(".home-delete").click();
-    assert.match(await row("Bracket").locator(".home-row-question").textContent(), /Delete “Bracket” from this browser\? This can't be undone\./);
-    await row("Bracket").locator(".home-keep").click();
+    const bracket = await row("Bracket").getAttribute("data-id");
+    const at = `#home-items .home-row[data-id="${bracket}"]`;
+    await homeMenu(page, bracket, "delete");
+    assert.match(await page.textContent(`${at} .home-row-question`), /Delete “Bracket” from this browser\? This can't be undone\./);
+    assert.equal(await page.$(`${at} .home-open`), null, "the question takes the row's place, so a press beside it opens nothing");
+    assert.equal(await page.evaluate(() => document.activeElement.classList.contains("home-keep")), true, "the safe answer has the focus");
+    await page.click(`${at} .home-keep`);
     assert.equal((await names(page)).length, 3);
-    await row("Bracket").locator(".home-delete").click();
-    await row("Bracket").locator(".home-delete-sure").click();
+    assert.equal(await page.evaluate(() => document.activeElement.closest(".home-row")?.dataset.id), bracket, "the focus back on its menu");
+    await homeMenu(page, bracket, "delete");
+    await page.keyboard.press("Escape");
+    assert.equal(await page.evaluate(() => document.getElementById("home").hidden), false, "Escape answers the question, not the screen");
+    await homeMenu(page, bracket, "delete");
+    await page.click(`${at} .home-delete-sure`);
     await until(page, () => document.querySelectorAll("#home-items .home-row").length === 2, null, "the delete");
     await reload(page);
     assert.deepEqual((await names(page)).sort(), ["Gear Box", "Lid"]);
     // Open Lid: it becomes the open project.
     const id = await row("Lid").getAttribute("data-id");
-    await row("Lid").locator(".home-open").click();
+    await row("Lid").locator(".home-row-when").click(); // anywhere on the row
     await homeGone(page);
     await volume(page, "24,000 mm³");
     assert.equal(await page.evaluate(() => document.body.dataset.projectId), id);
@@ -199,7 +219,7 @@ if (!WITH_HOME) {
   await check("keys typed after a press on the picture never reach the design behind the screen (bug hunt 2026-11-18 D-1)", async () => {
     const { context, page } = await newPage();
     await homeShown(page);
-    await page.click("#home-close");
+    await page.click("#home-new");
     await startWithBox(page);
     await chooseFile(page, "file-home"); // mid-session, so Insert Box is there to undo
     await homeShown(page);
@@ -228,6 +248,11 @@ if (!WITH_HOME) {
           await until(page, () => document.querySelector("#home .home-backdrop")?.dataset.ready === "yes" && !document.querySelector("#home-motion").hidden && !document.querySelector("#home-fold").hidden, null, "the picture's icons shown");
           const small = await page.$$eval("#home button", (b) => b.filter((x) => x.getBoundingClientRect().height < 44 && !x.classList.contains("home-link")).map((x) => x.textContent));
           assert.deepEqual(small, [], "every button is 44 px tall");
+          await page.tap("#home-items .home-more");
+          const menu = await page.$$eval("#home-items .menu-button-menu:not([hidden]) [role=menuitem]", (l) => l.map((x) => [x.textContent, x.getBoundingClientRect().height >= 44, x.getBoundingClientRect().right <= innerWidth]));
+          assert.deepEqual(menu, [["Rename", true, true], ["Delete", true, true]]);
+          await page.keyboard.press("Escape");
+          assert.equal(await page.evaluate(() => document.getElementById("home").hidden), false, "Escape closes the menu, not the screen");
         }
         if (shots) await page.screenshot({ path: `${shots}/home-${width}-${scheme}.png` });
         await (touch ? page.tap("#home-carry-on") : page.click("#home-carry-on"));

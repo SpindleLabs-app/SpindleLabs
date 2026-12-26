@@ -25,7 +25,9 @@ test("the top bar, What's new and About name the same version; a press opens Wha
   assert.equal(button.hidden, false);
   assert.equal(h1.textContent, "SpindleLabs 0.41.80");
   assert.equal(h1.title, "SpindleLabs 0.41.80");
-  assert.match(whatsNewNote("0.41.80"), /^You have SpindleLabs 0\.41\.80\./);
+  const day = { date: "2026-12-20", entries: ["One"] };
+  assert.equal(whatsNewNote("0.41.80", [{ version: "0.41.79", ...day }]), "You have 0.41.80, which changed nothing you would notice.");
+  assert.equal(whatsNewNote("0.41.80", [{ version: "0.41.80", ...day }]), "", "in the list, its heading says it");
   assert.equal(about("0.41.80", "0.34.13")[0], "SpindleLabs | Version 0.41.80");
   button.click();
   assert.equal(opened, 1);

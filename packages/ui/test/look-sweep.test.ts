@@ -33,7 +33,8 @@ function problems(s: typeof sources): string[] {
   if (!rule(s.guide, ".guide .guide-bar button").includes("var(--look-radius-pill)")) out.push("the guide buttons are not pills");
   if (!rule(s.guide, ".guide .guide-progress i").includes("var(--look-accent)")) out.push("the guide progress is not the accent");
   if (!rule(s.assistant, ".assistant .ai-preview").includes("var(--look-shadow-1)")) out.push("the AI preview is not a shared card");
-  if (!rule(s.assistant, 'button[id="ai-accept"]:not(#none)').includes("var(--look-primary-fill)")) out.push("Accept is not the bright blue fill");
+  // Accept, Turn on, Ask and Send share one main-button rule.
+  if (!rule(s.assistant, ".ai-main:not(#none):not(#no-such-id)").includes("var(--look-primary-fill)")) out.push("Accept is not the bright blue fill");
   if (!rule(s.assistant, ".assistant:not(#none)").includes("var(--look-float)")) out.push("the AI panel is not the shared card colour");
   return out;
 }

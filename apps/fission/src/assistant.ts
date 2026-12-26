@@ -8,16 +8,18 @@
 // answers, a bar shows the stage it is at and an estimate of how far along
 // it is, with its working out as it is written (AI5c2); it never shows
 // 100% before the preview is on screen. A remote provider is shown exactly what it will be sent before
-// the first request to it. Opening the panel for the first time picks an
-// AI that runs on this computer if one is found (AI6); options that can't
-// run here are greyed out with the reason. Ollama is looked for only when
+// the first request to it. While it is off the panel is one question, how it
+// should run: under the choice stands where the user's words would go, and
+// Turn on is the only thing that turns it on. Opening the panel looks for an
+// AI that runs on this computer and puts it in the list as the choice (AI6),
+// still off; choices that can't run here are greyed out, the reasons under More options. Ollama is looked for only when
 // the user asks (Look for Ollama), never on its own, and is listed only
 // once it has answered. Models are chosen from a list (what Ollama has, what the
 // API key's provider offers), with a typed name as the fallback.
 
 import {
   AIError,
-  AI_FEATURES,
+  AI_RULES,
   AI_TODAY,
   askForCommands,
   browserKeyStore,
@@ -70,7 +72,13 @@ const CONSENT_KEY = "fission.ai.consent:";
 const MODELS_ONLY = "models:";
 /** What the AI may use when Design's view names no list of its own: set_part (export_stl downloads, so it stays the user's). From AI7a Design's view lists its commands, create_sketch with the faces on screen. */
 const AI_COMMANDS = DESIGN_COMMANDS.filter((c) => c.op === "set_part");
-const SHORT: Record<AIProviderKind, string> = { "in-browser": "in browser", ollama: "Ollama", "api-key": "API key", "browser-built-in": "built-in" };
+/** What is on, and where the user's words go, for the ones that run on this computer. */
+const ON_HERE: Partial<Record<AIProviderKind, string>> = {
+  "in-browser": "The AI runs in your browser. Nothing you ask leaves this computer.",
+  ollama: "The AI runs in Ollama on this computer. Nothing you ask leaves this computer.",
+  "browser-built-in": "The AI that comes with this browser is on. Nothing you ask leaves this computer.",
+};
+const OFF_TITLE = "Ask an AI to make or change your part. It is off, and sends nothing, until you turn it on";
 
 const CHANGED_WHILE_ASKING = "The project changed while the AI was answering, so its answer was for the project as it was before. Nothing was changed. Ask again.";
 
@@ -230,7 +238,7 @@ export function describePart(c: Record<string, unknown>, unit: Unit = "mm"): str
 /** The panel, built once; `show` points it at the active workspace. */
 export function createAssistant(el: HTMLElement, host: AssistantHost, status: HTMLElement) {
   let settings = loadSettings();
-  let workspace: WorkspaceId | "community" = "design";
+  let workspace: WorkspaceId = "design";
   let pending: AIAction | null = null;
   let keys: ApiKeyStore | null = null;
   try {
@@ -240,50 +248,52 @@ export function createAssistant(el: HTMLElement, host: AssistantHost, status: HT
   }
 
   el.classList.add("assistant"); // styles/assistant.css
+  el.tabIndex = -1; // a press on its words puts the focus in it, so Escape closes it (main.ts)
   el.innerHTML = `
-    <h2>Assistant</h2>
-    <p id="ai-status-detail"></p>
-    <p class="ai-rules">The assistant is optional. It only uses the same commands you can, shows what would change for you to accept or reject, and each accepted change is one undo step. It never starts or sends anything to a printer, laser or CNC machine.</p>
+    <header class="ai-head"><h2 id="assistant-title" tabindex="-1">Assistant</h2><button id="assistant-close" type="button">Close</button></header>
     <form id="ai-ask" class="ai-ask">
-      <label for="ai-prompt">Ask</label>
+      <label for="ai-prompt">What should it make or change?</label>
       <textarea id="ai-prompt" rows="3" placeholder="Make it a cylinder 25 mm across and 60 mm tall"></textarea>
-      <button id="ai-ask-button" type="submit">Ask</button>
-      <p id="ai-ask-note" class="ai-note"></p>
+      <button id="ai-ask-button" class="ai-main" type="submit">Ask</button>
     </form>
+    <p id="ai-ask-note" class="ai-note"></p>
     <div id="ai-result" class="ai-result" aria-live="polite"></div>
-    <div id="ai-features"></div>
-    <section class="ai-settings">
-      <h3>Settings</h3>
-      <label>Provider <select id="ai-provider" class="dark-select">
-        <option value="">Off</option>
+    <section class="ai-settings" aria-label="How it runs">
+      <p id="ai-status-detail"></p>
+      <label data-when="off">Choose how it runs <select id="ai-provider" class="dark-select">
+        <option value="">Choose one…</option>
         ${PROVIDERS.map((p) => `<option value="${p.kind}">${escape(p.title)}</option>`).join("")}
       </select></label>
-      <p id="ai-found" class="ai-note"></p>
-      <button id="ai-detect" type="button">Look for Ollama</button>
-      <label data-for="api-key">Whose API <select id="ai-vendor" class="dark-select"><option value="anthropic">Anthropic</option><option value="openai">OpenAI</option><option value="other">Another (OpenAI-compatible)</option></select></label>
-      <label data-for="ollama other">Address <input id="ai-endpoint" type="url" spellcheck="false"></label>
-      <div data-for="in-browser ollama api-key" class="ai-model">
+      <p id="ai-found" class="ai-note" data-when="off" role="status"></p>
+      <p id="ai-choice" data-when="off"></p>
+      <label data-when="off" data-for="api-key">Whose key <select id="ai-vendor" class="dark-select"><option value="anthropic">Anthropic</option><option value="openai">OpenAI</option><option value="other">Another (OpenAI-compatible)</option></select></label>
+      <div id="ai-address-other" data-when="off" data-for="other"></div>
+      <div data-when="off" data-for="api-key" class="ai-key">
+        <label>API key <input id="ai-key" type="password" autocomplete="off" spellcheck="false" placeholder="Paste your key"></label>
+        <p id="ai-key-state" class="ai-note"></p>
+      </div>
+      <button id="ai-turn-on" class="ai-main" data-when="off" type="button">Turn on</button>
+      <p id="ai-turn-on-note" class="ai-note" data-when="off"></p>
+      <div id="ai-models-ask" aria-live="polite"></div>
+      <button id="ai-turn-off" data-when="on" type="button">Change or turn off</button>
+    </section>
+    <details id="ai-can" class="ai-fold"><summary>What it can do</summary><p id="ai-can-where" class="ai-note"></p>${list((AI_TODAY.design ?? []).map((t) => t.line))}${AI_RULES.map((r) => `<p class="ai-note">${escape(r)}</p>`).join("")}</details>
+    <details id="ai-more" class="ai-fold"><summary>More options</summary>
+      <div class="ai-model">
         <label id="ai-model-list">Model <select id="ai-model-pick" class="dark-select"></select></label>
         <label id="ai-model-typed">Model name <input id="ai-model" type="text" spellcheck="false"></label>
         <p id="ai-model-note" class="ai-note"></p>
       </div>
-      <div data-for="api-key" class="ai-key">
-        <label>API key <input id="ai-key" type="password" autocomplete="off" spellcheck="false" placeholder="Paste your key"></label>
-        <button id="ai-key-save" type="button">Save key</button>
+      <div id="ai-address-ollama" data-for="ollama"><label id="ai-address">Address <input id="ai-endpoint" type="url" spellcheck="false"></label></div>
+      <div class="ai-row">
+        <button id="ai-check" type="button">Check it works</button>
+        <button id="ai-detect" type="button">Look for Ollama</button>
         <button id="ai-key-remove" type="button">Remove key</button>
-        <p id="ai-key-state" class="ai-note"></p>
       </div>
-      <div id="ai-models-ask" aria-live="polite"></div>
-      <button id="ai-check" type="button">Check</button>
-      <p id="ai-check-result" class="ai-note"></p>
-      <details class="ai-about"><summary>About the providers</summary>
-        ${PROVIDERS.map(
-          (p) => `<section data-provider="${p.kind}">
-          <h4>${escape(p.title)} <span class="where">${p.remote ? "sends your request to the provider" : "stays on your machine"}</span></h4>
-          <p>${escape(p.description)}</p>${list(p.notes)}</section>`,
-        ).join("")}
-      </details>
-    </section>`;
+      <p id="ai-check-result" class="ai-note" role="status"></p>
+      <div id="ai-why-not"></div>
+      <div id="ai-notes"></div>
+    </details>`;
 
   const $ = <T extends HTMLElement>(id: string) => el.querySelector(`#${id}`) as T;
   const providerSel = $<HTMLSelectElement>("ai-provider");
@@ -291,10 +301,14 @@ export function createAssistant(el: HTMLElement, host: AssistantHost, status: HT
   const endpoint = $<HTMLInputElement>("ai-endpoint");
   const model = $<HTMLInputElement>("ai-model");
   const modelPick = $<HTMLSelectElement>("ai-model-pick");
-  /** What this computer can run (null until looked for), and whether the provider was picked for the user. */
+  /** The choice in the list while the AI is off: nothing is turned on by choosing. */
+  let choice: ProviderSettings | null = null;
+  /** What this computer can run (null until looked for). */
   let found: Detected[] | null = null;
   let looking = false;
-  let picked = false;
+  /** Goes up with each question, and when the AI is turned off: an answer to an earlier one shows nothing. */
+  let asks = 0;
+  let answering = false;
   /** Whether the user asked to look for Ollama (its reason is shown only then). */
   let ollamaAsked = false;
   /** The models the current settings can choose from, and the settings (less the model) they were listed for. */
@@ -305,6 +319,8 @@ export function createAssistant(el: HTMLElement, host: AssistantHost, status: HT
   /** True once the user chose "type a name" while a list is shown. */
   let typing = false;
   const keyInput = $<HTMLInputElement>("ai-key");
+  /** What was wrong with the key typed, in words. */
+  let keyTrouble = "";
   const result = $("ai-result");
   const say = (text: string, bad = false) => {
     result.replaceChildren(Object.assign(document.createElement("p"), { textContent: text, className: bad ? "ai-error" : "ai-note" }));
@@ -354,8 +370,29 @@ export function createAssistant(el: HTMLElement, host: AssistantHost, status: HT
     }
   }
 
+  /** Why Turn on is off, or "" when it can be pressed. */
+  function whyNotOn(): string {
+    const s = settings ?? choice;
+    if (!s) return "Choose one first.";
+    if (s.kind !== "api-key") return "";
+    if (!keys) return "This browser can't keep a key, so a key can't be used here.";
+    const origin = keyOrigin(fromForm());
+    if (!origin) return "Type the provider's https address first.";
+    return keyInput.value.trim() || keys.get(origin) ? "" : "Paste your key first.";
+  }
+  function renderTurnOn() {
+    const why = whyNotOn();
+    const button = $<HTMLButtonElement>("ai-turn-on");
+    button.disabled = why !== "" || looking;
+    // With nothing to choose the line above says so; it isn't said twice.
+    $("ai-turn-on-note").textContent = looking || (!choice && $("ai-found").textContent !== "") ? "" : why;
+  }
+
   function render() {
-    const s = settings;
+    const on = settings !== null;
+    const s = settings ?? choice;
+    const here = workspace === "design";
+    el.dataset.on = String(on);
     providerSel.value = s?.kind ?? "";
     vendorSel.value = s?.vendor ?? "anthropic";
     endpoint.value = s?.endpoint ?? "";
@@ -363,31 +400,59 @@ export function createAssistant(el: HTMLElement, host: AssistantHost, status: HT
     endpoint.placeholder = s?.kind === "ollama" ? "http://localhost:11434" : "https://…/v1";
     model.placeholder =
       s?.kind === "ollama" ? "qwen2.5:1.5b" : s?.kind === "in-browser" ? IN_BROWSER_MODEL : s?.kind === "api-key" && s.vendor !== "other" ? DEFAULT_MODELS[s.vendor ?? "anthropic"] : "";
-    const tags = [s?.kind ?? "off", s?.kind === "api-key" && s.vendor === "other" ? "other" : ""];
-    for (const f of el.querySelectorAll<HTMLElement>("[data-for]")) f.hidden = !f.dataset.for!.split(" ").some((t) => tags.includes(t));
+    // The one address box: beside the key it goes with, or under More options for Ollama.
+    const other = s?.kind === "api-key" && s.vendor === "other";
+    const home = $(other ? "ai-address-other" : "ai-address-ollama");
+    if (!home.contains(endpoint)) home.append($("ai-address"));
+    const tags = [s?.kind ?? "", other ? "other" : ""];
+    for (const f of el.querySelectorAll<HTMLElement>("[data-for], [data-when]")) f.hidden = (f.dataset.for !== undefined && !f.dataset.for.split(" ").some((t) => tags.includes(t))) || (f.dataset.when !== undefined && (f.dataset.when === "on") !== on);
     for (const option of providerSel.options) {
       const kind = option.value as AIProviderKind | "";
       const d = found?.find((f) => f.kind === kind);
       const cant = kind !== "" && kind !== s?.kind && (kind === "ollama" ? !d?.ok : d?.ok === false);
-      // Ollama is listed only while it answers (or while it is the one chosen); the others are greyed out with the reason below.
+      // Ollama is listed only while it answers (or while it is the one chosen); the others are greyed out, the reason under More options.
       option.hidden = kind === "ollama" && cant;
       option.disabled = cant;
-      const title = PROVIDERS.find((p) => p.kind === kind)?.title ?? "Off";
+      const title = PROVIDERS.find((p) => p.kind === kind)?.title ?? "Choose one…";
       option.textContent = cant && kind !== "ollama" ? `${title} (can't run here)` : title;
     }
     const cannot = (found ?? []).filter((f) => !f.ok && (f.kind !== "ollama" || ollamaAsked));
+    const stale = cannot.find((f) => f.reason?.includes("Reload the page"));
     $("ai-found").textContent = looking
-      ? "Looking for an AI that runs on this computer…"
-      : !found
+      ? "Looking for an AI on this computer…"
+      : !found || choice
+        ? ollamaAsked && choice?.kind === "ollama" && !sendsAway(choice)
+          ? "Found Ollama on this computer."
+          : ""
+        : stale
+          ? "The AI for this browser couldn't be loaded. Reload the page to try again, or pick another choice above."
+          : pickLocal(found)
+            ? ""
+            : "This browser can't run an AI by itself. Pick another choice above.";
+    el.dataset.looked = String(found !== null && !looking); // read by the e2e tests
+    // Where requests go is the settings' answer, not the kind's: Ollama at another computer's address sends them there (audit S3).
+    const info = s && PROVIDERS.find((p) => p.kind === s.kind)!;
+    const away = s !== null && sendsAway(s);
+    const elsewhere = s?.kind === "ollama" && away ? ollamaOrigin(s) : null;
+    const origin = keyOrigin(s);
+    $("ai-status-detail").textContent = !on
+      ? "The AI is off. Nothing is sent anywhere."
+      : elsewhere
+        ? `The AI is on, in Ollama at ${elsewhere}, which is not this computer: what you ask goes there, and the first request is shown to you before it is sent.`
+        : away
+          ? `The AI is on: what you ask goes to ${origin ?? "the provider"}, and the first request is shown to you before it is sent.`
+          : (ON_HERE[s!.kind] ?? "");
+    $("ai-choice").textContent = !info ? "" : elsewhere ? `Uses Ollama at ${elsewhere}, which is not this computer. What you ask, with a short summary of your project (its steps, names, sizes and recent errors, not the shapes), goes there. You see the first request in full before it is sent.` : info.description;
+    $("ai-key-state").textContent = keyTrouble
+      ? keyTrouble
+      : s?.kind !== "api-key" || !keys || !origin
         ? ""
-        : [
-            picked && s ? `Chose ${PROVIDERS.find((p) => p.kind === s.kind)!.title} for you: it runs on this computer. You can change it here.` : "",
-            !s && !pickLocal(found) ? "No AI that runs on this computer was found. In your browser needs WebGPU (a recent Chrome or Edge); if you run Ollama, Look for Ollama; or use your own API key." : "",
-            ...cannot.map((f) => `${PROVIDERS.find((p) => p.kind === f.kind)!.title} can't run here: ${f.reason}`),
-          ]
-            .filter(Boolean)
-            .join(" ");
-    const listed = models.length > 0 && (s?.kind === "ollama" || s?.kind === "api-key" || s?.kind === "in-browser");
+        : keys.get(origin)
+          ? `A key is saved for ${origin}, in this browser only. Paste another to replace it.`
+          : `Your key is kept in this browser only, and goes only to ${origin}.`;
+    // The model: a list where there is one, else its name typed. A key's list is known only once it is on.
+    const listed = models.length > 0;
+    const hasModels = s !== null && s.kind !== "browser-built-in" && (on || s.kind !== "api-key");
     const current = s?.model ?? "";
     const pickValue = !typing && models.includes(current) ? current : TYPED;
     modelPick.replaceChildren(
@@ -395,54 +460,39 @@ export function createAssistant(el: HTMLElement, host: AssistantHost, status: HT
       new Option("Another (type its name)", TYPED),
     );
     modelPick.value = pickValue;
-    $("ai-model-list").hidden = !listed;
-    $("ai-model-typed").hidden = listed && pickValue !== TYPED;
-    $("ai-model-note").textContent = modelNote;
-    const origin = keyOrigin(s);
-    $("ai-key-state").textContent =
-      s?.kind !== "api-key"
-        ? ""
-        : !keys
-          ? "This browser can't store a key."
-          : !origin
-            ? "Give the provider's https address first."
-            : keys.get(origin)
-              ? `A key is saved for ${origin}, in this browser only.`
-              : `No key saved for ${origin}. Once one is saved, SpindleLabs asks you before it is sent to ${origin} to list the models it can use.`;
-    const info = s && PROVIDERS.find((p) => p.kind === s.kind)!;
-    // Where requests go is the settings' answer, not the kind's: Ollama at another computer's address sends them there (audit S3).
-    const away = s !== null && sendsAway(s);
-    const elsewhere = s?.kind === "ollama" && away ? ollamaOrigin(s) : null;
-    $("ai-status-detail").textContent = !info
-      ? "AI is off. Nothing is sent anywhere, and everything in SpindleLabs works without it."
-      : elsewhere
-        ? `Using Ollama at ${elsewhere}, which is not this computer: your requests go there, and the first one is shown to you before it is sent.`
-        : away
-          ? `Using ${info.title}: your requests go to the provider${origin ? ` at ${origin}` : ""}.`
-          : `Using ${info.title}: nothing leaves your machine.`;
-    status.textContent = s ? SHORT[s.kind] : "off";
-    status.closest("button")!.title = s ? `The AI assistant: ${info!.title}${away ? " (sends requests to the provider)" : " (stays on your machine)"}.` : "The optional AI assistant. No AI provider is active: nothing is sent anywhere.";
-    const here = workspace === "design";
+    $("ai-model-list").hidden = !hasModels || !listed;
+    $("ai-model-typed").hidden = !hasModels || (listed && pickValue !== TYPED);
+    $("ai-model-note").textContent = hasModels ? modelNote : "";
+    // Checking a provider that isn't on yet is offered only where nothing leaves this computer.
+    $("ai-check").hidden = !s || (!on && away);
+    $("ai-detect").hidden = on;
+    $("ai-key-remove").hidden = !(origin && keys?.get(origin));
+    $("ai-why-not").innerHTML = on ? "" : cannot.map((f) => `<p class="ai-note"><strong>${escape(PROVIDERS.find((p) => p.kind === f.kind)!.title)}</strong> can't run here: ${escape((f.reason ?? "").replace(/[^.]$/, "$&."))}</p>`).join("");
+    const noted = info ?? (cannot.some((f) => f.kind === "ollama") ? PROVIDERS.find((p) => p.kind === "ollama")! : null);
+    $("ai-notes").innerHTML = noted ? noted.notes.map((n) => `<p class="ai-note">${escape(n)}</p>`).join("") : "";
+    status.textContent = on ? "on" : "";
+    status.closest("button")!.title = !on ? OFF_TITLE : `The assistant is on. ${away ? `What you ask goes to ${elsewhere ?? origin ?? "the provider"}` : "Nothing you ask leaves this computer"}`;
     // Offline (offline mode): a provider that sends requests away can't be reached, so Ask is off and says why.
     const offline = !navigator.onLine;
     const cut = offline && away;
-    $<HTMLButtonElement>("ai-ask-button").disabled = !s || !here || cut;
-    $<HTMLTextAreaElement>("ai-prompt").disabled = !s || !here || cut;
-    $("ai-ask-note").textContent = !here
-      ? "The assistant can change DesignLab's part; other workspaces get their AI features when they are built."
-      : !s
-        ? "Choose a provider in Settings below to ask."
+    const pickModel = on && !s!.model && (s!.kind === "ollama" || other);
+    $("ai-ask").hidden = !on || !here;
+    $("ai-can-where").textContent = here ? "" : "It works in DesignLab for now.";
+    $<HTMLButtonElement>("ai-ask-button").disabled = !on || !here || cut || pickModel || answering;
+    $<HTMLTextAreaElement>("ai-prompt").disabled = !on || !here || cut;
+    $("ai-ask-note").textContent = !on
+      ? ""
+      : !here
+        ? "The assistant works in DesignLab for now. Open DesignLab to ask it something."
         : cut
           ? `You're offline: ${info!.title} needs an internet connection. Everything else in SpindleLabs works offline.`
-          : offline && s.kind === "in-browser"
-            ? "You're offline: the in-browser model works only if it was used here before (after an update that changed it, it needs one use online again)."
-            : "";
-    const features = workspace === "community" ? [] : AI_FEATURES[workspace];
-    const title = workspaceTitle;
-    const today = workspace === "community" ? [] : (AI_TODAY[workspace] ?? []).map((t) => t.line);
-    $("ai-features").innerHTML = `${today.length ? `<h3>Works today in ${escape(title)}</h3>${list(today)}` : ""}${features.length ? `<h3>Planned in ${escape(title)}</h3>${list(features)}` : ""}<h3>Planned across the project</h3>${list(AI_FEATURES.suite)}`;
+          : pickModel
+            ? modelNote || "Choose a model under More options first."
+            : offline && s!.kind === "in-browser"
+              ? "You're offline: the in-browser model works only if it was used here before (after an update that changed it, it needs one use online again)."
+              : "";
+    renderTurnOn();
   }
-  let workspaceTitle = "DesignLab";
   addEventListener("online", () => render());
   addEventListener("offline", () => render());
 
@@ -452,25 +502,77 @@ export function createAssistant(el: HTMLElement, host: AssistantHost, status: HT
     discard();
     render();
   }
+  /** Keeps a change to how it runs: to what is on, or only to the choice while it is off. */
+  function keep(next: ProviderSettings | null) {
+    if (settings) return save(next);
+    choice = next;
+    render();
+  }
+  /** The one way the AI is turned on: the choice shown, its key saved with it. */
+  function turnOn() {
+    const next = fromForm();
+    if (!next || whyNotOn() !== "") return;
+    const origin = keyOrigin(next);
+    if (origin && keyInput.value.trim()) {
+      try {
+        keys!.set(origin, keyInput.value);
+      } catch (e) {
+        keyTrouble = (e as Error).message;
+        return render();
+      }
+      keyInput.value = "";
+    }
+    keyTrouble = "";
+    $("ai-check-result").textContent = "";
+    $<HTMLDetailsElement>("ai-more").open = false;
+    save(next);
+    el.scrollTop = 0;
+    focusFirst();
+    void refreshModels(true);
+  }
+  /** Off, with what was on left as the choice. */
+  function turnOff() {
+    choice = settings ?? choice;
+    closeModelsAsk?.();
+    asks++; // an answer still coming is dropped
+    answering = false;
+    result.replaceChildren();
+    $("ai-check-result").textContent = "";
+    save(null);
+    el.scrollTop = 0;
+  }
+  $("ai-turn-on").addEventListener("click", turnOn);
+  $("ai-turn-off").addEventListener("click", () => {
+    turnOff();
+    providerSel.focus();
+  });
+  /** The focus where the next step is; a touch screen's keyboard is left down. */
+  function focusFirst() {
+    if (matchMedia("(pointer: coarse)").matches) return;
+    (settings && workspace === "design" ? $("ai-prompt") : $("assistant-title")).focus({ preventScroll: true });
+  }
   for (const input of [providerSel, vendorSel, endpoint]) {
     input.addEventListener("change", () => {
-      picked = false;
       typing = false;
+      keyTrouble = "";
       model.value = ""; // a model of one provider means nothing to another: the new list chooses
-      save(fromForm());
+      const next = fromForm();
+      // Ollama pointed at another computer: off until its words are read and it is turned on again.
+      if (settings && next && sendsAway(next) && (!sendsAway(settings) || next.endpoint !== settings.endpoint)) turnOff();
+      keep(next);
       void refreshModels();
     });
   }
-  model.addEventListener("change", () => save(fromForm()));
+  model.addEventListener("change", () => keep(fromForm()));
   modelPick.addEventListener("change", () => {
     typing = modelPick.value === TYPED;
     if (typing) {
       model.value = "";
-      save(fromForm());
+      keep(fromForm());
       model.focus();
     } else {
       model.value = modelPick.value;
-      save(fromForm());
+      keep(fromForm());
     }
   });
 
@@ -480,7 +582,8 @@ export function createAssistant(el: HTMLElement, host: AssistantHost, status: HT
    * chosen yet. A failed list says why and leaves the typed name.
    */
   async function refreshModels(again = false) {
-    const s = settings;
+    // While it is off, only what stays on this computer is asked anything.
+    const s = settings ?? (choice && !sendsAway(choice) ? choice : null);
     const key = s ? JSON.stringify({ ...s, model: undefined }) : "";
     if (key === modelsFor && !again) return render();
     closeModelsAsk?.(); // asked for the settings before these
@@ -503,8 +606,8 @@ export function createAssistant(el: HTMLElement, host: AssistantHost, status: HT
       if (ticket !== listing) return;
       models = list;
       modelNote = list.length ? "" : s.kind === "ollama" ? "Ollama has no models yet: run `ollama pull qwen2.5:1.5b`, then Look again." : "";
-      const choice = chooseModel(s, list);
-      if (!s.model && choice) return save({ ...s, model: choice });
+      const suggested = chooseModel(s, list);
+      if (!s.model && suggested) return keep({ ...s, model: suggested });
     } catch (e) {
       if (ticket !== listing) return;
       modelsFor = ""; // try again next time
@@ -513,48 +616,39 @@ export function createAssistant(el: HTMLElement, host: AssistantHost, status: HT
     render();
   }
 
-  function saveKey() {
-    const origin = keyOrigin(fromForm());
-    if (!keys || !origin) return render();
-    try {
-      keys.set(origin, keyInput.value);
-      keyInput.value = "";
-      void refreshModels(true);
-    } catch (e) {
-      $("ai-key-state").textContent = (e as Error).message;
-    }
-  }
-  $("ai-key-save").addEventListener("click", saveKey);
-  // A pasted key that says whose it is switches to that provider and is saved straight away.
-  keyInput.addEventListener("input", (event) => {
+  // A key that says whose it is switches to that provider. It is kept, and sent, only once the AI is turned on.
+  keyInput.addEventListener("input", () => {
+    keyTrouble = "";
     const vendor = vendorFromKey(keyInput.value);
-    if (!vendor) return;
-    if (vendorSel.value !== vendor) {
+    if (vendor && vendorSel.value !== vendor) {
       vendorSel.value = vendor;
       model.value = "";
-      save(fromForm());
+      return keep(fromForm());
     }
-    if ((event as InputEvent).inputType === "insertFromPaste") saveKey();
-    else $("ai-key-state").textContent = `This is ${vendor === "anthropic" ? "an Anthropic" : "an OpenAI"} key: Save key to use it.`;
+    render();
+  });
+  keyInput.addEventListener("keydown", (e) => {
+    if (e.key === "Enter" && !e.isComposing) turnOn();
   });
   $("ai-key-remove").addEventListener("click", () => {
     const origin = keyOrigin(fromForm());
     if (keys && origin) keys.remove(origin);
     modelsFor = "";
-    void refreshModels();
+    if (settings) turnOff(); // with no key there is nothing to ask
+    else render();
   });
 
   /**
    * Looks for what can run on this computer (the browser's built-in model,
    * WebGPU for the in-browser one; Ollama at its usual address only when
-   * the user asked or already uses it; nothing leaves the machine), and the
-   * first time, with nothing ever chosen, picks the first local one found.
+   * the user asked or already uses it; nothing leaves the machine), and with
+   * nothing chosen puts the first local one found in the list, still off.
    */
   async function lookAround() {
     if (looking) return;
     looking = true;
     render();
-    const withOllama = ollamaAsked || settings?.kind === "ollama";
+    const withOllama = ollamaAsked || (settings ?? choice)?.kind === "ollama";
     try {
       const kinds = PROVIDERS.map((p) => p.kind).filter((k) => k !== "ollama" || withOllama);
       const now = await detectProviders({}, kinds);
@@ -564,18 +658,28 @@ export function createAssistant(el: HTMLElement, host: AssistantHost, status: HT
       found = found ?? [];
     }
     looking = false;
-    const choice = pickLocal(found);
-    if (store.get(SETTINGS_KEY) === null && choice) {
-      picked = true;
-      save({ kind: choice });
-    }
+    const local = pickLocal(found);
+    if (!settings && !choice && local) choice = { kind: local };
     render();
     await refreshModels();
   }
-  $("ai-detect").addEventListener("click", () => {
+  $("ai-detect").addEventListener("click", async () => {
     ollamaAsked = true;
     modelsFor = "";
-    void lookAround();
+    $("ai-check-result").textContent = "Looking for Ollama…";
+    await lookAround();
+    if (settings) return;
+    const there = found?.find((f) => f.kind === "ollama")?.ok === true;
+    $("ai-check-result").textContent = there ? "" : "Ollama didn't answer.";
+    if (!there) return;
+    // Looked for on purpose, and there: it is the choice, still off, back at the top where Turn on is.
+    if (choice?.kind !== "ollama") choice = { kind: "ollama" };
+    typing = false;
+    $<HTMLDetailsElement>("ai-more").open = false;
+    render();
+    el.scrollTop = 0;
+    if (!matchMedia("(pointer: coarse)").matches) $("ai-turn-on").focus();
+    await refreshModels();
   });
 
   /**
@@ -590,7 +694,7 @@ export function createAssistant(el: HTMLElement, host: AssistantHost, status: HT
    * that yes never stands in for seeing the first real request.
    */
   const guardedFetch: Fetch = async (url, init) => {
-    const s = settings;
+    const s = settings ?? choice;
     const origin = new URL(url).origin;
     if (s && askBeforeSending(s, init) && store.get(CONSENT_KEY + origin) !== "1") {
       const only = init.body == null; // which models, or whether the key works
@@ -623,7 +727,7 @@ export function createAssistant(el: HTMLElement, host: AssistantHost, status: HT
       const box = document.createElement("div");
       box.id = "ai-models-consent";
       box.className = "ai-consent";
-      box.innerHTML = `<p>Ask <strong>${escape(origin)}</strong> which models your key can use? Only your key is sent, nothing from your project.</p><button id="ai-models-send" type="button">Send my key</button> <button id="ai-models-cancel" type="button">Don't send</button>`;
+      box.innerHTML = `<p>Ask <strong>${escape(origin)}</strong> which models your key can use? Only your key is sent, nothing from your project.</p><div class="ai-row"><button id="ai-models-cancel" type="button">Don't send</button><button id="ai-models-send" class="ai-main" type="button">Send my key</button></div>`;
       const done = (yes: boolean) => {
         closeModelsAsk = null;
         box.remove();
@@ -633,8 +737,8 @@ export function createAssistant(el: HTMLElement, host: AssistantHost, status: HT
       box.querySelector("#ai-models-send")!.addEventListener("click", () => done(true));
       box.querySelector("#ai-models-cancel")!.addEventListener("click", () => done(false));
       $("ai-models-ask").replaceChildren(box);
-      // Brought into view for someone busy in Settings, never by opening the panel.
-      if (el.querySelector(".ai-settings")!.contains(document.activeElement)) box.scrollIntoView({ block: "nearest" });
+      // Brought into view for someone busy in the panel, never by opening it.
+      if (el.contains(document.activeElement)) box.scrollIntoView({ block: "nearest" });
     });
   }
 
@@ -651,7 +755,7 @@ export function createAssistant(el: HTMLElement, host: AssistantHost, status: HT
         // shown as it is
       }
       const how = settings?.kind === "api-key" ? `, with your key in a header (headers: ${escape(headers)})` : ` (headers: ${escape(headers)})`;
-      box.innerHTML = `<p>This is the first request to <strong>${escape(new URL(url).origin)}</strong>. Exactly this will be sent to <code>${escape(url)}</code>${how}:</p><pre></pre><button id="ai-send" type="button">Send</button> <button id="ai-cancel" type="button">Don't send</button>`;
+      box.innerHTML = `<p>This is the first request to <strong>${escape(new URL(url).origin)}</strong>. Exactly this will be sent to <code>${escape(url)}</code>${how}:</p><pre></pre><div class="ai-row"><button id="ai-cancel" type="button">Don't send</button><button id="ai-send" class="ai-main" type="button">Send</button></div>`;
       box.querySelector("pre")!.textContent = body;
       result.replaceChildren(box);
       box.querySelector("#ai-send")!.addEventListener("click", () => resolve(true), { once: true });
@@ -669,16 +773,30 @@ export function createAssistant(el: HTMLElement, host: AssistantHost, status: HT
   async function confirmDownload(s: ProviderSettings): Promise<boolean> {
     const id = s.model ?? IN_BROWSER_MODEL;
     if (store.get(`fission.ai.downloaded:${inBrowserDownloadKey(id)}`) === "1") return true;
-    const known = inBrowserDownloadMB(id);
-    let ok: boolean;
-    if (known !== undefined) ok = window.confirm(`${id} is downloaded once from huggingface.co to run in your browser: about ${known} MB. Download it now?`);
-    else {
-      if (!window.confirm(`${id} runs in your browser after a one-time download from huggingface.co. To show you its size first, SpindleLabs asks huggingface.co for the model's file list (only that address is requested, nothing of yours is sent). Ask now?`)) return false;
-      const bytes = await inBrowserDownloadSize(id);
-      ok = window.confirm(`${id} is downloaded once to run in your browser: ${(bytes / 1e6).toFixed(0)} MB. Download it now?`);
+    let mb = inBrowserDownloadMB(id);
+    let about = "about ";
+    if (mb === undefined) {
+      if (!(await askHere(`To show you how big ${id} is before it is downloaded, SpindleLabs asks huggingface.co for the model's file list. Only that address is requested; nothing of yours is sent.`, "Ask for the size", "Not now"))) return false;
+      say("Asking for the size…");
+      mb = Math.round((await inBrowserDownloadSize(id)) / 1e6);
+      about = "";
     }
+    const ok = await askHere(`The AI model ${id} is downloaded once from huggingface.co, ${about}${mb} MB, and then runs in your browser. Download it now?`, "Download", "Not now");
     if (ok) store.set(`fission.ai.downloaded:${inBrowserDownloadKey(id)}`, "1");
     return ok;
+  }
+  /** A question in the answer's place; the promise is the choice. */
+  function askHere(words: string, yes: string, no: string): Promise<boolean> {
+    return new Promise((resolve) => {
+      const box = document.createElement("div");
+      box.id = "ai-download";
+      box.className = "ai-consent";
+      box.innerHTML = `<p></p><div class="ai-row"><button id="ai-download-no" type="button">${escape(no)}</button><button id="ai-download-yes" class="ai-main" type="button">${escape(yes)}</button></div>`;
+      box.querySelector("p")!.textContent = words;
+      result.replaceChildren(box);
+      box.querySelector("#ai-download-yes")!.addEventListener("click", () => resolve(true), { once: true });
+      box.querySelector("#ai-download-no")!.addEventListener("click", () => resolve(false), { once: true });
+    });
   }
 
   const provider = (s: ProviderSettings) =>
@@ -691,7 +809,7 @@ export function createAssistant(el: HTMLElement, host: AssistantHost, status: HT
   $("ai-check").addEventListener("click", async () => {
     const s = fromForm();
     const out = $("ai-check-result");
-    if (!s) return void (out.textContent = "AI is off.");
+    if (!s) return;
     out.textContent = "";
     if (!(await mayListModels(s))) return void (out.textContent = "Not checked: you chose not to send your key, so nothing was sent.");
     out.textContent = "Checking…";
@@ -730,17 +848,26 @@ export function createAssistant(el: HTMLElement, host: AssistantHost, status: HT
    */
   let projectsShown = 0;
 
+  // Enter asks and Shift+Enter starts a new line, as chats do; a touch keyboard's Enter is always a new line.
+  $("ai-prompt").addEventListener("keydown", (e) => {
+    if (e.key !== "Enter" || e.shiftKey || e.isComposing || matchMedia("(pointer: coarse)").matches) return;
+    e.preventDefault();
+    if (!$<HTMLButtonElement>("ai-ask-button").disabled) $<HTMLFormElement>("ai-ask").requestSubmit();
+  });
   $("ai-ask").addEventListener("submit", async (event) => {
     event.preventDefault();
     const s = settings;
     const words = $<HTMLTextAreaElement>("ai-prompt").value.trim();
-    if (!s || workspace !== "design" || words === "") return;
+    if (!s || workspace !== "design") return;
+    if (words === "") return $("ai-prompt").focus();
     discard();
-    const button = $<HTMLButtonElement>("ai-ask-button");
-    button.disabled = true;
-    showProgress({ stage: "asking", attempt: 1, fraction: 0, working: "", commands: 0 });
+    const mine = ++asks;
+    const wanted = () => mine === asks;
+    answering = true;
+    $<HTMLButtonElement>("ai-ask-button").disabled = true;
     try {
       if (s.kind === "in-browser" && !(await confirmDownload(s))) return say("Nothing was downloaded or sent.");
+      showProgress({ stage: "asking", attempt: 1, fraction: 0, working: "", commands: 0 });
       // What Design says about itself (25c3): its timeline, the sizes a set_part keeps, and whether Accept changes the part or adds a body.
       const view = viewOf(host);
       // The project as the AI is told about it: an answer that arrives after the user changed it (opened a file, typed a size) was made for the old one, so it is refused, never previewed or applied.
@@ -748,7 +875,8 @@ export function createAssistant(el: HTMLElement, host: AssistantHost, status: HT
       const askedOf = projectsShown;
       const changedWhileAsking = () => projectsShown !== askedOf || projectToJson(host.project()) !== asked;
       const offered = view.commands ?? AI_COMMANDS;
-      const answer = await askForCommands(provider(s), { system: systemPrompt(view.setup, offered, view.notes), messages: [{ role: "user", content: words }] }, offered, showProgress);
+      const answer = await askForCommands(provider(s), { system: systemPrompt(view.setup, offered, view.notes), messages: [{ role: "user", content: words }] }, offered, (p) => wanted() && showProgress(p));
+      if (!wanted()) return;
       if (!answer.ok) return sayTrouble(answer.error, answer.kind, answer.detail);
       // No commands: the AI says it can't do this with the commands it has (AI5c). Shown, never stood in for.
       if (answer.commands.length === 0) return showCannot(answer.explanation, answer.attempts);
@@ -757,6 +885,7 @@ export function createAssistant(el: HTMLElement, host: AssistantHost, status: HT
       if (!design?.run) return say("DesignLab isn't open, so nothing was changed.", true);
       // What only the kernel can judge (an extrude's outline) is asked before the preview, so a change that can't be made is never offered (AI7c).
       const problem = await design.check?.(answer.commands);
+      if (!wanted()) return;
       if (changedWhileAsking()) return say(CHANGED_WHILE_ASKING, true);
       if (problem) return say(`That can't be done: ${problem} Nothing was changed.`, true);
       const shown = previewOf(view, answer.commands, currentUnit(document));
@@ -778,9 +907,10 @@ export function createAssistant(el: HTMLElement, host: AssistantHost, status: HT
         void design.previewCommands?.(answer.commands);
       }
     } catch (e) {
-      say((e as Error).message, true);
+      if (wanted()) say((e as Error).message, true);
     } finally {
-      button.disabled = !settings || workspace !== "design" || (!navigator.onLine && sendsAway(settings)); // as render() leaves it
+      if (wanted()) answering = false;
+      render(); // Ask on again, unless something else turned it off
     }
   });
 
@@ -857,8 +987,8 @@ export function createAssistant(el: HTMLElement, host: AssistantHost, status: HT
     box.innerHTML = `<p class="ai-label"></p>
       <table>${rows.map((c) => `<tr data-param="${escape(c.parameter)}"><th>${escape(c.parameter)}</th><td>${escape(sizeShown(c.parameter, c.before ?? "—"))}</td><td>→</td><td>${escape(sizeShown(c.parameter, c.after))}</td></tr>`).join("")}</table>
       <p class="ai-note"></p>
-      <details><summary>Commands</summary><pre></pre></details>
-      <button id="ai-accept" type="button">Accept</button> <button id="ai-reject" type="button">Reject</button>`;
+      <details><summary>The exact commands</summary><pre></pre></details>
+      <div class="ai-row"><button id="ai-reject" type="button">Reject</button><button id="ai-accept" class="ai-main" type="button">Accept</button></div>`;
     box.querySelector(".ai-label")!.textContent = rows.length ? `${preview.label}` : "No change: the part is already like that.";
     // The working out comes before what would change (docs/ai.md, "Full working out").
     box.querySelector(".ai-label")!.after(working(explanation));
@@ -890,6 +1020,7 @@ export function createAssistant(el: HTMLElement, host: AssistantHost, status: HT
     /** The panel was opened: look for what can run here (once per page; Look again repeats it). */
     opened() {
       if (!found) void lookAround();
+      focusFirst();
       const tucked = tuckedIn;
       tuckedIn = null;
       if (tucked !== null && pending === tucked.action && !tucked.action.decided && host.design() === tucked.design && projectToJson(host.project()) === tucked.at) {
@@ -916,10 +1047,9 @@ export function createAssistant(el: HTMLElement, host: AssistantHost, status: HT
       say("Another design is on screen now, so the AI's suggestion for the last one was dropped. Nothing was changed.");
     },
     /** Points the panel at the active workspace. */
-    show(id: WorkspaceId | "community", title: string) {
+    show(id: WorkspaceId) {
       if (id !== workspace) discard();
       workspace = id;
-      workspaceTitle = title;
       render();
     },
   };

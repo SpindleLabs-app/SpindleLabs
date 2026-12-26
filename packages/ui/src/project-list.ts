@@ -1,11 +1,12 @@
 // File > Projects in this browser… (U6a; round 2 hunt A2, A3): every project kept in this browser, newest first,
 // each with when it was last saved, the open one marked. Open puts one in place of the open project (the shell's
 // `open`, which keeps the open one as it is first); Delete asks first, in the row, and is never offered for the open
-// project. Until this list, opening a file left the project before it in the browser with no way back to it, and a
+// project, which says "Open now" where the others have their buttons. Until this list, opening a file left the project before it in the browser with no way back to it, and a
 // stale tab's work kept "(from another tab)" could never be opened. The shell (apps/fission main.ts) does the opening
-// and the deleting (@fission/storage bringForward, forget); this file is the dialog and its words.
+// and the deleting (@fission/storage bringForward, forget); this file is the pop-up (dialog-shell.ts's frame) and its words.
 // Styles: src/styles/project-list.css.
-import { closeOnBackdrop } from "./backdrop.ts";
+import { dialogButton, dialogShell } from "./dialog-shell.ts";
+import { iconSvg } from "./icons.ts";
 
 /** What the list needs of a kept project (@fission/storage ProjectSummary). */
 export interface KeptProject {
@@ -19,7 +20,7 @@ export interface KeptProject {
 export interface ProjectListRow {
   id: string;
   name: string;
-  /** "Saved 5 minutes ago", and " · open now" for the open one. */
+  /** "Saved 5 minutes ago". */
   when: string;
   open: boolean;
   /** A summary that can't be read: its name is its id, and Open may still work. */
@@ -52,12 +53,14 @@ export function projectRows(kept: readonly KeptProject[], openId: string | null,
     const open = k.id === openId;
     const problem = k.problem !== undefined;
     const saved = problem ? "Its details can't be read; it may still open" : savedWhen(k.modified, now, date);
-    return { id: k.id, name: problem ? "A project whose name can't be read" : k.name || "Untitled", when: open ? `${saved} · open now` : saved, open, problem, modified: k.modified };
+    return { id: k.id, name: problem ? "A project whose name can't be read" : k.name || "Untitled", when: saved, open, problem, modified: k.modified };
   });
 }
 
 export const PROJECTS_TITLE = "Projects in this browser";
 export const PROJECTS_NOTE = "Kept only in this browser, newest first. To keep one anywhere else, open it and use Save.";
+/** What the open project's row says where the others have their buttons. */
+export const OPEN_NOW = "Open now";
 export const NO_PROJECTS = "No projects are kept in this browser yet. Your work is kept here once you change something.";
 export const deleteQuestion = (name: string) => `Delete “${name}” from this browser? This can't be undone.`;
 
@@ -83,22 +86,16 @@ export interface ProjectList {
 
 const message = (e: unknown) => (e instanceof Error ? e.message : String(e));
 
-/** The dialog, appended to `doc`'s body (id `projects`). */
+/** The pop-up, appended to `doc`'s body (id `projects`). */
 export function projectList(doc: Document, parts: ProjectListParts): ProjectList {
   const el = <K extends keyof HTMLElementTagNameMap>(tag: K, props: Partial<HTMLElementTagNameMap[K]> = {}) => Object.assign(doc.createElement(tag), props);
-  const dialog = el("dialog", { id: "projects", className: "project-list" });
-  dialog.setAttribute("aria-labelledby", "projects-title");
-  const head = el("div", { className: "project-list-head" });
-  const close = el("button", { type: "button", id: "projects-close", className: "project-list-button", textContent: "Close" });
-  head.append(el("h2", { id: "projects-title", textContent: PROJECTS_TITLE }), close);
-  const note = el("p", { className: "project-list-note", textContent: PROJECTS_NOTE });
+  const shell = dialogShell(doc, { id: "projects", title: PROJECTS_TITLE, className: "project-list", leave: () => finish() });
+  const { dialog } = shell;
+  const note = el("p", { className: "project-list-note dialog-shell-note", textContent: PROJECTS_NOTE });
   const status = el("p", { id: "projects-status", className: "project-list-status" });
   status.setAttribute("role", "status");
   const items = el("ul", { id: "projects-items", className: "project-list-items" });
-  const body = el("div", { className: "project-list-body" });
-  body.append(note, status, items);
-  dialog.append(head, body);
-  doc.body.append(dialog);
+  shell.body.append(note, status, items);
 
   /** Counts fillings: a list read before a newer filling began is dropped. */
   let filling = 0;
@@ -121,6 +118,7 @@ export function projectList(doc: Document, parts: ProjectListParts): ProjectList
     if (ticket !== filling) return;
     const rows = projectRows(kept, parts.openId(), (parts.now ?? (() => new Date()))());
     items.replaceChildren(...rows.map(rowFor));
+    note.hidden = rows.length === 0; // nothing to say twice
     if (rows.length === 0) say(NO_PROJECTS);
     else if (status.classList.contains("bad") === false) say("");
   }
@@ -132,26 +130,35 @@ export function projectList(doc: Document, parts: ProjectListParts): ProjectList
     const words = el("div", { className: "project-row-words" });
     words.append(el("span", { className: "project-row-name", textContent: row.name }), el("span", { className: "project-row-when", textContent: row.when }));
     const actions = el("div", { className: "project-row-actions" });
-    const plain = () => {
-      actions.replaceChildren();
-      if (row.open) return;
-      const open = el("button", { type: "button", className: "project-list-button project-open", textContent: "Open", title: `Open “${row.name}” in place of the open project, which stays kept here` });
-      const del = el("button", { type: "button", className: "project-list-button project-delete", textContent: "Delete", title: `Delete “${row.name}” from this browser (asks first)` });
+    const plain = () => li.replaceChildren(words, actions);
+    /** The question takes the row's place, so the words and the buttons never crowd each other. */
+    const asking = () => {
+      const q = el("p", { className: "project-row-question", textContent: deleteQuestion(row.name) });
+      const answers = el("div", { className: "project-row-actions" });
+      const keep = dialogButton(doc, "Keep it");
+      keep.classList.add("project-keep");
+      const sure = dialogButton(doc, "Delete", "danger");
+      sure.classList.add("project-delete-sure");
+      keep.addEventListener("click", () => (plain(), actions.querySelector<HTMLButtonElement>(".project-delete")?.focus()));
+      sure.addEventListener("click", () => void act(() => parts.remove(row.id), false));
+      answers.append(keep, sure);
+      li.replaceChildren(q, answers);
+      keep.focus(); // the safe answer has the focus: Enter keeps it
+    };
+    if (row.open) actions.append(el("span", { className: "project-row-now", textContent: OPEN_NOW }));
+    else {
+      const open = dialogButton(doc, "Open");
+      open.classList.add("project-open");
+      open.title = `Open “${row.name}” in place of the open project, which stays kept here`;
+      const del = dialogButton(doc, "");
+      del.classList.add("project-delete");
+      del.title = `Delete “${row.name}” from this browser (asks first)`;
+      del.append(iconSvg(doc, "delete", 18), el("span", { className: "project-delete-word", textContent: "Delete" }));
       open.addEventListener("click", () => void act(() => parts.open(row.id, row.problem ? null : row.modified), true));
       del.addEventListener("click", asking);
       actions.append(open, del);
-    };
-    const asking = () => {
-      const q = el("span", { className: "project-row-question", textContent: deleteQuestion(row.name) });
-      const keep = el("button", { type: "button", className: "project-list-button project-keep", textContent: "Keep it" });
-      const sure = el("button", { type: "button", className: "project-list-button project-delete-sure", textContent: "Delete" });
-      keep.addEventListener("click", () => (plain(), actions.querySelector<HTMLButtonElement>(".project-delete")?.focus()));
-      sure.addEventListener("click", () => void act(() => parts.remove(row.id), false));
-      actions.replaceChildren(q, keep, sure);
-      keep.focus(); // the safe answer has the focus: Enter keeps it
-    };
+    }
     plain();
-    li.append(words, actions);
     return li;
   }
 
@@ -176,37 +183,20 @@ export function projectList(doc: Document, parts: ProjectListParts): ProjectList
 
   const finish = () => {
     filling++; // a list still being read is not put in a closed dialog
-    if (dialog.open) dialog.close();
+    shell.finish();
   };
-  close.addEventListener("click", finish);
-  dialog.addEventListener("cancel", (e) => {
-    e.preventDefault();
-    finish();
-  });
-  closeOnBackdrop(dialog, () => finish());
-  // The app's shortcuts listen on the document: keys pressed here stay here.
-  dialog.addEventListener("keydown", (e) => {
-    if (e.key === "Escape") {
-      e.preventDefault();
-      finish();
-    }
-    e.stopPropagation();
-  });
 
   return {
     async show() {
       say("");
+      note.hidden = false;
       items.replaceChildren();
-      if (!dialog.open) {
-        if (typeof dialog.showModal === "function") dialog.showModal();
-        else dialog.setAttribute("open", "");
-      }
-      close.focus();
+      shell.show();
       await fill();
     },
     close: finish,
     get open() {
-      return dialog.open;
+      return shell.open;
     },
     element: dialog,
   };

@@ -16,7 +16,7 @@ import { mkdirSync } from "node:fs";
 import { launch } from "./browser.mjs";
 import { preview } from "vite";
 import { pinProperties } from "./properties.mjs";
-import { fileItem, startWithBox } from "./start.mjs";
+import { fileItem, leaveHome, startWithBox } from "./start.mjs";
 
 const server = await preview({ preview: { port: 4273, strictPort: true }, logLevel: "error" });
 const url = "http://localhost:4273/";
@@ -37,12 +37,12 @@ async function fresh(width, touch, at = "#design") {
   return page;
 }
 
-/** The menu's rows as [data-workspace, name, note, greyed (aria-disabled or data-soon)], read with it open, then closed again. */
+/** The menu's rows as [data-workspace, name, what it is for, note, greyed (aria-disabled or data-soon)], read with it open, then closed again. */
 async function rows(page, tap) {
   const press = (sel) => (tap ? page.tap(sel) : page.click(sel));
   await press("#workspace-menu");
   const listed = await page.$$eval("#workspace-menu-menu [role=menuitem]", (ts) =>
-    ts.map((t) => [t.dataset.workspace, t.querySelector(".menu-button-name").textContent, t.querySelector(".menu-button-note")?.textContent ?? "", t.getAttribute("aria-disabled") === "true" || "soon" in t.dataset]),
+    ts.map((t) => [t.dataset.workspace, t.querySelector(".menu-button-name").textContent, t.querySelector(".menu-button-detail")?.textContent ?? "", t.querySelector(".menu-button-note")?.textContent ?? "", t.getAttribute("aria-disabled") === "true" || "soon" in t.dataset]),
   );
   await page.keyboard.press("Escape");
   return listed;
@@ -72,8 +72,8 @@ try {
       const page = await fresh(width, touch);
       await page.locator("#start-hint").waitFor();
       assert.deepEqual(await rows(page, touch), [
-        ["design", "DesignLab", "", false],
-        ["slice", "SliceLab", "", false],
+        ["design", "DesignLab", "Draw and build parts", "", false],
+        ["slice", "SliceLab", "Get parts ready to 3D print", "", false],
       ]);
       await press(page, "#workspace-menu");
       await shot(page, `workspace-list-${width}`);
@@ -158,22 +158,23 @@ try {
     await page.context().close();
   });
 
-  await check("?all-workspaces (developers) lists all eleven as before, with Split; Slice is the Slice page", async () => {
+  await check("?all-workspaces (developers) lists all eleven, the ones that work first and the rest behind Coming later, with Split; Slice is the Slice page", async () => {
     const page = await fresh(1280, false, "?all-workspaces#design");
     await page.locator("#start-hint").waitFor();
     const late = "Late 2027", later = "2028";
     assert.deepEqual(await rows(page, false), [
-      ["design", "DesignLab", "", false],
-      ["render", "RenderLab", late, true],
-      ["simulate", "TestLab", later, true],
-      ["manufacture", "CNCLab", later, true],
-      ["laser", "LaserLab", late, true],
-      ["slice", "SliceLab", "", false],
-      ["circuit", "PCBLab", later, true],
-      ["vector", "VectorLab", late, true],
-      ["image", "ImageLab", "", false],
-      ["layout", "LayoutLab", later, true],
-      ["video", "VideoLab", "Mid 2027", true],
+      ["design", "DesignLab", "Draw and build parts", "", false],
+      ["slice", "SliceLab", "Get parts ready to 3D print", "", false],
+      ["image", "ImageLab", "Edit photos and pictures", "", false],
+      [undefined, "Coming later", "", "", false],
+      ["render", "RenderLab", "Make realistic pictures", late, true],
+      ["simulate", "TestLab", "See how a part bends under a load", later, true],
+      ["manufacture", "CNCLab", "Plan cuts for a CNC machine", later, true],
+      ["laser", "LaserLab", "Cut flat parts out of sheets", late, true],
+      ["circuit", "PCBLab", "Draw circuit boards", later, true],
+      ["vector", "VectorLab", "Draw logos and outlines", late, true],
+      ["layout", "LayoutLab", "Lay out pages", later, true],
+      ["video", "VideoLab", "Edit videos", "Mid 2027", true],
     ]);
     assert.equal(await page.isVisible("#split-toggle"), true);
     await page.context().close();
@@ -187,23 +188,23 @@ try {
   ]) {
     await check(`${width} px: ?all lists TestLab and LaserLab as working (no date), the placeholders still greyed`, async () => {
       const page = await fresh(width, touch, "?all#design");
-      // ?all opens on the home screen too: close it first (its Close), then the empty design's hint.
-      await page.locator("#home-close").waitFor({ state: "visible" });
-      await (touch ? page.tap("#home-close") : page.click("#home-close"));
+      // ?all opens on the home screen too: past it first, then the empty design's hint.
+      await leaveHome(page, touch);
       await page.locator("#start-hint").waitFor();
       const late = "Late 2027", later = "2028";
       assert.deepEqual(await rows(page, touch), [
-        ["design", "DesignLab", "", false],
-        ["render", "RenderLab", late, true],
-        ["simulate", "TestLab", "", false],
-        ["manufacture", "CNCLab", later, true],
-        ["laser", "LaserLab", "", false],
-        ["slice", "SliceLab", "", false],
-        ["circuit", "PCBLab", later, true],
-        ["vector", "VectorLab", late, true],
-        ["image", "ImageLab", "", false],
-        ["layout", "LayoutLab", later, true],
-        ["video", "VideoLab", "Mid 2027", true],
+        ["design", "DesignLab", "Draw and build parts", "", false],
+        ["simulate", "TestLab", "See how a part bends under a load", "", false],
+        ["laser", "LaserLab", "Cut flat parts out of sheets", "", false],
+        ["slice", "SliceLab", "Get parts ready to 3D print", "", false],
+        ["image", "ImageLab", "Edit photos and pictures", "", false],
+        [undefined, "Coming later", "", "", false],
+        ["render", "RenderLab", "Make realistic pictures", late, true],
+        ["manufacture", "CNCLab", "Plan cuts for a CNC machine", later, true],
+        ["circuit", "PCBLab", "Draw circuit boards", later, true],
+        ["vector", "VectorLab", "Draw logos and outlines", late, true],
+        ["layout", "LayoutLab", "Lay out pages", later, true],
+        ["video", "VideoLab", "Edit videos", "Mid 2027", true],
       ]);
       await (touch ? page.tap("#workspace-menu") : page.click("#workspace-menu"));
       await page.locator("#workspace-simulate").waitFor({ state: "visible" });

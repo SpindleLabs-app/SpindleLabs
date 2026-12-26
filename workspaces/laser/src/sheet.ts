@@ -130,6 +130,9 @@ export const NO_ROOM = "there is no room left on the bed: make the bed bigger, o
 
 export const mmWords = (v: number) => `${Number(v.toFixed(4))}`;
 
+/** A part's size in the parts list and wherever it only tells parts apart: to 0.01 mm (the words that refuse a size keep mmWords' 0.0001 mm, where 0.001 mm decides). */
+export const listMm = (v: number) => `${Number(v.toFixed(2))}`;
+
 /** Lays the parts on the bed in rows (the file's comment). `bed` and `gap` must pass `bedRefusal`. */
 export function layOut(parts: readonly SheetPart[], bed: Bed, gap: number): Layout {
   const placed: PlacedPart[] = [];

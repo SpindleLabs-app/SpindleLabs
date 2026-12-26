@@ -1,7 +1,7 @@
 // Browser check of the Slice page (Slice as its own page, step 1; slice-page.config.mjs), in a real Chromium.
 // (The page has been on in the shipped build since 2026-11-18; E2E_DIST names another build.) It checks:
-// - With a box in the design, the page lists "Body 1" and says "1 body on the plate."; an empty design says nothing is there.
-// - Slice on the page slices the box through the registry's exact files: 100 layers, then 125 at 0.16 mm (20 / 0.16).
+// - With a box in the design, the page lists "Body 1" and tells a screen reader "1 body on the plate."; an empty design says nothing is there.
+// - The page slices the box through the registry's exact files: 100 layers, then 125 at 0.16 mm (20 / 0.16).
 // - Going back to Design and adding a second body, then coming back to Slice, lists both ("2 bodies on the plate.").
 // - A Combine's result (35f1f2d, behind ?combine): a file with Box 2 joined to Box 1 lists "Body 1", "1 body on the plate.", and
 //   none unread; one with a bar cut in three by two slabs lists three bodies (the two pieces of one Combine each its own).
@@ -11,6 +11,7 @@ import { existsSync, readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { preview } from "vite";
 import { chosen, launch, listenErrors } from "./browser.mjs";
+import { cardOf, landed } from "./slice-page-lib.mjs";
 import { insertPreset, startWithBox } from "./start.mjs";
 
 const DIST = process.env.E2E_DIST ? process.env.E2E_DIST.replace(/\/?$/, "/") : fileURLToPath(new URL("../dist/", import.meta.url));
@@ -54,14 +55,18 @@ async function newPage(width = 1280, touch = false, scheme = "dark") {
     assert.deepEqual(await listed(page), ["Body 1"]);
     await context.close();
   });
-  await check("Slice on the page slices the box: 100 layers on the defaults (a 20 mm box at 0.2 mm), 125 at 0.16 mm (20 / 0.16)", async () => {
+  await check("the page slices the box: 100 layers on the defaults (a 20 mm box at 0.2 mm), 125 at 0.16 mm (20 / 0.16)", async () => {
     const { context, page } = await newPage();
     await startWithBox(page);
     await page.evaluate(() => (location.hash = "#slice"));
     await active(page, "slice");
     await plateWords(page, "1 body");
-    await page.click("#slice-page-slice");
-    await until(page, () => /^100 layers, /.test(document.querySelector(".slice-page-slice-words")?.textContent ?? ""), null, "the slice saying 100 layers", 60000);
+    const box = await landed(page);
+    assert.equal(box.layers, 100);
+    assert.match(box.main, /^\d+ min \d+(\.\d)? g of PLA$/, "the time and the plastic, first and big");
+    assert.equal(await page.isVisible("#slice-page-layers"), false, "the layers are in the Details fold");
+    await page.click("#slice-page-details > summary");
+    assert.equal(await page.isVisible("#slice-page-layers"), true);
     // The supports hint: a plain box has nothing hanging, and supports are off, so no button.
     assert.match(await page.textContent(".slice-page-supports-hint-words"), /^Supports not needed: nothing hangs out more than 45°\.$/);
     assert.equal(await page.isVisible(".slice-page-supports-flip"), false);
@@ -72,12 +77,11 @@ async function newPage(width = 1280, touch = false, scheme = "dark") {
       select.value = fine.value;
       select.dispatchEvent(new Event("change"));
     });
-    await page.click("#slice-page-slice");
-    await until(page, () => /^125 layers, /.test(document.querySelector(".slice-page-slice-words")?.textContent ?? ""), null, "the slice saying 125 layers", 60000);
+    assert.equal((await landed(page)).layers, 125);
     if (shots) await page.screenshot({ path: `${shots}/slice-page-sliced.png` });
     await context.close();
   });
-  await check("Slice and download on the page saves the box's P1S print file named as the dialog names it", async () => {
+  await check("Save print file on the page saves the box's P1S print file named as the dialog names it", async () => {
     const { context, page } = await newPage();
     await startWithBox(page);
     await page.evaluate(() => (location.hash = "#slice"));
@@ -85,27 +89,29 @@ async function newPage(width = 1280, touch = false, scheme = "dark") {
     await plateWords(page, "1 body");
     const [file] = await Promise.all([page.waitForEvent("download", { timeout: 90000 }), page.click("#slice-page-download")]);
     assert.equal(file.suggestedFilename(), "spindlelabs-0.2mm-2w-15pc-textured.gcode.3mf"); // the dialog's name on the same defaults (e2e/slice-print.mjs)
-    await until(page, () => /^Saved .*\.gcode\.3mf: 100 layers, /.test(document.querySelector(".slice-page-slice-words")?.textContent ?? ""), null, "the words saying saved and 100 layers", 60000);
+    await until(page, () => /^Saved /.test(document.querySelector(".slice-page-slice-words")?.textContent ?? ""), null, "the card saying saved", 60000);
+    assert.equal(await page.textContent("#slice-page-saved-name"), "spindlelabs-0.2mm-2w-15pc-textured.gcode.3mf");
+    assert.equal((await cardOf(page)).layers, 100);
     const bytes = readFileSync(await file.path());
     assert.equal(bytes.subarray(0, 2).toString("latin1"), "PK", "a zip (3MF) package");
     // The weight and cost line shows (a 40 × 30 × 20 mm box in PLA), and the file went into the print log.
-    assert.match(await page.textContent(".slice-page-cost-words"), /^About \d+(\.\d)? g of PLA, A\$\d+\.\d\d, /);
+    assert.match(await page.textContent(".slice-page-cost-words"), /^A\$\d+\.\d\d$/);
     assert.match(await page.textContent(".slice-page-slice-words"), /Added to your print log\.$/);
     const logged = await page.evaluate(() => Object.keys(localStorage).filter((k) => /print/i.test(k)));
     assert.ok(logged.length > 0, `the print log is in this browser's storage: ${logged}`);
     assert.ok(bytes.length > 2000, `a real package: ${bytes.length} bytes`);
     await context.close();
   });
-  await check("File: plain G-code downloads the box as text, 100 layers, and the plate and nozzle choices go off", async () => {
+  await check("Printer: plain G-code downloads the box as text, 100 layers, and the plate and nozzle choices go off", async () => {
     const { context, page } = await newPage();
     await startWithBox(page);
     await page.evaluate(() => (location.hash = "#slice"));
     await active(page, "slice");
     await plateWords(page, "1 body");
-    // File is the fifth choice (after Quality, Walls, Infill, Supports): pick its plain G-code option.
+    // Another printer: plain G-code.
     await page.evaluate(() => {
       const select = document.querySelector("#slice-page-format");
-      select.value = String([...select.options].findIndex((o) => /Plain G-code/.test(o.textContent)));
+      select.value = String([...select.options].findIndex((o) => /plain G-code/.test(o.textContent)));
       select.dispatchEvent(new Event("change"));
     });
     assert.equal(await page.evaluate(() => ["#slice-page-plate", "#slice-page-nozzle"].every((id) => document.querySelector(id).disabled)), true, "plate and nozzle off");
@@ -141,16 +147,16 @@ async function newPage(width = 1280, touch = false, scheme = "dark") {
     assert.match(await page.textContent(".slice-page-fits-words"), /typical sizes/);
     await page.click("#slice-page-settings > summary"); // Printer fits lives in the Printer settings fold, closed until opened
     await page.click("#slice-page-fits-open");
-    await page.waitForSelector("dialog[open]", { timeout: 5000 });
+    await page.waitForSelector("#fit-cal-dialog[open]", { timeout: 5000 });
     await context.close();
   });
-  await check("the page says it is a first version, and the Printer settings fold starts closed to a line of words, opens on a click, and stays as left", async () => {
+  await check("the page says its files are not test-printed yet, and the Printer settings fold starts closed to a line of words, opens on a click, and stays as left", async () => {
     const { context, page } = await newPage();
     await startWithBox(page);
     await page.evaluate(() => (location.hash = "#slice"));
     await active(page, "slice");
     await plateWords(page, "1 body");
-    assert.match(await page.textContent("#slice-page-untested"), /haven't been test-printed yet/);
+    assert.match(await page.textContent("#slice-page-untested"), /^Not test-printed yet: .* check it before printing\.$/);
     assert.equal(await page.$eval("#slice-page-settings", (d) => d.open), false, "closed to start");
     assert.equal(await page.textContent(".slice-page-settings-words"), "Bambu Lab P1S · Textured PEI plate · 0.4 mm Standard · 0.2 mm layers · 2 walls · 15 % infill");
     assert.equal(await page.isVisible("#slice-page-quality"), false, "the choices are folded away");

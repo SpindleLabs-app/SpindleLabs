@@ -12,7 +12,8 @@
 import { KernelClient, type KernelCalls, type Project, type RepresentationRegistry, type SharedViewport } from "@fission/core";
 import { STAGE_WORDS } from "@fission/simulate";
 import { startDemoTestAside, startDemoTestEarly } from "./demo-early-test.ts";
-import { buttonToward, countWords, DEMO_STEPS, helperFits, patternCountOf, placeOf, TEST_DONE, TEST_OPENING, testWaitWords, timelineOf, type DemoStep } from "./demo-steps.ts";
+import { buttonToward, countWords, DEMO_STEPS, helperFits, patternCountOf, placeOf, testDone, TEST_OPENING, testWaitWords, timelineOf, type DemoStep } from "./demo-steps.ts";
+import { BOTTOM_BAR, noticeBottom } from "./notice-place.ts";
 import "./styles/demo-tour.css";
 
 /** The file name the demo's project opens under. */
@@ -32,6 +33,8 @@ export interface TourHost {
   project(): Project;
   /** The main pane's viewport. */
   viewport: SharedViewport;
+  /** Frames the main pane's view in the strip above `top` (client y), or the whole of it again with null. */
+  cover(top: number | null): void;
   /** Opens the demo's project in place of the one open (as File ▾ Open does). */
   openDemo(): void;
   /** Shows a workspace by its link (#design, #simulate). */
@@ -101,6 +104,8 @@ export function demoTour(host: TourHost) {
   let at = 0;
   let playing = false;
   let busy = false;
+  /** Step 12's verdict in TestLab's words, once it is in. */
+  let result: string | null = null;
   let ended = true;
   let sixArms = false;
   /** The undo step step 11's OK recorded (its button's words then), for sixArmsOff to check it is still the last. */
@@ -202,6 +207,8 @@ export function demoTour(host: TourHost) {
 
   const onKey = (e: KeyboardEvent) => {
     if (e.key !== "Escape" || ended) return;
+    // An open menu or box takes its own Escape.
+    if (document.querySelector('.menu-button-toggle[aria-expanded="true"], #menu-toggle[aria-expanded="true"], dialog[open]')) return;
     e.preventDefault();
     e.stopPropagation();
     end();
@@ -218,15 +225,82 @@ export function demoTour(host: TourHost) {
     document.body.classList.remove("demo-tour-on");
     document.removeEventListener("keydown", onKey, true);
     removeEventListener("resize", place);
+    sheets?.disconnect();
+    sheets = null;
+    coverFor(null);
   }
 
-  /** Keeps the card over the top of the 3D view: never over its foot (the view's bars, the timeline). */
+  let covered = false;
+  /** Frames the view above step 12's card on a phone; null gives the whole view back, once. */
+  function coverFor(top: number | null) {
+    if (top === null && !covered) return;
+    covered = top !== null;
+    host.cover(top);
+  }
+
+  /** Watches what moves the card (see place): the phone's sheets and the view's own size. */
+  let sheets: { disconnect(): void } | null = null;
+  /** The phone layout, where TestLab's panel is a sheet over the view. */
+  const phone = () => window.matchMedia("(max-width: 640px)").matches;
+  const sheetOpen = () => document.getElementById("workspace")?.dataset.properties === "open";
+  /** On a phone, puts TestLab's sheet away, so the frame and its colours show; its pill opens it again. */
+  function sheetAway() {
+    if (phone() && sheetOpen()) document.getElementById("properties-toggle")?.click();
+  }
+
+  /**
+   * Keeps the card over the top of the 3D view: never over its foot (the view's bars, the timeline). The last two
+   * steps on a phone are the other way up, the card just above those bars and the frame in the room over it.
+   */
   function place() {
     const view = document.getElementById("viewport")?.getBoundingClientRect();
     if (!card || !view) return;
-    card.style.top = `${Math.max(8, view.top + 8)}px`;
-    card.style.left = `${Math.max(8, view.left + 8)}px`;
-    card.style.maxWidth = `${Math.max(220, Math.min(380, view.width - 16))}px`;
+    card.style.bottom = "";
+    card.dataset.at = "top";
+    if (phone() && !ended && ["testlab", "finish"].includes(DEMO_STEPS[at].action) && !sheetOpen()) {
+      const foot = noticeBottom(innerHeight, [...document.querySelectorAll(BOTTOM_BAR)].map((b) => b.getBoundingClientRect()));
+      if (foot !== null) {
+        card.dataset.at = "foot";
+        card.style.top = "auto";
+        card.style.bottom = `${foot}px`;
+        card.style.left = "8px";
+        card.style.maxWidth = `${innerWidth - 16}px`;
+      }
+      // Where that leaves no room for the frame (a small phone), it is at the top as in every other step.
+      const from = legendBox()?.bottom ?? document.getElementById("panel-toggles")?.getBoundingClientRect().bottom ?? view.top;
+      if (foot !== null && card.getBoundingClientRect().top >= from + 100) {
+        // The frame in the middle of the room between the view's key (or its buttons) and the card. A sheet just shut gives the whole view back a frame later (sheet-cover.ts), so this comes after.
+        const mine = ticket;
+        setTimeout(() => {
+          if (!card || mine !== ticket || card.dataset.at !== "foot") return;
+          coverFor(from + card.getBoundingClientRect().top - view.top);
+        }, 100);
+        return;
+      }
+    }
+    card.style.bottom = "";
+    card.dataset.at = "top";
+    coverFor(null);
+    // Over TestLab's open sheet, under the pill that shuts it again.
+    const pills = phone() && !ended && DEMO_STEPS[at].action === "testlab" && sheetOpen() ? document.getElementById("panel-toggles")?.getBoundingClientRect().bottom : undefined;
+    const top = Math.max(8, pills ?? view.top + 8);
+    const left = Math.max(8, view.left + 8);
+    const width = Math.max(220, Math.min(380, view.width - 16));
+    // Beside the view's key ("Red dot: biggest stress"), or under it where there is no room beside it.
+    const key = phone() ? null : legendBox();
+    const beside = key === null || key.left >= left + width ? width : key.left - 8 - left;
+    card.style.left = `${left}px`;
+    card.style.maxWidth = `${beside >= 280 ? beside : width}px`;
+    const under = beside >= 280 ? top : key!.bottom + 8;
+    // Never onto the view's own bar for it (a phone held sideways).
+    const bar = document.getElementById("view-controls")?.getBoundingClientRect();
+    card.style.top = `${under + card.offsetHeight + 8 <= (bar && bar.height > 0 ? bar.top : innerHeight) ? under : top}px`;
+  }
+
+  /** Where the view's key is, while it shows one. */
+  function legendBox(): DOMRect | null {
+    const box = document.querySelector("#viewport .overlay-legend:not([hidden])")?.getBoundingClientRect();
+    return box && box.height > 0 ? box : null;
   }
 
   /** Makes the card: heading, caption, the step count and its buttons. */
@@ -245,9 +319,9 @@ export function demoTour(host: TourHost) {
     close.title = "End the tour (Esc)";
     close.setAttribute("aria-label", "End the tour");
     close.addEventListener("click", end);
-    head.append(count, close);
     const title = el("h2", "demo-tour-title");
     title.id = "demo-tour-title";
+    head.append(title, close);
     const caption = el("p", "demo-tour-caption");
     caption.id = "demo-tour-caption";
     const status = el("p", "demo-tour-status");
@@ -271,8 +345,21 @@ export function demoTour(host: TourHost) {
     next.type = "button";
     next.id = "demo-tour-next";
     next.addEventListener("click", () => ((playing = false), go(at + 1)));
-    buttons.append(back, playButton, next);
-    c.append(head, title, caption, extra, status, buttons);
+    // The last step's two, in place of Play and Next.
+    const again = el("button", "demo-tour-again", "Watch again");
+    again.type = "button";
+    again.id = "demo-tour-again";
+    again.addEventListener("click", () => go(0));
+    const fresh = el("button", "demo-tour-fresh", "Start my own design");
+    fresh.type = "button";
+    fresh.id = "demo-tour-fresh";
+    fresh.addEventListener("click", () => {
+      end();
+      press("#file-menu", "File ▾");
+      press("#start-fresh", "New");
+    });
+    buttons.append(count, back, playButton, next, again, fresh);
+    c.append(head, caption, extra, status, buttons);
     return c;
   }
 
@@ -292,40 +379,34 @@ export function demoTour(host: TourHost) {
       }
     }
     $("demo-tour-title").textContent = step.title;
-    $("demo-tour-caption").textContent = step.caption;
+    $("demo-tour-caption").textContent = step.action === "testlab" && result !== null ? testDone(result) : step.caption;
     $("demo-tour-status").textContent = status;
     card.dataset.step = String(at);
     card.dataset.busy = String(busy);
     (card.querySelector("#demo-tour-back") as HTMLButtonElement).disabled = at === 0 || busy;
-    (card.querySelector("#demo-tour-next") as HTMLButtonElement).disabled = at === DEMO_STEPS.length - 1 || busy;
+    const last = step.action === "finish";
+    card.dataset.last = String(last);
+    const next = card.querySelector("#demo-tour-next") as HTMLButtonElement;
+    const hadFocus = document.activeElement !== null && next.parentElement!.contains(document.activeElement);
+    next.disabled = busy;
     const playButton = card.querySelector("#demo-tour-play") as HTMLButtonElement;
     playButton.textContent = playing ? "Pause" : "Play";
-    playButton.disabled = at === DEMO_STEPS.length - 1;
+    for (const b of [playButton, next]) b.hidden = last;
+    for (const id of ["demo-tour-again", "demo-tour-fresh"]) (card.querySelector(`#${id}`) as HTMLButtonElement).hidden = !last;
+    if (last && !busy && (hadFocus || document.activeElement === document.body)) card.querySelector<HTMLElement>("#demo-tour-fresh")!.focus({ preventScroll: true });
     const extra = $("demo-tour-extra");
     // Step 12's offer to skip stays while the test works (offerSkip); every other step's buttons are drawn afresh.
     if (!(step.action === "testlab" && busy && extra.querySelector("#demo-tour-skip"))) extra.replaceChildren();
     if (step.action === "finish" && !busy) {
       window.dispatchEvent(new CustomEvent("spindle-count", { detail: "tour-finished" })); // counted once a page (usage-counts.ts)
-      const exportButton = el("button", "demo-tour-action", "Export STL");
+      const exportButton = el("button", "demo-tour-link", "Save this frame for a 3D printer (STL)");
       exportButton.type = "button";
       exportButton.id = "demo-tour-export";
       exportButton.addEventListener("click", () => {
         press("#file-menu", "File ▾");
         press("#file-export-stl", "Export STL");
       });
-      const fresh = el("button", "demo-tour-action", "Start my own design");
-      fresh.type = "button";
-      fresh.id = "demo-tour-fresh";
-      fresh.addEventListener("click", () => {
-        end();
-        press("#file-menu", "File ▾");
-        press("#start-fresh", "New");
-      });
-      const again = el("button", "demo-tour-action", "Watch again");
-      again.type = "button";
-      again.id = "demo-tour-again";
-      again.addEventListener("click", () => go(0));
-      extra.append(exportButton, fresh, again);
+      extra.append(exportButton);
     }
   }
 
@@ -387,6 +468,8 @@ export function demoTour(host: TourHost) {
     sixArmsStep = undoStep(); // the undo step OK recorded, so sixArmsOff undoes that step and no other
     await rebuilt();
     if (gone()) return;
+    // On a phone the panel is a sheet over the arms it made: it stays shut, and the card has said the numbers.
+    if (phone()) return sheetAway();
     // OK closes the panel and Properties takes its place; open it again so the 6 stays on screen (Ben, 10 Dec).
     await openPattern();
     if (gone()) closePattern();
@@ -437,6 +520,7 @@ export function demoTour(host: TourHost) {
     await until(() => document.querySelector('button[data-testlab="run"]') !== null, "TestLab's Run", REBUILD_WAIT_MS);
     if (mine !== ticket) return;
     if (document.querySelector(".testlab-results") === null) press('button[data-testlab="run"]', "Run");
+    sheetAway();
     // Seconds from Run, or from Next when the test was already under way (started early) and the card counted from there.
     const started = since ?? performance.now();
     const stageNow = () => document.querySelector(".testlab-page-progress")?.textContent?.trim() ?? "";
@@ -486,6 +570,8 @@ export function demoTour(host: TourHost) {
     const mine = ++ticket;
     at = to;
     busy = true;
+    result = null;
+    place();
     show("Building…");
     // Step 12's test started early is for step 12 alone: one on the helper is kept through the steps before it.
     const testAt = DEMO_STEPS.findIndex((s) => s.action === "testlab");
@@ -520,11 +606,15 @@ export function demoTour(host: TourHost) {
         await runTest(mine, saying !== null ? pressed : undefined);
         if (mine === ticket) dropEarly(); // used by the Run, or not this design's: either way not kept
         if (mine !== ticket) return;
+        result = document.querySelector(".testlab-results-verdict")?.textContent?.trim() ?? "";
+        sheetAway();
+        place();
       }
       if (step.action === "six-arms" || step.action === "testlab") host.viewport.glideToView?.(step.view, GLIDE_MS);
       if (mine !== ticket) return;
       busy = false;
-      show(step.action === "testlab" ? TEST_DONE : "");
+      show();
+      place(); // with its last words in
       if (playing) void rest(mine);
     } catch (e) {
       if (mine !== ticket) return;
@@ -552,6 +642,15 @@ export function demoTour(host: TourHost) {
       document.body.classList.add("demo-tour-on");
       document.addEventListener("keydown", onKey, true);
       addEventListener("resize", place);
+      const panes = document.getElementById("workspace");
+      if (panes) {
+        const drawer = new MutationObserver(place);
+        drawer.observe(panes, { attributes: true, attributeFilter: ["data-properties"] });
+        const sized = new ResizeObserver(place); // a workspace's toolbar comes or goes over the view
+        const view = document.getElementById("viewport");
+        if (view) sized.observe(view);
+        sheets = { disconnect: () => (drawer.disconnect(), sized.disconnect()) };
+      }
     }
     place();
     void go(from);

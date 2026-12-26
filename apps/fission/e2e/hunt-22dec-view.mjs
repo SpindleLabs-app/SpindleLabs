@@ -16,7 +16,7 @@
 import assert from "node:assert/strict";
 import { preview } from "vite";
 import { launch, listenErrors } from "./browser.mjs";
-import { insertPreset, startWithBox } from "./start.mjs";
+import { insertPreset, leaveHome, startWithBox } from "./start.mjs";
 
 const port = 4846;
 const server = await preview({ preview: { port, strictPort: true }, logLevel: "error" });
@@ -57,6 +57,7 @@ async function askAi(p, answer) {
   await p.goto(`${url}?test-hooks`);
   await startWithBox(p);
   await p.click("#assistant-toggle");
+  await p.click("#ai-turn-on");
   await askAi(p, box90);
   assert.equal((await view(p)).drawnVolume, "54000", "the preview is drawn: 90 × 30 × 20");
   // A6-2: a click and a double-click in the middle of the view, on the preview's box, pick nothing.
@@ -132,7 +133,7 @@ for (const [width, height] of [
   const { p, context } = await page(width, height);
   await p.goto(`${url}?all`);
   await p.waitForTimeout(1000);
-  if (await p.isVisible("#home-close")) await p.click("#home-close");
+  if (await p.isVisible("#home")) await leaveHome(p);
   await startWithBox(p, true);
   /** The bottom bar's buttons that something else covers at their middle. */
   const covered = () =>

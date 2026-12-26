@@ -56,12 +56,12 @@ export const MONKEY_PLANTS = {
     edits: [{ file: "packages/core/src/model/history.ts", find: "      go(index + 1, { kind: \"redo\", label: entries[index + 1].label });", replace: "      index++;" }],
   },
   "escape-keeps-delete-ask": {
-    what: "Escape no longer closes the delete-ask box",
+    what: "Escape (and Close) no longer closes the delete-ask box",
     expect: "never stuck",
     // Missed in 6 seeds (nightly 6 Dec): the ask needs a sketch an extrude uses, its menu's Delete, then Escape before a
     // click answers it. `focus` "timeline" adds sketch extrudes, opens item menus and leaves every mode more often.
     focus: "timeline",
-    edits: [{ file: "workspaces/design/src/delete-ask.ts", find: "        e.preventDefault();\n        shut(d);", replace: "        e.preventDefault();" }],
+    edits: [{ file: "workspaces/design/src/delete-ask.ts", find: "leave: () => shut(box) }", replace: "leave: () => {} }" }],
   },
   "no-finish-on-phone": {
     what: "at phone width the sketch has no Finish Sketch on screen",

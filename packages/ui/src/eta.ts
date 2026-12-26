@@ -7,7 +7,7 @@
 /** A rough window, always "<early|mid|late> <year>" or just "<year>". */
 export type Eta = string;
 
-/** Expected windows by workspace id (and "community"). */
+/** Expected windows by workspace id. */
 export const WORKSPACE_ETA: Readonly<Record<string, Eta>> = {
   render: "late 2027",
   simulate: "2028",
@@ -18,7 +18,6 @@ export const WORKSPACE_ETA: Readonly<Record<string, Eta>> = {
   vector: "late 2027",
   layout: "2028",
   video: "mid 2027",
-  community: "late 2027",
 };
 
 /** "late 2027" as a label: "Late 2027". */

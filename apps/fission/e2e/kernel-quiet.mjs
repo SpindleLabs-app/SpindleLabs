@@ -11,7 +11,7 @@
 import assert from "node:assert/strict";
 import { preview } from "vite";
 import { launch, listenErrors } from "./browser.mjs";
-import { TEST_DONE } from "../src/demo-steps.ts";
+import { testDone } from "../src/demo-steps.ts";
 
 const server = await preview({ ...(process.env.E2E_DIST ? { build: { outDir: process.env.E2E_DIST } } : {}), preview: { port: 4902, strictPort: true }, logLevel: "error" });
 const browser = await launch();
@@ -109,7 +109,7 @@ try {
     assert.ok(quiet.at(-1)[0] >= test.got - 1, "went loud before the answer");
   });
   await check("step 12's result is the tour's own: Holds, safety factor 2.51", async () => {
-    assert.equal(await page.textContent("#demo-tour-status"), TEST_DONE);
+    assert.equal(await page.textContent("#demo-tour-caption"), testDone("Holds"));
     assert.equal(await page.textContent(".testlab-results-verdict"), "Holds");
     assert.equal((await page.textContent(".testlab-results-factor-value"))?.trim(), "2.51");
   });

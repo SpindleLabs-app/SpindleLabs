@@ -60,7 +60,7 @@ try {
       // Worked out from the table: Design is on screen, so it comes first, then the
       // app's keys; no placeholder binds a key and Image binds none yet.
       assert.deepEqual(await listed(page), [
-        { title: "DesignLab on screen", rows: ["Esc: Clear the selection", "Enter: OK in the Extrude, Move or Rotate panel", "M: Move bodies (outside a sketch)", "Shift+R: Rotate bodies (outside a sketch)", "E: Extrude", "S: Search the commands by name (outside a sketch)", "Ctrl+C: Copy the selected profile as SVG, or the selected bodies", "Ctrl+D: Duplicate the selected bodies", "Ctrl+A: Select all bodies (outside a sketch)", "L: Line tool (in a sketch)", "R: Rectangle tool (in a sketch)", "C: Circle tool (in a sketch)", "A: 3-point arc tool (in a sketch)", "D: Dimension tool (in a sketch)", "P: Project tool (in a sketch)", "Delete Backspace: Delete the selected sketch curves, body or timeline item", "X: Turn the selected sketch curves into construction lines, or back (in a sketch)", "0 1 2 3 4 5 6 7 8 9 . -: Type a length or width (while drawing a line or rectangle)"] },
+        { title: "DesignLab on screen", rows: ["Esc: Clear the selection", "Enter: OK in the Extrude, Move or Rotate panel", "M: Move bodies (outside a sketch)", "Shift+R: Rotate bodies (outside a sketch)", "E: Extrude", "S: Search the commands by name (outside a sketch)", "Ctrl+C: Copy the selected profile as SVG, or the selected bodies", "Ctrl+D: Duplicate the selected bodies", "Ctrl+A: Select all bodies (outside a sketch)", "L: Line tool (in a sketch)", "R: Rectangle tool (in a sketch)", "C: Circle tool (in a sketch)", "A: 3-point arc tool (in a sketch)", "D: Dimension tool (in a sketch)", "P: Project tool (in a sketch)", "Delete Backspace: Delete the selected sketch curves, body or timeline item", "X: Turn the selected sketch curves into construction lines, or back (in a sketch)", "0-9 . -: Type a length or width (while drawing a line or rectangle)"] },
         { title: "Everywhere", rows: ["?: Show the keyboard shortcuts", "Ctrl+V: Paste files into the project (a project file, an image…)", "Ctrl+Z: Undo", "Ctrl+Shift+Z Ctrl+Y: Redo", "Ctrl+S: Save the project", "Ctrl+Shift+S: Save the project under a new name (Save As…)", "Ctrl+O: Open a file"] },
       ]);
       await page.screenshot({ path: "e2e/shortcuts.png" });
@@ -145,8 +145,19 @@ try {
       const names = () => page.$$eval("#command-search-list li", (ls) => ls.map((l) => l.querySelector(".command-search-label").textContent));
       const all = await names();
       for (const n of ["Create sketch", "Extrude", "Move", "Body facts", "Box", "Export STL"]) assert.ok(all.includes(n), `${n} in ${all}`);
-      // A coming tool is listed, off, saying why; Enter on a list of only it runs nothing.
+      // The tools that can be used come first, then the ones off for now; those not made yet wait to be typed for.
+      const off = await page.$$eval("#command-search-list li", (ls) => ls.map((l) => l.getAttribute("aria-disabled") === "true"));
+      assert.deepEqual(off, [...off].sort(), "an off command stands before one that can run");
+      for (const n of ["Fillet", "Hole", "Revolve"]) assert.ok(!all.includes(n), `${n} is listed though nobody asked for it`);
+      assert.equal(await page.$$eval("#command-search-list li[title]", (ls) => ls.length), 0, "a row's reason is on the row, not in a tip");
+      // A coming tool, once typed for: off, saying why whole and when; Enter on a list of only it runs nothing.
+      await page.hover("#command-search-list li:nth-child(2)");
       await page.fill("#command-search-input", "fillet");
+      assert.equal(await page.isVisible("#tooltip"), false, "a tip of a row that is gone");
+      assert.match(await page.textContent("#command-search-list .command-search-off"), /^Fillet is expected .+: it will round the edges you pick\.$/);
+      assert.match(await page.textContent("#command-search-list .command-search-note"), /20\d\d$/);
+      const cut = await page.$eval("#command-search-list .command-search-off", (e) => e.scrollWidth > e.clientWidth + 1 || getComputedStyle(e).whiteSpace === "nowrap");
+      assert.equal(cut, false, "the reason is cut off");
       assert.deepEqual(await names(), ["Fillet"]);
       assert.equal(await page.getAttribute("#command-search-list li", "aria-disabled"), "true");
       await page.keyboard.press("Enter");

@@ -10,6 +10,7 @@
 
 import { type AuthClient, liveApi } from "@fission/account";
 import { LiveLink, type LiveShell, realtimeSocket } from "@fission/live";
+import type { AskSignIn } from "./share.ts";
 import { livePanel, livePenControls, livePeople, type PrivacySignals } from "@fission/ui";
 import { showNotice, hideNotice } from "./app-notice.ts";
 import { leaveFirst, leaveQuestion, liveDesign, reportsAllowed, reportSender, TAKEN_BACK_MS, TAKEN_BACK_WORDS } from "./live-design.ts";
@@ -43,14 +44,14 @@ export interface LiveHost {
   view?: PointerView;
 }
 
-export const SIGN_IN_TO_START = "Sign in to design live with others. The people you invite sign in too.";
-export const SIGN_IN_TO_JOIN = "You were invited to design live. Sign in with Google to join; your own designs stay as they are.";
+export const SIGN_IN_TO_START = ["The people you invite sign in too.", "Sign in to design live"] as const;
+export const SIGN_IN_TO_JOIN = ["You were invited to design live. Sign in with Google to join; your own designs stay as they are.", "Sign in to join"] as const;
 export const ALREADY_IN = "You're already in a live session. Leave it first, then open the new link again.";
 export const INVITED = "You were invited to design live with someone. Join their session? They will see your name and sign-in email. Your own designs stay as they are.";
 export const NOTHING_YET = "There's nothing to share yet. Make something first, then start a live session.";
 
 /** Starts live design on this page; gives what File > "Design live with others…" runs. Null when the switch is off. */
-export function startLive(client: AuthClient, service: { url: string; anonKey: string }, host: LiveHost, signInWords: (words: string) => void) {
+export function startLive(client: AuthClient, service: { url: string; anonKey: string }, host: LiveHost, signIn: AskSignIn) {
   // A link opened in this tab while live waited for the kernel is asked about now, like one the page opened with (LV2c).
   const switched = withEarlyLink(pageLiveSwitch(), takeEarlyLink());
   if (!switched.on) return null;
@@ -185,7 +186,7 @@ export function startLive(client: AuthClient, service: { url: string; anonKey: s
   });
 
   async function begin() {
-    if (client.state().kind !== "signed-in") return signInWords(SIGN_IN_TO_START);
+    if (client.state().kind !== "signed-in") return signIn(...SIGN_IN_TO_START);
     const name = host.designName();
     if (name === null) return panel.render({ ...session.view(), words: NOTHING_YET });
     await session.start(name);
@@ -228,7 +229,7 @@ export function startLive(client: AuthClient, service: { url: string; anonKey: s
   const mine = keptTokenFor(tab, userId());
   const first = arrival({ ...switched, token: mine }, client.state().kind === "signed-in");
   if (first === "ask") ask(switched.invite!);
-  else if (first === "sign-in") signInWords(SIGN_IN_TO_JOIN);
+  else if (first === "sign-in") signIn(...SIGN_IN_TO_JOIN);
   else if (first === "join") void session.join(mine!);
   // Signed out on a reload with a remembered token or invite: the sign-in dialog isn't pushed again; signing in decides.
 
@@ -245,13 +246,13 @@ export function startLive(client: AuthClient, service: { url: string; anonKey: s
     }
     keepInvite(tab, token);
     if (client.state().kind === "signed-in") ask(token);
-    else signInWords(SIGN_IN_TO_JOIN);
+    else signIn(...SIGN_IN_TO_JOIN);
   });
 
   return {
     /** File > "Design live with others…": the panel, or Sign in when signed out. */
     show(): void {
-      if (client.state().kind !== "signed-in" && session.view().phase === "off") return signInWords(SIGN_IN_TO_START);
+      if (client.state().kind !== "signed-in" && session.view().phase === "off") return signIn(...SIGN_IN_TO_START);
       panel.show();
     },
     /** Signed in meanwhile (another tab, or the dialog): ask about a link that was waiting, or rejoin this tab's session. */

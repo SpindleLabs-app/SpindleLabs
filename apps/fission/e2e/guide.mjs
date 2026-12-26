@@ -94,7 +94,7 @@ async function cardSides(page) {
   return page.evaluate(async () => {
           const card = document.querySelector(".guide-chapter[data-active] .guide-card");
           const b = card.getBoundingClientRect();
-          const front = { top: b.top, bottom: b.bottom, height: b.height, inner: card.scrollHeight - card.clientHeight, overflow: getComputedStyle(card).overflowY };
+          const front = { top: b.top, bottom: b.bottom, height: b.height, inner: card.scrollHeight - card.clientHeight, overflow: getComputedStyle(card).overflowY, foot: innerWidth < 760 ? document.querySelector(".guide-nav").getBoundingClientRect().top : innerHeight };
           const open = card.querySelector(".guide-more-open");
           if (!open) return [front];
           open.click();
@@ -113,6 +113,7 @@ function sideProblems(id, [card, more], width, height) {
   const problems = [];
   if (card.inner > 0) problems.push(`${id}: ${card.inner} px hidden inside the card (overflow ${card.overflow})`);
   if (card.top < 0 || card.bottom > height) problems.push(`${id}: the card runs off the screen (${Math.round(card.top)}–${Math.round(card.bottom)} of ${height})`);
+  if (card.bottom > card.foot) problems.push(`${id}: the card runs under the foot's Back and Next (${Math.round(card.bottom)} of ${Math.round(card.foot)})`);
   if (more) {
     if (more.top < 0 || more.bottom > height || more.left < 0 || more.right > width) problems.push(`${id} More: off the screen ${JSON.stringify(more)}`);
     if (more.sideways > 0) problems.push(`${id} More: scrolls sideways`);
@@ -324,6 +325,7 @@ try {
       const page = await fresh({ width, height, touch, reducedMotion: "reduce", query: "?guide" });
       await page.waitForSelector("dialog.guide[data-frames]");
       const ids = await chapters(page);
+      if (touch) await page.tap(".guide-options-open"); // behind the foot bar's More
       await (touch ? page.tap(".guide-contents-open") : page.click(".guide-contents-open"));
       const list = await page.evaluate(() => {
         const c = document.querySelector(".guide-contents");
@@ -451,13 +453,48 @@ try {
     assert.ok(problems.every((p) => /Content Security Policy|Content-Security-Policy/.test(p)), problems.join("\n")); // only the refused test script
   });
 
-  await check("375 px: Privacy, Licences and Close all fit in the guide's bar", async () => {
+  await check("375 px: the head is the name and Close; Back and Next in a bar at the foot; Contents, Play, Privacy and Licences behind More, every one a finger's height", async () => {
     const page = await fresh({ width: 375, height: 740, touch: true, query: "?guide" });
     await page.waitForSelector("dialog.guide[open][data-frames]");
-    const [title, privacy, link, close] = await page.$$eval(".guide-title, .guide-privacy, .guide-licences, .guide-close", (els) => els.map((e) => e.getBoundingClientRect().toJSON()));
-    assert.ok(title.right <= privacy.left && privacy.right <= link.left && link.right <= close.left && close.right <= 375, `${JSON.stringify({ title, privacy, link, close })}`);
-    assert.ok(Math.abs((privacy.top + privacy.bottom) / 2 - (link.top + link.bottom) / 2) < 4, "Privacy on Licences' line");
-    assert.ok(link.height >= 13 && Math.abs((link.top + link.bottom) / 2 - (close.top + close.bottom) / 2) < 4, "on Close's line");
+    /** The buttons and links on screen in `sel`, each by its words with its box. */
+    const shown = (sel) => page.$$eval(`${sel} :is(button, a)`, (els) => els.filter((e) => e.checkVisibility()).map((e) => ({ words: e.innerText.trim(), ...e.getBoundingClientRect().toJSON(), height: e.offsetHeight /* laid out: a press sinks for a moment */ })));
+    assert.equal((await page.innerText(".guide-title")).trim(), "Guide");
+    const head = await shown(".guide-bar");
+    assert.deepEqual(head.map((b) => b.words), ["Close"]);
+    const foot = await page.$eval(".guide-nav", (n) => n.getBoundingClientRect().toJSON());
+    assert.deepEqual([foot.left, foot.right, foot.bottom, foot.height], [0, 375, 740, 56], "the foot's bar");
+    assert.deepEqual((await shown(".guide-nav")).map((b) => b.words), ["More", "Back", "Next"]);
+    await page.tap(".guide-options-open");
+    assert.equal(await page.getAttribute(".guide-options-open", "aria-expanded"), "true");
+    const rows = await shown(".guide-options");
+    assert.deepEqual(rows.map((b) => b.words), ["Contents", "Play", "Privacy", "Licences"]);
+    for (const b of [...head, ...rows, ...(await shown(".guide-nav"))]) assert.ok(b.height >= 44 && b.left >= 0 && b.right <= 375 && b.top >= 0 && b.bottom <= 740, JSON.stringify(b));
+    assert.equal(await page.getAttribute(".guide-privacy", "href"), "privacy.html");
+    assert.equal(await page.getAttribute(".guide-licences", "href"), "third-party-licences.txt");
+    // A tap elsewhere, and Escape, put it away with the guide still open; Escape again closes the guide.
+    await page.touchscreen.tap(330, 330);
+    assert.deepEqual(await shown(".guide-options"), []);
+    await page.tap(".guide-options-open");
+    await page.keyboard.press("Escape");
+    assert.deepEqual(await shown(".guide-options"), []);
+    assert.equal(await page.evaluate(() => document.activeElement.className), "guide-options-open");
+    // Two panels put away by Escape one after the other: the guide itself stays.
+    for (const [open, panel] of [[".guide-contents-open", ".guide-contents"], [".guide-chapter[data-active] .guide-more-open", ".guide-more"]]) {
+      if (panel === ".guide-contents") await page.tap(".guide-options-open");
+      await page.tap(open);
+      await page.waitForSelector(`${panel}:not([hidden])`);
+      await page.keyboard.press("Escape");
+      await page.waitForSelector(panel, { state: "hidden" });
+      assert.equal(await page.$eval("dialog.guide", (d) => d.open), true, `Escape puts ${panel} away, not the guide`);
+    }
+    // Next is the one main button, and stays so under a finger that just pressed it.
+    await page.tap(".guide-next");
+    assert.deepEqual(await page.$$eval(".guide-nav button", (bs) => bs.filter((b) => b.checkVisibility() && getComputedStyle(b).backgroundImage !== "none").map((b) => b.className)), ["guide-next"]);
+    // Turned to a wide screen, the links are back beside Close and the four stand in a row.
+    await page.setViewportSize({ width: 900, height: 600 });
+    await page.waitForFunction(() => document.querySelector(".guide-bar .guide-privacy") !== null);
+    assert.deepEqual((await shown(".guide-bar")).map((b) => b.words), ["Privacy", "Licences", "Close"]);
+    assert.deepEqual((await shown(".guide-nav")).map((b) => b.words), ["Contents", "Play", "↑", "Next ↓"]);
   });
 
   await check("375 px with taps: Guide is in Menu, nothing spills sideways, Next walks every chapter, Close returns", async () => {
@@ -750,26 +787,46 @@ try {
     await page.waitForFunction(() => document.querySelector("dialog.guide").dataset.playing === undefined, null, { timeout: 2000 });
   });
 
-  await check("375 px with taps: the hint says to tap Play; Play scrolls steadily and Pause stops it", async () => {
+  await check("375 px with taps: the hint says to swipe or tap Next; Play scrolls steadily, and Pause, in reach at the foot, stops it", async () => {
     const page = await fresh({ width: 375, height: 740, touch: true, query: "?guide" });
     await page.waitForSelector("dialog.guide[data-frames]");
     await page.waitForTimeout(500);
     const text = await page.$eval(".guide-hint", (h) => h.innerText);
-    assert.match(text, /Tap Play/);
+    assert.match(text, /^Swipe up, or tap Next\.$/);
     assert.doesNotMatch(text, /Space/, "a phone has no Space bar to press");
     const box = await page.$eval(".guide-hint", (h) => h.getBoundingClientRect().toJSON());
     assert.ok(box.left >= 0 && box.right <= 375, `the hint spills off the screen (${box.left}–${box.right})`);
     const y0 = await page.$eval(".guide-scroll", (s) => s.scrollTop);
+    await page.tap(".guide-options-open");
     await page.tap(".guide-play");
     await page.waitForTimeout(1500);
     const y1 = await page.$eval(".guide-scroll", (s) => s.scrollTop);
     // About 0.15 × 740 = 111 px a second: well over 40 px in 1.5 s, and nowhere near a chapter (over 1,000 px).
     assert.ok(y1 - y0 > 40 && y1 - y0 < 400, `moved ${y1 - y0} px in 1.5 s`);
-    await page.tap(".guide-play");
+    assert.equal(await page.textContent(".guide-options-open"), "Pause");
+    await page.tap(".guide-options-open");
+    assert.equal(await page.textContent(".guide-options-open"), "More");
     await page.waitForTimeout(100);
     const y2 = await page.$eval(".guide-scroll", (s) => s.scrollTop);
     await page.waitForTimeout(500);
     assert.equal(await page.$eval(".guide-scroll", (s) => s.scrollTop), y2, "Pause did not stop it");
+  });
+
+  await check("labels are the words' own font on a solid chip; the ring is the accent and never round a whole panel", async () => {
+    const page = await fresh({ query: "?guide=brep", reducedMotion: "reduce" });
+    await page.waitForSelector("dialog.guide[data-frames]");
+    await page.waitForSelector(".guide-labels span", { state: "attached" });
+    const label = await page.$eval(".guide-labels span", (e) => { const c = getComputedStyle(e); return { same: c.fontFamily === getComputedStyle(document.querySelector(".guide-card p")).fontFamily, back: c.backgroundColor, size: parseFloat(c.fontSize) }; });
+    assert.equal(label.same, true);
+    assert.match(label.back, /^rgb\(/, `a solid chip, not see-through: ${label.back}`);
+    assert.ok(label.size >= 13);
+    await page.keyboard.press("Tab"); // the keyboard is in use, so the focus shows
+    await page.focus(".guide-chapter[data-active] .guide-more-open");
+    const ring = await page.evaluate(() => { const c = getComputedStyle(document.activeElement); const probe = Object.assign(document.createElement("i"), { style: "color: var(--accent)" }); document.querySelector("dialog.guide").append(probe); const accent = getComputedStyle(probe).color; probe.remove(); return [document.activeElement.tagName, c.outlineStyle, c.outlineColor === accent]; });
+    assert.deepEqual(ring, ["BUTTON", "solid", true]);
+    await page.keyboard.press("Enter");
+    await page.waitForSelector(".guide-more:not([hidden])");
+    assert.equal(await page.$eval(".guide-more", (m) => m === document.activeElement && getComputedStyle(m).outlineStyle), "none", "the panel has the focus, for its keys, and no ring");
   });
 
   await check("no WebGL: the guide says so, the words still work, and the drawing check fails as it must", async () => {

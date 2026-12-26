@@ -1,16 +1,7 @@
-/* The box that asks for a file's name where the browser has no save picker
-   (save-file.ts). Over the whole window to catch a tap outside; the card sits
-   in the upper third so the on-screen keyboard of a phone never covers it,
-   and is at most 420 px wide with a 16 px gutter (393 px iPhone). The text is
-   16 px so iOS doesn't zoom the page when it gets focus. */
-.save-name { position: fixed; inset: 0; z-index: 50; display: flex; align-items: flex-start; justify-content: center; padding: 12vh 16px 0; background: var(--fill-8-10-14-055); }
-.save-name form { width: 100%; max-width: 420px; display: flex; flex-direction: column; gap: 10px; padding: 14px; background: var(--surface); border: 1px solid var(--line); border-radius: 10px; box-shadow: 0 8px 32px var(--shade-black-05); color: var(--text-body); font: 14px system-ui, sans-serif; }
-.save-name form label { font-weight: 600; }
-.save-name .row { display: flex; align-items: center; gap: 6px; }
-.save-name .row input { flex: 1; min-width: 0; min-height: 44px; padding: 0 10px; font: inherit; font-size: 16px; color: inherit; background: var(--page); border: 1px solid var(--line); border-radius: var(--look-radius-s); }
-.save-name .row input:focus { outline: 2px solid var(--accent); outline-offset: 0; }
-.save-name .ext { color: var(--text-dim); font-size: 16px; }
-.save-name .note { margin: 0; color: var(--text-dim); font-size: 12px; }
-.save-name .buttons { display: flex; justify-content: flex-end; gap: 8px; }
-.save-name .buttons button { min-height: 44px; min-width: 88px; padding: 0 16px; font: inherit; color: var(--text-body); background: var(--surface-raised); border: 1px solid var(--line); border-radius: var(--look-radius-s); cursor: pointer; }
-.save-name .buttons .ok { background: var(--fill-2f63ad); border-color: var(--accent); color: var(--white); }
+/* The pop-up that asks for a file's name where the browser has no save picker (save-file.ts): what the shared frame (dialog-shell.css) holds. The text is 16 px so iOS doesn't zoom the page when it gets focus. */
+.save-name form { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--look-space-2); }
+.save-name .row { display: flex; align-items: center; gap: var(--look-space-2); }
+.save-name .row input { flex: 1; min-width: 0; min-height: 44px; padding: 0 var(--look-space-3); font: inherit; font-size: 16px; color: inherit; background: var(--look-field); border: 1px solid var(--look-edge); border-radius: var(--look-radius-s); }
+.save-name .row input:focus { outline: 2px solid var(--look-accent); outline-offset: 0; }
+.save-name .ext { font-size: 16px; color: var(--text-dim); }
+.save-name .dialog-shell-foot .dialog-shell-button { min-width: 88px; }

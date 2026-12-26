@@ -69,10 +69,11 @@ const showList = async (page, tap = false) => {
   await chooseFile(page, "file-projects", tap);
   await until(page, () => document.querySelector("#projects")?.open && document.querySelectorAll("#projects-items .project-row").length > 0, null, "the list");
 };
-/** The list as [name, when, buttons] rows. */
+/** The list as [name, when, buttons] rows; the open one's "Open now", where the others have their buttons, after its when. */
 const listed = (page) =>
-  page.$$eval("#projects-items .project-row", (rows) => rows.map((r) => [r.querySelector(".project-row-name").textContent, r.querySelector(".project-row-when").textContent, [...r.querySelectorAll("button")].map((b) => b.textContent)]));
-const rowButton = (page, name, cls) => page.locator("#projects-items .project-row", { has: page.locator(".project-row-name", { hasText: name }) }).locator(`.${cls}`);
+  page.$$eval("#projects-items .project-row", (rows) => rows.map((r) => [r.querySelector(".project-row-name").textContent, r.querySelector(".project-row-when").textContent + (r.querySelector(".project-row-actions .project-row-now")?.textContent ?? ""), [...r.querySelectorAll("button")].map((b) => b.textContent)]));
+/** The row of `name`, whether it shows the project or asks about it. */
+const rowButton = (page, name, cls) => page.locator("#projects-items .project-row", { has: page.locator(":is(.project-row-name, .project-row-question)", { hasText: name }) }).locator(`.${cls}`);
 const shot = (page, name) => (shots ? page.screenshot({ path: `${shots}/${name}.png` }) : null);
 
 /** A2's start: a 50-wide box kept only in this browser (30,000 mm³), then File > Open of a 60-wide file (36,000 mm³). */
@@ -96,7 +97,7 @@ try {
     await showList(page);
     const rows = await listed(page);
     assert.deepEqual(
-      rows.map(([name, when, buttons]) => [name, /open now$/.test(when), buttons]),
+      rows.map(([name, when, buttons]) => [name, /Open now$/.test(when), buttons]),
       [
         ["Sixty", true, []], // the opened file, first and open: nothing to open, no Delete
         ["Untitled", false, ["Open", "Delete"]], // the 50-wide box
@@ -112,7 +113,7 @@ try {
     await page.reload();
     await volume(page, "30,000 mm³"); // brought forward: the project a reload opens
     await showList(page);
-    assert.deepEqual((await listed(page)).map(([n, w]) => [n, /open now$/.test(w)]), [["Untitled", true], ["Sixty", false]]);
+    assert.deepEqual((await listed(page)).map(([n, w]) => [n, /Open now$/.test(w)]), [["Untitled", true], ["Sixty", false]]);
     // And back to the file's project, edits and all.
     await rowButton(page, "Sixty", "project-open").click();
     await volume(page, "36,000 mm³");
@@ -150,9 +151,11 @@ try {
     await showList(page);
     await rowButton(page, "Untitled", "project-delete").click();
     assert.equal(await page.textContent("#projects-items .project-row-question"), "Delete “Untitled” from this browser? This can't be undone.");
+    assert.equal(await page.locator(".project-row", { has: page.locator(".project-row-question") }).locator(".project-row-words").count(), 0, "the question takes the row's place");
     await shot(page, "projects-delete-ask-1280");
     await rowButton(page, "Untitled", "project-keep").click();
     assert.equal((await listed(page)).length, 2, "Keep it deleted nothing");
+    assert.equal(await page.evaluate(() => document.activeElement.classList.contains("project-delete")), true, "the focus is back on the row's Delete");
     await rowButton(page, "Untitled", "project-delete").click();
     await rowButton(page, "Untitled", "project-delete-sure").click();
     await until(page, () => document.querySelectorAll("#projects-items .project-row").length === 1, null, "one left");

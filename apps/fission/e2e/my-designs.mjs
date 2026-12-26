@@ -175,7 +175,7 @@ try {
     await a.page.waitForTimeout(500);
     assert.deepEqual(svc.calls, [], "no request to the account service");
     await chooseFile(a.page, "file-my-designs");
-    await until(a.page, () => document.getElementById("account")?.open && /Sign in to keep your designs/.test(document.querySelector("#account .account-note")?.textContent ?? ""), undefined, "sign-in offered");
+    await until(a.page, () => document.getElementById("account")?.open && document.getElementById("account-title")?.textContent === "Sign in to see your designs", undefined, "sign-in offered");
     assert.match(await a.page.textContent("#account .account-gives"), /My designs: your designs kept in your account/);
     await a.page.click("#account .account-close");
   });
@@ -389,7 +389,7 @@ try {
     await c.page.waitForTimeout(500);
     assert.equal(svc2.saves.length, sent, "nothing sent before the answer");
     await c.page.click(".my-designs-leave-others");
-    await until(c.page, () => /Keep them too/.test(document.getElementById("my-designs-others")?.textContent ?? ""), undefined, "left out, offered again");
+    await until(c.page, () => /Keep it too/.test(document.getElementById("my-designs-others")?.textContent ?? ""), undefined, "left out, offered again");
     await c.page.waitForTimeout(500);
     assert.deepEqual(svc2.rows.map((r) => r.name), ["Untitled"], "only Ada's design is in her account");
     // Keep them too: it goes, and is then the open project, linked.

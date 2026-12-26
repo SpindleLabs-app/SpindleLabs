@@ -17,6 +17,7 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { build, preview } from "vite";
 import { chosen, launch } from "./browser.mjs";
+import { checkFrame } from "./dialog-frame.mjs";
 import { chooseFile, startWithBox } from "./start.mjs";
 
 const SERVICE = "https://test-accounts.supabase.co";
@@ -164,24 +165,29 @@ try {
   await check("signed out, Share… offers Sign in and asks the service nothing", async () => {
     await startWithBox(a.page);
     await chooseFile(a.page, "file-share");
-    await until(a.page, () => document.getElementById("account")?.open && /Sign in to make a sharing link/.test(document.querySelector("#account .account-note")?.textContent ?? ""), undefined, "sign-in offered");
+    await until(a.page, () => document.getElementById("account")?.open && document.getElementById("account-title")?.textContent === "Sign in to share this design", undefined, "sign-in offered");
+    assert.match(await a.page.textContent("#account .account-why"), /People opening the link don't need an account/);
     assert.deepEqual(svc.calls, []);
     await a.page.click("#account .account-close");
   });
 
-  await check("signed in (the switch survives the trip), Make a link gives ?share=<id> and the service holds the file text", async () => {
+  await check("signed in (the switch survives the trip), Make a link copies ?share=<id> at once and the service holds the file text", async () => {
     await signIn(a.page);
     await chooseFile(a.page, "file-share");
     await until(a.page, () => document.getElementById("share")?.open, undefined, "dialog");
     assert.match(await a.page.textContent("#share-terms"), /Placeholder terms, not yet checked by a lawyer/);
+    await checkFrame(a.page, "share");
+    await a.context.grantPermissions(["clipboard-read", "clipboard-write"], { origin: URL_ });
     await a.page.click("#share-make");
-    await until(a.page, () => document.getElementById("share-address"), undefined, "link made");
-    link = await a.page.inputValue("#share-address");
+    await until(a.page, () => document.getElementById("share-status")?.textContent === "Link copied.", undefined, "link made and copied");
+    link = await a.page.evaluate(() => navigator.clipboard.readText());
+    assert.equal(await a.page.$("#share-address"), null, "nothing left to copy by hand");
     assert.match(link, /^http:\/\/localhost:4247\/\?share=10000000-0000-4000-8000-\d{12}$/);
     assert.equal(svc.shares.length, 1);
     assert.match(svc.shares[0].body, /"formatVersion"/);
     assert.match(svc.shares[0].picture ?? "data:image/png;base64,", /^data:image\//);
     await until(a.page, () => document.querySelectorAll("#share-items .share-item").length === 1, undefined, "listed");
+    assert.equal(await a.page.getAttribute("#share-items .share-item", "data-fresh"), "true", "the new one is marked");
     if (shots) await a.page.screenshot({ path: `${shots}/share-1280.png` });
     await a.page.click("#share-close");
   });
@@ -190,6 +196,7 @@ try {
   await check("another browser, signed out, opens the link: the frozen copy, no sign-in token, then Open my own copy", async () => {
     await b.page.goto(link);
     await until(b.page, () => document.getElementById("shared")?.open, undefined, "shared view");
+    await checkFrame(b.page, "shared");
     assert.equal(await b.page.textContent("#shared-name"), "Untitled");
     assert.ok(svc.anonymous.includes("rpc/open_share"), "asked with the public key alone");
     assert.deepEqual(await b.page.evaluate(() => document.getElementById("account-open")?.textContent), await b.page.textContent("#account-open"));
@@ -224,6 +231,13 @@ try {
     assert.equal(await a.page.textContent("#my-links-title"), "My links");
     await a.page.click("#my-links .share-item-off");
     assert.match(await a.page.textContent("#my-links .share-item-question"), /Turn off the link to “Untitled”\?/);
+    assert.equal(await a.page.$("#my-links .share-item-name"), null, "the question takes the row's place");
+    assert.equal(await a.page.evaluate(() => document.activeElement.classList.contains("share-item-keep")), true, "the safe answer has the focus");
+    await checkFrame(a.page, "my-links");
+    await a.page.keyboard.press("Escape");
+    await until(a.page, () => document.activeElement?.classList.contains("share-item-off") && document.querySelector("#my-links .share-item-name"), undefined, "Escape answers the question, not the pop-up");
+    assert.equal(await a.page.evaluate(() => document.getElementById("my-links").open), true);
+    await a.page.click("#my-links .share-item-off");
     await a.page.click("#my-links .share-item-keep");
     assert.equal(svc.shares[0].off, false, "Keep it on turned nothing off");
     if (shots) await a.page.screenshot({ path: `${shots}/my-links-1280.png` });
@@ -257,8 +271,37 @@ try {
     assert.equal(svc.shares[0].off, true);
     assert.equal(svc.shares[0].body, "", "the copy is deleted");
     await b.page.goto(link);
-    await until(b.page, () => document.getElementById("account")?.open && /doesn't open anything/.test(document.querySelector("#account .account-note")?.textContent ?? ""), undefined, "said");
+    await until(b.page, () => document.getElementById("shared-problem")?.open && /doesn't open a design/.test(document.getElementById("shared-problem-title")?.textContent ?? ""), undefined, "said");
     assert.equal(await b.page.$("#shared"), null);
+    assert.equal(await b.page.evaluate(() => document.getElementById("account")?.open ?? false), false, "signing in wouldn't help, so it isn't offered");
+    await checkFrame(b.page, "shared-problem");
+    if (shots) await b.page.screenshot({ path: `${shots}/shared-gone-1280.png` });
+    await b.page.click("#shared-problem-go");
+    await until(b.page, () => !document.getElementById("shared-problem") && location.search === "?share=", undefined, "gone, and the dead link has left the address");
+  });
+
+  await check("a link cut short says so without asking the service; one opened offline can be tried again and then opens", async () => {
+    const asked = svc.anonymous.length;
+    await b.page.goto(`${URL_}?share=10000000-0000-4000-8000-0000`);
+    await until(b.page, () => /without its last letters/.test(document.getElementById("shared-problem-status")?.textContent ?? ""), undefined, "said");
+    assert.equal(svc.anonymous.length, asked);
+    await b.page.click("#shared-problem-close");
+    svc.shares.push({ id: "10000000-0000-4000-8000-000000000098", name: "Later", body: "{}", picture: null, created_at: new Date().toISOString(), off: false });
+    const o = await b.context.newPage();
+    const cut = (route) => route.abort("internetdisconnected");
+    await o.route(`${SERVICE}/**`, cut);
+    await o.goto(`${URL_}?share=10000000-0000-4000-8000-000000000098`);
+    await until(o, () => /Check your internet/.test(document.getElementById("shared-problem-status")?.textContent ?? ""), undefined, "offline said");
+    assert.equal(await o.textContent("#shared-problem-go"), "Try again");
+    await o.click("#shared-problem-go");
+    await until(o, () => document.getElementById("shared-problem-go")?.textContent === "Try again" && !document.getElementById("shared-problem-go").disabled, undefined, "still offline: still there");
+    assert.match(await o.evaluate(() => location.search), /0098$/, "the link stays in the address while it may still open");
+    await o.unroute(`${SERVICE}/**`, cut);
+    await o.click("#shared-problem-go");
+    await until(o, () => document.getElementById("shared")?.open && !document.getElementById("shared-problem"), undefined, "opened");
+    assert.equal(await o.textContent("#shared-name"), "Later");
+    await o.close();
+    svc.shares.pop();
   });
 
   await check("a damaged shared file is refused in the dialog and changes nothing (deliberate break)", async () => {
@@ -284,6 +327,7 @@ try {
       const r = document.getElementById("shared").getBoundingClientRect();
       return { w: Math.round(r.width), h: Math.round(r.height), scroll: document.documentElement.scrollWidth > innerWidth, buttons: [...document.querySelectorAll("#shared button")].map((e) => Math.round(e.getBoundingClientRect().height)).filter((h) => h > 0) };
     });
+    await checkFrame(p.page, "shared");
     assert.equal(box.w, 375);
     assert.equal(box.scroll, false);
     assert.ok(box.buttons.length >= 3 && box.buttons.every((h) => h >= 44), `buttons ${box.buttons}`);

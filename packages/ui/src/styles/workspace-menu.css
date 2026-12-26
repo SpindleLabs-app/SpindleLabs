@@ -1,11 +1,20 @@
-/* The workspace button (switcher.ts, U0f2b): Fusion's "DESIGN ▾", the
-   workspace on screen in capitals, a little bolder than the bar's other
-   words; its menu marks the one on screen with the accent bar at its left
-   and greys the ones not built yet, "Coming soon" at their right. */
+/* The workspace button (switcher.ts, U0f2b): "DesignLab ▾", the workspace
+   on screen, a little bolder than the bar's other words; its menu is one
+   column of names with what each is for under it, marks the one on screen
+   with the accent bar at its left, and has the ones not built yet behind
+   "Coming later", their expected window at their right. */
 .workspace-menu .menu-button-toggle:not(#none) { letter-spacing: 0.01em; font-weight: 600; color: var(--text-body); }
-.workspace-menu .menu-button-item[aria-current="true"]:not(#none) { box-shadow: inset 2px 0 0 var(--accent); color: var(--text-body); font-weight: 600; }
-.workspace-menu .menu-button-item[data-soon]:not(#none) { color: var(--text-dim); }
-.workspace-menu .menu-button-note { font-size: 12px; color: var(--text-dim); }
+.workspace-menu .menu-button-item[aria-current="true"]:not(#none) { position: relative; color: var(--text-body); font-weight: 600; }
+.workspace-menu .menu-button-item[aria-current="true"]::before { content: ""; position: absolute; left: 0; top: 8px; bottom: 8px; width: 3px; border-radius: 2px; background: var(--accent); }
+.workspace-menu .menu-button-menu { min-width: 280px; }
+.workspace-menu .menu-button-item:not(#none) { min-height: 48px; }
+.workspace-menu .menu-button-fold:not(#none) { min-height: 40px; }
+.workspace-menu .menu-button-name { font-weight: 600; }
+.workspace-menu .menu-button-fold .menu-button-name { font-weight: 400; }
+.workspace-menu .menu-button-folded { padding-left: 0; }
+.workspace-menu .menu-button-item[data-soon]:not(#none), .workspace-menu .menu-button-fold:not(#none) { color: var(--text-dim); }
+.workspace-menu .menu-button-fold:is(:hover, :focus):not(#none) { color: var(--text-body); }
+.workspace-menu .menu-button-note { font-size: 13px; color: var(--text-dim); font-variant-numeric: tabular-nums; }
 /* Wide screens (UX2): the button a raised pill, so it reads as the place to switch. */
 @media (min-width: 641px) {
   .workspace-menu .menu-button-toggle:not(#none) { padding: 5px 14px; background: var(--look-float-raised); border: 1px solid var(--look-edge); border-radius: var(--look-radius-pill); box-shadow: var(--look-top-light), var(--look-shadow-1); }
@@ -15,6 +24,12 @@
    File ▾ and Menu in CI's wide DejaVu Sans too (it ran 23 px into Menu):
    no extra letter spacing, slimmer sides and 13 px capitals. */
 @media (max-width: 640px) {
+  /* Its sheet: one column, unlike the other menus' two (phone-sheet.css). */
+  .workspace-menu:not(#none) .menu-button-section:not(#none):not(#no-such-id) { grid-template-columns: minmax(0, 1fr); }
+  .workspace-menu:not(#none) .menu-button-item:not(#none):not(#no-such-id) { min-height: 48px; }
+  .workspace-menu:not(#none) .menu-button-two:not(#none):not(#no-such-id) { gap: 0 16px; padding: 4px 8px; }
+  .workspace-menu:not(#none) .menu-button-note:not(#none) { padding-left: 0; }
+  .workspace-menu:not(#none) .menu-button-fold:not(#none):not(#no-such-id) { flex-wrap: nowrap; justify-content: space-between; }
   .workspace-menu .menu-button-toggle:not(#none) { letter-spacing: 0; padding-left: 6px; padding-right: 6px; font-size: 13px; }
 }
 /* Just over phone width (641 to 760 px) the bar is full: the Lab names

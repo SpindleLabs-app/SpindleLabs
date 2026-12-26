@@ -1,5 +1,6 @@
 // Browser check of Report a bug (Ben, 2026-11-04; easier 2026-11-11):
-// Settings > About > Report a bug opens the form in place of Settings, one
+// Settings > About > Report a bug opens the one form for messages (Feedback)
+// on Problem, in place of Settings, one
 // optional box and Include my design ticked. With the design unticked and
 // nothing typed, Open on GitHub says what is missing and opens nothing;
 // ticked with nothing typed, it opens one new tab on SpindleLabs' new-issue
@@ -63,9 +64,10 @@ try {
         await page.locator("#settings-report-bug").scrollIntoViewIfNeeded();
         await press("#settings-report-bug");
         assert.equal(await page.evaluate(() => document.getElementById("settings").open), false, "Settings closes");
-        assert.equal(await page.evaluate(() => document.getElementById("bug-report").open), true, "the form opens");
+        assert.equal(await page.evaluate(() => document.getElementById("feedback").open), true, "the form opens");
         assert.equal(await page.evaluate(() => document.activeElement?.id), "bug-report-what", "the first box has the keys");
-        assert.equal(await page.locator("#bug-report textarea").count(), 1, "one box");
+        assert.equal(await page.getAttribute("#feedback-kind-problem", "aria-checked"), "true", "the one form, on Problem");
+        assert.equal(await page.locator("#feedback textarea:visible").count(), 1, "one box");
         assert.equal(await page.isChecked("#bug-report-design"), true, "the design is ticked");
         assert.equal(await page.textContent("#bug-report-go"), "Open on GitHub");
         // Nothing typed and the design unticked: refused in words, no tab.
@@ -74,9 +76,9 @@ try {
         assert.equal(await page.textContent("#bug-report-status"), "Say what happened, or include your design.");
         assert.equal(await page.evaluate(() => window.__opened.length), 0);
         // On screen whole, the buttons and the tick big enough for a finger on a phone.
-        const box = await page.locator("#bug-report").boundingBox();
+        const box = await page.locator("#feedback").boundingBox();
         assert.ok(box.x >= 0 && box.y >= 0 && box.x + box.width <= width && box.y + box.height <= height, `the form at ${JSON.stringify(box)}`);
-        if (tap) for (const sel of ["#bug-report-go", "#bug-report-cancel", "#bug-report .bug-report-tick"]) assert.ok((await page.locator(sel).boundingBox()).height >= 44, `${sel} 44 px to tap`);
+        if (tap) for (const sel of ["#bug-report-go", "#bug-report-cancel", "#bug-report .bug-report-tick", "#feedback-kind-idea"]) assert.ok((await page.locator(sel).boundingBox()).height >= 44, `${sel} 44 px to tap`);
         // Ticked again, nothing typed: the issue opens and the design downloads.
         await press("#bug-report-design");
         const [download] = await Promise.all([page.waitForEvent("download"), press("#bug-report-go")]);
@@ -92,7 +94,7 @@ try {
         let body = u.searchParams.get("body");
         for (const part of ["### What happened\n\n(not given)", "- Workspace: design", `- Screen: ${width} × ${height}`, "Your design was downloaded as Untitled.spindle.json (", "KB): drag it into this issue"]) assert.ok(body.includes(part), `the body lacks ${JSON.stringify(part)}`);
         assert.match(body, VERSION_LINE, "the app's version and the shipped kernel's");
-        assert.equal(await page.evaluate(() => document.getElementById("bug-report").open), false, "the form closes");
+        assert.equal(await page.evaluate(() => document.getElementById("feedback").open), false, "the form closes");
         // Again with words: the title is their first line.
         if (tap) await press("#menu-toggle");
         await press("#settings-open");
@@ -106,7 +108,7 @@ try {
         assert.equal(u.searchParams.get("title"), "Bug: Extrude & undo lose the sketch");
         body = u.searchParams.get("body");
         assert.ok(body.includes("### What happened\n\nExtrude & undo lose the sketch\nThen it came back"), body.slice(0, 200));
-        assert.equal(await page.evaluate(() => document.getElementById("bug-report").open), false, "the form closes");
+        assert.equal(await page.evaluate(() => document.getElementById("feedback").open), false, "the form closes");
       } finally {
         await page.context().close();
       }
@@ -150,8 +152,9 @@ try {
       assert.equal(typeof JSON.parse(sent[0].design.text), "object", "the design is the project's JSON");
       assert.ok(sent[0].body.includes("- Workspace: design"));
       assert.equal(await page.evaluate(() => window.__opened.length), 0, "no GitHub tab");
+      assert.deepEqual(await page.$$eval("#feedback .dialog-shell-foot button", (bs) => bs.filter((b) => b.checkVisibility()).map((b) => b.textContent)), ["Done"], "only Done is left");
       await page.click("#bug-report-go"); // Done
-      assert.equal(await page.evaluate(() => document.getElementById("bug-report").open), false);
+      assert.equal(await page.evaluate(() => document.getElementById("feedback").open), false);
       // The service down: the words stay, the button offers GitHub, nothing opens until it is pressed.
       down = true;
       await open();

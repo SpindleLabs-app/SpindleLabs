@@ -1,7 +1,7 @@
 // Browser check of the UI review of 2026-12-10, item 4 and item 12: a workspace not built yet (RenderLab, CNCLab,
 // PCBLab, VectorLab, LayoutLab: opened by their links, none is listed in the public app) at phone width, 375 × 667
 // with taps.
-// - Its "Expected …" page fills the area under the top bar at once, as Community's does (phone-community.mjs), with no
+// - Its "Expected …" page fills the area under the top bar at once, with no
 //   Properties pill: before, the page waited in the shut Properties sheet and Design's box showed as if the workspace
 //   worked. Going back to #design brings Design's view and pills back with the sheet shut.
 // - No roadmap step numbers ("Work starts after CAD step 25") anywhere on the page, at 375 or 1280 px.

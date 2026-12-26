@@ -38,6 +38,11 @@
   /* With the AI panel open beside the view the card keeps its place under the view cube, so the bar may run up to the cube. */
   .phone-float:is(#workspace:has(> #assistant:not([hidden])) .phone-float):not([hidden]) { max-width: calc(100% - 120px); }
 }
+@media (max-width: 640px), (max-height: 500px) {
+  /* Why the face tapped can't be sketched on, said once: here, not at the finger too. */
+  .phone-float .phone-float-refused { color: var(--warn); }
+  #viewport:has(> .phone-float[data-kind="pick"]:not([hidden])) .pointer-hint-note { display: none; }
+}
 /* Extrude beside Finish Sketch (phone-float.ts ENDERS next): its icon before its words, as Finish. The pair keeps 8 px
    sides (not 12) so the row holds in a wider font too: in DejaVu Sans, as CI's Linux draws system-ui, it needed 285 px of
    the 278 at 390 px and wrapped to two rows (merge queue 2026-11-12); with 8 px it is 269. */

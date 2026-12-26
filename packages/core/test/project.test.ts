@@ -14,7 +14,7 @@ test("a version 1 file (before live links) is upgraded, keeping everything else"
 });
 
 test("files from a newer SpindleLabs, and things that are not projects, are refused clearly", () => {
-  assert.throws(() => readProject({ ...emptyProject(), formatVersion: 3 }), /saved by a newer SpindleLabs \(format 3; this one reads up to 2\)/);
+  assert.throws(() => readProject({ ...emptyProject(), formatVersion: 3 }), /^NewerFormatError: this project was saved by a newer SpindleLabs than this one$/);
   // It is a NewerFormatError, named so when written out (a log line reads "NewerFormatError: …", issue #274).
   assert.throws(() => readProject({ ...emptyProject(), formatVersion: 3 }), (e: unknown) => e instanceof NewerFormatError && e.name === "NewerFormatError" && String(e).startsWith("NewerFormatError: "));
   assert.throws(() => readProject([]), /expected an object/);
@@ -98,7 +98,7 @@ test("bad files are each refused with their own message, never half-read", () =>
   // Truncated: cut the file in half.
   assert.throws(() => open(good.slice(0, good.length / 2)), /^Error: not a SpindleLabs project: the file is not valid JSON \(/);
   assert.throws(() => open(""), /not valid JSON/);
-  assert.throws(() => open(good.replace('"formatVersion": 2', '"formatVersion": 3')), /saved by a newer SpindleLabs \(format 3; this one reads up to 2\)/);
+  assert.throws(() => open(good.replace('"formatVersion": 2', '"formatVersion": 3')), /^NewerFormatError: this project was saved by a newer SpindleLabs than this one$/);
   assert.throws(() => open(good.replace('"workspaces"', '"workspacez"')), /not a SpindleLabs project: "workspaces" is missing/);
   assert.throws(() => open(good.replace(/"workspaces": \{[^]*\}\n\}/, '"workspaces": []\n}')), /"workspaces" must be an object/);
   assert.throws(() => open(`"just a string"`), /expected an object/);

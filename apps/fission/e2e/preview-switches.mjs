@@ -12,6 +12,7 @@
 import assert from "node:assert/strict";
 import { mkdirSync } from "node:fs";
 import { launch, listenErrors } from "./browser.mjs";
+import { leaveHome } from "./start.mjs";
 import { preview } from "vite";
 
 const server = await preview({ build: { outDir: process.env.E2E_DIST || "dist" }, preview: { port: 4941, strictPort: true }, logLevel: "error" });
@@ -46,8 +47,7 @@ async function open(page, address, tap) {
   await page.goto(url + address);
   await until(page, () => !!document.getElementById("start-hint") || document.getElementById("home")?.hidden === false, null, "the app started");
   if (await page.evaluate(() => document.getElementById("home")?.hidden === false)) {
-    await page.locator("#home-close").waitFor({ state: "visible" });
-    await (tap ? page.tap("#home-close") : page.click("#home-close"));
+    await leaveHome(page, tap);
   }
   await page.locator("#start-hint").waitFor();
 }
@@ -65,7 +65,7 @@ async function menuIds(page, button, menu, tap, rows = "[id]") {
 async function seen(page, tap) {
   const file = await menuIds(page, "#file-menu", "file-menu-menu", tap);
   const modify = await menuIds(page, "#modify-menu", "modify-menu-menu", tap);
-  const workspaces = (await menuIds(page, "#workspace-menu", "workspace-menu-menu", tap, "[role=menuitem]")).length;
+  const workspaces = (await menuIds(page, "#workspace-menu", "workspace-menu-menu", tap, "[data-workspace]")).length;
   return {
     combine: modify.includes("modify-menu-combine"),
     share: file.includes("file-share"),

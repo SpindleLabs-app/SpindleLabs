@@ -99,10 +99,19 @@ try {
         const box = await page.$eval("#feedback", (d) => d.getBoundingClientRect().toJSON());
         assert.ok(box.left >= 0 && box.right <= width + 0.5 && box.top >= 0 && box.bottom <= height + 0.5, `on screen: ${JSON.stringify(box)}`);
         if (tap) for (const id of ["feedback-go", "feedback-cancel", "feedback-kind-problem"]) assert.ok((await page.$eval(`#${id}`, (b) => b.getBoundingClientRect().height)) >= 43.5, `${id} finger-sized`);
+        // A Problem is a bug report, in the same form: the design goes only if ticked, and the words follow.
+        const typed = "Colours for bodies, please\nAnd a dark grid";
+        await page.fill("#feedback-words", typed);
         await press("#feedback-kind-problem");
-        assert.equal(await page.isVisible("#feedback-bug-hint"), true, "a problem points to Report a bug");
+        assert.equal(await page.isVisible("#bug-report-what"), true, "a problem asks what happened");
+        assert.equal(await page.inputValue("#bug-report-what"), typed, "the words come along");
+        assert.equal(await page.isChecked("#bug-report-design"), false, "no design unless asked");
+        assert.equal(await page.isVisible("#feedback-email"), false, "a bug report has no reply address");
+        assert.ok((await page.textContent("#bug-report-note")).includes("your design (when ticked)"), "the note says what goes");
+        await press("#bug-report-design"); // left ticked: an idea still never carries it
         await press("#feedback-kind-idea");
-        await page.fill("#feedback-words", "Colours for bodies, please\nAnd a dark grid");
+        assert.equal(await page.inputValue("#feedback-words"), typed, "and back");
+        assert.ok((await page.textContent("#feedback-note")).includes("Your design isn't sent."), "the note says no design goes");
         await page.fill("#feedback-email", "ada@example.com");
         await press("#feedback-picture");
         await until(page, () => { const i = document.getElementById("feedback-preview"); return !i.hidden && i.complete && i.naturalWidth > 0; }, null, "the picture shows");

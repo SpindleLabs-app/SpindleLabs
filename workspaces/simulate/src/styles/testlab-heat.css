@@ -24,14 +24,17 @@
 .testlab-heat .testlab-heat-unit { font-size: 13px; color: var(--text-dim); }
 .testlab-heat .testlab-heat-add { display: flex; flex-wrap: wrap; }
 .testlab-heat .testlab-heat-extremes { display: flex; flex-wrap: wrap; gap: var(--look-space-2); }
-.testlab-heat .testlab-heat-extreme { display: flex; align-items: baseline; gap: var(--look-space-1); margin: 0; padding: 4px 8px; border: 1px solid var(--look-edge); border-radius: var(--look-radius-s); }
-.testlab-heat .testlab-heat-extreme-value { font-size: 18px; }
+.testlab-heat .testlab-heat-extreme { flex: 1 1 auto; display: flex; align-items: baseline; gap: var(--look-space-1); margin: 0; padding: 4px 8px; border: 1px solid var(--look-edge); border-radius: var(--look-radius-s); }
+.testlab-heat .testlab-heat-extreme-value { margin-right: auto; font-size: 18px; }
 .testlab-heat .testlab-heat-extreme[data-which="hottest"] { border-color: var(--danger); }
 .testlab-heat .testlab-heat-extreme[data-which="coldest"] { border-color: var(--text-info); }
-/* The answer strayed past the temperatures set (outside > 0): said plainly, never hidden. */
-.testlab-heat .testlab-heat-outside { margin: var(--look-space-2) 0 0; padding: var(--look-space-1) var(--look-space-2); border: 1px solid var(--warn); border-left-width: 4px; border-radius: var(--look-radius-s); font-weight: 600; }
 .testlab-heat .testlab-heat-card .testlab-results-copied { flex-basis: 100%; }
-/* The hottest place is past what the material can take (heat-results.ts heatLimitWords): said first, in danger red past
-   melting and warn amber past softening; the number above it is never capped. */
-.testlab-heat .testlab-heat-limit { margin: var(--look-space-2) 0 0; padding: var(--look-space-1) var(--look-space-2); border: 1px solid var(--warn); border-left-width: 4px; border-radius: var(--look-radius-s); font-weight: 600; }
+/* The two warnings (heat-results.ts): the hottest place is past what the material can take, danger red past melting and
+   warn amber past softening, with the number above it never capped; and the answer strayed past the temperatures set.
+   What is wrong and what it means are always in sight; only the reason is folded, in the same box. */
+.testlab-heat .testlab-heat-limit, .testlab-heat .testlab-heat-outside { margin: var(--look-space-2) 0 0; padding: var(--look-space-2) var(--look-space-3) 0; border: 1px solid var(--warn); border-left-width: 4px; border-radius: var(--look-radius-s); overflow-wrap: anywhere; }
+.testlab-heat :is(.testlab-heat-limit, .testlab-heat-outside) strong { display: block; font-size: 14px; line-height: 1.35; text-wrap: balance; }
+.testlab-heat :is(.testlab-heat-limit, .testlab-heat-outside) p { margin: 2px 0 0; }
+.testlab-heat .testlab-heat-why > summary { font-size: 13px; }
+.testlab-heat .testlab-heat-why p { margin: 0 0 var(--look-space-2); }
 .testlab-heat .testlab-heat-limit[data-past="melts"] { border-color: var(--danger); }

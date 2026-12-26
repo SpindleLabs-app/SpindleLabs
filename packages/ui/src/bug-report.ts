@@ -6,8 +6,9 @@
 // it there; with none, or when sending fails, the form opens a filled-in
 // issue on SpindleLabs' public GitHub page instead (it needs a free GitHub
 // account) and downloads the design as a file to drag into it, since a link
-// can't carry a file. Pure, but for the dialog (`bugReportDialog`).
-import { closeOnBackdrop } from "./backdrop.ts";
+// can't carry a file. Pure, but for the form's part (`bugReportPart`): the one
+// form for messages (feedback.ts) shows it for a Problem.
+import { dialogButton } from "./dialog-shell.ts";
 
 /** The report service (supabase/functions/bug-report): files the report in SpindleLabs' private bug-reports repo. */
 export const BUG_REPORT_SERVICE = "https://lowohzkaxhtlpfdnfaol.supabase.co/functions/v1/bug-report";
@@ -148,7 +149,7 @@ export async function sendBugReport(endpoint: string, payload: BugPayload, fetch
 /** What the app fills in itself, read as a report is made. */
 export type BugFacts = Pick<BugReport, "version" | "browser" | "screen" | "workspace" | "errors">;
 
-export interface BugDialogHooks {
+export interface BugPartHooks {
   facts(): BugFacts;
   /** The open design as project text and its name, or null when there is none. */
   design(): DesignFile | null;
@@ -161,37 +162,44 @@ export interface BugDialogHooks {
   fetch?: typeof fetch;
 }
 
-const NOTE_SEND = "Your words, your design (when ticked), your version, browser, screen and any recent errors go privately to the SpindleLabs team. No account needed.";
-const NOTE_GITHUB = "This opens a new issue on SpindleLabs' GitHub page, filled in, for you to check and submit (it needs a free GitHub account). Issues there are public: your design (when ticked) downloads as a file for you to drag into the issue, where anyone can see it. Your version, browser, screen and any recent errors are added.";
+const NOTE_SEND = "Your words, your design (when ticked), your version, browser, screen, the lab you're in and any recent errors go privately to the SpindleLabs team. No account needed.";
+const NOTE_GITHUB = "This opens a new issue on SpindleLabs' GitHub page, filled in, for you to check and submit (it needs a free GitHub account). Issues there are public: your design (when ticked) downloads as a file for you to drag into the issue, where anyone can see it. Your version, browser, screen, the lab you're in and any recent errors are added.";
+
+/** One kind of message in the one form (feedback.ts): its fields, its buttons and its own way of sending. */
+export interface MessagePart {
+  /** Goes in the form's body. */
+  readonly fields: HTMLElement;
+  /** Go in the form's foot, the main one last. */
+  readonly buttons: readonly HTMLElement[];
+  /** The box to type in. */
+  readonly words: HTMLTextAreaElement;
+  readonly busy: boolean;
+  send(): Promise<void>;
+  /** As a fresh form, what was typed kept. */
+  reset(): void;
+}
 
 /**
- * The Report a bug dialog in `doc`: one optional box (what happened), the
- * Include my design tick (on), a note saying where it goes and who can see
- * it, and Send (to `hooks.endpoint`) or Open on GitHub. A failed send keeps
- * everything and turns the button into Open on GitHub, pressed again by the
- * person (a tab opened after a wait would be blocked). Cancel, Escape and a
- * tap outside leave it; the words typed stay until the page closes. Styled
- * as Settings (settings.css) with `styles/bug-report.css`.
+ * Report a bug's part of the form: one box (what happened), the Include my design tick, a note saying where it goes
+ * and who can see it, and Send (to `hooks.endpoint`) or Open on GitHub. A failed send keeps everything and turns the
+ * button into Open on GitHub, pressed again by the person (a tab opened after a wait would be blocked). `close` closes
+ * the form; `state` hears when a send starts, ends or is done. Styles: styles/bug-report.css.
  */
-export function bugReportDialog(doc: Document, hooks: BugDialogHooks): { show(): void; send(): Promise<void>; dialog: HTMLDialogElement } {
-  const dialog = Object.assign(doc.createElement("dialog"), { id: "bug-report", className: "settings bug-report" });
-  dialog.setAttribute("aria-labelledby", "bug-report-title");
+export function bugReportPart(doc: Document, hooks: BugPartHooks, form: { close(): void; state(s: "ready" | "busy" | "done"): void }): MessagePart & { readonly include: HTMLInputElement; showInclude(): void } {
   const el = <K extends keyof HTMLElementTagNameMap>(tag: K, className?: string, text?: string) => {
     const e = doc.createElement(tag);
     if (className) e.className = className;
     if (text !== undefined) e.textContent = text;
     return e;
   };
-  const header = el("header", "settings-head");
-  const h2 = el("h2", undefined, "Report a bug");
-  h2.id = "bug-report-title";
-  header.append(h2);
-  const body = el("div", "settings-body bug-report-body");
+  const fields = el("div", "bug-report-part");
+  fields.id = "bug-report";
   const field = el("label", "bug-report-field");
-  field.append(el("span", undefined, "What happened? (optional)"));
+  const label = el("span");
+  field.append(label);
   const what = el("textarea");
   what.id = "bug-report-what";
-  what.rows = 3;
+  what.rows = 4;
   what.placeholder = "Extruding a circle made nothing";
   field.append(what);
   const tick = el("label", "bug-report-tick");
@@ -200,29 +208,18 @@ export function bugReportDialog(doc: Document, hooks: BugDialogHooks): { show():
   include.id = "bug-report-design";
   include.checked = true;
   tick.append(include, el("span", undefined, "Include my design, so the problem can be seen"));
+  // Words can be left out only when the design says it for them.
+  const showInclude = () => {
+    label.textContent = include.checked ? "What happened? (optional)" : "What happened?";
+  };
+  include.addEventListener("change", showInclude);
+  showInclude();
   const note = el("p", "bug-report-note");
   note.id = "bug-report-note";
-  const status = el("p", "bug-report-status");
-  status.id = "bug-report-status";
-  status.setAttribute("role", "status");
-  // While sending: a bar that keeps moving (how long the service takes isn't known), so the form never looks stuck.
-  const progress = el("div", "bug-report-progress");
-  progress.id = "bug-report-progress";
-  progress.setAttribute("role", "progressbar");
-  progress.setAttribute("aria-label", "Sending the report");
-  progress.hidden = true;
-  progress.append(el("span", "bug-report-progress-run"));
-  const actions = el("div", "bug-report-actions");
-  const cancel = el("button", "close", "Cancel");
-  cancel.type = "button";
-  cancel.id = "bug-report-cancel";
-  const go = el("button", "settings-action bug-report-go");
-  go.type = "button";
-  go.id = "bug-report-go";
-  actions.append(cancel, go);
-  body.append(field, tick, note, progress, status);
-  dialog.append(header, body, actions);
-  doc.body.append(dialog);
+  const { status, progress, say } = messageStatus(doc, "bug-report", "Sending the report");
+  fields.append(field, tick, note, progress, status);
+  const cancel = dialogButton(doc, "Cancel", "plain", "bug-report-cancel");
+  const go = dialogButton(doc, "Send", "main", "bug-report-go");
 
   // What the button does next: send to the service, open on GitHub, or close after a sent report.
   let mode: "send" | "github" | "done" = "send";
@@ -230,7 +227,8 @@ export function bugReportDialog(doc: Document, hooks: BugDialogHooks): { show():
     mode = m;
     go.textContent = m === "send" ? "Send" : m === "github" ? "Open on GitHub" : "Done";
     note.textContent = m === "github" ? NOTE_GITHUB : NOTE_SEND;
-    status.classList.toggle("bug-report-calm", m === "done");
+    cancel.hidden = m === "done";
+    fields.toggleAttribute("data-done", m === "done");
   };
   const firstMode = () => (hooks.endpoint === "" ? "github" : "send");
 
@@ -244,68 +242,92 @@ export function bugReportDialog(doc: Document, hooks: BugDialogHooks): { show():
     const shown = file === null ? r : { ...r, design: `${r.design.replace(/^Attached: /, "Your design was downloaded as ").replace(/\.$/, "")}: drag it into this issue to attach it (anyone can see it here).` };
     const made = bugReportUrl(shown, file !== null);
     if ("refused" in made) {
-      status.textContent = made.refused;
+      say(made.refused, "bad");
       what.focus();
       return;
     }
     if (file !== null) hooks.download(file.name, file.text);
     hooks.open(made.url);
-    status.textContent = "";
-    dialog.close();
-    setMode(firstMode());
+    form.close();
   };
 
   let busy = false;
   const send = async () => {
     if (busy) return;
-    if (mode === "done") {
-      dialog.close();
-      setMode(firstMode());
-      return;
-    }
+    if (mode === "done") return form.close();
     if (mode === "github") return toGithub();
     const { file, r } = make();
     const made = bugReportPayload(r, file);
     if ("refused" in made) {
-      status.textContent = made.refused;
+      say(made.refused, "bad");
       what.focus();
       return;
     }
     busy = true;
     go.disabled = true;
-    status.textContent = "Sending… this can take a few seconds.";
-    status.classList.add("bug-report-calm"); // not in the warning colour: nothing is wrong
+    say("Sending… this can take a few seconds.");
     progress.hidden = false;
+    form.state("busy");
     const answer = await sendBugReport(hooks.endpoint, made.payload, hooks.fetch);
     busy = false;
     go.disabled = false;
     progress.hidden = true;
-    status.classList.remove("bug-report-calm");
     if ("sent" in answer) {
       what.value = "";
       setMode("done");
-      status.textContent = `Sent as report ${answer.sent}. Thank you!`;
+      say(`Sent as report ${answer.sent}. Thank you!`);
+      form.state("done");
     } else {
       setMode("github");
-      status.textContent = `${answer.failed} You can open it on GitHub instead.`;
+      form.state("ready");
+      say(`${answer.failed} You can open it on GitHub instead.`, "bad");
     }
+    go.focus();
   };
 
   setMode(firstMode());
-  cancel.addEventListener("click", () => dialog.close());
-  closeOnBackdrop(dialog, () => dialog.close());
-  // Its keys stay in it: a tool key can't act behind the form.
-  dialog.addEventListener("keydown", (e) => e.stopPropagation());
+  cancel.addEventListener("click", () => form.close());
   go.addEventListener("click", () => void send());
   return {
-    dialog,
+    fields,
+    buttons: [cancel, go],
+    words: what,
+    include,
+    showInclude,
+    get busy() {
+      return busy;
+    },
     send,
-    show() {
-      status.textContent = "";
+    reset() {
+      say("");
       // Each opening tries the service again, even after a failed send.
       setMode(firstMode());
-      dialog.showModal();
-      what.focus();
+    },
+  };
+}
+
+/** Under a part's note: what happened to the message, in words, and while it is on its way a bar that keeps moving (how long the service takes isn't known), so the form never looks stuck. */
+export function messageStatus(doc: Document, id: string, sending: string): { status: HTMLElement; progress: HTMLElement; say(words: string, how?: "calm" | "bad"): void } {
+  const status = doc.createElement("p");
+  status.className = "bug-report-status";
+  status.id = `${id}-status`;
+  status.setAttribute("role", "status");
+  const progress = doc.createElement("div");
+  progress.className = "bug-report-progress";
+  progress.id = `${id}-progress`;
+  progress.setAttribute("role", "progressbar");
+  progress.setAttribute("aria-label", sending);
+  progress.hidden = true;
+  const run = doc.createElement("span");
+  run.className = "bug-report-progress-run";
+  progress.append(run);
+  return {
+    status,
+    progress,
+    say(words, how = "calm") {
+      status.textContent = words;
+      status.classList.toggle("bug-report-calm", how === "calm"); // the warning colour only when something is wrong
+      if (words !== "") status.scrollIntoView?.({ block: "nearest" });
     },
   };
 }

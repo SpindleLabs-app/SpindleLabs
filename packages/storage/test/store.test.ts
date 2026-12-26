@@ -102,7 +102,7 @@ test("a stored corrupt project is refused with its reason, not thrown as a crash
   };
   // Each way of breaking a valid stored project gives its own message.
   await assert.rejects(corrupt(good.slice(0, good.length / 2)), /^Error: can't open the stored project "p": not a SpindleLabs project: the file is not valid JSON \(/);
-  await assert.rejects(corrupt(good.replace('"formatVersion": 2', '"formatVersion": 3')), /^Error: can't open the stored project "p": this project was saved by a newer SpindleLabs \(format 3/);
+  await assert.rejects(corrupt(good.replace('"formatVersion": 2', '"formatVersion": 3')), /^Error: can't open the stored project "p": this project was saved by a newer SpindleLabs than this one$/);
   await assert.rejects(corrupt(good.replace('"workspaces"', '"elsewhere"')), /^Error: can't open the stored project "p": not a SpindleLabs project: "workspaces" is missing$/);
   await assert.rejects(corrupt(good.replace('"version": 1', '"versio": 1')), /^Error: can't open the stored project "p": can't open the design workspace's data: no version$/);
   // And the unbroken text still opens, so the breaks above are what was refused.

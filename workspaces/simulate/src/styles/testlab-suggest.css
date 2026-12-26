@@ -1,12 +1,15 @@
-/* TestLab's suggestions after a Run (suggest.ts), under the results card. Colours are tokens. */
-.testlab-suggest { margin: var(--look-space-2) 0 0; padding: var(--look-space-2); border: 1px solid var(--look-edge); border-radius: var(--look-radius-s); }
-.testlab-suggest summary { min-height: 32px; display: flex; align-items: center; cursor: pointer; font-weight: 600; }
-.testlab-suggest summary::before { content: "›"; width: 10px; margin-right: 6px; flex: none; font-size: 16px; line-height: 1; } /* the fold's mark: flex takes the browser's own */
-.testlab-suggest[open] summary::before { transform: rotate(90deg); }
-.testlab-suggest .testlab-suggest-intro { margin: var(--look-space-1) 0; color: var(--text-dim); font-size: 13px; }
-.testlab-suggest .testlab-suggest-list { margin: 0; padding-left: 1.4em; display: grid; gap: var(--look-space-2); }
-.testlab-suggest .testlab-suggest-list p { margin: 2px 0 0; overflow-wrap: anywhere; }
-.testlab-suggest .testlab-suggest-head { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 2px var(--look-space-2); }
-.testlab-suggest .testlab-suggest-gain { font-size: 13px; padding: 1px 6px; border: 1px solid var(--look-edge); border-radius: var(--look-radius-s); overflow-wrap: anywhere; } /* wraps (11 Dec, Ben): kept on one line it held the whole TestLab panel wider than its column and the page scrolled sideways */
-/* Each suggestion is a block (the page's own list rows are flex rows, testlab-page.css), its title over its words. */
-.testlab-suggest .testlab-suggest-list li { display: list-item; padding: 4px 6px; min-height: 0; background: var(--surface-raised); border: 1px solid var(--look-edge); border-radius: var(--look-radius-s); }
+/* TestLab's suggestions after a Run (suggest.ts), a fold under the results card. Colours are tokens. */
+.testlab-suggest { margin: var(--look-space-2) 0 0; }
+.testlab-suggest .testlab-suggest-intro { margin: 0 0 var(--look-space-1); font-size: 13px; color: var(--text-dim); }
+.testlab-suggest .testlab-suggest-list { list-style: none; margin: 0; padding: 0; display: grid; }
+/* Each suggestion is a block (the page's own list rows are flex rows, testlab-page.css): its name, what it does, then
+   its sums folded. One line between two of them, not a box round each. */
+.testlab-suggest .testlab-suggest-list li { display: block; min-height: 0; padding: var(--look-space-2) 0 0; background: none; border: 0; border-top: 1px solid var(--look-edge); border-radius: 0; }
+.testlab-suggest .testlab-suggest-list strong { display: block; font-size: 14px; line-height: 1.35; }
+.testlab-suggest .testlab-suggest-list p { margin: 2px 0 0; font-size: 13px; overflow-wrap: anywhere; } /* wraps (11 Dec, Ben): kept on one line it held the whole TestLab panel wider than its column and the page scrolled sideways */
+/* What one alone leaves: short of the target, or still broken. Its words say it too, so the colour is never the only sign. */
+.testlab-suggest .testlab-suggest-mark { font-weight: 600; color: var(--warn); }
+.testlab-suggest [data-reach="breaks"] .testlab-suggest-mark { color: var(--danger); }
+.testlab-suggest .testlab-suggest-sums { color: var(--text-dim); }
+.testlab-suggest .testlab-suggest-sums > summary { font-size: 13px; }
+.testlab-suggest .testlab-suggest-sums p { margin: 0 0 var(--look-space-2); }

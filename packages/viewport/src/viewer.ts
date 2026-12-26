@@ -495,7 +495,7 @@ export class ViewportView {
     const { body, faces, edges } = highlight;
     this.element.dataset.highlight = `${body ? "body " : ""}faces ${faces.join(",")} edges ${edges.join(",")}`;
     this.element.dataset.hover = hover.corner !== null ? `corner ${hover.corner}` : hover.edge !== null ? `edge ${hover.edge}` : hover.face !== null ? `face ${hover.face}` : "";
-    const lines = overlays.filter((o) => o.label !== "");
+    const lines = overlays.filter((o) => o.label !== "" && o.ownKey !== true);
     // Written again only when they change, so a ✕ under a press or with the keyboard on it is not swapped away by a hover.
     if (lines.length === this.legendLines.length && lines.every((o, i) => o === this.legendLines[i])) return;
     this.legendLines = lines;
@@ -1782,6 +1782,7 @@ export class ViewportView {
     this.coverShareNow = share;
     if (this.cover > 0) this.element.dataset.viewCover = String(Math.round(this.cover));
     else delete this.element.dataset.viewCover;
+    this.element.style.setProperty("--view-cover", `${Math.round(this.cover)}px`); // where a key over the view can sit clear of the sheet
     const lens = viewWindow(w, h, this.cover);
     this.renderer.setSize(w, h, false); // the drawing size only: the style above keeps the canvas the view's size
     // A phone turned upright (or a view made narrower) kept the camera, so the part that filled the wide view ran

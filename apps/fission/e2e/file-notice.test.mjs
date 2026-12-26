@@ -1,19 +1,21 @@
-// The yellow notice under the top bar (#file-status) used to stay until Dismiss, even after a whole new part was
+// The notice about a file (#file-status) used to stay until Dismiss, even after a whole new part was
 // designed (Ben, 2026-11-15, after a refused STL). A notice that only reports something that went wrong right then
 // (a file refused, an undo that failed) now goes away by itself: on the next change to the project, on a new project,
 // or after NOTICE_SECONDS. A notice that carries a warning the person must read (unsaved work, a project that didn't
 // open) stays until dismissed. Each case is worked out from that rule. The browser check is e2e/file-notice.mjs.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { fileNotice, NOTICE_SECONDS } from "../src/file-notice.ts";
+import { NewerFormatError, PackageRefused } from "@fission/core";
+import { fileNotice, isNewer, newerWords, NOTICE_SECONDS } from "../src/file-notice.ts";
 
 function rig() {
   let text = "";
+  let reload = false;
   const timers = new Map();
   let next = 1;
   const clock = { set: (f, ms) => (timers.set(next, { f, ms }), next++), clear: (id) => void timers.delete(id) };
-  const n = fileNotice({ show: (t) => (text = t), read: () => text }, clock);
-  return { n, read: () => text, timers, fire: () => { for (const [id, t] of [...timers]) { timers.delete(id); t.f(); } } };
+  const n = fileNotice({ show: (t, r = false) => ((text = t), (reload = r)), read: () => text }, clock);
+  return { n, read: () => text, offers: () => reload, timers, fire: () => { for (const [id, t] of [...timers]) { timers.delete(id); t.f(); } } };
 }
 
 test("a passing notice goes away at the next change to the project", () => {
@@ -74,4 +76,32 @@ test("changed() with nothing showing does nothing, and an empty passing notice j
   assert.equal(read(), "");
   n.passing("");
   assert.equal(read(), "");
+});
+
+test("a file from a newer SpindleLabs: the words name it, hold no version numbers, and Reload stays for as long as it takes to read", () => {
+  const said = newerWords("“arm.spindle”");
+  assert.equal(said, "“arm.spindle” was saved by a newer SpindleLabs. Reload this page to update, then open it again.");
+  assert.doesNotMatch(said, /\d|format|version/i);
+  const { n, read, offers, timers } = rig();
+  n.passing(said, true);
+  assert.equal(offers(), true);
+  assert.equal(timers.size, 0, "no time limit while there is something to press");
+  n.changed();
+  assert.equal(read(), "", "it still goes at the next change");
+  assert.equal(offers(), false, "and Reload with it");
+  // The next notice, of another kind, offers no Reload.
+  n.passing(said, true);
+  n.passing("Couldn't undo");
+  assert.equal(offers(), false);
+});
+
+test("what counts as from a newer SpindleLabs: its own error, a package's two codes, and either as another error's cause; nothing else", () => {
+  assert.equal(isNewer(new NewerFormatError("x")), true);
+  assert.equal(isNewer(new PackageRefused("unknown-major", "words")), true);
+  assert.equal(isNewer(new PackageRefused("reader-too-old", "words")), true);
+  assert.equal(isNewer(new Error("can't open the stored project", { cause: new NewerFormatError("x") })), true);
+  assert.equal(isNewer(new PackageRefused("bad-zip", "words")), false);
+  assert.equal(isNewer(new Error("saved by a newer SpindleLabs")), false);
+  assert.equal(isNewer("newer"), false);
+  assert.equal(isNewer(undefined), false);
 });

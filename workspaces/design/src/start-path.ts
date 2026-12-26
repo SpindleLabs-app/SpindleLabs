@@ -68,7 +68,7 @@ export interface PathAction {
 export interface PathWords {
   /** One line: what to do now. */
   how: string;
-  /** The same for a phone's one line while a tool is open; null while the step's button stands there instead. */
+  /** The same for a phone's one line while a tool is open, and once all is done; null while the step's button stands there instead. */
   brief: string | null;
   /** The buttons it offers, the first the main one. */
   actions: PathAction[];
@@ -102,7 +102,7 @@ export function pathWords(progress: PathProgress, tool: PathTool, narrow = false
     case "export":
       return { how: "Save it as a file for your slicer, or slice it for printing here.", brief: null, actions: [{ id: "export", label: "Export STL" }, { id: "slice", label: "Slice it" }], ring: "export" };
     default:
-      return { how: "Sketch, extrude, export: every part is made that way. You've done all three.", brief: null, actions: [{ id: "close", label: "Close" }], ring: null };
+      return { how: "Sketch, extrude, export: every part is made that way. You've done all three.", brief: "You made a part", actions: [{ id: "close", label: "Close" }], ring: null };
   }
 }
 
@@ -367,7 +367,7 @@ export function startPath(host: HTMLElement, actions: StartPathActions, storage:
         ...words.actions.map((a, i) => {
           const b = doc.createElement("button");
           b.type = "button";
-          b.id = `start-path-${a.id}`;
+          b.id = a.id === "close" ? "start-path-finish" : `start-path-${a.id}`; // the ✕ is start-path-close
           b.textContent = a.label;
           if (i === 0) b.className = "start-path-main";
           b.addEventListener("click", () => run[a.id]());
@@ -375,7 +375,8 @@ export function startPath(host: HTMLElement, actions: StartPathActions, storage:
         }),
       );
     }
-    const main = words.actions[0];
+    // Done, the folded line has its ✕ to close it: a Close beside that would be the same button twice.
+    const main = progress.current === null ? undefined : words.actions[0];
     quick.hidden = main === undefined;
     quick.textContent = main?.label ?? "";
     quickRun = main ? run[main.id] : null;

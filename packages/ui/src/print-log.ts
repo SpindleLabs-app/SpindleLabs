@@ -4,6 +4,8 @@
 // row. The log itself is @fission/print print-log.ts; the app (apps/fission src/print-log.ts) hands this dialog its
 // parts and fills `account` (the box that keeps the log in the account) when signed in. Styles: styles/print-log.css.
 
+import { dialogButton, dialogShell } from "./dialog-shell.ts";
+import { iconSvg } from "./icons.ts";
 import { savedWhen } from "./project-list.ts";
 
 export type PrintLogResult = "waiting" | "well" | "failed";
@@ -71,25 +73,19 @@ export function amountWords(grams: number | null, minutes: number | null): strin
   return parts.length ? `About ${parts.join(", ")}` : "";
 }
 
-/** The dialog, appended to `doc`'s body (id `print-log`). */
+/** The pop-up, appended to `doc`'s body (id `print-log`). */
 export function printLogDialog(doc: Document, parts: PrintLogParts): PrintLogDialog {
   const el = <K extends keyof HTMLElementTagNameMap>(tag: K, props: Partial<HTMLElementTagNameMap[K]> = {}) => Object.assign(doc.createElement(tag), props);
-  const dialog = el("dialog", { id: "print-log", className: "print-log" });
-  dialog.setAttribute("aria-labelledby", "print-log-title");
-  const head = el("div", { className: "print-log-head" });
-  const close = el("button", { type: "button", id: "print-log-close", className: "print-log-button", textContent: "Close" });
-  head.append(el("h2", { id: "print-log-title", textContent: PRINT_LOG_TITLE }), close);
-  const note = el("p", { className: "print-log-note", textContent: PRINT_LOG_NOTE });
+  const shell = dialogShell(doc, { id: "print-log", title: PRINT_LOG_TITLE, className: "print-log" });
+  const { dialog, close } = shell;
+  const note = el("p", { className: "print-log-note dialog-shell-note", textContent: PRINT_LOG_NOTE });
   const account = el("div", { id: "print-log-account", className: "print-log-account" });
   const summary = el("p", { id: "print-log-summary", className: "print-log-summary" });
   const status = el("p", { id: "print-log-status", className: "print-log-status" });
   status.setAttribute("role", "status");
-  const others = el("p", { id: "print-log-not-shown", className: "print-log-note" });
+  const others = el("p", { id: "print-log-not-shown", className: "print-log-note dialog-shell-note" });
   const items = el("ul", { id: "print-log-items", className: "print-log-items" });
-  const body = el("div", { className: "print-log-body" });
-  body.append(note, account, summary, status, items, others);
-  dialog.append(head, body);
-  doc.body.append(dialog);
+  shell.body.append(note, account, summary, status, items, others);
   const now = () => (parts.now ?? (() => new Date()))();
   const say = (words: string, bad = false) => {
     status.textContent = words;
@@ -110,6 +106,7 @@ export function printLogDialog(doc: Document, parts: PrintLogParts): PrintLogDia
 
   function fill(): void {
     const rows = parts.list();
+    note.hidden = rows.length === 0; // the one sentence under it says how a first one gets here
     summary.textContent = rows.length ? parts.summary() : NO_PRINTS;
     items.replaceChildren(...rows.map(rowFor));
     others.textContent = parts.others?.() ?? "";
@@ -121,14 +118,16 @@ export function printLogDialog(doc: Document, parts: PrintLogParts): PrintLogDia
     li.dataset.id = row.id;
     li.dataset.result = row.result;
     const words = el("div", { className: "print-log-words" });
-    words.append(el("span", { className: "print-log-name", textContent: row.name }), el("span", { className: "print-log-when", textContent: savedWhen(row.madeAt, now()) }), el("span", { className: "print-log-settings", textContent: row.settings }));
+    words.append(el("span", { className: "print-log-name", textContent: row.name }), el("span", { className: "print-log-when", textContent: savedWhen(row.madeAt, now()) }));
+    if (row.settings) words.append(el("span", { className: "print-log-settings", textContent: row.settings }));
     const amount = amountWords(row.grams, row.minutes);
     if (amount) words.append(el("span", { className: "print-log-amount", textContent: amount }));
     const choice = el("div", { className: "print-log-results" });
     choice.setAttribute("role", "group");
     choice.setAttribute("aria-label", `How “${row.name}” printed`);
     for (const r of ["well", "failed", "waiting"] as const) {
-      const b = el("button", { type: "button", className: `print-log-button print-log-result print-log-${r}`, textContent: RESULT_WORDS[r] });
+      const b = dialogButton(doc, RESULT_WORDS[r]);
+      b.classList.add("print-log-result", `print-log-${r}`);
       b.setAttribute("aria-pressed", String(row.result === r));
       b.addEventListener("click", () => {
         if (row.result === r) return;
@@ -138,7 +137,7 @@ export function printLogDialog(doc: Document, parts: PrintLogParts): PrintLogDia
       });
       choice.append(b);
     }
-    const failed = el("div", { className: "print-log-more" });
+    const more = el("div", { className: "print-log-more" });
     if (row.result === "failed") {
       const problemLabel: HTMLLabelElement = doc.createElement("label");
       problemLabel.className = "print-log-field";
@@ -150,16 +149,16 @@ export function printLogDialog(doc: Document, parts: PrintLogParts): PrintLogDia
         o.textContent = words;
         return o;
       };
-      problem.append(option("", "What went wrong?"), ...parts.problems.map((p) => option(p.id, p.words)));
+      problem.append(option("", "Choose what happened"), ...parts.problems.map((p) => option(p.id, p.words)));
       problem.value = row.problem ?? "";
       problem.addEventListener("change", () => kept(parts.change(row.id, { problem: problem.value || null })));
       problemLabel.append(el("span", { className: "print-log-field-name", textContent: "What went wrong" }), problem);
-      failed.append(problemLabel);
+      more.append(problemLabel);
     }
     const noteLabel: HTMLLabelElement = doc.createElement("label");
     noteLabel.className = "print-log-field print-log-note-field";
     const noteBox: HTMLTextAreaElement = doc.createElement("textarea");
-    Object.assign(noteBox, { className: "print-log-note-box", rows: 2, maxLength: parts.noteMax, value: row.note, placeholder: row.result === "failed" ? "What happened, and what you'd change" : "Anything to remember about this print" });
+    Object.assign(noteBox, { className: "print-log-note-box", rows: 1, maxLength: parts.noteMax, value: row.note, placeholder: row.result === "failed" ? "What you'd change next time" : "Anything to remember" });
     noteBox.addEventListener("input", () => {
       unkept = () => kept(parts.change(row.id, { note: noteBox.value }));
       clearTimeout(noteTimer);
@@ -170,18 +169,22 @@ export function printLogDialog(doc: Document, parts: PrintLogParts): PrintLogDia
       keepNote();
     });
     noteLabel.append(el("span", { className: "print-log-field-name", textContent: "Note" }), noteBox);
-    failed.append(noteLabel);
-    const actions = el("div", { className: "print-log-actions" });
-    const plain = () => {
-      const del = el("button", { type: "button", className: "print-log-button print-log-delete", textContent: "Delete", title: `Delete this print of “${row.name}” from the log (asks first)` });
-      del.addEventListener("click", asking);
-      actions.replaceChildren(del);
-    };
+    more.append(noteLabel);
+    const del = dialogButton(doc, "");
+    del.classList.add("print-log-delete");
+    del.title = `Delete this print of “${row.name}” from the log (asks first)`;
+    del.setAttribute("aria-label", `Delete “${row.name}”`);
+    del.append(iconSvg(doc, "delete", 18));
+    const plain = () => li.replaceChildren(words, del, choice, more);
+    /** The question takes the row's place; what is typed in the note's box stays in it for Keep it. */
     const asking = () => {
-      const q = el("span", { className: "print-log-question", textContent: removePrintQuestion(row.name) });
-      const no = el("button", { type: "button", className: "print-log-button print-log-keep", textContent: "Keep it" });
-      const sure = el("button", { type: "button", className: "print-log-button print-log-delete-sure", textContent: "Delete" });
-      no.addEventListener("click", () => (plain(), actions.querySelector<HTMLButtonElement>(".print-log-delete")?.focus()));
+      const q = el("p", { className: "print-log-question", textContent: removePrintQuestion(row.name) });
+      const answers = el("div", { className: "print-log-actions" });
+      const no = dialogButton(doc, "Keep it");
+      no.classList.add("print-log-keep");
+      const sure = dialogButton(doc, "Delete", "danger");
+      sure.classList.add("print-log-delete-sure");
+      no.addEventListener("click", () => (plain(), del.focus()));
       sure.addEventListener("click", () => {
         clearTimeout(noteTimer);
         unkept = null; // a note typed on a print now deleted
@@ -189,11 +192,12 @@ export function printLogDialog(doc: Document, parts: PrintLogParts): PrintLogDia
         fill();
         close.focus();
       });
-      actions.replaceChildren(q, no, sure);
+      answers.append(no, sure);
+      li.replaceChildren(q, answers);
       no.focus();
     };
+    del.addEventListener("click", asking);
     plain();
-    li.append(words, choice, failed, actions);
     return li;
   }
 
@@ -212,15 +216,11 @@ export function printLogDialog(doc: Document, parts: PrintLogParts): PrintLogDia
   });
   dialog.addEventListener("close", keepNote);
   doc.defaultView?.addEventListener("pagehide", keepNote);
-  close.addEventListener("click", () => dialog.close());
-  // Its keys stay in it: a tool key can't act behind the dialog.
-  dialog.addEventListener("keydown", (e) => e.stopPropagation());
   return {
     show() {
       say("");
       fill();
-      if (!dialog.open) dialog.showModal();
-      close.focus();
+      shell.show();
     },
     refresh() {
       if (!dialog.open) return;
@@ -235,7 +235,7 @@ export function printLogDialog(doc: Document, parts: PrintLogParts): PrintLogDia
       waiting = false;
       if (dialog.open) fill();
     },
-    close: () => dialog.close(),
+    close: () => shell.finish(),
     get open() {
       return dialog.open;
     },

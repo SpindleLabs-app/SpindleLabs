@@ -305,7 +305,9 @@ await check("a tap outside the name box shuts it and presses nothing behind it",
 });
 
 for (const [what, width, height, touch] of [["a phone", 375, 700, true], ["a wide screen", 1280, 800, false]])
-  await check(`Create sketch says by the pointer why a curved face takes no sketch, on ${what}`, async () => {
+  await check(`Create sketch says why a curved face takes no sketch, by the pointer or once on the phone's bar, on ${what}`, async () => {
+    // At the finger the words lay over the face and the bar's plane buttons, and said again what the bar says.
+    const box = touch ? ".phone-float-refused" : "#sketch-hint";
     const page = await fresh({ box: false, width, height, touch });
     await insertPreset(page, "sphere", touch);
     await untilBodies(page, 1);
@@ -321,16 +323,17 @@ for (const [what, width, height, touch] of [["a phone", 375, 700, true], ["a wid
       if (await page.evaluate(() => document.querySelector("#viewport").dataset.sketching === "true")) assert.fail("a plane was picked");
       await (touch ? page.touchscreen.tap(...at) : page.mouse.click(...at));
       await page.waitForTimeout(400);
-      said = await page.evaluate(() => (document.getElementById("sketch-hint").hidden ? "" : document.getElementById("sketch-hint").textContent));
+      said = (await page.isVisible(box)) ? await page.textContent(box) : "";
       if (said) break;
     }
     assert.match(said, /flat|curved/i);
+    if (touch) assert.equal(await page.isVisible("#sketch-hint"), false, "said once");
     if (process.env.SHOT) await page.screenshot({ path: `${process.env.SHOT}-${width}.png` });
-    const h = await page.locator("#sketch-hint").boundingBox();
+    const h = await page.locator(box).boundingBox();
     assert.ok(h.x >= v.x && h.x + h.width <= v.x + v.width + 0.5, "inside the view");
     await page.keyboard.press("Escape");
     await page.waitForTimeout(300);
-    assert.equal(await page.locator("#sketch-hint").isHidden(), true, "gone with the tool");
+    assert.equal(await page.locator(box).isHidden(), true, "gone with the tool");
   });
 
 await check("Tab after a tool closes goes back to its button; Tab after Create sketch goes to the XY button", async () => {

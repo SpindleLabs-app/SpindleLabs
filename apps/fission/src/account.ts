@@ -5,19 +5,19 @@
 // The service is contacted only when the person signs in, returns from
 // signing in, or uses their session; a visit with no account sends nothing.
 
-import { accountData, type AccountData, authClient, type AuthClient, checkConfig, type DataResult, FAILURE_WORDS, type FoundingOffer, PASS_KEY, PASS_PLANS, type PassKey, PENDING_EMAIL_KEY, type Plan, SESSION_KEY, type SmallStore, type SyncReport } from "@fission/account";
-import { type AccountVersions, closeOnBackdrop, withIcon } from "@fission/ui";
+import { accountData, type AccountData, authClient, type AuthClient, checkConfig, type DataResult, FAILURE_WORDS, type FoundingOffer, PASS_KEY, PASS_PLANS, type PassKey, type Plan, SESSION_KEY, type SmallStore, type SyncReport } from "@fission/account";
+import { type AccountVersions, dialogButton, dialogShell, type IconName, iconSvg, withIcon } from "@fission/ui";
 import { displayNameRow } from "./display-name.ts";
 import { hideNotice, showNotice } from "./app-notice.ts";
 import { type Designs, type DesignsHost, reportWords, SIGNED_OUT_WORDS, startDesigns } from "./my-designs.ts";
-import { pageShareSwitch } from "./share-switch.ts";
+import { brokenLink, pageShareSwitch } from "./share-switch.ts";
 import { startLibrary } from "./library.ts";
 import { pageFriendsSwitch } from "./friends-switch.ts";
 import { type FriendsDialog, friendsDialog } from "./friends.ts";
 import { offersShown, pagePaymentsSwitch } from "./payments-switch.ts";
 import { keepLooking, locksApply, type PlanLocks, planLocks } from "./plan-pass.ts";
 import { FOUNDER_AFTER_PRO, FOUNDER_DELETE_WORDS, FOUNDER_WORDS, foundingWords, whyNotSold } from "./founding.ts";
-import { type ShareHost, startShares } from "./share.ts";
+import { type AskSignIn, type ShareHost, startShares } from "./share.ts";
 import type { LiveHost } from "./live.ts";
 import { liveStarted, pageLiveSwitch } from "./live-switch.ts";
 import { type Settings, type SettingsHost, startSettings } from "./settings-sync.ts";
@@ -28,13 +28,19 @@ import { previews } from "@fission/core";
 import "./styles/account.css";
 import "./styles/founding.css";
 
-/** What signing in gives, shown beside the button. Each line must be true in the build that ships it. */
+/** What signing in gives, in the sign-in box's fold. Each line must be true in the build that ships it. */
 export const SIGN_IN_GIVES = [
   "My designs: your designs kept in your account, to open on any device you sign in on. You can turn this off.",
   "Your settings (the theme, units and slicer presets) the same on every device you sign in on. You can turn this off.",
-  "SpindleLabs Pro and its AI allowance when they open, on any device you sign in on.",
-  "News of new features first, if you choose to get emails.",
+  "News of new features first, if you choose to get emails. You're asked in your account, and the box starts unticked.",
 ];
+
+/** Under every sign-in box's words, whatever it was opened for. */
+export const NO_ACCOUNT_NEEDED = "Everything else works without an account, and your designs stay on this device either way.";
+/** The same for Sign in pressed by itself. */
+export const ACCOUNT_OPTIONAL = "Optional: SpindleLabs works fully without an account, and your designs stay on this device either way.";
+/** The sign-in box My designs opens. */
+export const DESIGNS_SIGN_IN = { title: "Sign in to see your designs", words: "Your designs are kept in your account, to open on any device you sign in on." };
 
 /**
  * Payments are in Stripe's TEST MODE: no real money is taken, and the dialog says so. The offers
@@ -167,7 +173,7 @@ export async function startAccounts(service: { url: string; anonKey: string; pas
     closeTheirs();
   }
   const links = { show: null as (() => void) | null, library: null as (() => void) | null, close: null as (() => void) | null, preview: null as PreviewGate | null }; // My links and My library, once sharing is on (below)
-  const ui = accountUi(client, data, store, designs, settings, links, signedOutHere, plan);
+  const ui = accountUi(client, data, designs, settings, links, signedOutHere, plan);
   say = () => {
     ui.render();
     showNotice("signed-out", SIGNED_OUT_WORDS, { label: "Sign in", title: "Open the sign-in dialog", press: () => (hideNotice("signed-out"), ui.open()) });
@@ -175,10 +181,10 @@ export async function startAccounts(service: { url: string; anonKey: string; pas
   if (lost) say();
   // Sharing links (community C2): only with ?share in the address, until the legal check.
   const switched = pageShareSwitch();
-  const shares = shareHost && switched.on ? startShares(client, shareHost, (w) => ui.open(w)) : null;
+  const shares = shareHost && switched.on ? startShares(client, shareHost, ui.askSignIn) : null;
   if (shares) links.show = () => shares.links();
   // The public library (community C3c): behind the same switch.
-  const library = shareHost && switched.on ? startLibrary(client, shareHost, (w) => ui.open(w)) : null;
+  const library = shareHost && switched.on ? startLibrary(client, shareHost, ui.askSignIn) : null;
   if (library) links.library = () => library.mine();
   links.close = () => {
     shares?.close();
@@ -202,18 +208,6 @@ export async function startAccounts(service: { url: string; anonKey: string; pas
     clean.searchParams.delete("checkout");
     history.replaceState(history.state, "", clean.href);
     if (client.state().kind === "signed-in") ui.open(paid === "cancelled" ? "Checkout was cancelled. Nothing was charged." : PAID_WORDS, paid === "cancelled" ? null : paid);
-  }
-  // A yes to emails ticked before signing in is recorded now; a no needs nothing (it is the default).
-  let pendingYes = false;
-  try {
-    pendingYes = store.getItem(PENDING_EMAIL_KEY) === "yes";
-    store.removeItem(PENDING_EMAIL_KEY);
-  } catch {
-    // Storage blocked: there was no choice kept.
-  }
-  if (back.kind === "signed-in" && pendingYes) {
-    const r = await data.setEmailChoice(true);
-    if (r.kind !== "ok") ui.open("Signed in, but your yes to emails couldn't be saved. You can tick it again under your account.");
   }
   // Just signed in: projects already in this browser are kept in the account only once the person says they're
   // theirs (My designs opens to ask); signed in from before: anything changed since is sent.
@@ -242,13 +236,14 @@ export async function startAccounts(service: { url: string; anonKey: string; pas
   // live code's download error, `leaveLiveFirst` below).
   const live =
     liveHost && pageLiveSwitch().on
-      ? liveStarted(Promise.all([import("./live.ts"), liveHost.ready?.catch(() => {})]).then(([m]) => m.startLive(client, service, liveHost, (w) => ui.open(w))))
+      ? liveStarted(Promise.all([import("./live.ts"), liveHost.ready?.catch(() => {})]).then(([m]) => m.startLive(client, service, liveHost, ui.askSignIn)))
       : Promise.resolve(null);
   void live.then((l) => {
     if (l) liveSignedOut = () => l.signedOut();
   });
   // A sharing link in the address opens as a frozen copy, signed in or not.
   if (shares && switched.id) void shares.openLink(switched.id);
+  else if (shares && brokenLink(location.search)) shares.linkTrouble("gone");
   // Another tab signing in or out shows here too, and closes what was open for the person before.
   const personNow = () => {
     const s = client.state();
@@ -268,7 +263,7 @@ export async function startAccounts(service: { url: string; anonKey: string; pas
     saved: (pressed) => designs?.saved(pressed),
     showDesigns: () => {
       if (client.state().kind === "signed-in" && designs) void designs.show();
-      else ui.open("Sign in to keep your designs in your account and open them on any device.");
+      else ui.askSignIn(DESIGNS_SIGN_IN.words, DESIGNS_SIGN_IN.title);
     },
     share: () => shares?.show(),
     publish: () => library?.publish(),
@@ -289,7 +284,7 @@ function dataWords(r: Exclude<DataResult<unknown>, { kind: "ok" }>): string {
   return r.kind === "signed-out" ? "You're signed out. Sign in again to do that." : FAILURE_WORDS[r.reason];
 }
 
-function accountUi(client: AuthClient, data: AccountData, store: SmallStore, designs: Designs | null, settings: Settings | null, links: { show: (() => void) | null; library: (() => void) | null; preview: PreviewGate | null }, signedOutHere: (user: string, deleted: boolean) => void, locks: PlanLocks) {
+function accountUi(client: AuthClient, data: AccountData, designs: Designs | null, settings: Settings | null, links: { show: (() => void) | null; library: (() => void) | null; preview: PreviewGate | null }, signedOutHere: (user: string, deleted: boolean) => void, locks: PlanLocks) {
   const doc = document;
   const el = <K extends keyof HTMLElementTagNameMap>(tag: K, className?: string, text?: string) => {
     const e = doc.createElement(tag);
@@ -306,14 +301,13 @@ function accountUi(client: AuthClient, data: AccountData, store: SmallStore, des
   doc.getElementById("settings-open")?.before(button);
   doc.body.classList.add("account-on"); // styles/account.css: the bar's narrow widths
 
-  const dialog = el("dialog", "account");
-  dialog.id = "account";
+  const box = dialogShell(doc, { id: "account", title: "Your account", className: "account" });
+  const dialog = box.dialog;
+  box.close.classList.add("account-close");
+  box.body.classList.add("account-body");
   const friendsOn = pageFriendsSwitch();
   const offers = offersShown(PAYMENTS_TEST_MODE, pagePaymentsSwitch());
   let friends: FriendsDialog | null = null;
-  dialog.setAttribute("aria-labelledby", "account-title");
-  doc.body.append(dialog);
-  closeOnBackdrop(dialog, () => dialog.close());
   button.addEventListener("click", () => open());
 
   function render() {
@@ -331,170 +325,168 @@ function accountUi(client: AuthClient, data: AccountData, store: SmallStore, des
     if (dialog.open) fill();
   }
 
+  /** What just happened, said at the top (a failure, a payment, "Signed out."). */
   let note = "";
+  /** What the sign-in box was opened for (share, publish, …), or null for Sign in by itself. */
+  let wanted: { title: string; words: string } | null = null;
+
+  /** The pop-up's contents, whoever is signed in: the title, its size (a list of settings, or a short question), and what is in it. */
+  function put(title: string, size: "page" | "question", body: HTMLElement[], foot: HTMLElement[] = []) {
+    box.title.textContent = title;
+    dialog.dataset.size = size;
+    const said = note ? [el("p", "account-note", note)] : [];
+    for (const p of said) p.setAttribute("role", "status");
+    box.body.replaceChildren(...said, ...body);
+    box.foot.replaceChildren(...foot);
+    box.foot.classList.remove("account-yours");
+    // What was pressed may have gone with what it was in.
+    if (dialog.open && !dialog.contains(doc.activeElement)) box.close.focus();
+  }
+
   function fill() {
     const state = client.state();
-    const header = el("header", "account-head");
-    const h2 = el("h2", undefined, state.kind === "signed-in" ? "Your account" : "Sign in to SpindleLabs");
-    h2.id = "account-title";
-    const close = el("button", "account-close", "Close");
-    close.type = "button";
-    close.addEventListener("click", () => dialog.close());
-    header.append(h2, close);
-    const body = el("div", "account-body");
-    if (note) {
-      const p = el("p", "account-note", note);
-      p.setAttribute("role", "status");
-      body.append(p);
-    }
-    if (state.kind === "signed-in") {
-      const who = el("p", "account-who");
-      who.append(el("strong", undefined, state.user.name || state.user.email), el("span", undefined, state.user.name ? state.user.email : ""));
-      const emails = emailBox(false);
-      // The choice last seen in this browser shows at once; the service's answer then puts it right if it differs
-      // (changed on another device). With none seen, the box waits for the answer.
-      const seen = data.lastEmailChoice();
-      if (seen === null) emails.input.disabled = true;
-      else emails.input.checked = seen;
-      let touched = false; // a tick or untick made before the answer came wins over it: that change is being saved
-      void data.emailChoice().then((r) => {
-        if (touched) return;
-        if (r.kind === "ok") {
-          emails.input.checked = r.value;
-          emails.input.disabled = false;
-        } else emails.hint.textContent = `Your email choice couldn't be read${seen === null ? "" : ", so this may be out of date"}. ${dataWords(r)}`;
-      });
-      emails.input.addEventListener("change", async () => {
-        touched = true;
-        const want = emails.input.checked;
-        emails.input.disabled = true;
-        const r = await data.setEmailChoice(want);
+    if (state.kind === "signed-in") fillAccount(state.user);
+    else fillSignIn();
+  }
+
+  const privacyLink = () => {
+    const privacy = el("a", "account-privacy", "Privacy and terms");
+    privacy.href = "privacy.html";
+    return privacy;
+  };
+
+  /** Signed out: what it is for in the title, one line, and the one button. */
+  function fillSignIn() {
+    const body = [...(wanted?.words ? [el("p", "account-why", wanted.words)] : []), el("p", wanted ? "account-small" : "account-why", wanted ? NO_ACCOUNT_NEEDED : ACCOUNT_OPTIONAL)];
+    // The testers' preview (?all): friends with the preview password sign in first, then are asked for it.
+    if (links.preview) body.push(el("p", "account-small account-preview-hint", PREVIEW_SIGN_IN_WORDS));
+    const more = el("details", "account-more");
+    const what = el("summary", undefined, "What signing in gives you");
+    what.append(iconSvg(doc, "chevron", 16));
+    const list = el("ul", "account-gives");
+    for (const line of SIGN_IN_GIVES) list.append(el("li", undefined, line));
+    more.append(what, list);
+    const go = dialogButton(doc, "Sign in with Google", "main");
+    go.classList.add("account-action", "account-google");
+    go.addEventListener("click", async () => {
+      go.disabled = true;
+      const url = await client.beginSignIn();
+      if (url) return location.assign(url);
+      note = FAILURE_WORDS.storage;
+      fill();
+    });
+    put(wanted?.title ?? "Sign in", "question", [...body, more], [privacyLink(), go]);
+  }
+
+  /** A row that does one thing: its words at the left, an arrow at the right when it opens something else. */
+  function row(words: string, className: string, icon: IconName | null, press: (b: HTMLButtonElement) => void) {
+    const b = el("button", `account-action account-row ${className}`.trim());
+    b.type = "button";
+    if (icon) b.append(iconSvg(doc, icon, 18), el("span", "account-row-words", words), iconSvg(doc, "chevron", 16));
+    else b.textContent = words;
+    b.addEventListener("click", () => press(b));
+    return b;
+  }
+
+  /** Signed in: who, the plan, the lists that are theirs, the settings kept with the account, and the account itself. */
+  function fillAccount(user: { id: string; name: string; email: string }) {
+    const who = el("p", "account-who");
+    who.append(el("strong", undefined, user.name || user.email), el("span", undefined, user.name ? user.email : ""));
+    const emails = emailBox();
+    // The choice last seen in this browser shows at once; the service's answer then puts it right if it differs
+    // (changed on another device). With none seen, the box waits for the answer.
+    const seen = data.lastEmailChoice();
+    if (seen === null) emails.input.disabled = true;
+    else emails.input.checked = seen;
+    let touched = false; // a tick or untick made before the answer came wins over it: that change is being saved
+    void data.emailChoice().then((r) => {
+      if (touched) return;
+      if (r.kind === "ok") {
+        emails.input.checked = r.value;
         emails.input.disabled = false;
-        if (r.kind === "ok") emails.hint.textContent = want ? "Saved: you'll get emails about new features and Pro." : "Saved: no emails.";
-        else {
-          emails.input.checked = !want;
-          emails.hint.textContent = `Not saved. ${dataWords(r)}`;
-        }
-      });
-      const out = el("button", "account-action", "Sign out");
-      out.type = "button";
-      out.addEventListener("click", async () => {
-        out.disabled = true;
-        signedOutHere(state.user.id, false);
-        const result = await client.signOut();
-        // Signed out on this device either way: nothing here can use the old session any more.
-        const why = { offline: "couldn't be reached", unavailable: "is having trouble right now", rejected: "didn't accept the request" };
-        note = result.ended ? "Signed out." : `Signed out on this device. The sign-in service ${why[result.reason]}, so it couldn't end the session there too; nothing on this device can use it any more.`;
-        render();
-      });
-      const plan = planBox();
-      const yours = el("div", "account-yours");
-      const copy = el("button", "account-action", "Download my data");
-      copy.type = "button";
-      copy.addEventListener("click", async () => {
-        copy.disabled = true;
-        const r = await data.myData();
-        copy.disabled = false;
-        if (r.kind === "wait") return say(`You downloaded your data a moment ago. You can download it again from ${r.retryAt.toLocaleString([], { dateStyle: "medium", timeStyle: "short" })}.`);
-        if (r.kind !== "ok") return say(dataWords(r));
-        const a = el("a");
-        a.href = URL.createObjectURL(new Blob([r.value], { type: "application/json" }));
-        a.download = "spindlelabs-account.json";
-        a.click();
-        setTimeout(() => URL.revokeObjectURL(a.href), 1000);
-      });
-      const del = el("button", "account-action account-danger", "Delete my account");
-      del.type = "button";
-      del.addEventListener("click", () => confirmDelete());
-      yours.append(copy, del);
-      const kept = settings ? settingsBox(settings) : null;
-      const rows = [displayNameRow(client), emails.row, ...(kept ? [kept] : []), out, yours];
-      // My library and My links: the person's published designs and the sharing links that are on, only with the ?share
-      // switch (sharing is still being checked). One button each (a merge once built My links twice).
-      for (const [show, kind, words] of [[links.library, "account-my-library", "My library"], [links.show, "account-my-links", "My links"]] as const) {
-        if (!show) continue;
-        const mine = el("button", `account-action ${kind}`, words);
-        mine.type = "button";
-        mine.addEventListener("click", () => {
-          dialog.close();
-          show();
-        });
-        rows.unshift(mine);
+      } else emails.hint.textContent = `Your email choice couldn't be read${seen === null ? "" : ", so this may be out of date"}. ${dataWords(r)}`;
+    });
+    emails.input.addEventListener("change", async () => {
+      touched = true;
+      const want = emails.input.checked;
+      emails.input.disabled = true;
+      const r = await data.setEmailChoice(want);
+      emails.input.disabled = false;
+      if (r.kind === "ok") emails.hint.textContent = want ? "Saved: you'll get emails about new features and Pro." : "Saved: no emails.";
+      else {
+        emails.input.checked = !want;
+        emails.hint.textContent = `Not saved. ${dataWords(r)}`;
       }
-      // The preview password's owner controls (?all, the owner only: preview-gate.ts).
-      if (links.preview?.isOwner()) {
-        const gate = links.preview;
-        const mine = el("button", "account-action account-preview-password", "Preview password");
-        mine.type = "button";
-        mine.addEventListener("click", () => {
-          dialog.close();
-          gate.showOwner();
-        });
-        rows.unshift(mine);
-      }
-      // Friends (account features 6): only with the ?friends switch until the legal check of sharing.
-      if (friendsOn) {
-        const mine = el("button", "account-action account-friends", "Friends");
-        mine.type = "button";
-        mine.addEventListener("click", () => {
-          dialog.close();
+    });
+    const out = row("Sign out", "", null, async (b) => {
+      b.disabled = true;
+      signedOutHere(user.id, false);
+      const result = await client.signOut();
+      // Signed out on this device either way: nothing here can use the old session any more.
+      const why = { offline: "couldn't be reached", unavailable: "is having trouble right now", rejected: "didn't accept the request" };
+      note = result.ended ? "Signed out." : `Signed out on this device. The sign-in service ${why[result.reason]}, so it couldn't end the session there too; nothing on this device can use it any more.`;
+      wanted = null;
+      render();
+    });
+    const copy = row("Download my data", "", null, async (b) => {
+      b.disabled = true;
+      const r = await data.myData();
+      b.disabled = false;
+      if (r.kind === "wait") return say(`You downloaded your data a moment ago. You can download it again from ${r.retryAt.toLocaleString([], { dateStyle: "medium", timeStyle: "short" })}.`);
+      if (r.kind !== "ok") return say(dataWords(r));
+      const a = el("a");
+      a.href = URL.createObjectURL(new Blob([r.value], { type: "application/json" }));
+      a.download = "spindlelabs-account.json";
+      a.click();
+      setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+    });
+    const del = row("Delete my account", "account-danger", null, () => confirmDelete());
+
+    /** Leaves this pop-up for another. */
+    const to = (words: string, className: string, icon: IconName, show: () => void) =>
+      row(words, className, icon, () => {
+        box.finish();
+        show();
+      });
+    const lists: HTMLElement[] = [];
+    if (designs) lists.push(to("My designs", "account-my-designs", "cloud", () => void designs.show()));
+    // My links and My library: the sharing links that are on and the person's published designs, only with the ?share
+    // switch (sharing is still being checked). One row each (a merge once built My links twice).
+    if (links.show) lists.push(to("My links", "account-my-links", "link", links.show));
+    if (links.library) lists.push(to("My library", "account-my-library", "publish", links.library));
+    // Friends (account features 6): only with the ?friends switch until the legal check of sharing.
+    if (friendsOn)
+      lists.push(
+        to("Friends", "account-friends", "community", () => {
           friends ??= friendsDialog(client);
           void friends.show();
-        });
-        rows.unshift(mine);
-      }
-      if (designs) {
-        const mine = el("button", "account-action account-my-designs", "My designs");
-        mine.type = "button";
-        mine.addEventListener("click", () => {
-          dialog.close();
-          void designs.show();
-        });
-        body.append(who, plan, mine, ...rows);
-      } else body.append(who, plan, ...rows);
-    } else {
-      const list = el("ul", "account-gives");
-      for (const line of SIGN_IN_GIVES) list.append(el("li", undefined, line));
-      // The testers' preview (?all): friends with the preview password sign in first, then are asked for it.
-      if (links.preview) body.append(el("p", "account-note account-preview-hint", PREVIEW_SIGN_IN_WORDS));
-      const go = el("button", "account-action account-google", "Sign in with Google");
-      go.type = "button";
-      const emails = emailBox(true);
-      go.addEventListener("click", async () => {
-        go.disabled = true;
-        try {
-          if (emails.input.checked) store.setItem(PENDING_EMAIL_KEY, "yes");
-          else store.removeItem(PENDING_EMAIL_KEY);
-        } catch {
-          // Storage blocked: sign-in can't finish either, and says so below.
-        }
-        const url = await client.beginSignIn();
-        if (url) return location.assign(url);
-        note = FAILURE_WORDS.storage;
-        fill();
-      });
-      body.append(list, emails.row, go, el("p", "account-small", "Optional: SpindleLabs works fully without an account, and your designs stay on this device either way."));
-    }
-    const privacy = el("a", "account-small", "Privacy and terms");
-    privacy.href = "privacy.html";
-    body.append(privacy);
-    dialog.replaceChildren(header, body);
+        }),
+      );
+    // The preview password's owner controls (?all, the owner only: preview-gate.ts).
+    const gate = links.preview;
+    if (gate?.isOwner()) lists.push(to("Preview password", "account-preview-password", "eye", () => gate.showOwner()));
+
+    const group = (className: string, ...rows: HTMLElement[]) => {
+      const g = el("div", `account-group ${className}`.trim());
+      g.append(...rows);
+      return g;
+    };
+    put("Your account", "page", [who, planBox(), ...(lists.length > 0 ? [group("", ...lists)] : []), group("", displayNameRow(client), emails.row, ...(settings ? [settingsBox(settings)] : [])), group("account-yours", copy, out, del), privacyLink()]);
   }
 
   /** The email choice: a separate box, never ticked for the person. */
-  function emailBox(beforeSignIn: boolean) {
+  function emailBox() {
     const row = el("label", "account-emails");
     const input = el("input");
     input.type = "checkbox";
     input.checked = false;
     input.id = "account-emails";
     const words = el("span", undefined, "Email me about new features and SpindleLabs Pro. You can stop any time.");
-    const hint = el("span", "account-small");
+    const hint = el("span", "account-small", "Optional. Leave it unticked and we won't email you.");
     hint.setAttribute("role", "status");
-    if (beforeSignIn) hint.textContent = "Optional. Leave it unticked and we won't email you.";
     const text = el("span", "account-emails-text");
     text.append(words, hint);
-    row.append(input, text);
+    row.append(text, input);
     return { row, input, hint };
   }
 
@@ -512,13 +504,11 @@ function accountUi(client: AuthClient, data: AccountData, store: SmallStore, des
     hint.setAttribute("role", "status");
     const text = el("span", "account-emails-text");
     text.append(el("span", undefined, "Keep my settings in my account, so the theme, units and slicer presets are the same on every device."), hint);
-    row.append(input, text);
-    row.hidden = true;
+    row.append(text, input);
     // Settings left here from before this person signed in: sent only once they say they are theirs.
     const others = el("p", "account-small", "Some settings in this browser, such as slicer presets or printer fits, are from before you signed in, so they are kept only here. On a shared computer they may be someone else's. ");
     others.id = "account-settings-others";
-    const theirs = el("button", "account-action", "Keep these in my account");
-    theirs.type = "button";
+    const theirs = dialogButton(doc, "Keep these in my account");
     theirs.addEventListener("click", async () => {
       theirs.disabled = true;
       const ok = await s.keepOthers();
@@ -526,11 +516,12 @@ function accountUi(client: AuthClient, data: AccountData, store: SmallStore, des
     });
     others.append(theirs);
     others.hidden = true;
-    const box = el("div");
-    box.append(row, others);
+    const both = el("div", "account-settings-box");
+    both.append(row, others);
+    both.hidden = true;
     void s.keeping().then((on) => {
       if (on === null) return; // can't say now (offline, or not kept by this account service yet): no box to get wrong
-      row.hidden = false;
+      both.hidden = false;
       input.checked = on;
       input.disabled = false;
       others.hidden = !on || !s.othersHere();
@@ -548,7 +539,7 @@ function accountUi(client: AuthClient, data: AccountData, store: SmallStore, des
       input.disabled = false;
       others.hidden = !input.checked || !s.othersHere();
     });
-    return box;
+    return both;
   }
 
   /** Waiting for Stripe's confirmation after a checkout: the plan is read again a few times. */
@@ -594,8 +585,7 @@ function accountUi(client: AuthClient, data: AccountData, store: SmallStore, des
     if (words) {
       part.append(badgeLine("Founding licence", "account-founding-head"), ...words.lines.map((w, i) => el("p", i === 0 ? undefined : "account-small", w)));
       if (words.buy !== null) {
-        const go = el("button", "account-plan-action account-founding-go", words.buy);
-        go.type = "button";
+        const go = planButton(words.buy, "account-founding-go");
         go.addEventListener("click", async () => {
           await toStripe(go, () => data.checkout("founding", location.origin + location.pathname), async () => {
             const now = await data.foundingOffer();
@@ -619,9 +609,14 @@ function accountUi(client: AuthClient, data: AccountData, store: SmallStore, des
     return iso ? new Date(iso).toLocaleDateString(undefined, { day: "numeric", month: "long", year: "numeric" }) : "";
   }
 
+  function planButton(words: string, className = "") {
+    const b = dialogButton(doc, words);
+    b.className += ` account-plan-action ${className}`.trimEnd();
+    return b;
+  }
+
   function manageButton(words: string) {
-    const manage = el("button", "account-plan-action", words);
-    manage.type = "button";
+    const manage = planButton(words);
     manage.addEventListener("click", () => toStripe(manage, () => data.manage(location.origin + location.pathname)));
     return manage;
   }
@@ -646,8 +641,7 @@ function accountUi(client: AuthClient, data: AccountData, store: SmallStore, des
       el("p", undefined, `${SUPPORTER_PRICE} helps pay for SpindleLabs. It unlocks nothing: you get a Supporter badge and our thanks. Cancel any time.`),
     );
     if (PAYMENTS_TEST_MODE) part.append(el("p", "account-small", "Test mode: no real money is taken. Pay with Stripe's test card 4242 4242 4242 4242, any future date and any CVC."));
-    const go = el("button", "account-plan-action account-support-go", `Become a supporter: ${SUPPORTER_PRICE}`);
-    go.type = "button";
+    const go = planButton(`Become a supporter: ${SUPPORTER_PRICE}`, "account-support-go");
     go.dataset.plan = "supporter";
     go.addEventListener("click", () => toStripe(go, () => data.checkout("supporter", location.origin + location.pathname)));
     part.append(go);
@@ -668,10 +662,9 @@ function accountUi(client: AuthClient, data: AccountData, store: SmallStore, des
     if (PAYMENTS_TEST_MODE)
       lines.push(el("p", "account-small", "Test mode: no real money is taken. Pay with Stripe's test card 4242 4242 4242 4242, any future date and any CVC."));
     lines.push(el("p", "account-small", PRO_GIVES));
-    const row = el("div", "account-yours");
+    const row = el("div", "account-upgrades");
     for (const which of ["monthly", "yearly"] as const) {
-      const go = el("button", "account-plan-action account-upgrade", `Upgrade: ${PRO_PRICES[which]}`);
-      go.type = "button";
+      const go = planButton(`Upgrade: ${PRO_PRICES[which]}`, "account-upgrade");
       go.dataset.plan = which;
       go.addEventListener("click", () => toStripe(go, () => data.checkout(which, location.origin + location.pathname)));
       row.append(go);
@@ -695,17 +688,12 @@ function accountUi(client: AuthClient, data: AccountData, store: SmallStore, des
     fill();
   }
 
-  /** Deleting asks once more, in the dialog, naming what goes and what stays. */
+  /** Deleting asks once more, in the pop-up, naming what goes and what stays. */
   function confirmDelete() {
-    const header = el("header", "account-head");
-    const h2 = el("h2", undefined, "Delete your account?");
-    h2.id = "account-title";
-    header.append(h2);
-    const body = el("div", "account-body");
-    const yes = el("button", "account-action account-danger", "Delete my account");
-    yes.type = "button";
-    const no = el("button", "account-action", "Keep my account");
-    no.type = "button";
+    const yes = dialogButton(doc, "Delete my account", "danger");
+    yes.classList.add("account-action", "account-danger");
+    const no = dialogButton(doc, "Keep my account");
+    no.classList.add("account-action");
     no.addEventListener("click", () => fill());
     yes.addEventListener("click", async () => {
       yes.disabled = no.disabled = true;
@@ -714,24 +702,38 @@ function accountUi(client: AuthClient, data: AccountData, store: SmallStore, des
       if (r.kind === "ok") {
         if (before.kind === "signed-in") signedOutHere(before.user.id, true);
         note = "Your account was deleted. Designs on this device are still here.";
+        wanted = null;
         render();
         return fill();
       }
       say(`Your account was not deleted. ${dataWords(r)}`);
     });
-    const row = el("div", "account-yours");
-    row.append(no, yes);
-    body.append(el("p", undefined, "This deletes your sign-in, your plan, your email choice, your settings kept in your account and every design kept in your account (My designs) from SpindleLabs' servers, straight away. If you have Pro or are a supporter, that is cancelled at Stripe first, so nothing more is charged. It can't be undone."), ...(founder ? [el("p", undefined, FOUNDER_DELETE_WORDS)] : []), el("p", undefined, "Designs and settings on this device are not touched."), row);
-    dialog.replaceChildren(header, body);
+    note = "";
+    put(
+      "Delete your account?",
+      "question",
+      [
+        el("p", undefined, "This deletes your sign-in, your plan, your email choice, your settings kept in your account and every design kept in your account (My designs) from SpindleLabs' servers, straight away. If you have Pro or are a supporter, that is cancelled at Stripe first, so nothing more is charged. It can't be undone."),
+        ...(founder ? [el("p", undefined, FOUNDER_DELETE_WORDS)] : []),
+        el("p", undefined, "Designs and settings on this device are not touched."),
+      ],
+      [no, yes],
+    );
+    box.foot.classList.add("account-yours");
+    no.focus();
   }
 
-  function open(message = "", bought: "done" | "founding" | null = null) {
+  function open(message = "", bought: "done" | "founding" | null = null, want: { title: string; words: string } | null = null) {
     note = message;
+    wanted = want;
     if (bought !== null) waitForPro = 10;
     waitForFounding = bought === "founding";
     fill();
-    if (!dialog.open) dialog.showModal();
+    box.show(dialog.querySelector<HTMLElement>(".account-google"));
   }
 
-  return { render, open, closeFriends: () => friends?.element.close() };
+  /** The sign-in box for something that needs an account: `title` says what for, `words` what to know about it first. */
+  const askSignIn: AskSignIn = (words, title) => (title ? open("", null, { title, words }) : open(words));
+
+  return { render, open, askSignIn, closeFriends: () => friends?.element.close() };
 }

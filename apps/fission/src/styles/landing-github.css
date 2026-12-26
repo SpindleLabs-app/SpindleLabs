@@ -4,6 +4,13 @@
 .landing-github { display: inline-flex; align-items: center; justify-content: center; width: 38px; height: 38px; box-sizing: border-box; padding: 0 !important; }
 .landing-github svg { width: 20px; height: 20px; fill: currentColor; }
 
+@media (pointer: coarse) {
+  .landing-github { width: 44px; height: 44px; }
+}
 @media (max-width: 560px) {
   .landing-github:not(#none) { display: inline-flex; }
+}
+/* No room for it beside Open the app: Source code at the foot is the same link. */
+@media (max-width: 350px) {
+  .landing-github:not(#none) { display: none; }
 }

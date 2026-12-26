@@ -1,9 +1,12 @@
 // Design tabs (tabs step 1, as Fusion's document tabs): a strip under the top bar with one tab for every project open
-// at once, the one on screen marked. Each tab says what it is for in words, not just colour: the project's name and,
-// after it, a chip naming the workspace it shows (DESIGN, SLICE…), so a tab holding a slicer job reads differently from
-// a design. "+" opens a new design; × closes a tab (asking first when the project it holds has unsaved changes).
+// at once, the one on screen marked and always in sight. Each tab says what it is for in words, not just colour: the
+// project's name and, when it isn't in DesignLab, a chip naming the workspace it shows (SliceLab…), so a tab holding a
+// slicer job reads differently from a design. A second press on the tab on screen (or F2) renames its project there.
+// "+" opens a new design; × closes a tab (asking first when the project it holds has unsaved changes).
 // This file is the pure rules (the list, which tab comes up when one closes, what is stored for the next visit) and
 // the strip; the shell (apps/fission/src/design-tabs.ts) does the opening and closing. Styles: styles/design-tabs.css.
+
+import { dialogButton, dialogShell } from "./dialog-shell.ts";
 
 /** One open project. `key` is its kept id, or a temporary key while it has not been kept yet. */
 export interface DesignTab {
@@ -43,8 +46,8 @@ export function shortName(name: string): string {
   return n.length > TAB_NAME_SHOWN ? n.slice(0, TAB_NAME_SHOWN - 1).join("") + "…" : n.join("");
 }
 
-/** The workspace chip's words: its title in capitals (DESIGN, SLICE), as the workspace button writes it. */
-export const workspaceChip = (workspace: string, titles: Record<string, string> = {}): string => (titles[workspace] ?? workspace).toUpperCase();
+/** The workspace chip's words: its title, as the workspace button writes it (the stylesheet shows it on a tab that isn't in DesignLab). */
+export const workspaceChip = (workspace: string, titles: Record<string, string> = {}): string => titles[workspace] ?? workspace;
 
 /** True when another tab can be opened. */
 export const canAdd = (s: TabsState): boolean => s.tabs.length < MAX_TABS;
@@ -122,7 +125,17 @@ export interface DesignTabsParts {
   titles(): Record<string, string>;
   /** The 3D view: the phone's open list never covers more than half of it (tabs hunt E3). */
   view?(): HTMLElement | null;
+  /**
+   * The open project's name box (project-name.ts), shown in the tab on screen while it is renamed there; left out, a tab
+   * can't be renamed.
+   */
+  nameBox?(): HTMLInputElement;
 }
+
+/** How soon after a press on the tab on screen a second one renames it, in ms. */
+export const RENAME_PRESS_MS = 500;
+/** How much of the strip's edge fades out when there are more tabs that way, in px (the stylesheet's --design-tabs-fade). */
+const FADE = 32;
 
 export interface DesignTabsStrip {
   element: HTMLElement;
@@ -226,6 +239,73 @@ export function designTabs(doc: Document, parts: DesignTabsParts): DesignTabsStr
     true,
   );
 
+  // More tabs than fit: the strip scrolls sideways (a mouse's wheel too), its edge fading out where there are more.
+  const edges = () => {
+    const more = [list.scrollLeft > 1 ? "left" : "", list.scrollLeft + list.clientWidth < list.scrollWidth - 1 ? "right" : ""].filter(Boolean).join(" ");
+    if (list.dataset.more !== more) list.dataset.more = more;
+  };
+  /** The tab on screen in sight, clear of the fading edges. */
+  const inSight = () => {
+    const on = list.querySelector<HTMLElement>('.design-tabs-tab[data-active="true"]')?.getBoundingClientRect();
+    const box = list.getBoundingClientRect();
+    if (on && on.left < box.left + FADE) list.scrollLeft -= box.left + FADE - on.left;
+    else if (on && on.right > box.right - FADE) list.scrollLeft += on.right - (box.right - FADE);
+    edges();
+  };
+  list.addEventListener("scroll", edges, { passive: true });
+  list.addEventListener("wheel", (e) => void (e.deltaX === 0 && !e.ctrlKey && (list.scrollLeft += e.deltaY)), { passive: true });
+  doc.defaultView?.addEventListener("resize", inSight);
+
+  /** The tab being renamed, its name box in place of its button; null when none is. */
+  let renaming: HTMLElement | null = null;
+  /** True while a press on the strip is held down; when the last one was lifted; and what waits for its end. */
+  let held = false;
+  let lifted = -Infinity;
+  let afterPress: (() => void) | null = null;
+  element.addEventListener("pointerdown", () => (held = true));
+  const pressOver = () => {
+    if (held) lifted = Date.now();
+    held = false;
+    if (afterPress) setTimeout(afterPress);
+    afterPress = null;
+  };
+  for (const over of ["pointerup", "pointercancel"]) doc.addEventListener(over, pressOver, true);
+  /** When the tab on screen was last pressed. */
+  let pressed = -Infinity;
+  /** Puts the project's name box in the tab on screen; Enter, Escape or leaving it puts the tab back (`refocus`: with the focus on it). */
+  function rename(refocus = false) {
+    const box = parts.nameBox?.();
+    const tab = list.querySelector<HTMLElement>('.design-tabs-tab[data-active="true"]');
+    const main = tab?.querySelector<HTMLElement>(".design-tabs-main");
+    if (!box || !tab || !main || renaming) return;
+    renaming = tab;
+    tab.dataset.renaming = "true";
+    main.hidden = true;
+    main.before(box);
+    const back = () => {
+      renaming = null;
+      delete tab.dataset.renaming;
+      // Put back as it was with the name it has now, not made afresh.
+      main.hidden = false;
+      box.remove();
+      const t = shown.tabs.find((x) => x.key === tab.dataset.key);
+      if (t) say(main, t, true);
+      inSight();
+      if (refocus) main.focus();
+    };
+    // Left by a press on the strip, the tab goes back once that press is over: the × or tab under it must not move away.
+    // A finger's press takes the focus only as it is lifted, its click coming right after.
+    const left = () => {
+      if (held) afterPress = back;
+      else if (Date.now() - lifted < RENAME_PRESS_MS) setTimeout(back);
+      else back();
+    };
+    box.addEventListener("blur", left, { once: true });
+    box.focus();
+    box.select();
+    inSight();
+  }
+
   list.addEventListener("keydown", (e) => {
     const all = [...list.querySelectorAll<HTMLElement>(".design-tabs-main")];
     const at = all.indexOf(doc.activeElement as HTMLElement);
@@ -238,10 +318,25 @@ export function designTabs(doc: Document, parts: DesignTabsParts): DesignTabsStr
       if (key !== undefined) parts.close(key);
       return;
     }
+    if (e.key === "F2" && parts.nameBox && all[at].getAttribute("aria-selected") === "true") {
+      e.preventDefault();
+      e.stopPropagation();
+      return rename(true);
+    }
     if (e.key !== "ArrowRight" && e.key !== "ArrowLeft") return;
     e.preventDefault();
     all[(at + (e.key === "ArrowRight" ? 1 : all.length - 1)) % all.length].focus();
   });
+
+  /** A tab's words: its name, and what a screen reader and the tooltip say. */
+  const say = (main: HTMLElement, t: DesignTab, on: boolean) => {
+    const titles = parts.titles();
+    const waiting = on && unsaved ? NOT_STORED : "";
+    main.querySelector(".design-tabs-name")!.textContent = shortName(t.name);
+    main.title = `${tabName(t.name)} (${workspaceChip(t.workspace, titles)})${on && parts.nameBox && main.getAttribute("role") === "tab" ? ": press twice to rename" : ""}${waiting}`;
+    // Read as "Untitled, DesignLab": the name and chip ran together as "UntitledDESIGNLAB" (tabs hunt E6).
+    main.setAttribute("aria-label", tabLabel(t, titles) + waiting);
+  };
 
   /** One tab's two buttons (its name with the workspace chip, and ×), for the strip and for the phone's list. */
   const tabRow = (t: DesignTab, on: boolean, titles: Record<string, string>, inMenu: boolean): HTMLElement => {
@@ -259,25 +354,26 @@ export function designTabs(doc: Document, parts: DesignTabsParts): DesignTabsStr
       main.setAttribute("aria-keyshortcuts", "Delete");
       main.tabIndex = on ? 0 : -1;
     } else if (on) main.setAttribute("aria-current", "true");
-    const chip = workspaceChip(t.workspace, titles);
-    main.title = `${tabName(t.name)} (${chip.toLowerCase()})`;
-    // Read as "Untitled, DesignLab": the name and chip ran together as "UntitledDESIGNLAB" (tabs hunt E6).
-    main.setAttribute("aria-label", tabLabel(t, titles) + (on && unsaved ? NOT_STORED : ""));
-    if (on && unsaved) main.title += NOT_STORED;
     const name = doc.createElement("span");
     name.className = "design-tabs-name";
-    name.textContent = shortName(t.name);
     const kind = doc.createElement("span");
     kind.className = "design-tabs-kind";
-    kind.textContent = chip;
+    kind.textContent = workspaceChip(t.workspace, titles);
     // A dot, shown by the stylesheet only on the tab on screen while its changes are not stored yet (`mark`).
     const dot = doc.createElement("span");
     dot.className = "design-tabs-dot";
     dot.setAttribute("aria-hidden", "true");
     main.append(name, dot, kind);
+    say(main, t, on);
+    // The key as it is now: a new project's changes once it is kept, and a tab being renamed is not made afresh.
+    const key = () => tab.dataset.key!;
     main.addEventListener("click", () => {
       openMenu(false);
-      if (t.key !== shown.active) parts.activate(t.key);
+      if (key() !== shown.active) return parts.activate(key());
+      if (inMenu) return;
+      const now = Date.now();
+      if (now - pressed < RENAME_PRESS_MS) rename();
+      pressed = now;
     });
     const close = doc.createElement("button");
     close.type = "button";
@@ -293,7 +389,7 @@ export function designTabs(doc: Document, parts: DesignTabsParts): DesignTabsStr
     }
     close.addEventListener("click", () => {
       openMenu(false);
-      parts.close(t.key);
+      parts.close(key());
     });
     tab.append(main, close);
     return tab;
@@ -310,9 +406,7 @@ export function designTabs(doc: Document, parts: DesignTabsParts): DesignTabsStr
         const key = main.closest<HTMLElement>(".design-tabs-tab")?.dataset.key;
         const t = shown.tabs.find((x) => x.key === key);
         if (!t) continue;
-        const chip = workspaceChip(t.workspace, parts.titles()).toLowerCase();
-        main.title = `${tabName(t.name)} (${chip})${now ? NOT_STORED : ""}`;
-        main.setAttribute("aria-label", tabLabel(t, parts.titles()) + (now ? NOT_STORED : ""));
+        say(main, t, true);
       }
     },
     render(s) {
@@ -334,8 +428,14 @@ export function designTabs(doc: Document, parts: DesignTabsParts): DesignTabsStr
       // The tabs are made afresh, so a focused one would leave the focus on <body>: it goes to the tab on screen, which
       // after Enter or Space is the one just chosen (tabs hunt E6).
       const focused = list.contains(doc.activeElement);
-      list.replaceChildren(...s.tabs.map((t) => tabRow(t, t.key === s.active, titles, false)));
-      if (focused) list.querySelector<HTMLElement>('[aria-selected="true"]')?.focus();
+      const was = [...list.children] as HTMLElement[];
+      // A tab being renamed stays as it is (each key typed is a new name, and a new project's first gives it its kept id).
+      if (renaming && was.length === s.tabs.length && s.tabs[was.indexOf(renaming)]?.key === s.active) renaming.dataset.key = s.active!;
+      else {
+        list.replaceChildren(...s.tabs.map((t) => tabRow(t, t.key === s.active, titles, false)));
+        if (focused) list.querySelector<HTMLElement>('[aria-selected="true"]')?.focus();
+        inSight();
+      }
       if (isOpen()) fillMenu();
     },
   };
@@ -354,46 +454,30 @@ export function switcherLabel(s: TabsState): string {
 export const tabLabel = (t: DesignTab, titles: Record<string, string> = {}): string => `${tabName(t.name)}, ${titles[t.workspace] ?? t.workspace}`;
 
 /**
- * The question when the tab on screen is closed while its changes are still being stored. Closing never throws them
+ * Said when the tab on screen is closed while its changes are still being stored. Closing never throws them
  * away (the shell finishes storing them as the next tab opens, or keeps them aside when it can't), so the words say so;
  * they used to say the changes were "not saved" as if closing lost them (tabs hunt A5).
  */
 export const closeQuestion = (name: string): string =>
-  `"${tabName(name)}" has changes this browser hasn't finished storing. Closing the tab doesn't lose them: they stay kept here, and File > Projects in this browser opens it again. Close the tab?`;
+  `"${tabName(name)}" has changes this browser hasn't finished storing. Closing the tab doesn't lose them: they stay kept here, and File > Projects in this browser opens it again.`;
 
-/** A small dialog asking `closeQuestion`: resolves true for "Close the tab", false for "Keep it open" or Escape. */
+/** Asks before closing, saying `closeQuestion`: resolves true for "Close the tab", false for "Keep it open", Close or Escape. */
 export function confirmClose(doc: Document, name: string): Promise<boolean> {
   return new Promise((resolve) => {
-    const dialog = doc.createElement("dialog");
-    dialog.className = "design-tabs-ask";
-    dialog.setAttribute("aria-label", "Close design");
+    const box = dialogShell(doc, { id: "design-tabs-ask", title: "Close this tab?", className: "design-tabs-ask", size: "question" });
     const words = doc.createElement("p");
     words.textContent = closeQuestion(name);
-    const row = doc.createElement("div");
-    row.className = "design-tabs-ask-row";
-    const keep = doc.createElement("button");
-    keep.type = "button";
-    keep.id = "design-tabs-keep";
-    keep.textContent = "Keep it open";
-    const go = doc.createElement("button");
-    go.type = "button";
-    go.id = "design-tabs-close-anyway";
-    go.textContent = "Close the tab";
-    row.append(keep, go);
-    dialog.append(words, row);
-    let answered = false;
-    const done = (yes: boolean) => {
-      if (answered) return;
-      answered = true;
-      dialog.close?.();
-      dialog.remove();
+    box.body.append(words);
+    const keep = dialogButton(doc, "Keep it open", "plain", "design-tabs-keep");
+    const go = dialogButton(doc, "Close the tab", "main", "design-tabs-close-anyway");
+    box.foot.append(keep, go);
+    let yes = false;
+    keep.addEventListener("click", () => box.finish());
+    go.addEventListener("click", () => ((yes = true), box.finish()));
+    box.dialog.addEventListener("close", () => {
+      box.dialog.remove();
       resolve(yes);
-    };
-    keep.addEventListener("click", () => done(false));
-    go.addEventListener("click", () => done(true));
-    dialog.addEventListener("cancel", () => done(false));
-    (doc.querySelector(".design-tabs") ?? doc.body).append(dialog); // inside the strip: its styles are the strip's
-    if (typeof dialog.showModal === "function") dialog.showModal();
-    keep.focus();
+    });
+    box.show(keep);
   });
 }

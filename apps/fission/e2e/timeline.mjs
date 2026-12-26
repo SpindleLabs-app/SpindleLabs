@@ -22,6 +22,7 @@
 import assert from "node:assert/strict";
 import { backdropAt } from "./backdrop.mjs";
 import { browserName, launch } from "./browser.mjs";
+import { checkFrame } from "./dialog-frame.mjs";
 import { clickPlane, TOP } from "./sketch-screen.mjs";
 import { preview } from "vite";
 import { withPropertiesFolded, pinProperties } from "./properties.mjs";
@@ -459,6 +460,7 @@ try {
       await choose("delete", true);
       await until(page, () => document.getElementById("delete-ask").open, null, "the box asks");
       assert.equal(await page.textContent("#delete-ask-heading"), "Delete Sketch 1?");
+      await checkFrame(page, "delete-ask");
       await press(page, "#delete-ask-cancel", tap);
       await browserClosed();
       assert.deepEqual(await state(), all);

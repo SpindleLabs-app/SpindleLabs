@@ -1,5 +1,5 @@
 // Browser check of the phone-width UI review fixes (2026-11-18, findings 10 to 12), 375 × 667 with taps, 1280 px as before:
-// 10. Menu's Settings row says "Settings" beside its gear, as AI, Guide and Community do (it was a gear alone);
+// 10. Menu's Settings row says "Settings" beside its gear, as AI and Guide do (it was a gear alone);
 // 11. Settings' "Follow device" stays on one line (it broke over two), the theme choices under the row's name instead;
 // 12. the Design toolbar, one row you swipe at phone width, fades at its right edge while tools lie past it (cut off at
 //     "MODIF…" with no sign it scrolled), not once scrolled to its end, and not while one of its menus is open (the fade

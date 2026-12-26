@@ -6,7 +6,7 @@ import assert from "node:assert/strict";
 import * as THREE from "three";
 import { LineSegments2 } from "three/examples/jsm/lines/LineSegments2.js";
 import type { AnalysisOverlay } from "@fission/core";
-import { PLACE_ORDER, PLACE_PX, PlacesLayer } from "../src/places-layer.ts";
+import { dotTexels, PLACE_ORDER, PLACE_PX, PlacesLayer } from "../src/places-layer.ts";
 
 const REFUSED: AnalysisOverlay = {
   id: "design.refused-combine",
@@ -49,4 +49,20 @@ test("the same places again build nothing; none left clears the layer", () => {
   layer.show([{ id: "other", label: "x", marks: [] }]);
   assert.equal(layer.group.children.length, 0);
   assert.deepEqual(layer.counts, { points: 0, lines: 0 });
+});
+
+test("a dot is round with a dark ring: white in the middle for its colour, dark near its edge, nothing in the square's corners", () => {
+  const n = 64;
+  const t = dotTexels(n);
+  assert.equal(t.length, 4 * n * n);
+  const at = (x: number, y: number) => [...t.slice(4 * (y * n + x), 4 * (y * n + x) + 4)];
+  assert.deepEqual(at(32, 32), [255, 255, 255, 255]);
+  // Texel 61 on the middle row is centred 2 × 61.5 / 64 − 1 = 0.92 of the radius out: in the ring, from 0.83 to 1.
+  assert.deepEqual(at(61, 32), [0, 0, 0, 255]);
+  // A corner texel is √2 × 0.98 = 1.39 radii out, and (55, 55) 0.73 × √2 = 1.04.
+  assert.equal(at(0, 0)[3], 0);
+  assert.equal(at(55, 55)[3], 0);
+  const layer = new PlacesLayer();
+  layer.show([REFUSED]);
+  assert.ok(((layer.group.children[1] as THREE.Points).material as THREE.PointsMaterial).map, "drawn with that picture");
 });

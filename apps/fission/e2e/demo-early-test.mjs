@@ -11,7 +11,7 @@
 import assert from "node:assert/strict";
 import { preview } from "vite";
 import { chosen, launch, listenErrors } from "./browser.mjs";
-import { TEST_DONE } from "../src/demo-steps.ts";
+import { testDone } from "../src/demo-steps.ts";
 
 /** How long the check reads step 11 before Next. */
 const READ_MS = 12000;
@@ -79,7 +79,7 @@ async function step12(page, tap) {
   await (tap ? page.tap("#demo-tour-next") : page.click("#demo-tour-next"));
   await onStep(page, 12);
   const ms = Date.now() - t0;
-  assert.equal(await page.textContent("#demo-tour-status"), TEST_DONE);
+  assert.equal(await page.textContent("#demo-tour-caption"), testDone("Holds"));
   const result = await page.evaluate(() => ({
     verdict: document.querySelector(".testlab-results-verdict")?.textContent ?? null,
     factor: document.querySelector(".testlab-results-factor-value")?.textContent?.trim() ?? null,

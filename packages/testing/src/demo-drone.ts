@@ -129,7 +129,7 @@ function sketchAndExtrude(doc: DesignDocument, sketchName: string, name: string,
 }
 
 /** The drone's two colours, the palette's own. */
-export const DRONE_COLOURS = Object.fromEntries(PALETTE.filter((p) => p.name === "Black" || p.name === "Orange").map((p) => [p.name, p.hex])) as Record<"Black" | "Orange", string>;
+export const DRONE_COLOURS = Object.fromEntries(PALETTE.filter((p) => p.name === "Silver" || p.name === "Orange").map((p) => [p.name, p.hex])) as Record<"Silver" | "Orange", string>;
 
 /** The design document of the frame with `arms` arms (the shipped one has DRONE.arms). */
 export function droneDesign(arms: number = DRONE.arms, chamferEdges: readonly string[] = []): { doc: DesignDocument; ids: Record<keyof typeof DRONE_NAMES, string> } {
@@ -185,8 +185,8 @@ export function droneDesign(arms: number = DRONE.arms, chamferEdges: readonly st
     doc = named(m.doc, m.id, DRONE_NAMES.lift);
     ids.lift = m.id;
   }
-  // Colours (step 66b): a carbon-black frame (the arm too, seen alone while the tour's marker is before the Combine) and an orange canopy.
-  for (const [id, colour] of [[ids.plate, "Black"], [ids.arm, "Black"], [ids.canopy, "Orange"]] as const) doc = setBodyColour(doc, `body:${id}`, DRONE_COLOURS[colour]);
+  // Colours (step 66b): a light grey frame, seen on a dark view and a light one (the arm too, seen alone while the tour's marker is before the Combine) and an orange canopy.
+  for (const [id, colour] of [[ids.plate, "Silver"], [ids.arm, "Silver"], [ids.canopy, "Orange"]] as const) doc = setBodyColour(doc, `body:${id}`, DRONE_COLOURS[colour]);
   return { doc, ids };
 }
 

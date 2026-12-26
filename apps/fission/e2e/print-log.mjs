@@ -69,6 +69,9 @@ for (const [width, tap] of [[1280, false], [375, true]]) {
       assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true, "nothing spills sideways");
       // Failed: the list shows; pick a problem and type a note, then leave the box.
       await press(".print-log-item .print-log-failed");
+      // Seen, not only there to script: it was once 17 px wide, an arrow with no words.
+      const list = await page.locator(".print-log-item .print-log-problem").boundingBox();
+      assert.ok(list.width >= 160 && list.height >= (tap ? 44 : 40), `What went wrong is ${list.width} by ${list.height} px`);
       await page.selectOption(".print-log-item .print-log-problem", "warped");
       await press(".print-log-item .print-log-note-box");
       await page.keyboard.type("Corner lifted at layer 12");

@@ -5,7 +5,7 @@
    ":not(#none)" lifts a rule over the base layout's "#topbar button" and
    "#workspace button" while every selector still starts with .phone-short.
 
-   Narrow (641 to 760 px): AI, Guide, Community and Settings show their icons only,
+   Narrow (641 to 760 px): AI, Guide and Settings show their icons only,
    their words stay as the buttons' names (clipped, as a toolbar icon's
    are) and AI's "off" stays in the tooltip; before, "Saved" and "AI off"
    ran into the workspace button at 667 px. */

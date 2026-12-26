@@ -16,7 +16,7 @@
 // focus, so Enter alone records nothing. A later edit that makes a
 // recorded one miss can't ask: its row says so (workspace.ts warningsOf).
 
-import { closeOnBackdrop } from "@fission/ui";
+import { dialogButton, dialogShell } from "@fission/ui";
 import { KERNEL_BOOLEAN_STOPPED, KernelError, type KernelCalls } from "@fission/core";
 import { bodyNumbers, type DesignDocument } from "./document.ts";
 import { BodyCache, rebuildTimeline, takenInDoc } from "./rebuild.ts";
@@ -182,53 +182,31 @@ export interface CutAsk {
   readonly open: boolean;
 }
 
-/**
- * The box, a native modal <dialog> in `slot`'s page as Start fresh's
- * (styles/cut-ask.css): keys pressed in it never reach the app's
- * shortcuts; Cancel has the focus.
- */
+/** The box, on the shared frame (dialog-shell.ts), in `slot`'s page; Cancel has the focus. */
 export function cutAsk(slot: HTMLElement): CutAsk {
   const document = slot.ownerDocument;
-  const dialog = document.createElement("dialog");
-  dialog.id = "cut-ask";
-  dialog.className = "cut-ask";
-  dialog.setAttribute("aria-labelledby", "cut-ask-heading");
-  dialog.setAttribute("aria-describedby", "cut-ask-words");
-  const heading = document.createElement("h2");
+  const box = dialogShell(document, { id: "cut-ask", title: "", className: "cut-ask", size: "question", into: slot, leave: () => end(false) });
+  const { dialog, title: heading } = box;
   heading.id = "cut-ask-heading";
+  dialog.setAttribute("aria-labelledby", heading.id);
+  dialog.setAttribute("aria-describedby", "cut-ask-words");
   const words = document.createElement("p");
   words.id = "cut-ask-words";
-  const actions = document.createElement("div");
-  actions.className = "cut-ask-actions";
-  const cancel = document.createElement("button");
-  cancel.type = "button";
-  cancel.id = "cut-ask-cancel";
-  cancel.textContent = "Cancel";
-  const go = document.createElement("button");
-  go.type = "button";
-  go.id = "cut-ask-go";
-  actions.append(cancel, go);
-  dialog.append(heading, words, actions);
-  slot.append(dialog);
+  box.body.append(words);
+  const cancel = dialogButton(document, "Cancel", "plain", "cut-ask-cancel");
+  const go = dialogButton(document, "", "danger", "cut-ask-go");
+  box.foot.append(cancel, go);
 
   let answer: ((yes: boolean) => void) | null = null;
   const end = (yes: boolean) => {
     // Taken first: closing fires "close" (at once in some pages), which must not answer it again as a Cancel.
     const a = answer;
     answer = null;
-    if (dialog.open) dialog.close();
+    box.finish();
     a?.(yes);
   };
   cancel.addEventListener("click", () => end(false));
   go.addEventListener("click", () => end(true));
-  closeOnBackdrop(dialog, () => end(false));
-  dialog.addEventListener("keydown", (e) => {
-    if (e.key === "Escape") {
-      e.preventDefault();
-      end(false);
-    }
-    e.stopPropagation();
-  });
   // Closed some other way (the browser's own Escape handling): a Cancel.
   dialog.addEventListener("close", () => end(false));
 
@@ -238,9 +216,7 @@ export function cutAsk(slot: HTMLElement): CutAsk {
       heading.textContent = w.heading;
       words.textContent = w.words;
       go.textContent = w.go;
-      if (typeof dialog.showModal === "function") dialog.showModal();
-      else dialog.setAttribute("open", "");
-      cancel.focus();
+      box.show(cancel);
       return new Promise<boolean>((resolve) => (answer = resolve));
     },
     close: () => end(false),

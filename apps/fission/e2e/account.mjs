@@ -21,6 +21,7 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { build, preview } from "vite";
 import { launch } from "./browser.mjs";
+import { checkFrame } from "./dialog-frame.mjs";
 import { startWithBox } from "./start.mjs";
 
 const SERVICE = "https://test-accounts.supabase.co";
@@ -247,10 +248,18 @@ try {
     await startWithBox(page);
     assert.deepEqual(svc.calls, [], "a visit with no account contacts nothing");
     await page.click("#account-open");
-    assert.equal(await page.locator("#account-title").textContent(), "Sign in to SpindleLabs");
+    assert.equal(await page.locator("#account-title").textContent(), "Sign in");
+    assert.match(await page.locator("#account .account-why").textContent(), /^Optional: SpindleLabs works fully without an account, and your designs stay on this device either way\.$/);
+    assert.equal(await page.isVisible("#account .account-gives"), false, "what it gives is folded away");
+    await checkFrame(page, "account");
+    await page.click("#account .account-more summary");
+    assert.equal(await page.isVisible("#account .account-gives"), true);
     const gives = await page.$$eval("#account .account-gives li", (l) => l.map((x) => x.textContent));
-    assert.equal(gives.length, 4);
+    assert.equal(gives.length, 3);
     assert.match(gives[1], /^Your settings \(the theme, units and slicer presets\) the same on every device/);
+    assert.equal(gives.some((g) => /\bPro\b/.test(g)), false, "nothing that isn't there yet is promised");
+    assert.equal(await page.locator("#account-emails").count(), 0, "the emails choice waits until there is an account to email");
+    assert.equal(await page.locator("#account .account-privacy").getAttribute("href"), "privacy.html", "the terms are beside the button");
     if (shots) await page.screenshot({ path: `${shots}/account-signed-out-1280.png` });
     assert.deepEqual(svc.calls, [], "opening the dialog contacts nothing");
     await context.close();
@@ -266,7 +275,7 @@ try {
     await page.waitForFunction(() => document.getElementById("account-open")?.textContent === "Ada");
     assert.equal(new URL(page.url()).search, "", "the code is gone from the address");
     await page.waitForFunction(() => document.querySelector("#volume")?.textContent === "24,000 mm³");
-    assert.deepEqual(svc.calls, ["GET /auth/v1/authorize", "POST /auth/v1/token?grant_type=pkce"], "an unticked email box sends no email choice");
+    assert.deepEqual(svc.calls, ["GET /auth/v1/authorize", "POST /auth/v1/token?grant_type=pkce"], "signing in sends no email choice");
     const stored = await page.evaluate(() => localStorage.getItem("spindle.account.session"));
     assert.equal(stored.includes("a.png"), false, "the picture address is not kept");
     await page.reload();
@@ -316,22 +325,29 @@ try {
     assert.ok(go.height >= 44, `height ${go.height}`);
     assert.ok(go.x >= 0 && go.x + go.width <= 375);
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true, "no sideways scroll");
+    await checkFrame(page, "account");
     if (shots) await page.screenshot({ path: `${shots}/account-signed-out-375.png` });
     await context.close();
   });
 
-  await check("switch on: the email box starts unticked; ticked before signing in, the yes is saved; it can be changed later", async () => {
+  await check("switch on: the email box is asked only once signed in, starts unticked, and sends nothing until ticked; it can be changed later", async () => {
     const { page, svc, context } = await fresh(ON_URL);
     await page.locator("#account-open").waitFor();
     await page.click("#account-open");
-    assert.equal(await page.isChecked("#account-emails"), false, "never ticked for the person");
-    await page.check("#account-emails");
+    assert.equal(await page.locator("#account-emails").count(), 0, "not asked while signed out");
     await page.click("#account .account-google");
     await page.waitForFunction(() => document.getElementById("account-open")?.textContent === "Ada");
-    await page.waitForFunction(() => !localStorage.getItem("spindle.account.email-choice"));
-    for (let i = 0; i < 50 && !svc.profile.email_opt_in; i++) await new Promise((r) => setTimeout(r, 100)); // the yes is sent after the return
+    await page.click("#account-open");
+    await page.waitForFunction(() => document.getElementById("account-emails")?.disabled === false);
+    assert.equal(await page.isChecked("#account-emails"), false, "never ticked for the person");
+    assert.match(await page.locator("#account .account-emails").first().textContent(), /Optional\. Leave it unticked and we won't email you\./);
+    assert.equal(svc.calls.some((c) => c.startsWith("PATCH")), false, "nothing is saved for them");
+    await checkFrame(page, "account");
+    await page.check("#account-emails");
+    await page.waitForFunction(() => /you'll get emails/.test(document.querySelector("#account .account-emails .account-small")?.textContent ?? ""));
     assert.deepEqual(svc.profile, { email_opt_in: true });
     assert.ok(svc.calls.includes("PATCH /rest/v1/profiles?id=eq.7f3c2a10-0000-4000-8000-000000000001"));
+    await page.click("#account-close");
     await page.click("#account-open");
     await page.waitForFunction(() => document.getElementById("account-emails")?.checked === true && !document.getElementById("account-emails").disabled);
     await page.uncheck("#account-emails");

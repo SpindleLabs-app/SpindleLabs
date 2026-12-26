@@ -11,40 +11,47 @@
   .account-on #topbar .app-bar-end .tool-word, .account-on #topbar .app-bar-end #ai-status { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 }
 .account-open.account-signed-in .tool-word { display: inline-block; vertical-align: bottom; max-width: 12em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.account { width: min(420px, calc(100vw - 32px)); max-height: calc(100dvh - 64px); padding: 0; overflow: hidden; flex-direction: column; background: var(--look-float); color: var(--text-body); border: 1px solid var(--look-edge); border-radius: var(--look-radius-l); box-shadow: var(--look-top-light), var(--look-shadow-2); }
-.account[open] { display: flex; }
-.account::backdrop { background: var(--shade-black-05); }
-.account .account-head { display: flex; align-items: center; justify-content: space-between; gap: var(--look-space-2); padding: var(--look-space-3) var(--look-space-4); border-bottom: 1px solid var(--look-edge); }
-.account .account-head h2 { margin: 0; font-size: 16px; }
-.account .account-body { overflow-y: auto; padding: var(--look-space-4); display: grid; gap: var(--look-space-3); font-size: 14px; line-height: 1.45; }
-.account .account-body p { margin: 0; }
-.account .account-gives { margin: 0; padding-left: 20px; display: grid; gap: var(--look-space-2); }
-.account .account-close, .account .account-action { font: inherit; min-height: var(--look-target); padding: 0 var(--look-space-4); color: inherit; background: var(--look-field); border: 1px solid var(--look-edge); border-radius: var(--look-radius-s); cursor: pointer; }
-.account .account-close:hover, .account .account-action:hover { border-color: var(--look-accent); color: var(--look-accent-text); }
-.account .account-google { min-height: 44px; background: var(--fill-2f63ad); border-color: var(--line-4b84d6); color: var(--white); font-weight: 600; }
-.account .account-action:disabled { opacity: 0.6; cursor: default; }
+/* The Account pop-up on the shared frame (packages/ui dialog-shell.ts, which has the frame and its buttons). */
+.account .account-why { margin: 0; line-height: 1.5; }
+.account .account-small { margin: 0; color: var(--text-dim); font-size: 13px; line-height: 1.45; }
+.account .account-note { margin: 0; padding: var(--look-space-2) var(--look-space-3); background: var(--look-float-raised); border: 1px solid var(--look-edge); border-radius: var(--look-radius-s); }
+.account .account-privacy { display: inline-flex; align-items: center; min-height: 40px; margin-right: auto; font-size: 13px; color: var(--accent-text); justify-self: start; }
+/* The fold under the sign-in words. */
+.account .account-more > summary { display: flex; align-items: center; gap: var(--look-space-1); min-height: 40px; font-size: 13px; color: var(--text-dim); cursor: pointer; list-style: none; }
+.account .account-more > summary::-webkit-details-marker { display: none; }
+.account .account-more > summary:focus-visible { outline: 2px solid var(--look-accent); outline-offset: 1px; border-radius: var(--look-radius-s); }
+.account .account-more[open] > summary > .icon { transform: rotate(180deg); }
+.account .account-gives { margin: 0; padding: var(--look-space-1) 0 0 20px; display: grid; gap: var(--look-space-2); font-size: 13px; line-height: 1.45; color: var(--text-dim); }
+/* Signed in: who, the plan, then groups of rows, label left and control right. */
 .account .account-who { display: grid; gap: 2px; }
-.account .account-who span { color: var(--text-a9b0b8); overflow-wrap: anywhere; }
-.account .account-note { padding: var(--look-space-2) var(--look-space-3); background: var(--look-float-raised); border: 1px solid var(--look-edge); border-radius: var(--look-radius-s); }
-.account .account-small { color: var(--text-a9b0b8); font-size: 13px; }
-.account a.account-small { color: var(--accent); justify-self: start; }
-.account .account-emails { display: flex; align-items: flex-start; gap: var(--look-space-2); cursor: pointer; }
-.account .account-emails input { width: 20px; height: 20px; margin: 2px 0 0; flex: none; }
-.account .account-emails-text { display: grid; gap: 2px; }
-.account .account-yours { display: flex; flex-wrap: wrap; gap: var(--look-space-2); }
-.account .account-danger { border-color: var(--line-8a3a3a); color: var(--text-f0b4b4); }
-.account .account-danger:hover { border-color: var(--line-d05a5a); color: var(--text-ffd0d0); }
-/* The plan (Pro with its badge, or the Upgrade buttons), in the signed-in dialog. */
-.account .account-plan { display: grid; gap: var(--look-space-2); padding: var(--look-space-3); background: var(--look-float-raised); border: 1px solid var(--look-edge); border-radius: var(--look-radius-s); }
+.account .account-who strong { font-size: 16px; overflow-wrap: anywhere; }
+.account .account-who span { font-size: 13px; color: var(--text-dim); overflow-wrap: anywhere; }
+.account .account-group { display: grid; grid-template-columns: minmax(0, 1fr); overflow: clip; background: var(--look-float-raised); border: 1px solid var(--look-edge); border-radius: var(--look-radius-m); }
+.account .account-group > :not([hidden]) ~ :not([hidden]) { border-top: 1px solid var(--look-edge); }
+.account .account-row:not(#none) { display: flex; align-items: center; gap: var(--look-space-3); width: 100%; min-height: 44px; padding: 0 var(--look-space-4); font: inherit; text-align: left; color: inherit; background: transparent; border: 0; border-radius: 0; box-shadow: none; cursor: pointer; }
+.account .account-group > :not([hidden]) ~ .account-row:not(#none) { border-top: 1px solid var(--look-edge); }
+.account .account-row > .account-row-words { flex: 1; min-width: 0; }
+.account .account-row > .icon { flex: none; color: var(--text-dim); }
+.account .account-row > .account-row-words + .icon { transform: rotate(-90deg); }
+.account .account-row:not(#none):focus-visible { outline: 2px solid var(--look-accent); outline-offset: -2px; border-radius: var(--look-radius-m); }
+.account .account-row:disabled:not(#none) { opacity: 0.5; cursor: default; }
+.account .account-row.account-danger:not(#none) { color: var(--danger); }
+@media (hover: hover) { .account .account-row:not(#none, :disabled):hover { background: var(--look-active-fill); } }
+.account .account-emails { display: flex; align-items: flex-start; justify-content: space-between; gap: var(--look-space-4); min-height: 44px; padding: var(--look-space-3) var(--look-space-4); cursor: pointer; }
+.account .account-emails input { width: 20px; height: 20px; margin: 1px 0 0; flex: none; }
+.account .account-emails-text { display: grid; gap: 2px; min-width: 0; }
+.account .account-settings-box > .account-small { padding: 0 var(--look-space-4) var(--look-space-3); display: grid; justify-items: start; gap: var(--look-space-2); }
+.account .account-settings-box[hidden], .account .account-settings-box > [hidden] { display: none; }
+/* The plan: one quiet line while there is nothing to pay for, a card when there is (Pro with its badge, or the offers). */
+.account .account-plan { display: grid; gap: var(--look-space-2); }
+.account .account-plan p { margin: 0; }
+.account .account-plan:has(.account-plan-head) { padding: var(--look-space-3) var(--look-space-4); background: var(--look-float-raised); border: 1px solid var(--look-edge); border-radius: var(--look-radius-m); }
 .account .account-plan-head { display: flex; align-items: center; flex-wrap: wrap; gap: var(--look-space-2); }
-.account .account-pro-badge { padding: 2px var(--look-space-2); border-radius: var(--look-radius-s); background: var(--fill-2f63ad); color: var(--white); font-size: 13px; letter-spacing: 0.02em; }
-.account .account-test-tag { padding: 1px var(--look-space-2); border: 1px dashed var(--look-edge); border-radius: var(--look-radius-s); color: var(--text-a9b0b8); font-size: 12px; text-transform: uppercase; letter-spacing: 0.04em; }
-.account .account-plan-action { font: inherit; min-height: var(--look-target); padding: 0 var(--look-space-4); color: inherit; background: var(--look-field); border: 1px solid var(--look-edge); border-radius: var(--look-radius-s); cursor: pointer; justify-self: start; }
-.account .account-plan-action:hover { border-color: var(--look-accent); color: var(--look-accent-text); }
-.account .account-plan-action:disabled { opacity: 0.6; cursor: default; }
-.account .account-upgrade { min-height: 44px; background: var(--fill-2f63ad); border-color: var(--line-4b84d6); color: var(--white); font-weight: 600; }
-.account .account-supporter-badge { padding: 2px var(--look-space-2); border-radius: var(--look-radius-s); background: var(--look-accent); color: var(--surface); font-size: 13px; letter-spacing: 0.02em; }
+.account .account-pro-badge, .account .account-supporter-badge { padding: 2px var(--look-space-2); border-radius: var(--look-radius-s); background: var(--accent-deep); color: var(--on-accent); font-size: 13px; }
+.account .account-test-tag { padding: 1px var(--look-space-2); border: 1px dashed var(--look-edge); border-radius: var(--look-radius-s); color: var(--text-dim); font-size: 13px; }
+.account .account-plan-action:not(#none) { justify-self: start; min-height: 44px; }
+.account .account-upgrades { display: flex; flex-wrap: wrap; gap: var(--look-space-2); }
 .account .account-support { display: grid; gap: var(--look-space-2); padding-bottom: var(--look-space-3); margin-bottom: var(--look-space-1); border-bottom: 1px solid var(--look-edge); }
-.account .account-thanks { margin: 0; }
-.account .account-support-go { min-height: 44px; font-weight: 600; }
-.account .account-support-head { margin: 0; }
+@media (pointer: coarse), (max-width: 640px) {
+  .account .account-privacy, .account .account-more > summary { min-height: var(--look-target-touch); }
+}

@@ -7,8 +7,17 @@ import { createHistory, RepresentationRegistry, type WorkspaceContext, type Work
 import { PRINT_DEFAULTS } from "@fission/print";
 import { mountSlicePage } from "../src/index.ts";
 import { WAITING_WORDS } from "../src/page.ts";
+import { DESIGN_CHANGED_WORDS } from "../src/print-panel.ts";
+import { cardOf } from "./card.ts";
 
 const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
+/** Waits for something to come true, however loaded the machine is; 5 s at most. */
+async function until(is: () => boolean, what: string) {
+  for (let ms = 0; !is(); ms += 5) {
+    assert.ok(ms < 5000, `never came: ${what}`);
+    await wait(5);
+  }
+}
 
 /** A binary STL of one triangle reaching z = `top`. */
 function triangle(top: number): Uint8Array {
@@ -51,8 +60,9 @@ function setUp() {
       project.workspaces.design = { top };
       history.record("Height");
     },
-    status: () => ctx.properties.querySelector(".slice-page-slice-words")!.textContent!,
-    plateWords: () => ctx.browser.querySelector(".slice-page-words")!.textContent!,
+    card: () => cardOf(ctx.properties),
+    /** The words about the plate: under its list, or in the panel while the plate has none. */
+    plateWords: () => (ctx.browser.querySelector(".slice-page-words") ?? ctx.properties.querySelector(".slice-page-words"))!.textContent!,
     pick: (id: string, label: string) => {
       const s = $(id);
       s.value = [...s.options].find((o) => o.textContent!.startsWith(label))!.value;
@@ -74,14 +84,16 @@ test("opened while an OK is still being checked: the plate says it waits, and a 
   const page = mountSlicePage(t.ctx);
   await wait(5);
   assert.equal(t.plateWords(), WAITING_WORDS);
-  t.$("slice").click();
+  assert.equal(t.card().state, "working", "no result and no button for a design that is about to change");
+  t.$("preview").click();
   await wait(20);
   assert.deepEqual(t.sliced, [], "nothing is sliced while the step is out");
   land(30);
-  await wait(30);
+  await until(() => t.card().state !== "working" && t.sliced.length >= 2, "the slice of the design with the step");
   // By hand: 30 mm / 0.2 mm = 150 layers; the design before the step gave 100.
-  assert.deepEqual(t.sliced, [150]);
-  assert.match(t.status(), /^150 layers/);
+  // (This engine's file holds no G-code, so the preview asks for the plain slice too.)
+  assert.deepEqual(t.sliced, [150, 150]);
+  assert.equal(t.card().layers, 150);
   assert.equal(t.plateWords(), "1 body on the plate.");
   page.unmount();
 });
@@ -90,13 +102,17 @@ test("an OK pressed after the plate was read holds a press too", async () => {
   const t = setUp();
   const page = mountSlicePage(t.ctx);
   await page.ready;
+  await wait(10);
+  assert.deepEqual(t.sliced, [100], "opening it sliced the design as it was");
   const land = heldOk(t);
-  t.$("slice").click();
+  t.$("preview").click();
   await wait(20);
-  assert.deepEqual(t.sliced, []);
+  assert.deepEqual(t.sliced, [100]);
+  assert.equal(t.card().layers, null, "100 layers is not said for the design the press waits for");
   land(30);
   await wait(30);
-  assert.deepEqual(t.sliced, [150]);
+  assert.deepEqual(t.sliced, [100, 150, 150]);
+  assert.equal(t.card().layers, 150);
   page.unmount();
 });
 
@@ -104,13 +120,16 @@ test("a refused OK lets the press go on with the design as it is", async () => {
   const t = setUp();
   const page = mountSlicePage(t.ctx);
   await page.ready;
+  await wait(10);
   let refuse!: () => void;
   t.history.hold(new Promise<void>((_, no) => (refuse = () => no(new Error("no")))), true).catch(() => {});
-  t.$("slice").click();
+  t.$("preview").click();
   await wait(5);
   refuse();
   await wait(20);
-  assert.deepEqual(t.sliced, [100]);
+  // The one slice from opening it, and the plain slice the preview asks for, both of the design as it is.
+  assert.deepEqual(t.sliced, [100, 100]);
+  assert.equal(t.card().layers, 100);
   page.unmount();
 });
 
@@ -118,15 +137,16 @@ test("an edit beside the page (split view): the result is worked out again by it
   const t = setUp();
   const page = mountSlicePage(t.ctx);
   await page.ready;
-  t.$("slice").click();
   await wait(20);
-  assert.match(t.status(), /^100 layers/);
+  assert.equal(t.card().layers, 100, "sliced by itself on opening");
   const framed = t.fits();
   t.edit(30);
   t.edit(40); // at once: read together
-  await wait(900); // the pause after a change (250 ms), then the live slice's (400 ms)
+  await wait(5);
+  assert.deepEqual([t.card().state, t.card().layers], ["working", null], "the old numbers go at the edit, not once the plate is read");
+  await wait(400); // the pause after a change is 250 ms
   assert.deepEqual(t.sliced, [100, 200]);
-  assert.match(t.status(), /^200 layers/);
+  assert.deepEqual([t.card().layers, t.card().said], [200, ""]);
   assert.equal(t.fits(), framed);
   page.sleep!();
   t.edit(50);
@@ -141,10 +161,11 @@ test("a press straight after an edit beside the page slices the edited design, w
   const t = setUp();
   const page = mountSlicePage(t.ctx);
   await page.ready;
+  await wait(10);
   t.edit(30);
-  t.$("slice").click();
+  t.$("preview").click();
   await wait(400);
-  assert.deepEqual(t.sliced, [150]);
+  assert.deepEqual(t.sliced, [100, 150, 150]);
   page.unmount();
 });
 
@@ -152,14 +173,18 @@ test("an edit beside the page while a slice runs: its result is not left as the 
   const t = setUp();
   const page = mountSlicePage(t.ctx);
   await page.ready;
+  await wait(10);
   t.slowEngine(400);
-  t.$("slice").click();
+  t.$("preview").click(); // asks for the plain slice, which takes 400 ms
   await wait(20);
   t.edit(30);
-  await wait(450);
+  await wait(300); // the edit is read while the press runs
+  assert.equal(t.card().layers, null, "the slice under way is of the design before");
   t.slowEngine(0);
-  await wait(900);
-  assert.match(t.status(), /^150 layers/);
+  await wait(200);
+  assert.equal(t.card().said, DESIGN_CHANGED_WORDS);
+  await wait(500);
+  assert.equal(t.card().layers, 150);
   page.unmount();
 });
 
@@ -170,7 +195,7 @@ test("Undo mounts the page afresh with the choices as they were; with none kept 
   t.pick("infill", "100");
   t.pick("walls", "4");
   t.pick("supports", "Tree");
-  t.pick("format", "Plain");
+  t.pick("format", "Another printer");
   const shown = () => ["infill", "walls", "supports", "format", "quality"].map((id) => t.$(id).selectedOptions[0].textContent);
   const chosen = shown();
   assert.equal(chosen[0], "100 %");

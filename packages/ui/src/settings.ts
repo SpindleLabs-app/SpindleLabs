@@ -4,7 +4,8 @@
 // choices goes under its words. Only what works has a row, and a section
 // with no rows isn't shown. `SettingsStore` keeps choices in
 // the browser alone, so Settings works offline with no account; storage that
-// is off or full never throws, the settings just don't stick.
+// is off or full never throws, the settings just don't stick. The frame round
+// the sections is every pop-up's (dialog-shell.ts).
 
 import { CUSTOM_NAMES, DEFAULT_CUSTOM, parseHex, toHex, type CustomColours } from "./custom-theme.ts";
 import { boxShown, parseLength, wordsInUnit, type TemperatureUnit, type Unit } from "@fission/core";
@@ -13,6 +14,7 @@ import { THEME_CHOICES, type ThemeChoice } from "./theme-choice.ts";
 import { UNIT_CHOICES } from "./unit-choice.ts";
 import { TEMPERATURE_CHOICES } from "./temperature-choice.ts";
 import type { MotionChoice } from "./home-backdrop.ts";
+import { dialogShell, type DialogShell } from "./dialog-shell.ts";
 import { iconSvg } from "./icons.ts";
 
 export interface SettingsSection {
@@ -155,23 +157,23 @@ export const MOTION_ROWS: readonly { id: MotionChoice; label: string; summary: s
   { id: "still", label: "Still", summary: "One still picture." },
 ];
 
-/** Fill the dialog: a header with Close, then one card of rows per section that has any. */
-export function fillSettings(dialog: HTMLDialogElement, parts: SettingsParts): void {
-  const doc = dialog.ownerDocument;
+/** Settings' pop-up, appended to `doc`'s body (id `settings`), empty until `fillSettings` fills its body. */
+export function settingsDialog(doc: Document): DialogShell {
+  const shell = dialogShell(doc, { id: "settings", title: "Settings", className: "settings" });
+  shell.close.classList.add("close");
+  shell.body.classList.add("settings-body");
+  return shell;
+}
+
+/** Fill `body` (the pop-up's) with one card of rows per section that has any, in place of what it held. */
+export function fillSettings(body: HTMLElement, parts: SettingsParts): void {
+  const doc = body.ownerDocument;
   const el: El = (tag, className, text) => {
     const e = doc.createElement(tag);
     if (className) e.className = className;
     if (text !== undefined) e.textContent = text;
     return e;
   };
-  const header = el("header", "settings-head");
-  const h2 = el("h2", undefined, "Settings");
-  h2.id = "settings-title";
-  const close = el("button", "close", "Close");
-  close.type = "button";
-  close.addEventListener("click", () => dialog.close());
-  header.append(h2, close);
-  const body = el("div", "settings-body");
   /** A button that closes Settings and opens something else. `name`: its row's words, so a list of buttons says what it opens. */
   const action = (words: string, run: () => void, id = "", name = "") => {
     const b = el("button", "settings-action", words);
@@ -179,7 +181,7 @@ export function fillSettings(dialog: HTMLDialogElement, parts: SettingsParts): v
     if (id) b.id = id;
     if (name) b.setAttribute("aria-label", name);
     b.addEventListener("click", () => {
-      dialog.close();
+      body.closest("dialog")?.close();
       run();
     });
     return b;
@@ -262,6 +264,7 @@ export function fillSettings(dialog: HTMLDialogElement, parts: SettingsParts): v
       return out;
     },
   };
+  const sections: HTMLElement[] = [];
   for (const s of SETTINGS_SECTIONS) {
     const own = rows[s.id]();
     if (own.length === 0) continue;
@@ -273,9 +276,9 @@ export function fillSettings(dialog: HTMLDialogElement, parts: SettingsParts): v
     const card = el("div", "settings-card");
     card.append(...own);
     section.append(title, card);
-    body.append(section);
+    sections.push(section);
   }
-  dialog.replaceChildren(header, body);
+  body.replaceChildren(...sections);
 }
 
 /** One row: `words` at the left, `help` small under them ("" for none), and `control` at the right. `tag` "label" makes the whole row press the control. */

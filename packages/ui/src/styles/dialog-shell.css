@@ -1,0 +1,40 @@
+/* The one frame every pop-up shares (dialog-shell.ts): head, scrolling body, foot. Only the frame, its buttons and the plain words are styled here; what a pop-up holds is styled in its feature's own file. Solid in both themes, on a page dimmed the same way. ":not(#none)" lifts a rule over the base layout's button rules. */
+.dialog-shell { width: min(560px, calc(100vw - 32px)); max-width: none; max-height: calc(100vh - 64px); max-height: calc(100dvh - 64px); padding: 0; overflow: hidden; flex-direction: column; background: var(--surface); color: var(--text-body); font-size: 14px; line-height: 1.45; border: 1px solid var(--look-edge); border-radius: var(--look-radius-l); box-shadow: var(--look-top-light), var(--look-shadow-2); }
+.dialog-shell[open] { display: flex; }
+.dialog-shell::backdrop { background: var(--shade-black-05); }
+.dialog-shell:is([data-size="question"], [data-size="typed-question"]) { width: min(420px, calc(100vw - 32px)); }
+.dialog-shell[data-size="typed-question"] { margin-top: 12vh; max-height: calc(88vh - 16px); max-height: calc(88dvh - 16px); }
+.dialog-shell .dialog-shell-head { flex: none; display: flex; align-items: center; justify-content: space-between; gap: var(--look-space-3); padding: var(--look-space-3) var(--look-space-4); border-bottom: 1px solid var(--look-edge); }
+.dialog-shell .dialog-shell-head h2 { margin: 0; min-width: 0; font-size: 16px; font-weight: 700; line-height: 1.3; overflow-wrap: anywhere; }
+.dialog-shell .dialog-shell-body { flex: 1 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior-y: contain; scrollbar-width: thin; scrollbar-color: var(--line-4a515c) transparent; padding: var(--look-space-4); display: grid; grid-template-columns: minmax(0, 1fr); align-content: start; gap: var(--look-space-3); }
+.dialog-shell .dialog-shell-body > p { margin: 0; overflow-wrap: anywhere; text-wrap: pretty; }
+.dialog-shell .dialog-shell-foot { flex: none; display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: var(--look-space-2); padding: var(--look-space-3) var(--look-space-4); border-top: 1px solid var(--look-edge); }
+.dialog-shell .dialog-shell-foot:not(:has(> :not([hidden]))) { display: none; }
+/* Its buttons: 40 px, 44 to tap. One "main" at most, "danger" for what can't be undone. */
+.dialog-shell .dialog-shell-button:not(#none) { display: inline-flex; align-items: center; justify-content: center; gap: var(--look-space-2); flex: none; min-height: 40px; padding: 0 var(--look-space-4); font: inherit; font-weight: 500; color: inherit; text-decoration: none; background: var(--look-field); border: 1px solid var(--look-edge); border-radius: var(--look-radius-s); cursor: pointer; }
+.dialog-shell .dialog-shell-button[hidden]:not(#none) { display: none; }
+.dialog-shell .dialog-shell-main:not(#none) { font-weight: 600; color: var(--look-on-accent); background: var(--look-primary-fill); border-color: transparent; box-shadow: var(--look-primary-glow); }
+.dialog-shell .dialog-shell-danger:not(#none) { color: var(--danger); border-color: var(--danger); }
+.dialog-shell .dialog-shell-button:disabled:not(#none) { opacity: 0.5; box-shadow: none; cursor: default; }
+/* The keys' ring, off until a key is pressed when a mouse or a finger opened it (key-focus.ts, focusQuietly). */
+.dialog-shell .dialog-shell-button:not(#none):focus-visible { outline: 2px solid var(--look-accent); outline-offset: 2px; }
+.dialog-shell[data-quiet] button:not(#none):focus-visible { outline: none; }
+@media (hover: hover) {
+  .dialog-shell .dialog-shell-button:not(#none, .dialog-shell-main, .dialog-shell-danger, :disabled):hover { border-color: var(--look-accent); color: var(--look-accent-text); }
+  .dialog-shell .dialog-shell-main:not(#none, :disabled):hover { filter: brightness(1.08); }
+  .dialog-shell .dialog-shell-danger:not(#none, :disabled):hover { background: var(--look-float-raised); }
+}
+/* Quieter words under or beside the main ones. */
+.dialog-shell .dialog-shell-note { margin: 0; font-size: 13px; color: var(--text-dim); overflow-wrap: anywhere; }
+@media (pointer: coarse), (max-width: 640px) {
+  .dialog-shell .dialog-shell-button:not(#none) { min-height: var(--look-target-touch); }
+}
+@media (max-width: 640px) {
+  /* A page fills the screen, its foot at the bottom edge. */
+  .dialog-shell[data-size="page"] { width: 100vw; height: 100vh; max-height: 100vh; height: 100dvh; max-height: 100dvh; margin: 0; border-width: 0; border-radius: 0; }
+  /* A question rises from the bottom edge, as wide as the screen. */
+  .dialog-shell[data-size="question"] { width: 100vw; max-height: 85vh; max-height: 85dvh; margin: auto 0 0; border-width: 1px 0 0; border-radius: var(--look-radius-l) var(--look-radius-l) 0 0; }
+  .dialog-shell[data-size="typed-question"] { margin-top: 8vh; }
+  .dialog-shell .dialog-shell-foot { padding-bottom: max(var(--look-space-3), env(safe-area-inset-bottom)); }
+  .dialog-shell:is([data-size="question"], [data-size="typed-question"]) .dialog-shell-foot > .dialog-shell-button:not(#none) { flex: 1 1 0; white-space: nowrap; }
+}

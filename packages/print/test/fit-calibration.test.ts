@@ -1,11 +1,11 @@
-// Printer fits' dialog (fit-calibration.ts) and its line in Slice for
-// forgetting per nozzle, and the test piece's download.
+// Printer fits' pop-up (fit-calibration.ts) in the shared frame, and its line in SliceLab: what the numbers mean, keeping and
+// forgetting them per nozzle, the test piece's download, and where the focus goes. In Chromium: apps/fission/e2e/printer-fits.mjs.
 
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { FIT_BOXES, fitCalibration, fitsLine, typedMm } from "@fission/print";
 import { fitKey, keptMeasures, profileFor, TYPICAL_PROFILE } from "@fission/print";
-import type { FileChoices, PrintChoices } from "@fission/print";
+import { dialogShell } from "../../ui/src/dialog-shell.ts";
 
 const { Window } = await import("happy-dom");
 
@@ -16,13 +16,14 @@ function setup(nozzle: "standard" | "high-flow" = "standard") {
   const window = new Window();
   const doc = window.document as unknown as Document;
   const storage = window.localStorage as unknown as Storage;
-  const slot = doc.createElement("div");
-  doc.body.append(slot);
+  const opener = doc.createElement("button");
+  opener.id = "slice-page-fits-open";
+  doc.body.append(opener);
   const pieces: boolean[] = [];
   let changes = 0;
   let piece: () => Promise<{ saved: boolean; name: string }> = async () => ({ saved: true, name: "fit-test-piece.gcode.3mf" });
   const state = { nozzle };
-  const d = fitCalibration(slot, storage, {
+  const d = fitCalibration(dialogShell(doc, { id: "fit-cal-dialog", title: "Printer fits", className: "fit-cal" }), storage, {
     nozzle: () => state.nozzle,
     testPiece: (alive) => (pieces.push(alive()), piece()),
     changed: () => changes++,
@@ -125,17 +126,18 @@ test("Download test piece: one at a time, says where it was saved, and a refusal
   t.$("fit-cal-download").click();
   assert.equal(t.pieces.length, 1, "a second press while it slices is the same piece");
   assert.equal(t.$<HTMLButtonElement>("fit-cal-download").disabled, true);
-  assert.equal(t.$("fit-cal-result").textContent, "Slicing the test piece…");
+  assert.equal(t.$("fit-cal-piece").textContent, "Slicing the test piece…");
   release();
   await t.settle();
-  assert.equal(t.$("fit-cal-result").textContent, "Saved fit-test-piece-0.2mm.gcode.3mf. Print it, then type what you measure below.");
+  assert.equal(t.$("fit-cal-piece").textContent, "Saved fit-test-piece-0.2mm.gcode.3mf. Print it, then type what you measure below.");
   t.setPiece(async () => {
     throw new Error("The engine refused it.");
   });
   t.$("fit-cal-download").click();
   await t.settle();
-  assert.equal(t.$("fit-cal-result").textContent, "The engine refused it.");
-  assert.equal(t.$("fit-cal-result").classList.contains("fit-cal-bad"), true);
+  assert.equal(t.$("fit-cal-piece").textContent, "The engine refused it.");
+  assert.equal(t.$("fit-cal-piece").classList.contains("fit-cal-bad"), true);
+  assert.match(t.$("fit-cal-result").textContent!, /^Typical for a P1S/, "what the numbers mean is left as it was");
 });
 
 test("closed while the piece slices: nothing said after", async () => {
@@ -147,7 +149,7 @@ test("closed while the piece slices: nothing said after", async () => {
   t.$("fit-cal-close").click();
   release();
   await t.settle();
-  assert.equal(t.$("fit-cal-result").textContent, "Slicing the test piece…");
+  assert.equal(t.$("fit-cal-piece").textContent, "Slicing the test piece…");
   assert.equal(t.d.open, false);
 });
 
@@ -160,4 +162,18 @@ test("keys typed in the dialog never reach the app's shortcuts", () => {
   assert.deepEqual(keys, []);
 });
 
-
+test("the shared frame, with the ids and the name it had; every box says its unit; closed, the focus is back on the button that opened it", () => {
+  const t = setup();
+  const dialog = t.$("fit-cal-dialog");
+  assert.equal(dialog.classList.contains("dialog-shell"), true);
+  assert.equal(t.doc.getElementById(dialog.getAttribute("aria-labelledby")!)!.textContent, "Printer fits");
+  for (const box of t.doc.querySelectorAll(".fit-cal-box")) assert.deepEqual([...box.children].map((c) => c.tagName), ["SPAN", "INPUT", "SPAN"]);
+  assert.deepEqual([...new Set([...t.doc.querySelectorAll(".fit-cal-box > span:last-child")].map((s) => s.textContent))], ["mm"]);
+  // One main button, the one that keeps the numbers.
+  assert.deepEqual([...dialog.querySelectorAll(".dialog-shell-main")].map((b) => b.id), ["fit-cal-save"]);
+  assert.match(t.$("fit-cal-step1-words").textContent!, /with the quality and walls chosen in SliceLab\.$/);
+  t.d.ask();
+  assert.equal(t.doc.activeElement?.id, "fit-cal-download", "the first step");
+  t.$("fit-cal-close").click();
+  assert.equal(t.doc.activeElement?.id, "slice-page-fits-open");
+});

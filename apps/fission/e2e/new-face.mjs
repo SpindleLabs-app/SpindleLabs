@@ -146,6 +146,7 @@ try {
         await at(page, tap ? [5, 3, 50.7] : [5, 5, 56], tap);
         await until(page, (w) => document.getElementById("sketch-pick-error")?.textContent.startsWith(w), why, "refused in words");
         if (tap) await until(page, (w) => document.querySelector("#phone-float")?.textContent.includes(w), why, "said on the phone bar");
+        if (tap) assert.equal(await page.isVisible("#sketch-hint"), false, "said once: not at the finger too, where it covers the face");
         await at(page, [30, 0, 10], tap);
         await drawn(page, ON_FRONT, "the peg on the front, before OK");
         await shot(page, `${width}-front`);

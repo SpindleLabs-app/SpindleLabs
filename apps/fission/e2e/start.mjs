@@ -56,12 +56,12 @@ export async function reloadEmpty(page) {
 export async function chooseFile(page, id, tap = false) {
   const press = (sel) => (tap ? page.tap(sel) : page.click(sel));
   await press("#file-menu");
-  await openFold(page, id, press);
+  await openFold(page, `#${id}`, press);
   await press(`#${id}`);
 }
-/** Opens the menu's More row when item `id` is behind it (Print log…, Save as plain JSON…), as a person would. */
-async function openFold(page, id, press) {
-  const fold = await page.$eval(`#${id}`, (b) => b.closest(".menu-button-folded[hidden]")?.previousElementSibling.id ?? null);
+/** Opens the row item `sel` of an open menu is behind, if it is behind one (File's More, the workspaces' Coming later), as a person would. */
+export async function openFold(page, sel, press) {
+  const fold = await page.$eval(sel, (b) => b.closest(".menu-button-folded[hidden]")?.previousElementSibling.id ?? null);
   if (fold !== null) await press(`#${fold}`);
 }
 
@@ -85,7 +85,10 @@ export async function switchTo(page, id, tap = false) {
   const press = (sel) => (tap ? page.tap(sel) : page.click(sel));
   const item = `#workspace-menu-menu [data-workspace="${id}"]`;
   await press("#workspace-menu");
-  if ((await page.locator(item).count()) > 0) return press(item);
+  if ((await page.locator(item).count()) > 0) {
+    await openFold(page, item, press);
+    return press(item);
+  }
   await page.keyboard.press("Escape");
   await page.evaluate((hash) => (location.hash = hash), `#${id}`);
   await page.waitForFunction((want) => document.body.dataset.activeWorkspace === want, id);
@@ -266,4 +269,21 @@ export async function mirrorAcross(page, plane, tap = false, before = async () =
   await before();
   await press((await page.isVisible("#copy-ok")) ? "#copy-ok" : "#float-finish");
   await page.waitForFunction(() => document.getElementById("copy-panel")?.hidden === true);
+}
+
+/**
+ * Off the home screen to the design, as a person goes: "Back to …" when something is open, New project when nothing is
+ * (an untouched design has no Back).
+ */
+export async function leaveHome(page, tap = false) {
+  await page.locator('#home-card:not([hidden]), #home-status:not(:empty), #home-items .home-row').first().waitFor({ state: "visible", timeout: 40000 }); // the list is in
+  const to = (await page.isVisible("#home-close")) ? "#home-close" : "#home-new";
+  await (tap ? page.tap(to) : page.click(to));
+  await page.locator("#home").waitFor({ state: "hidden" });
+}
+
+/** Presses Rename or Delete (`act`) in project `id`'s "…" menu on the home screen. */
+export async function homeMenu(page, id, act) {
+  await page.click(`#home-items .home-row[data-id="${id}"] .home-more`);
+  await page.click(`#home-items .home-row[data-id="${id}"] [data-act="${act}"]`);
 }

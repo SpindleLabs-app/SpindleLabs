@@ -24,6 +24,8 @@
 .solid-badge .solid-badge-list strong { color: var(--text); font-weight: 600; }
 .solid-badge .solid-badge-close:not(#none) { position: absolute; top: 6px; right: 6px; width: 28px; height: 28px; padding: 0; background: none; border: 1px solid transparent; border-radius: var(--look-radius-pill); color: var(--text-dim); font-size: 14px; line-height: 1; cursor: pointer; pointer-events: auto; }
 .solid-badge .solid-badge-close:not(#none):hover, .solid-badge .solid-badge-close:not(#none):focus-visible { color: var(--text); background: var(--fill-263142); border-color: var(--line-strong); }
+/* Start here's last word stands where this card does, and says the part is made: a clean check adds nothing to it. */
+.solid-badge[data-state="solid"]:is(#viewport:has(.start-path[data-current="done"]:not([hidden])) > *):not(#none) { display: none; }
 /* Phone width: the view's top holds the floating Browser and Properties
    pills (left, 50 px tall) and the view cube (right, 8 + 96 px), so the
    card sits under the cube across the view (as the start hint does,

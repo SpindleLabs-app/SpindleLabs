@@ -8,7 +8,13 @@
 //   brings the bed back; Design gets its 3D view back as it was.
 // - A bed too small for the part leaves it off in words; an unusable size is refused in words.
 // - Layers (L1c): an engraving on a cut part is not an overlap, is drawn filled with a key, and the files carry it.
-// - At 375 px nothing runs off the side and nothing lies on anything else. Screenshots: e2e/laser-page-1280.png, laser-page-375.png.
+// - With nothing to cut the bed says so once, with a button to DesignLab, and no empty card or dead button stands about.
+// - The panel lies over the view and is about the part picked; at 1280 and 1920 px the fitted bed is clear of both cards,
+//   short or tall, at the same scale, and Save is in sight without scrolling; warnings are rows of their own with Show.
+// - The file type (SVG or DXF) is remembered in this browser and is not in the project.
+// - At 375 px nothing runs off the side and nothing lies on anything else; with either sheet open the whole bed is above it,
+//   and stays there while a part is tapped; Edit on the picked part's bar opens its numbers.
+//   Screenshots: e2e/laser-page-1280.png, laser-page-375.png.
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { preview } from "vite";
@@ -33,6 +39,11 @@ async function check(name, fn) {
 }
 const until = (page, fn, arg, what, timeout = 15000) => page.waitForFunction(fn, arg, { timeout }).catch(() => assert.fail(`${what}: timed out`));
 const words = (page, want) => until(page, (w) => document.querySelector(".laser-page-words")?.textContent?.startsWith(w), want, `the bed saying "${want}"`);
+/** The warnings over Save, a row each: exactly these. */
+const warned = async (page, want) => {
+  await page.waitForFunction((w) => JSON.stringify([...document.querySelectorAll(".laser-page-warnings > li > span")].map((x) => x.textContent)) === w, JSON.stringify(want), { timeout: 15000 }).catch(() => {});
+  assert.deepEqual(await page.$$eval(".laser-page-warnings > li > span", (n) => n.map((x) => x.textContent)), want);
+};
 const listed = (page) => page.$$eval(".laser-page-parts li", (n) => n.map((x) => (x.querySelector("label") ?? x).textContent.trim()));
 
 async function newPage(query = "", width = 1280) {
@@ -88,6 +99,7 @@ async function cameraAtRest(page) {
 }
 
 const save = async (page, which) => {
+  await page.check(`.laser-page input[name=file][value=${which}]`, { force: true }); // the box lies unseen under its own words
   const [dl] = await Promise.all([page.waitForEvent("download"), page.click(`.laser-page button[data-save=${which}]`)]);
   return { name: dl.suggestedFilename(), text: readFileSync(await dl.path(), "utf8") };
 };
@@ -121,7 +133,13 @@ try {
     const corners = [...dxf.text.matchAll(/VERTEX\n8\nCUT\n10\n([^\n]+)\n20\n([^\n]+)\n/g)].map((m) => [Number(m[1]), Number(m[2])]);
     // The sketch's own corner order (the rectangle tool's), each corner once.
     assert.deepEqual([...corners].sort((a, b) => a[0] - b[0] || a[1] - b[1]), [[3, 3], [3, 33], [43, 3], [43, 33]]);
-    assert.match(await page.textContent(".laser-page-words"), /^Saved .+\.dxf: 1 part on the bed\.$/);
+    assert.match(await page.textContent(".laser-page-words"), /^Saved .+\.dxf\.$/);
+    assert.match(await page.textContent(".laser-page-type-says"), /set that layer to fill/, "what the laser program has to be told of a DXF");
+    // One main button. DXF is still chosen when the page is loaded again (with no project: it is this browser's).
+    assert.deepEqual(await page.$$eval(".laser-page .lab-panel-main", (b) => b.map((x) => x.textContent)), ["Save cut file"]);
+    await page.reload();
+    await page.locator(".laser-page input[name=file]").first().waitFor({ state: "attached" });
+    assert.equal(await page.$eval(".laser-page input[name=file]:checked", (i) => i.value), "dxf");
     await context.close();
   });
 
@@ -158,6 +176,10 @@ try {
     assert.ok(apart(bed, await boxOf(page, ".laser-flat-bar")), "the bed clear of the row of buttons");
     assert.deepEqual(await page.$$eval(".laser-flat text.laser-flat-bed-name, .laser-flat text.laser-flat-part-name", (t) => t.map((x) => x.textContent)), ["Bed 400 × 400 mm", "Sketch 1"]);
     assert.ok(apart(await boxOf(page, ".laser-flat text.laser-flat-bed-name"), await boxOf(page, "#browser")), "the bed's name clear of the parts list");
+    // The panel lies over the view (no black strip beside a short one), clear of the bed.
+    const panel = await boxOf(page, "#properties .laser-page");
+    assert.ok(view[2] >= 1280 - 1 && view[2] >= panel[2], `the view ${view} runs under the panel ${panel}`);
+    assert.ok(apart(bed, panel), "the bed clear of the panel");
     assert.deepEqual(await page.$$eval(".laser-flat text.laser-flat-mark", (t) => t.slice(0, 9).map((x) => x.textContent)), ["0", "50", "100", "150", "200", "250", "300", "350", "400"]);
     await page.screenshot({ path: "e2e/laser-page-1280.png" });
 
@@ -210,7 +232,7 @@ try {
     closeTo(await scaleNow(page), scale, 1e-9, "the bed fitted again");
 
     // The window made phone-sized: the untouched view fits the bed again by itself, under the app's Browser and Properties
-    // buttons; the part is still drawn at the bed's scale, without its name (30 px is too narrow for it).
+    // buttons; the part is still drawn at the bed's scale, its name above it (30 px is too narrow for it).
     await page.setViewportSize({ width: 375, height: 800 });
     await until(page, (s) => Number(document.querySelector(".laser-flat").dataset.scale) < s, scale, "the bed fitted to the phone-sized view");
     const small = await scaleNow(page);
@@ -219,7 +241,9 @@ try {
     assert.ok(phoneBed[0] >= 0 && phoneBed[2] <= 375, `the bed ${phoneBed} inside the screen`);
     assert.ok(apart(phoneBed, await boxOf(page, "#panel-toggles")), "the bed clear of the app's buttons");
     closeTo(phonePart[2] - phonePart[0], 40 * small, 2, "the part's width on the phone-sized view");
-    assert.deepEqual(await page.$$eval(".laser-flat text.laser-flat-part-name", (t) => t.map((x) => x.textContent)), []);
+    assert.deepEqual(await page.$$eval(".laser-flat text.laser-flat-part-name", (t) => t.map((x) => x.textContent)), ["Sketch 1"]);
+    const phoneName = await boxOf(page, ".laser-flat text.laser-flat-part-name");
+    assert.ok(phoneName[3] <= phonePart[1] + 2 && phoneName[0] < phonePart[2] && phoneName[2] > phonePart[0], `the name ${phoneName} above its part ${phonePart}`);
     await page.screenshot({ path: "e2e/laser-page-375-part.png" });
     await context.close();
   });
@@ -250,7 +274,23 @@ try {
     await context.close();
   });
 
-  await check("at 375 px nothing runs off the side, the bed is in view under the app's buttons, and nothing lies on anything else", async () => {
+  /** A phone with Sketch 1 on the bed: drawn at desktop width (the sketch tools' own phone checks are elsewhere), then the window is a phone's. */
+  async function phoneWithPart() {
+    const context = await browser.newContext({ viewport: { width: 375, height: 740 }, hasTouch: true, isMobile: true });
+    const page = await context.newPage();
+    await page.addInitScript(() => indexedDB.deleteDatabase("fission"));
+    listenErrors(page, errors);
+    await page.goto(`${url}?laser#design`);
+    await page.setViewportSize({ width: 1280, height: 800 });
+    await sketchRectangle(page);
+    await page.setViewportSize({ width: 375, height: 740 });
+    await toLaser(page);
+    await words(page, "1 part on the bed.");
+    await page.locator(".laser-flat path.laser-flat-part").waitFor();
+    return { context, page };
+  }
+
+  await check("at 375 px with nothing to cut nothing runs off the side, the bed is in view under the app's buttons, and nothing lies on anything else", async () => {
     const { context, page } = await newPage("?laser", 375);
     await page.locator("#start-hint").waitFor();
     await toLaser(page);
@@ -279,26 +319,128 @@ try {
     assert.deepEqual(shown.map((b) => b[0]), ["zoom-out", "zoom-in", "fit"]);
     for (const size of shown) assert.ok(size[1] >= 44 && size[2] >= 44, `a ${size} px button`);
     assert.equal(await boxOf(page, "#view-controls"), null);
-    assert.deepEqual(await page.$$eval(".laser-flat text.laser-flat-note", (t) => t.map((x) => x.textContent)), ["Nothing to cut yet.", "Closed sketches from DesignLab appear here."]);
+    // Said once, with the way on; no parts card, no Save, no line of words in the panel.
+    const start = await boxOf(page, ".laser-flat-start");
+    assert.equal(await page.evaluate(() => (document.body.innerText.match(/nothing to cut/gi) ?? []).length), 1);
+    assert.ok(start[0] >= 0 && start[2] <= 375 && start[1] >= bed[1] && start[3] <= bed[3], `the words ${start} on the bed ${bed}`);
+    assert.equal(await boxOf(page, "#browser-toggle"), null, "no Browser button with no parts to list");
     await page.screenshot({ path: "e2e/laser-page-375.png" });
-    // A sheet opened over the fitted bed fits the bed again in the room left above it (here the bed keeps its size and
-    // moves up to the middle of that room), and closing the sheet puts it back exactly.
     const fitted = await scaleNow(page);
-    await page.click("#browser-toggle");
-    await until(page, () => document.querySelector("#browser-toggle").getAttribute("aria-expanded") === "true", null, "the Browser sheet open");
-    await until(page, (top) => document.querySelector(".laser-flat-bed").getBoundingClientRect().top < top - 1, bed[1], "the bed moved up as the sheet opened");
-    const sheet = await boxOf(page, "#browser");
-    const raised = await boxOf(page, ".laser-flat-bed");
-    assert.ok(raised[3] <= sheet[1] - 12, `the bed ${raised} clear of the sheet ${sheet}`);
-    assert.ok(apart(raised, await boxOf(page, "#panel-toggles")), "and still clear of the app's buttons");
-    closeTo(raised[2] - raised[0], 400 * (await scaleNow(page)), 2, "the bed's width on screen, sheet open");
-    await page.click("#browser-toggle");
-    await until(page, (top) => Math.abs(document.querySelector(".laser-flat-bed").getBoundingClientRect().top - top) < 0.5, bed[1], "the bed back where it was once the sheet is closed");
-    assert.equal(await scaleNow(page), fitted);
+    await page.click("#properties-toggle");
+    await until(page, () => document.querySelector("#properties-toggle").getAttribute("aria-expanded") === "true", null, "the Properties sheet open");
+    await until(page, (s) => { const r = document.querySelector(".laser-flat-bed").getBoundingClientRect(); return r.bottom <= document.querySelector("#properties").getBoundingClientRect().top - 12; }, null, "the bed above the sheet");
+    assert.deepEqual(await page.$$eval("#properties button", (bs) => bs.filter((b) => b.offsetParent !== null).map((b) => b.textContent)), [], "no button that could do nothing");
+    const [lifted, sheet] = [await boxOf(page, ".laser-flat-start"), await boxOf(page, "#properties")];
+    assert.ok(apart(lifted, sheet) && apart(lifted, await boxOf(page, "#panel-toggles")) && apart(lifted, await boxOf(page, "#undo-redo")), `the words ${lifted} clear of the sheet ${sheet}, the buttons and Undo`);
+    await page.click("#properties-toggle");
+    await until(page, (s) => Number(document.querySelector(".laser-flat").dataset.scale) === s, fitted, "the bed back as it was once the sheet is closed");
+    // The button goes to DesignLab.
+    await page.click(".laser-flat-start button");
+    await until(page, () => document.body.dataset.activeWorkspace === "design", null, "DesignLab, by the bed's button");
     await context.close();
   });
 
-  await check("a part is dragged on the bed and lands on whole mm, kept in the project; turned, typed off the bed it is warned about, and Arrange puts it back in the rows", async () => {
+  await check("at 375 px with a part: either sheet opened, the whole bed is above it, clear of Undo and the app's buttons, and back exactly once it is shut; Edit opens the picked part's numbers and the sheet stays while the bed is tapped", async () => {
+    const { context, page } = await phoneWithPart();
+    const at = await scaleNow(page);
+    const rest = await boxOf(page, ".laser-flat-bed");
+    for (const which of ["browser", "properties"]) {
+      await page.tap(`#${which}-toggle`);
+      await until(page, (w) => document.querySelector(`#${w}-toggle`).getAttribute("aria-expanded") === "true", which, `the ${which} sheet open`);
+      await until(page, (top) => Math.abs(document.querySelector(".laser-flat-bed").getBoundingClientRect().top - top) > 1, rest[1], `the bed moved as the ${which} sheet opened`);
+      await page.waitForTimeout(400); // the sheet's fade, and the pair of buttons lifted over it
+      const [sheet, raised, undo] = [await boxOf(page, `#${which}`), await boxOf(page, ".laser-flat-bed"), await boxOf(page, "#undo-redo")];
+      assert.ok(raised[3] <= sheet[1] - 12, `${which}: the bed ${raised} above the sheet ${sheet}`);
+      assert.ok(raised[0] >= 0 && raised[2] <= 375 && raised[1] >= 44, `${which}: the bed ${raised} on the screen`);
+      assert.ok(apart(raised, undo), `${which}: the bed ${raised} clear of Undo and Redo ${undo}`);
+      assert.ok(apart(raised, await boxOf(page, "#panel-toggles")), `${which}: and of the app's buttons`);
+      closeTo(raised[2] - raised[0], 400 * (await scaleNow(page)), 2, `${which}: the bed's width on screen, sheet open`);
+      await page.tap(`#${which}-toggle`);
+      await until(page, (top) => Math.abs(document.querySelector(".laser-flat-bed").getBoundingClientRect().top - top) < 0.5, rest[1], `the bed back where it was once the ${which} sheet is closed`);
+      assert.equal(await scaleNow(page), at);
+    }
+    // A tap on the part: a bar with its name, its size and Edit, clear of the row of buttons and of Undo.
+    const tapPart = async () => {
+      const b = await boxOf(page, ".laser-flat path.laser-flat-part");
+      await page.touchscreen.tap((b[0] + b[2]) / 2, (b[1] + b[3]) / 2);
+    };
+    await tapPart();
+    await page.locator(".laser-flat-picked").waitFor();
+    assert.equal(await page.$eval(".laser-flat-picked p", (p) => p.innerText.replace(/\s+/g, " ").trim()), "Sketch 1 40 × 30 mm");
+    const bar = await boxOf(page, ".laser-flat-picked");
+    for (const other of [".laser-flat-bar", "#undo-redo", ".laser-flat-bed"]) assert.ok(apart(bar, await boxOf(page, other)), `the part's bar ${bar} clear of ${other}`);
+    assert.ok((await boxOf(page, ".laser-flat-picked button")).reduce((h, v, i) => (i === 1 ? h - v : i === 3 ? h + v : h), 0) >= 44, "Edit is a finger tall");
+    await page.tap(".laser-flat-picked button");
+    await until(page, () => document.querySelector("#properties-toggle").getAttribute("aria-expanded") === "true", null, "the Properties sheet, by Edit");
+    assert.equal(await boxOf(page, ".laser-flat-picked"), null, "the bar gone while the numbers show");
+    assert.equal(await page.textContent(".laser-page h2 >> visible=true"), "Sketch 1");
+    // Save is in sight in the sheet without a scroll, and every target is a finger tall.
+    const [sheet, saveBox] = [await boxOf(page, "#properties"), await boxOf(page, ".laser-page button[data-save]")];
+    assert.ok(saveBox[1] > sheet[1] && saveBox[3] <= 740, `Save ${saveBox} in sight in the sheet ${sheet}`);
+    const targets = await page.$$eval("#properties :is(button, select, input, summary)", (es) => es.filter((e) => e.offsetParent !== null).map((e) => [e.textContent || e.name, e.offsetHeight]));
+    assert.ok(targets.length > 6);
+    assert.deepEqual(targets.filter(([, h]) => h < 44), [], "each at least 44 px");
+    // The bare bed tapped above the sheet lets the part go, and the sheet stays (the bed would jump from under the finger).
+    const raised = await boxOf(page, ".laser-flat-bed");
+    await page.touchscreen.tap((raised[0] + raised[2]) / 2, (raised[1] + raised[3]) / 2);
+    await until(page, () => document.querySelector(".laser-flat").dataset.picked === undefined, null, "the part let go");
+    assert.equal(await page.getAttribute("#properties-toggle", "aria-expanded"), "true");
+    assert.deepEqual(await boxOf(page, ".laser-flat-bed"), raised);
+    await tapPart();
+    await until(page, () => document.querySelector("#properties .laser-page h2").textContent === "Sketch 1", null, "the part's numbers again");
+    await context.close();
+  });
+
+  await check("the bed is clear of both cards at 1280 and 1920 px, with a short panel and a tall one, at one scale; each warning is a row over Save with Show, all in sight", async () => {
+    const { context, page } = await newPage("?laser");
+    await sketchRectangle(page);
+    await toLaser(page);
+    await words(page, "1 part on the bed.");
+    for (const [width, height] of [[1280, 800], [1920, 1080]]) {
+      await page.setViewportSize({ width, height });
+      await page.keyboard.press("Escape");
+      await page.click('.laser-flat-bar button[data-view="fit"]');
+      const clear = async (what) => {
+        const [bed, panel, parts] = [await boxOf(page, ".laser-flat-bed"), await boxOf(page, "#properties .laser-page"), await boxOf(page, "#browser")];
+        assert.ok(apart(bed, panel) && apart(bed, parts), `${width}, ${what}: the bed ${bed} clear of ${panel} and ${parts}`);
+        return { scale: await scaleNow(page), tall: panel[3] - panel[1] };
+      };
+      const short = await clear("nothing picked");
+      const box = await boxOf(page, ".laser-flat path.laser-flat-part");
+      await page.mouse.click((box[0] + box[2]) / 2, (box[1] + box[3]) / 2);
+      await until(page, () => document.querySelector("#properties .laser-page h2").textContent === "Sketch 1", null, "the panel about Sketch 1");
+      assert.equal(await page.textContent(".laser-page-bed .fold-says"), "400 × 400 mm, 3 mm gap");
+      await page.fill('.laser-page input[name="x"]', "390");
+      await page.locator('.laser-page input[name="x"]').blur();
+      await warned(page, ["Sketch 1 is off the bed: 30 mm past the right side."]);
+      const tall = await clear("a part picked and a warning");
+      assert.ok(tall.tall > short.tall + 60, `the panel grew: ${short.tall} to ${tall.tall}`);
+      assert.equal(tall.scale, short.scale, "and the bed stayed as it was");
+      // In sight without a scroll: the warning, its Show, the file's type and Save, in that order.
+      const tops = [];
+      for (const part of [".laser-page-warnings li", ".laser-page-type", ".laser-page button[data-save]"]) {
+        const b = await boxOf(page, part);
+        assert.ok(b[1] >= 0 && b[3] <= height, `${part} in sight: ${b}`);
+        assert.equal(await page.evaluate(([x, y, sel]) => document.elementFromPoint(x, y)?.closest(sel) !== null, [(b[0] + b[2]) / 2, (b[1] + b[3]) / 2, part]), true, `${part} under nothing`);
+        tops.push(b[1]);
+      }
+      assert.deepEqual([...tops].sort((a, b) => a - b), tops);
+      assert.notEqual(await page.$eval(".laser-page-warnings li", (e) => getComputedStyle(e).borderLeftWidth), "0px");
+      // Show, with the part let go: picks it, and brings it wholly into sight from under the panel.
+      await page.focus(".laser-flat svg");
+      await page.keyboard.press("Escape");
+      await page.click(".laser-page-warnings button");
+      await until(page, () => document.querySelector(".laser-flat").dataset.picked !== undefined, null, "Show picking the part");
+      const shown = await boxOf(page, ".laser-flat path.laser-flat-part");
+      assert.ok(shown[2] <= width && apart(shown, await boxOf(page, "#properties .laser-page")), `${width}: the part ${shown} in sight`);
+      // Tidied up it is back on the bed, the warning gone.
+      await page.click(".laser-page button[data-rows]");
+      await warned(page, []);
+    }
+    await context.close();
+  });
+
+  await check("a part is dragged on the bed and lands on whole mm, kept in the project; turned, typed off the bed it is warned about, and Tidy up all parts puts it back in the rows", async () => {
     const { context, page } = await newPage("?laser");
     await sketchRectangle(page);
     await toLaser(page);
@@ -321,7 +463,7 @@ try {
     const [x, y] = [Math.round(3 + 80 / scale), Math.round(3 + 60 / scale)];
     await until(page, (d) => document.querySelector(".laser-flat path.laser-flat-part")?.getAttribute("d") === d, pathOf(x, y, 40, 30), `the part drawn at (${x}, ${y})`);
     // The part is picked: its numbers show, under its own name.
-    assert.equal(await page.textContent(".laser-page-part legend"), "Sketch 1");
+    assert.equal(await page.textContent("#properties .laser-page h2"), "Sketch 1");
     assert.deepEqual([await value("x"), await value("y"), await value("angle")], [x, y, 0]);
     const after = await boxOf(page, part);
     closeTo(after[0] - before[0], (x - 3) * scale, 1.5, "moved right on screen");
@@ -347,20 +489,26 @@ try {
     // Typed 20 mm past the right side (30 wide from 390 reaches 420 on a 400 bed): said in words and marked, not moved back.
     await page.fill('.laser-page input[name="x"]', "390");
     await page.locator('.laser-page input[name="x"]').blur();
-    await until(page, () => document.querySelector(".laser-page-words")?.textContent === "1 part on the bed. Sketch 1 is off the bed: 20 mm past the right side.", null, "the off-bed warning in words");
+    await warned(page, ["Sketch 1 is off the bed: 20 mm past the right side."]);
+    assert.equal(await page.textContent(".laser-page-words"), "1 part on the bed.");
     assert.match(await page.$eval(part, (e) => e.getAttribute("class")), /laser-flat-part-warn/);
     const colours = await page.$eval(part, (e) => [getComputedStyle(e).stroke, getComputedStyle(e).strokeDasharray, getComputedStyle(document.documentElement).getPropertyValue("--warn").trim()]);
     assert.notEqual(colours[1], "none", "the warned part is dashed");
     assert.equal(await page.isDisabled(".laser-page button[data-save=svg]"), false); // the file can still be saved: the warning is the person's to act on
+    const off = await save(page, "svg");
+    assert.match(off.text, /d="M420 -36L420 -76L390 -76L390 -36Z"/, "saved where it is, past the bed's side");
+    assert.equal(await page.textContent(".laser-page-words"), `Saved ${off.name}. Check before cutting: Sketch 1 is off the bed: 20 mm past the right side.`);
     // The arrows move it a mm at a time, back onto the bed side.
     await page.focus(".laser-flat svg");
     await page.keyboard.press("ArrowLeft");
     await until(page, () => document.querySelector('.laser-page input[name="x"]')?.value === "389", null, "one mm left");
-    // Arrange in rows: back to the lower-left corner, unturned.
+    // Tidy up all parts, under Laser bed while a part is picked: back to the lower-left corner, unturned.
+    await page.click(".laser-page-bed > summary");
     await page.click(".laser-page button[data-arrange]");
     await until(page, (d) => document.querySelector(".laser-flat path.laser-flat-part")?.getAttribute("d") === d, "M3 -3L43 -3L43 -33L3 -33Z", "the part back in the rows");
     await words(page, "1 part on the bed.");
-    assert.equal(await page.isDisabled(".laser-page button[data-arrange]"), true, "grey, and still in its place: the boxes under it don't move");
+    await warned(page, []);
+    assert.deepEqual(await page.$$eval(".laser-page button:is([data-arrange], [data-rows])", (bs) => bs.map((b) => b.offsetParent !== null)), [false, false], "nothing left to tidy up, so neither button");
     // One Undo brings the hand-made layout back.
     await page.click("#undo");
     await until(page, () => /^M\d+ /.test(document.querySelector(".laser-flat path.laser-flat-part")?.getAttribute("d") ?? "") && document.querySelector(".laser-flat path.laser-flat-part").getAttribute("d") !== "M3 -3L43 -3L43 -33L3 -33Z", null, "Undo bringing the placed part back");
@@ -388,26 +536,31 @@ try {
     const second = '.laser-flat path.laser-flat-part[data-part]:nth-of-type(2)';
     const box = await boxOf(page, second);
     await page.mouse.click((box[0] + box[2]) / 2, (box[1] + box[3]) / 2);
-    await until(page, () => document.querySelector(".laser-page-part legend")?.textContent === "Sketch 2", null, "Sketch 2 picked");
+    await until(page, () => document.querySelector("#properties .laser-page h2")?.textContent === "Sketch 2", null, "Sketch 2 picked");
     const typeX = async (v) => {
       await page.fill('.laser-page input[name="x"]', v);
       await page.locator('.laser-page input[name="x"]').blur();
     };
     await typeX("20");
-    await words(page, "2 parts on the bed. Sketch 1 and Sketch 2 overlap.");
+    await warned(page, ["Sketch 1 and Sketch 2 overlap."]);
     assert.deepEqual(await page.$$eval(".laser-flat path.laser-flat-part", (ps) => ps.map((p) => p.classList.contains("laser-flat-part-warn"))), [true, true]);
     assert.deepEqual(await page.$$eval(".laser-flat path.laser-flat-part title", (ts) => ts.map((t) => t.textContent)), ["Sketch 1, cut, 40 × 30 mm, overlaps Sketch 2", "Sketch 2, cut, 20 × 20 mm, overlaps Sketch 1"]);
     await page.screenshot({ path: "e2e/laser-page-1280-overlap.png" });
     // Layers (L1c): Sketch 2 engraved on Sketch 1 is what an engraving is for: the warning goes, Sketch 2 is drawn filled,
     // the key names both layers, and the files carry them (engrave first).
     await page.selectOption('.laser-page select[data-op] >> nth=1', "engrave");
-    await until(page, () => document.querySelector(".laser-page-words")?.textContent === "2 parts on the bed.", null, "no overlap warning for an engraving on a cut part");
+    await warned(page, []); // no overlap warning for an engraving on a cut part
+    assert.equal(await page.textContent(".laser-page-words"), "2 parts on the bed.");
     assert.deepEqual(await page.$$eval(".laser-flat path.laser-flat-part", (ps) => ps.map((p) => p.getAttribute("class"))), ["laser-flat-part laser-flat-part-cut", "laser-flat-part laser-flat-part-engrave laser-flat-part-picked"]);
     const look = await page.$eval(".laser-flat path.laser-flat-part-engrave", (e) => getComputedStyle(e).fill);
     assert.notEqual(look, "none", "an engraving is drawn filled");
     assert.notEqual(look, await page.$eval(".laser-flat path.laser-flat-part-cut", (e) => getComputedStyle(e).fill), "and not as a cut part is");
     assert.deepEqual(await page.$$eval(".laser-flat text.laser-flat-key", (t) => t.map((x) => x.textContent)), ["Cut", "Engrave"]);
     assert.ok(apart(await boxOf(page, ".laser-flat text.laser-flat-key-engrave"), await boxOf(page, ".laser-flat text.laser-flat-bed-name")), "the key clear of the bed's name");
+    // Each part's swatch in the list is painted as the key is.
+    const paint = (sel) => page.$$eval(sel, (es) => es.map((e) => { const c = getComputedStyle(e); return e instanceof SVGElement ? [c.fill, c.stroke] : [c.backgroundColor, c.borderTopColor]; }));
+    const inKey = { cut: (await paint("rect.laser-flat-part-cut"))[0], engrave: (await paint("rect.laser-flat-part-engrave"))[0] };
+    assert.deepEqual(await paint(".laser-page-parts .laser-page-swatch"), [inKey.cut, inKey.engrave]);
     await page.screenshot({ path: "e2e/laser-page-1280-layers.png" });
     const layered = await save(page, "svg");
     assert.deepEqual([...layered.text.matchAll(/<g id="(\w+)">/g)].map((m) => m[1]), ["engrave", "cut"]);
@@ -420,14 +573,15 @@ try {
     await toLaser(page);
     await until(page, () => document.querySelectorAll(".laser-page select[data-op]")[1]?.value === "engrave", null, "the layer kept");
     await page.selectOption('.laser-page select[data-op] >> nth=1', "cut");
-    await words(page, "2 parts on the bed. Sketch 1 and Sketch 2 overlap.");
+    await warned(page, ["Sketch 1 and Sketch 2 overlap."]);
     // At X = 43 its left side lies on Sketch 1's right side: a shared line and no shared area.
     await typeX("43");
-    await words(page, "2 parts on the bed. Sketch 1 and Sketch 2 touch: their cuts would meet.");
+    await warned(page, ["Sketch 1 and Sketch 2 touch: their cuts would meet."]);
     assert.deepEqual(await page.$$eval(".laser-flat path.laser-flat-part", (ps) => ps.map((p) => p.classList.contains("laser-flat-part-warn"))), [false, false]);
     // Half a mm clear: nothing to say.
     await typeX("43.5");
-    await until(page, () => document.querySelector(".laser-page-words")?.textContent === "2 parts on the bed.", null, "no warning once the parts are apart");
+    await warned(page, []);
+    assert.equal(await page.textContent(".laser-page-words"), "2 parts on the bed.");
     await context.close();
   });
 

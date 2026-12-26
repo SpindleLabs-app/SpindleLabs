@@ -29,7 +29,16 @@ export function shareSwitch(search: string, tab?: Tab, preview = false): { on: b
   return { on: here || remembered || preview, id: here && UUID.test(v) ? v : null };
 }
 
-/** The same, read from this page. */
+/**
+ * Whether the address was meant to name a link but doesn't: long enough to be one, so it was cut or changed on its way
+ * (`?share=1` is only the switch). Such a page says so rather than nothing.
+ */
+export function brokenLink(search: string): boolean {
+  const v = new URLSearchParams(search).get(SHARE_SWITCH) ?? "";
+  return v.length >= 8 && !UUID.test(v);
+}
+
+/** `shareSwitch`, read from this page. */
 export function pageShareSwitch(): { on: boolean; id: string | null } {
   let tab: Tab | undefined;
   try {

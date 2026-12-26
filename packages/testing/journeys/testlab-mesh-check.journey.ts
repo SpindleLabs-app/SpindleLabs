@@ -17,7 +17,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import type { DisplayMesh, ShapeSpec, StressTest } from "@fission/core";
-import { answerProblem, AWAY, awayWords, faceFacts, meshSizeOf, stressAt, meshCheckLines, meshCheckOf, stressMeshSizeOf, meshVerdictWords, SETTLED } from "@fission/simulate";
+import { answerProblem, AWAY, awayWords, faceFacts, meshSizeOf, stressAt, meshCheckLines, meshCheckOf, meshSeenWords, stressMeshSizeOf, meshVerdictWords, SETTLED } from "@fission/simulate";
 import { nodeKernel } from "../src/node-kernel.ts";
 
 const kernel = nodeKernel();
@@ -90,7 +90,7 @@ test("the bar as a cantilever: the biggest stress climbs at the held end, and is
   assert.ok(c.stressChange > 1.5 * SETTLED, `clearly climbing: ${c.stressChange}`);
   assert.ok(c.why.includes("held"), JSON.stringify(c.why));
   assert.ok(!c.why.includes("corner"), "a bar has no inside corner");
-  assert.ok(meshCheckLines(c).some((l) => l.startsWith("It is where the part is held.")));
+  assert.ok(meshSeenWords(c, "run").some((l) => /^The biggest (stress|pull) is where the part is held\. /.test(l)), "said in sight, not behind Details");
   // H4i, away from the held end: more than 2 × Normal's size from it (10 mm at kernel 0.33.93's 5 mm), read at the same
   // spots, the stress settles (0.4% at 0.33.93).
   assert.equal(c.away.distance, AWAY * c.normal.size);
@@ -113,7 +113,7 @@ test("H4g's L held on its foot, pushed sideways so its inside corner opens: the 
   assert.equal(c.stress, "climbs", JSON.stringify(c));
   assert.ok(c.stressChange > 1.5 * SETTLED, `clearly climbing: ${c.stressChange}`);
   assert.deepEqual(c.why, ["corner"]);
-  assert.ok(meshCheckLines(c).some((l) => l.startsWith("It is at a sharp inside corner.")));
+  assert.ok(meshSeenWords(c, "run").some((l) => l.startsWith("The biggest pull is at a sharp inside corner. ")), "said in sight, not behind Details");
 });
 
 test("the same L pushed down z: its corner has the biggest stress, but the safety factor reads the pull at its held foot, so that is where it is said to be", async () => {

@@ -1,0 +1,64 @@
+/* One look for the labs' panels (class "lab-panel" on the section a lab puts in the browser or the properties): the
+   floating card, its headings, rows with the label in one column and the box in the next, notes with a coloured edge, and
+   the buttons kept in sight at the bottom. DesignLab's own is properties-panel.css; the sizes here are the same as its. */
+.lab-panel { --lab-label: 84px; display: flex; flex-direction: column; gap: var(--look-space-2); min-width: 0; font-size: 14px; color: var(--text-body); }
+.lab-panel[hidden], .lab-panel [hidden]:not(#none) { display: none; }
+.lab-panel :is(p, ul, dl) { margin: 0; }
+.lab-panel p { line-height: 1.45; overflow-wrap: anywhere; }
+.lab-panel h2:not(#none) { margin: 0; font-size: 17px; font-weight: 600; line-height: 28px; overflow-wrap: anywhere; }
+.lab-panel h3:not(#none) { margin: 0; font-size: 14px; font-weight: 600; line-height: 20px; }
+.lab-panel button:not(#none) { min-height: var(--look-target); font-size: 14px; }
+/* A row: its label, its box, and a unit after the box when it has one (<span class="lab-panel-unit">). */
+.lab-panel .lab-panel-row { display: grid; grid-template-columns: var(--lab-label) minmax(0, 1fr); align-items: center; gap: var(--look-space-2); min-height: 40px; font-size: 14px; }
+.lab-panel .lab-panel-row:has(> .lab-panel-unit) { grid-template-columns: var(--lab-label) minmax(0, 1fr) 24px; }
+.lab-panel .lab-panel-row :is(input:not([type="checkbox"], [type="radio"]), select) { box-sizing: border-box; width: 100%; min-width: 0; min-height: var(--look-target); }
+.lab-panel .lab-panel-unit { color: var(--text-dim); }
+/* A tick with a line under it that says what it does, for a finger as much as for a mouse. */
+.lab-panel .lab-panel-tick { display: grid; grid-template-columns: 18px minmax(0, 1fr); align-items: start; gap: 2px var(--look-space-2); padding: var(--look-space-1) 0; cursor: pointer; }
+.lab-panel .lab-panel-tick > :not(input) { grid-column: 2; }
+.lab-panel .lab-panel-tick > input { grid-row: 1; }
+.lab-panel .lab-panel-says { font-size: 13px; line-height: 1.45; color: var(--text-dim); }
+/* Something to know before going on: amber for a warning, red for a thing that can't be done. Never folded away. */
+.lab-panel :is(.lab-panel-warn, .lab-panel-bad) { padding: var(--look-space-1) var(--look-space-2); border-left: 3px solid var(--warn); font-size: 13px; }
+.lab-panel .lab-panel-bad { border-left-color: var(--danger); color: var(--danger); }
+/* A box of its own on the panel: a result, or the thing picked. */
+.lab-panel .lab-panel-card { display: flex; flex-direction: column; gap: var(--look-space-2); padding: var(--look-space-3); border: 1px solid var(--look-edge); border-radius: var(--look-radius-m); background: var(--look-field); }
+.lab-panel hr { width: 100%; margin: var(--look-space-1) 0; border: 0; border-top: 1px solid var(--line); }
+/* The one main button of a panel, and the row it shares. */
+.lab-panel .lab-panel-main:not(#none):not(:disabled) { background: var(--look-primary-fill); border-color: transparent; color: var(--look-on-accent); box-shadow: var(--look-primary-glow); }
+.lab-panel .lab-panel-main:not(#none) { min-height: var(--look-target-touch); font-weight: 600; }
+.lab-panel .lab-panel-buttons { display: flex; flex-wrap: wrap; gap: var(--look-space-2); }
+.lab-panel .lab-panel-buttons > button { flex: 1 1 auto; }
+/* What the panel is for, kept in sight at its bottom while the choices above scroll under it. */
+.lab-panel .lab-panel-actions { position: sticky; bottom: 0; z-index: 1; display: flex; flex-direction: column; gap: var(--look-space-2); margin: auto -16px 0; padding: var(--look-space-3) 16px 16px; border-top: 1px solid var(--line); background: var(--surface); }
+.lab-panel .lab-panel-actions > button { width: 100%; }
+/* Tabbed to, a control scrolls clear of that bar, never under it. */
+.lab-panel:has(> .lab-panel-actions:not([hidden])) :is(input, select, button, summary):not(.lab-panel-actions *) { scroll-margin-bottom: 200px; }
+.lab-panel:has(> .lab-panel-actions:not([hidden])) { padding-bottom: 0; }
+/* Nothing to work on yet: one line of what is missing, one of what to do, and the button that goes there. */
+.lab-panel .lab-panel-empty { display: flex; flex-direction: column; align-items: stretch; gap: var(--look-space-2); }
+.lab-panel .lab-panel-empty strong { font-size: 15px; font-weight: 600; }
+/* The things a lab lists on the left: plain rows, lit under the mouse when a press does something. */
+.lab-panel .lab-panel-list { display: flex; flex-direction: column; gap: 2px; padding: 0; list-style: none; }
+.lab-panel .lab-panel-list > li { min-width: 0; padding: var(--look-space-1) var(--look-space-2); border: 1px solid transparent; border-radius: var(--look-radius-s); overflow-wrap: anywhere; }
+
+@media (max-width: 640px), ((pointer: coarse) and (max-width: 1199px)) {
+  .lab-panel button:not(#none), .lab-panel .lab-panel-row :is(input:not([type="checkbox"], [type="radio"]), select) { min-height: var(--look-target-touch); }
+  .lab-panel .lab-panel-tick { padding: var(--look-space-3) 0; }
+  /* Its row is what is 44 px tall: phone-sheet.css's height for a box to type in would stretch the tick. */
+  .lab-panel:not(#none) .lab-panel-tick > input:not(#none) { width: 20px; height: 20px; min-height: 0; margin: 0; }
+  .lab-panel .lab-panel-tick { grid-template-columns: 20px minmax(0, 1fr); }
+  .lab-panel .lab-panel-list > li { padding-block: var(--look-space-2); }
+}
+/* A phone's sheet has its own padding at the bottom, which the buttons sit over. */
+@media (max-width: 640px) { .lab-panel .lab-panel-actions { bottom: -16px; margin-bottom: -16px; } }
+
+/* On a wide screen: the rounded card DesignLab's panels are, full height at most, scrolling inside itself. theme.css
+   makes the room round it. "data-tall" keeps the card as tall as the view, "data-over-view" lays it over the view. */
+@media (min-width: 641px) {
+  .lab-panel:is(#workspace:not([data-split="on"]) #properties > .lab-panel) { align-self: flex-start; box-sizing: border-box; width: 100%; max-height: 100%; overflow-y: auto; overscroll-behavior: contain; padding: var(--look-space-3) 16px 16px; background: var(--look-float); border: 1px solid var(--look-edge); border-radius: var(--look-radius-l); box-shadow: var(--look-top-light), var(--look-shadow-2); scrollbar-width: thin; scrollbar-color: transparent transparent; }
+  .lab-panel:is(#workspace:not([data-split="on"]) #properties > .lab-panel):has(> .lab-panel-actions:not([hidden])) { padding-bottom: 0; }
+  .lab-panel:is(#workspace:not([data-split="on"]) #properties > .lab-panel)[data-tall] { min-height: 100%; }
+  .lab-panel:is(#workspace:not([data-split="on"]) #properties > .lab-panel):is(:hover, :focus-within) { scrollbar-color: var(--line-4a515c) transparent; }
+  .lab-panel:is(#workspace:not([data-split="on"]) #browser > .lab-panel) { padding: var(--look-space-1) var(--look-space-2); }
+}

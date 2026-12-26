@@ -3,6 +3,8 @@
 // requests are the shell's (apps/fission src/share.ts through @fission/account likes.ts); this is the row and its words.
 // Styles: styles/like.css. Used by the shared view (share.ts), and later by library entries.
 
+import { dialogButtonLook } from "./dialog-shell.ts";
+
 /** What the row shows. `mine` is null when nobody is signed in (the count shows; pressing says to sign in). */
 export interface LikeState {
   readonly count: number;
@@ -35,6 +37,7 @@ export function likeRow(doc: Document, id: string, parts: LikeParts): LikeRow {
   button.type = "button";
   button.id = `${id}-like`;
   button.className = "like-button";
+  dialogButtonLook(button, "plain");
   const heart = doc.createElement("span");
   heart.className = "like-heart";
   heart.setAttribute("aria-hidden", "true");

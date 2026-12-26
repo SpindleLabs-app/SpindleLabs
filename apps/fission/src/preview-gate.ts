@@ -7,10 +7,10 @@
 //   - the owner can change it, turn it off or take everyone it let in off again from the account dialog's
 //     Preview password button.
 // The service decides everything (supabase 20261202120000_preview_password.sql): the hash, the limits on guessing and
-// who is in. Nothing typed is kept in the browser. Styles: styles/preview-gate.css (the dialog wears the account
-// dialog's look, `.account`, too).
+// who is in. Nothing typed is kept in the browser. Styles: styles/preview-gate.css (on the shared frame, near the top so a
+// phone's keyboard doesn't cover it; its words wear the account pop-up's looks, `.account`, too).
 
-import { closeOnBackdrop } from "@fission/ui";
+import { dialogButton, type DialogButtonLook, dialogShell } from "@fission/ui";
 import { type AccessAnswer, type AuthClient, type DataResult, FAILURE_WORDS, passwordProblem, PREVIEW_WORDS, type PreviewApi, previewApi } from "@fission/account";
 import "./styles/preview-gate.css";
 
@@ -57,39 +57,33 @@ export function previewGate(client: Pick<AuthClient, "asPerson" | "asAnyone">, h
     if (text !== undefined) e.textContent = text;
     return e;
   };
-  const button = (text: string, className = "account-action") => {
-    const b = el("button", className, text);
-    b.type = "button";
+  const button = (text: string, className: string, look: DialogButtonLook = "plain") => {
+    const b = dialogButton(doc, text, look);
+    b.classList.add(className);
     return b;
   };
-  const dialog = el("dialog", "account preview-gate");
-  dialog.id = "preview-gate";
-  dialog.setAttribute("aria-labelledby", "preview-gate-title");
-  doc.body.append(dialog);
-  closeOnBackdrop(dialog, () => dialog.close());
+  const shell = dialogShell(doc, { id: "preview-gate", title: GATE_WORDS.askTitle, className: "account preview-gate", size: "typed-question" });
+  const dialog = shell.dialog;
+  shell.close.classList.add("account-close");
   let last: AccessAnswer | null = null;
 
   const failed = (r: Exclude<DataResult<unknown>, { kind: "ok" }>) => (r.kind === "signed-out" ? "You're signed out. Sign in again to do that." : FAILURE_WORDS[r.reason]);
 
   function frame(title: string, about: string): { body: HTMLElement; say: (words: string, good?: boolean) => void } {
-    const header = el("header", "account-head");
-    const h2 = el("h2", undefined, title);
-    h2.id = "preview-gate-title";
-    const close = button("Close", "account-close");
-    close.addEventListener("click", () => dialog.close());
-    header.append(h2, close);
-    const body = el("div", "account-body preview-gate-body");
+    shell.title.textContent = title;
+    const body = shell.body;
     const note = el("p", "account-note preview-gate-note");
     note.setAttribute("role", "status");
     note.hidden = true;
-    body.append(el("p", "preview-gate-about", about), note);
-    dialog.replaceChildren(header, body);
+    body.replaceChildren(el("p", "preview-gate-about", about), note);
+    shell.foot.replaceChildren();
     return {
       body,
       say(words, good = false) {
         note.textContent = words;
         note.hidden = false;
         note.classList.toggle("preview-gate-good", good);
+        body.scrollTop = 0;
       },
     };
   }
@@ -126,10 +120,13 @@ export function previewGate(client: Pick<AuthClient, "asPerson" | "asAnyone">, h
   function setForm(body: HTMLElement, say: (w: string, good?: boolean) => void, onSaved: () => void): void {
     const one = field("preview-gate-new", true);
     const two = field("preview-gate-again", true);
-    const save = button("Save password", "account-action preview-gate-save");
+    const save = button("Save password", "preview-gate-save", "main");
     const form = el("form", "preview-gate-form");
-    form.append(row(one, "New password"), row(two, "The same again"), save);
+    form.id = "preview-gate-form";
+    form.append(row(one, "New password"), row(two, "The same again"));
     save.type = "submit";
+    save.setAttribute("form", form.id);
+    shell.foot.append(save);
     form.addEventListener("submit", (e) => {
       e.preventDefault();
       const problem = passwordProblem(one.value);
@@ -150,16 +147,15 @@ export function previewGate(client: Pick<AuthClient, "asPerson" | "asAnyone">, h
   function showSet(): void {
     const { body, say } = frame(GATE_WORDS.setTitle, GATE_WORDS.setAbout);
     setForm(body, say, () => {});
-    if (!dialog.open) dialog.showModal();
-    (dialog.querySelector("#preview-gate-new") as HTMLInputElement | null)?.focus();
+    shell.show(dialog.querySelector<HTMLInputElement>("#preview-gate-new"));
   }
 
   function showAsk(): void {
     const { body, say } = frame(GATE_WORDS.askTitle, GATE_WORDS.askAbout);
     const input = field("preview-gate-password", false);
-    const go = button("Unlock", "account-action preview-gate-enter");
+    const go = button("Unlock", "preview-gate-enter", "main");
     go.type = "submit";
-    const later = button("Not now", "account-action preview-gate-later");
+    const later = button("Not now", "preview-gate-later");
     later.addEventListener("click", () => {
       try {
         hooks.tab?.setItem(PREVIEW_ASKED_KEY, "yes");
@@ -169,9 +165,10 @@ export function previewGate(client: Pick<AuthClient, "asPerson" | "asAnyone">, h
       dialog.close();
     });
     const form = el("form", "preview-gate-form");
-    const buttons = el("div", "preview-gate-buttons");
-    buttons.append(go, later);
-    form.append(row(input, "Password"), buttons);
+    form.id = "preview-gate-form";
+    go.setAttribute("form", form.id);
+    shell.foot.append(later, go);
+    form.append(row(input, "Password"));
     form.addEventListener("submit", (e) => {
       e.preventDefault();
       void busy(() => api.enter(input.value)).then((r) => {
@@ -188,14 +185,13 @@ export function previewGate(client: Pick<AuthClient, "asPerson" | "asAnyone">, h
       });
     });
     body.append(form);
-    if (!dialog.open) dialog.showModal();
-    input.focus();
+    shell.show(input);
   }
 
   function showOwner(): void {
     const { body, say } = frame(GATE_WORDS.ownerTitle, GATE_WORDS.ownerAbout);
     setForm(body, say, () => {});
-    const off = button("Turn the password off", "account-action preview-gate-off");
+    const off = button("Turn the password off", "preview-gate-off");
     off.addEventListener("click", () => {
       void busy(() => api.set(null)).then((r) => {
         if (r.kind !== "ok") return say(`That didn't work. ${failed(r)}`);
@@ -206,7 +202,7 @@ export function previewGate(client: Pick<AuthClient, "asPerson" | "asAnyone">, h
         say(PREVIEW_WORDS[r.value as keyof typeof PREVIEW_WORDS] ?? "That didn't work.");
       });
     });
-    const guests = button("Remove everyone it let in", "account-action account-danger preview-gate-remove");
+    const guests = button("Remove everyone it let in", "preview-gate-remove");
     guests.addEventListener("click", () => {
       void busy(() => api.removeGuests()).then((r) => {
         if (r.kind !== "ok") return say(`That didn't work. ${failed(r)}`);
@@ -217,7 +213,7 @@ export function previewGate(client: Pick<AuthClient, "asPerson" | "asAnyone">, h
     const more = el("div", "preview-gate-buttons");
     more.append(off, guests);
     body.append(more);
-    if (!dialog.open) dialog.showModal();
+    shell.show();
   }
 
   return {

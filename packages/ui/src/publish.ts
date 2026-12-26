@@ -5,16 +5,16 @@
 // words. Built on the sharing dialogs' card and look (share.ts, styles/share.css); its own bits in styles/publish.css.
 // Every word about terms here is a PLACEHOLDER until a lawyer has checked it.
 
+import { dialogButton } from "./dialog-shell.ts";
 import { savedWhen } from "./project-list.ts";
-import type { Dialog } from "./share.ts";
-import { shareCard } from "./share.ts";
+import { askInRow } from "./row-question.ts";
+import { asDialog, type Dialog, shareCard } from "./share.ts";
 
 export const PUBLISH_TITLE = "Publish to the library";
 export const PUBLISH_NOTE = "Publishing puts a copy of this design, as it is now, in the public library. Anyone can find it without an account, and anyone signed in can download their own copy. Your display name is shown with it, never your account or email. Later changes you make are not in it. You can take it down at any time.";
 /** PLACEHOLDER words until a lawyer has checked the library's terms. */
 export const PUBLISH_TERMS_PLACEHOLDER = "Placeholder terms, not yet checked by a lawyer: only publish designs that are yours or that you may share under the licence you pick. Designs can be reported and taken down.";
-export const SIGN_IN_TO_PUBLISH = "Sign in to publish a design to the library. Browsing it doesn't need an account.";
-export const PUBLISHED_WORDS = "Published. It's in the library now, under the licence you picked. My library (under your account) lists it, with Take down.";
+export const PUBLISHED_WORDS = "Published. It's in the library now.";
 export const TAGS_HINT = "Up to 8, separated by commas or spaces: lowercase letters, digits and dashes.";
 
 export const MY_LIBRARY_TITLE = "My library";
@@ -49,6 +49,8 @@ export interface PublishParts {
   problem(form: PublishForm): string | null;
   /** Publishes the open design with the form; throws the words to say when it can't. */
   publish(form: PublishForm): Promise<void>;
+  /** Shows the person's published designs (My library), the new one at the top; no See it without it. */
+  see?(): void;
 }
 
 /** The tags as typed ("Desk, cable  clip") as the library keeps them: lowercase, split on commas and spaces, no blanks. */
@@ -60,19 +62,16 @@ export function tagsFrom(typed: string): string[] {
 }
 
 const message = (e: unknown) => (e instanceof Error ? e.message : String(e));
-const capital = (s: string) => s.replace(/^./, (ch) => ch.toUpperCase());
 
-/** The Publish dialog (id `publish`). */
+/** The Publish dialog (id `publish`): the form, then only that it is published, with See it. */
 export function publishDialog(doc: Document, parts: PublishParts): Dialog {
-  const c = shareCard(doc, "publish", PUBLISH_TITLE);
-  c.dialog.classList.add("publish");
-  const { el } = c;
+  const c = shareCard(doc, "publish", PUBLISH_TITLE, { className: "publish" });
+  const { el, say } = c;
   const label = (forId: string, words: string) => {
-    const l = el("label", { className: "publish-label", textContent: words });
+    const l = el("label", { className: "share-label", textContent: words });
     l.htmlFor = forId;
     return l;
   };
-  const note = el("p", { className: "share-note", textContent: PUBLISH_NOTE });
   const picture = el("img", { id: "publish-picture", className: "share-picture", alt: "" });
   Object.assign(picture, { width: 192, height: 128 });
   const title = el("input", { type: "text", id: "publish-name", className: "share-field", autocomplete: "off" });
@@ -81,73 +80,88 @@ export function publishDialog(doc: Document, parts: PublishParts): Dialog {
   licence.append(...parts.licences.map((l) => Object.assign(el("option"), { value: l.id, textContent: l.name })));
   const says = el("p", { id: "publish-licence-says", className: "share-note" });
   const tags = el("input", { type: "text", id: "publish-tags", className: "share-field", autocomplete: "off", placeholder: "desk, clip" });
-  const hint = el("p", { className: "share-note", textContent: TAGS_HINT });
-  const problem = el("p", { id: "publish-problem", className: "share-status bad" });
-  const terms = el("p", { className: "share-note share-terms", id: "publish-terms", textContent: PUBLISH_TERMS_PLACEHOLDER });
-  const go = el("button", { type: "button", id: "publish-go", className: "share-button share-primary", textContent: "Publish" });
-  const status = el("p", { id: "publish-status", className: "share-status" });
-  status.setAttribute("role", "status");
   const form = el("div", { id: "publish-form", className: "publish-form" });
-  form.append(picture, label("publish-name", "Title"), title, label("publish-description", "Description"), description, label("publish-licence", "Licence"), licence, says, label("publish-tags", "Tags"), tags, hint, problem, terms, go);
-  c.body.append(note, form, status);
+  form.append(
+    el("p", { className: "share-note", textContent: PUBLISH_NOTE }),
+    picture,
+    label("publish-name", "Title"),
+    title,
+    label("publish-description", "Description"),
+    description,
+    label("publish-licence", "Licence"),
+    licence,
+    says,
+    label("publish-tags", "Tags"),
+    tags,
+    el("p", { className: "share-note", textContent: TAGS_HINT }),
+    el("p", { className: "share-note share-terms", id: "publish-terms", textContent: PUBLISH_TERMS_PLACEHOLDER }),
+  );
+  c.body.append(form);
+  const problem = el("p", { id: "publish-problem", className: "share-status bad" });
+  const cancel = dialogButton(doc, "Cancel", "plain", "publish-cancel");
+  const go = dialogButton(doc, "Publish", "main", "publish-go");
+  const see = dialogButton(doc, "See it", "main", "publish-see");
+  see.title = "Open My library, where you can take it down again";
+  c.foot.append(problem, c.status, cancel, go, see);
 
   let shot: string | null = null;
   let busy = false;
   const read = (): PublishForm => ({ title: title.value, description: description.value, licence: licence.value, tags: tagsFrom(tags.value), picture: shot });
-  const say = (words: string, bad = false) => {
-    status.textContent = words;
-    status.classList.toggle("bad", bad);
-  };
-  /** The licence's sentence, and the first thing wrong (Publish is off while there is one). */
+  /** The licence's sentence, and the first thing wrong (Publish is off while there is one, and it says so beside it). */
   const check = () => {
     says.textContent = parts.licences.find((l) => l.id === licence.value)?.says ?? "";
     const wrong = parts.problem(read());
     problem.textContent = wrong ?? "";
     go.disabled = wrong !== null || busy;
   };
-  for (const field of [title, description, tags]) field.addEventListener("input", check);
+  /** The form, or (published) only the words and what to do next. */
+  const show = (published: boolean) => {
+    form.hidden = published;
+    problem.hidden = cancel.hidden = go.hidden = published;
+    see.hidden = !published || !parts.see;
+    c.status.classList.toggle("publish-said", published);
+    if (published) c.body.append(c.status);
+    else c.foot.insertBefore(c.status, cancel);
+  };
+  for (const field of [title, description, tags]) field.addEventListener("input", () => (say(""), check()));
   licence.addEventListener("change", check);
-  go.addEventListener("click", async () => {
-    if (busy || parts.problem(read()) !== null) return;
+  cancel.addEventListener("click", () => c.finish());
+  see.addEventListener("click", () => {
+    c.finish();
+    parts.see?.();
+  });
+  go.addEventListener("click", () => {
+    if (parts.problem(read()) !== null) return;
     busy = true;
-    go.disabled = true;
-    c.dialog.setAttribute("aria-busy", "true");
-    say("Publishing…");
-    try {
-      await parts.publish(read());
-      form.hidden = true;
-      say(PUBLISHED_WORDS);
-    } catch (e) {
-      say(capital(message(e)), true);
-    } finally {
-      busy = false;
-      c.dialog.removeAttribute("aria-busy");
-      check();
-    }
+    check();
+    void c
+      .run(async () => {
+        say("Publishing…");
+        await parts.publish(read());
+        show(true);
+        say(PUBLISHED_WORDS);
+        (see.hidden ? c.close : see).focus();
+      })
+      .finally(() => {
+        busy = false;
+        check();
+      });
   });
 
-  return {
-    async show() {
-      shot = parts.picture();
-      picture.hidden = shot === null;
-      if (shot) picture.src = shot;
-      else picture.removeAttribute("src");
-      title.value = parts.name().trim().slice(0, 100);
-      description.value = "";
-      tags.value = "";
-      licence.value = parts.licences[0]?.id ?? "";
-      form.hidden = false;
-      say("");
-      check();
-      c.open();
-      title.focus();
-    },
-    close: c.finish,
-    get open() {
-      return c.dialog.open;
-    },
-    element: c.dialog,
-  };
+  return asDialog(c, async () => {
+    shot = parts.picture();
+    picture.hidden = shot === null;
+    if (shot) picture.src = shot;
+    else picture.removeAttribute("src");
+    title.value = parts.name().trim().slice(0, 100);
+    description.value = "";
+    tags.value = "";
+    licence.value = parts.licences[0]?.id ?? "";
+    show(false);
+    say("");
+    check();
+    c.show(title);
+  });
 }
 
 /** One of the person's published designs, as My library shows it. */
@@ -179,20 +193,12 @@ export function rowWhen(row: LibraryRow, now: Date): string {
 
 /** The My library dialog (id `my-library`). */
 export function myLibraryDialog(doc: Document, parts: MyLibraryParts): Dialog {
-  const c = shareCard(doc, "my-library", MY_LIBRARY_TITLE);
-  c.dialog.classList.add("publish");
-  const { el } = c;
+  const c = shareCard(doc, "my-library", MY_LIBRARY_TITLE, { className: "publish" });
+  const { el, say } = c;
   const note = el("p", { className: "share-note", textContent: MY_LIBRARY_NOTE });
-  const status = el("p", { id: "my-library-status", className: "share-status" });
-  status.setAttribute("role", "status");
   const items = el("ul", { id: "my-library-items", className: "share-items" });
-  c.body.append(note, status, items);
-  let busy = false;
+  c.body.append(note, items, c.status);
   let filling = 0;
-  const say = (words: string, bad = false) => {
-    status.textContent = words;
-    status.classList.toggle("bad", bad);
-  };
 
   async function fill(): Promise<void> {
     const ticket = ++filling;
@@ -205,62 +211,47 @@ export function myLibraryDialog(doc: Document, parts: MyLibraryParts): Dialog {
     }
     if (ticket !== filling) return;
     items.replaceChildren(...rows.map(rowFor));
-    if (!status.classList.contains("bad")) say(rows.length === 0 ? NO_ENTRIES : "");
+    note.hidden = rows.length === 0; // then the one sentence says how to get a first one
+    if (c.status.textContent === "" && rows.length === 0) say(NO_ENTRIES);
   }
 
   function rowFor(row: LibraryRow): HTMLLIElement {
     const li = el("li", { className: "share-item" });
     li.dataset.id = row.id;
-    if (row.picture) li.append(Object.assign(el("img", { className: "publish-thumb", src: row.picture, alt: "" }), { width: 48, height: 32 }));
+    if (row.picture) li.append(Object.assign(el("img", { className: "publish-thumb", src: row.picture, alt: "" }), { width: 72, height: 48 }));
     const words = el("div", { className: "share-item-words" });
     words.append(el("span", { className: "share-item-name", textContent: row.title }), el("span", { className: "share-item-when", textContent: rowWhen(row, (parts.now ?? (() => new Date()))()) }));
     const actions = el("div", { className: "share-item-actions" });
-    const plain = () => {
-      const down = el("button", { type: "button", className: "share-button publish-take-down", textContent: "Take down", title: `Take “${row.title}” out of the library (asks first)` });
-      down.addEventListener("click", asking);
-      actions.replaceChildren(down);
-    };
-    const asking = () => {
-      const q = el("span", { className: "share-item-question", textContent: takeDownQuestion(row.title) });
-      const keep = el("button", { type: "button", className: "share-button publish-keep", textContent: "Keep it" });
-      const sure = el("button", { type: "button", className: "share-button share-item-off-sure publish-take-down-sure", textContent: "Take down" });
-      keep.addEventListener("click", () => (plain(), actions.querySelector<HTMLButtonElement>(".publish-take-down")?.focus()));
-      sure.addEventListener("click", () => void act(() => parts.takeDown(row.id)));
-      actions.replaceChildren(q, keep, sure);
-      keep.focus();
-    };
-    plain();
+    const down = dialogButton(doc, "Take down");
+    down.classList.add("publish-take-down");
+    down.title = `Take “${row.title}” out of the library (asks first)`;
+    down.addEventListener("click", () =>
+      askInRow(li, down, {
+        words: takeDownQuestion(row.title),
+        no: "Keep it",
+        yes: "Take down",
+        wordsClass: "share-item-question",
+        noClass: "publish-keep",
+        yesClass: "publish-take-down-sure",
+        sure: () =>
+          void c.run(async () => {
+            try {
+              await parts.takeDown(row.id);
+            } finally {
+              await fill();
+            }
+          }),
+      }),
+    );
+    actions.append(down);
     li.append(words, actions);
     return li;
   }
 
-  async function act(run: () => Promise<void>) {
-    if (busy) return;
-    busy = true;
-    c.dialog.setAttribute("aria-busy", "true");
+  return asDialog(c, async () => {
     say("");
-    try {
-      await run();
-    } catch (e) {
-      say(capital(message(e)), true);
-    } finally {
-      busy = false;
-      c.dialog.removeAttribute("aria-busy");
-    }
+    items.replaceChildren();
+    c.show();
     await fill();
-  }
-
-  return {
-    async show() {
-      say("");
-      items.replaceChildren();
-      c.open();
-      await fill();
-    },
-    close: c.finish,
-    get open() {
-      return c.dialog.open;
-    },
-    element: c.dialog,
-  };
+  });
 }

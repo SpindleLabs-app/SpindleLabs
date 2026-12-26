@@ -75,8 +75,9 @@ export interface ProviderInfo {
   title: string;
   /** True when requests leave the user's machine. */
   remote: boolean;
+  /** What it is and where the user's words go: read before it is turned on. */
   description: string;
-  /** Shown before the user enables it. */
+  /** More to know, for the panel's More options. */
   notes: string[];
 }
 
@@ -85,7 +86,7 @@ export const PROVIDERS: readonly ProviderInfo[] = [
     kind: "in-browser",
     title: "In your browser",
     remote: false,
-    description: "A small open model running on your graphics card through WebGPU. The default local option: nothing leaves your machine.",
+    description: "A small AI model runs on this computer, inside this browser. Nothing you ask leaves this computer. The model is downloaded once, and you see its size first.",
     notes: [
       "The model is downloaded once, and its size is shown before the download starts.",
       "Needs a reasonably capable graphics card. If yours is too weak, SpindleLabs suggests Ollama or an API key instead of failing.",
@@ -95,7 +96,7 @@ export const PROVIDERS: readonly ProviderInfo[] = [
     kind: "ollama",
     title: "Ollama on your computer",
     remote: false,
-    description: "Connects to Ollama running on your own computer. Nothing leaves your machine.",
+    description: "Uses Ollama, a program you run on this computer. Nothing you ask leaves this computer.",
     notes: [
       "Install Ollama and pull a model, e.g. `ollama pull llama3.2`.",
       "Browsers may only talk to Ollama if it allows this page: start it with OLLAMA_ORIGINS set to this site's address (for example OLLAMA_ORIGINS=https://spindlelabs.app), then restart Ollama.",
@@ -106,8 +107,9 @@ export const PROVIDERS: readonly ProviderInfo[] = [
     kind: "api-key",
     title: "Your own API key",
     remote: true,
-    description: "Uses a hosted model (Anthropic, OpenAI or another provider) with an API key you paste in. You pay the provider for your own usage.",
+    description: "What you ask, with a short summary of your project (its steps, names, sizes and recent errors, not the shapes), goes to the company your key is from. You pay them for what you use. You see the first request in full before it is sent.",
     notes: [
+      "An API key is a long password that a company such as Anthropic or OpenAI gives you, so other programs can use its AI.",
       "Consumer chat subscriptions can't be used here: the providers only allow programs to connect with an API key.",
       "Your key is stored only in this browser and sent only to the provider it belongs to.",
       "Before the first request, SpindleLabs shows exactly what will be sent.",
@@ -117,7 +119,7 @@ export const PROVIDERS: readonly ProviderInfo[] = [
     kind: "browser-built-in",
     title: "Your browser's built-in AI",
     remote: false,
-    description: "If your browser has a model built in, SpindleLabs can use it. Offered only when the browser reports one.",
+    description: "Uses the AI that comes with this browser. Nothing you ask leaves this computer.",
     notes: ["Availability depends on your browser and its version."],
   },
 ];

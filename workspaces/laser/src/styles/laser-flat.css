@@ -23,10 +23,11 @@
 .laser-flat .laser-flat-marks .laser-flat-swatch { pointer-events: none; }
 
 /* The words: small, with an edge in the colour behind them so they read over lines. They never take a press. */
-.laser-flat .laser-flat-marks text { font-size: 11px; fill: var(--text-dim); stroke: var(--page); stroke-width: 3px; stroke-linejoin: round; paint-order: stroke; pointer-events: none; font-variant-numeric: tabular-nums; }
-.laser-flat .laser-flat-marks .laser-flat-bed-name { font-size: 12px; font-weight: 600; fill: var(--text-body); }
+.laser-flat .laser-flat-marks text { font-size: 13px; fill: var(--text-dim); stroke: var(--page); stroke-width: 3px; stroke-linejoin: round; paint-order: stroke; pointer-events: none; font-variant-numeric: tabular-nums; }
+.laser-flat .laser-flat-marks .laser-flat-bed-name { font-weight: 600; fill: var(--text-body); }
+.laser-flat .laser-flat-marks .laser-flat-mark { font-size: 12px; }
 .laser-flat .laser-flat-marks .laser-flat-part-name { fill: var(--text-body); stroke: var(--surface-raised); }
-.laser-flat .laser-flat-marks .laser-flat-note { font-size: 13px; fill: var(--text-dim); stroke: var(--surface-raised); }
+.laser-flat .laser-flat-marks .laser-flat-note { font-size: 14px; fill: var(--text-dim); stroke: var(--surface-raised); }
 
 /* Parts moved by hand (L1b). A part takes the press (a mouse drags it); the picked one has a heavier edge; one that
    reaches past the bed is edged in the warning colour, dashed, so it also reads without colour. */
@@ -35,4 +36,26 @@
 .laser-flat .laser-flat-part-picked { stroke-width: 3px; cursor: move; }
 .laser-flat .laser-flat-part-warn { stroke: var(--warn); stroke-dasharray: 6 4; }
 .laser-flat[data-moving] .laser-flat-sheet, .laser-flat[data-moving] .laser-flat-part { cursor: grabbing; }
-.laser-flat .laser-flat-turn[hidden] { display: none; }
+.laser-flat :is(.laser-flat-turn, .laser-flat-picked, .laser-flat-start, .laser-flat-picked-warn)[hidden] { display: none; }
+/* Show, or a name pressed in the parts list: the part lights up for a moment. */
+.laser-flat .laser-flat-part-shown { animation: laser-flat-shown 0.5s ease-in-out 2; }
+@keyframes laser-flat-shown { 50% { stroke-width: 9px; } }
+@media (prefers-reduced-motion: reduce) { .laser-flat .laser-flat-part-shown { animation: none; } }
+
+/* Nothing to cut yet: the words and the way on, in the middle of the bed (flat-view.ts places it). */
+.laser-flat .laser-flat-start { position: absolute; transform: translate(-50%, -50%); box-sizing: border-box; width: max-content; max-width: min(300px, 100% - 96px); display: flex; flex-direction: column; align-items: center; gap: var(--look-space-2); padding: var(--look-space-4) 20px; text-align: center; color: var(--text-body); background: var(--look-float); border: 1px solid var(--look-edge); border-radius: var(--look-radius-l); box-shadow: var(--look-top-light), var(--look-shadow-1); }
+.laser-flat .laser-flat-start strong { font-size: 17px; font-weight: 600; }
+.laser-flat .laser-flat-start p { margin: 0; font-size: 14px; line-height: 1.45; color: var(--text-dim); text-wrap: balance; }
+.laser-flat .laser-flat-start button:not(#none) { min-height: var(--look-target-touch); margin-top: var(--look-space-1); padding: 0 20px; font-size: 14px; font-weight: 600; background: var(--look-primary-fill); border-color: transparent; color: var(--look-on-accent); box-shadow: var(--look-primary-glow); }
+
+/* The part picked, on a phone with no sheet open: over the row of buttons, clear of Undo and Redo at the right. */
+.laser-flat .laser-flat-picked { display: none; }
+@media (max-width: 640px) {
+  .laser-flat .laser-flat-picked:not([hidden]) { position: absolute; left: 8px; bottom: 70px; max-width: calc(100% - 80px); box-sizing: border-box; display: flex; align-items: center; gap: var(--look-space-3); padding: var(--look-space-1) var(--look-space-1) var(--look-space-1) 16px; color: var(--text-body); background: var(--look-float); border: 1px solid var(--look-edge); border-radius: 27px; box-shadow: var(--look-top-light), var(--look-shadow-1); }
+  .laser-flat .laser-flat-picked > div { min-width: 0; }
+  .laser-flat .laser-flat-picked p { margin: 0; font-size: 14px; line-height: 1.35; overflow-wrap: anywhere; }
+  .laser-flat .laser-flat-picked span { margin-left: var(--look-space-1); color: var(--text-dim); white-space: nowrap; }
+  .laser-flat .laser-flat-picked .laser-flat-picked-warn { font-size: 13px; color: var(--warn); }
+  .laser-flat .laser-flat-picked button:not(#none) { flex: none; min-height: var(--look-target-touch); padding: 0 20px; font-size: 14px; font-weight: 600; border-radius: var(--look-radius-pill); }
+  .laser-flat .laser-flat-picked:is(#workspace:is([data-properties="open"], [data-browser="open"]) .laser-flat-picked) { display: none; }
+}

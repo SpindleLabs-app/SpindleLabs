@@ -5,12 +5,13 @@
 // website). Nothing about the person goes unless they choose it: the picture
 // is unticked by default and shown before it is sent, and a reply address is
 // only there when they type one. The service limits how often one sender may
-// send (5 an hour, 15 a day, shared with bug reports). Pure, but for the
-// dialog (`feedbackDialog`) and `shrinkPicture`. Styles: styles/feedback.css,
-// on top of bug-report.css (the dialog carries both classes).
+// send (5 an hour, 15 a day, shared with bug reports). The one form
+// (`feedbackDialog`) is Report a bug's too: a Problem shows that part
+// (bug-report.ts), sent as a bug report. Pure, but for the form and
+// `shrinkPicture`. Styles: styles/feedback.css, on top of bug-report.css.
 
-import { closeOnBackdrop } from "./backdrop.ts";
-import { ISSUES_NEW } from "./bug-report.ts";
+import { type BugPartHooks, bugReportPart, ISSUES_NEW, type MessagePart, messageStatus } from "./bug-report.ts";
+import { dialogButton, dialogShell } from "./dialog-shell.ts";
 
 /** What the feedback is about: an idea, something wrong, or something liked. */
 export type FeedbackKind = "idea" | "problem" | "praise";
@@ -177,36 +178,44 @@ export interface FeedbackHooks {
   picture(): Promise<Blob | null>;
   /** The service's address ("" off SpindleLabs' own pages: then Send offers GitHub). */
   endpoint: string;
-  /** Opens Report a bug (for a problem with a design). */
-  onBug?: () => void;
+  /** Report a bug's side: what a Problem sends, and how. */
+  bug: BugPartHooks;
   open(url: string): void;
   /** Called once a message is sent (counting it, usage-counts.ts). */
   onSent?: () => void;
   fetch?: typeof fetch;
 }
 
-const NOTE = "Your message goes privately to the SpindleLabs team, with the app and kernel versions, your browser and screen size. Your design is never sent. No account needed.";
+const NOTE = "Your message goes privately to the SpindleLabs team, with the app and kernel versions, your browser, screen size and the lab you're in. Your design isn't sent. No account needed.";
 const NOTE_GITHUB = "Feedback can't be sent privately from this page. Open on GitHub makes a public issue with your words (it needs a free GitHub account); your reply address and picture are left out.";
 
+/** What each kind asks for in its box. */
+const EXAMPLE: Record<FeedbackKind, string> = {
+  idea: "What would make SpindleLabs better for you?",
+  problem: "",
+  praise: "What do you like?",
+};
+
 /**
- * The Feedback dialog in `doc`: what it is about (Idea, Problem, Like it), one box, an optional reply address, the
- * picture tick (off; when ticked, the picture shows before it is sent), a note saying exactly what goes, and Send.
- * A failed send keeps everything and offers GitHub. Styled as Report a bug, with styles/feedback.css.
+ * The one form for a message to the team, in `doc`: what it is about (Idea, Problem, Like it), then that kind's part.
+ * An idea or praise has one box, an optional reply address and the picture tick (off; when ticked, the picture shows
+ * before it is sent), and never a design. A Problem has Report a bug's part (bug-report.ts). Words typed follow a
+ * change of kind. A failed send keeps everything and offers GitHub. `show("problem")` is Report a bug: its design tick
+ * starts on, as it always has; on a Problem chosen in the form it starts off, so a design only goes from there when asked.
  */
 export function feedbackDialog(doc: Document, hooks: FeedbackHooks): { show(kind?: FeedbackKind): void; send(): Promise<void>; dialog: HTMLDialogElement } {
-  const dialog = Object.assign(doc.createElement("dialog"), { id: "feedback", className: "settings bug-report feedback" });
-  dialog.setAttribute("aria-labelledby", "feedback-title");
+  const shell = dialogShell(doc, { id: "feedback", title: "Send feedback", className: "feedback bug-report" });
   const el = <K extends keyof HTMLElementTagNameMap>(tag: K, className?: string, text?: string) => {
     const e = doc.createElement(tag);
     if (className) e.className = className;
     if (text !== undefined) e.textContent = text;
     return e;
   };
-  const header = el("header", "settings-head");
-  const h2 = el("h2", undefined, "Send feedback");
-  h2.id = "feedback-title";
-  header.append(h2);
-  const body = el("div", "settings-body bug-report-body feedback-body");
+  const state = (s: "ready" | "busy" | "done") => {
+    // What is being sent can't change under it; once sent there is only the answer to read.
+    for (const e of [kinds, ...shell.body.querySelectorAll<HTMLElement>(".bug-report-field, .bug-report-tick")]) e.toggleAttribute("inert", s === "busy");
+    kinds.hidden = s === "done";
+  };
 
   const kinds = el("div", "feedback-kinds");
   kinds.setAttribute("role", "radiogroup");
@@ -220,42 +229,6 @@ export function feedbackDialog(doc: Document, hooks: FeedbackHooks): { show(kind
     kinds.append(b);
     return b;
   });
-  let kind: FeedbackKind = "idea";
-  const bugHint = el("p", "feedback-bug-hint");
-  bugHint.id = "feedback-bug-hint";
-  const setKind = (k: FeedbackKind) => {
-    kind = k;
-    for (const b of kindButtons) {
-      const on = b.dataset.kind === k;
-      b.setAttribute("aria-checked", String(on));
-      b.tabIndex = on ? 0 : -1;
-    }
-    bugHint.hidden = !(k === "problem" && hooks.onBug);
-  };
-  kinds.addEventListener("click", (e) => {
-    const b = (e.target as HTMLElement).closest<HTMLButtonElement>(".feedback-kind");
-    if (b) setKind(b.dataset.kind as FeedbackKind);
-  });
-  kinds.addEventListener("keydown", (e) => {
-    const step = e.key === "ArrowRight" || e.key === "ArrowDown" ? 1 : e.key === "ArrowLeft" || e.key === "ArrowUp" ? -1 : 0;
-    if (!step) return;
-    e.preventDefault();
-    const at = FEEDBACK_KINDS.findIndex((k) => k.id === kind);
-    const next = FEEDBACK_KINDS[(at + step + FEEDBACK_KINDS.length) % FEEDBACK_KINDS.length].id;
-    setKind(next);
-    kindButtons.find((b) => b.dataset.kind === next)?.focus();
-  });
-  if (hooks.onBug) {
-    bugHint.append("Is it about one design? ");
-    const toBug = el("button", "feedback-link", "Report a bug");
-    toBug.type = "button";
-    toBug.id = "feedback-to-bug";
-    toBug.addEventListener("click", () => {
-      dialog.close();
-      hooks.onBug?.();
-    });
-    bugHint.append(toBug, " sends it with your design, so we can see it.");
-  }
 
   const field = el("label", "bug-report-field");
   field.append(el("span", undefined, "Your message"));
@@ -263,11 +236,10 @@ export function feedbackDialog(doc: Document, hooks: FeedbackHooks): { show(kind
   words.id = "feedback-words";
   words.rows = 4;
   words.maxLength = MAX_FEEDBACK_CHARS;
-  words.placeholder = "What would make SpindleLabs better for you?";
   field.append(words);
 
   const emailField = el("label", "bug-report-field feedback-email");
-  emailField.append(el("span", undefined, "Email, only if you'd like a reply (optional)"));
+  emailField.append(el("span", undefined, "Your email, if you'd like a reply (optional)"));
   const email = el("input");
   email.id = "feedback-email";
   email.type = "email";
@@ -285,31 +257,14 @@ export function feedbackDialog(doc: Document, hooks: FeedbackHooks): { show(kind
   preview.alt = "The picture that will be sent";
   preview.hidden = true;
 
-  const note = el("p", "bug-report-note");
+  const note = el("p", "bug-report-note", hooks.endpoint === "" ? NOTE_GITHUB : NOTE);
   note.id = "feedback-note";
-  const status = el("p", "bug-report-status");
-  status.id = "feedback-status";
-  status.setAttribute("role", "status");
-  const progress = el("div", "bug-report-progress");
-  progress.setAttribute("role", "progressbar");
-  progress.setAttribute("aria-label", "Sending");
-  progress.hidden = true;
-  progress.append(el("span", "bug-report-progress-run"));
-  const actions = el("div", "bug-report-actions");
-  const cancel = el("button", "close", "Cancel");
-  cancel.type = "button";
-  cancel.id = "feedback-cancel";
-  const github = el("button", "close feedback-github", "Open on GitHub");
-  github.type = "button";
-  github.id = "feedback-github";
-  github.hidden = true;
-  const go = el("button", "settings-action bug-report-go");
-  go.type = "button";
-  go.id = "feedback-go";
-  actions.append(cancel, github, go);
-  body.append(kinds, bugHint, field, emailField, tick, preview, note, progress, status);
-  dialog.append(header, body, actions);
-  doc.body.append(dialog);
+  const { status, progress, say } = messageStatus(doc, "feedback", "Sending");
+  const fields = el("div", "bug-report-part");
+  fields.append(field, emailField, tick, preview, note, progress, status);
+  const cancel = dialogButton(doc, "Cancel", "plain", "feedback-cancel");
+  const github = dialogButton(doc, "Open on GitHub", "plain", "feedback-github");
+  const go = dialogButton(doc, "Send", "main", "feedback-go");
 
   // The picture as it will be sent, taken when ticked (the view behind the dialog is what the person sees).
   let picture: { bytes: Uint8Array; url: string } | null = null;
@@ -326,22 +281,24 @@ export function feedbackDialog(doc: Document, hooks: FeedbackHooks): { show(kind
     if (!withPicture.checked) return;
     if (!blob) {
       withPicture.checked = false;
-      status.textContent = "There's no 3D view to take a picture of here.";
+      say("There's no 3D view to take a picture of here.", "bad");
       return;
     }
     const bytes = new Uint8Array(await blob.arrayBuffer());
     picture = { bytes, url: doc.defaultView!.URL.createObjectURL(blob) };
     preview.src = picture.url;
     preview.hidden = false;
-    status.textContent = bytes.length > MAX_PICTURE_BYTES ? "This picture is too big to send; your message will go without it." : "";
+    if (bytes.length > MAX_PICTURE_BYTES) say("This picture is too big to send; your message will go without it.", "bad");
+    else say("");
   });
 
   let mode: "send" | "done" = "send";
   const setMode = (m: typeof mode) => {
     mode = m;
     go.textContent = m === "send" ? (hooks.endpoint === "" ? "Open on GitHub" : "Send") : "Done";
-    note.textContent = hooks.endpoint === "" ? NOTE_GITHUB : NOTE;
-    status.classList.toggle("bug-report-calm", m === "done");
+    cancel.hidden = m === "done";
+    github.hidden = true;
+    fields.toggleAttribute("data-done", m === "done");
   };
   const make = (): Feedback => ({ kind, words: words.value, email: email.value, ...hooks.facts() });
 
@@ -349,39 +306,35 @@ export function feedbackDialog(doc: Document, hooks: FeedbackHooks): { show(kind
     const f = make();
     const refused = feedbackRefusal({ ...f, email: "" });
     if (refused) {
-      status.textContent = refused;
+      say(refused, "bad");
       words.focus();
       return;
     }
     hooks.open(feedbackIssueUrl(f));
-    dialog.close();
+    shell.finish();
   };
 
   let busy = false;
   const send = async () => {
     if (busy) return;
-    if (mode === "done") {
-      dialog.close();
-      return;
-    }
+    if (mode === "done") return shell.finish();
     if (hooks.endpoint === "") return openGithub();
     const made = feedbackPayload(make(), withPicture.checked ? picture : null);
     if ("refused" in made) {
-      status.textContent = made.refused;
+      say(made.refused, "bad");
       (made.refused === FEEDBACK_BAD_EMAIL ? email : words).focus();
       return;
     }
     busy = true;
     go.disabled = true;
     github.hidden = true;
-    status.textContent = "Sending…";
-    status.classList.add("bug-report-calm");
+    say("Sending…");
     progress.hidden = false;
+    state("busy");
     const answer = await sendFeedback(hooks.endpoint, made.payload, hooks.fetch);
     busy = false;
     go.disabled = false;
     progress.hidden = true;
-    status.classList.remove("bug-report-calm");
     if ("sent" in answer) {
       words.value = "";
       email.value = "";
@@ -389,38 +342,97 @@ export function feedbackDialog(doc: Document, hooks: FeedbackHooks): { show(kind
       dropPicture();
       setMode("done");
       const lostPicture = made.payload.picture !== null && !answer.pictureKept;
-      status.textContent = `Thank you! Your message arrived${lostPicture ? " (the picture couldn't be kept this time)" : ""}.`;
+      say(`Thank you! Your message arrived${lostPicture ? " (the picture couldn't be kept this time)" : ""}.`);
+      state("done");
       hooks.onSent?.();
     } else {
       // Everything typed stays; GitHub is offered beside Send, pressed by the person (a tab opened later is blocked).
+      state("ready");
       github.hidden = false;
-      status.textContent = `${answer.failed} Your message is still here: try again, or open it on GitHub (public).`;
+      say(`${answer.failed} Your message is still here: try again, or open it on GitHub (public).`, "bad");
     }
+    go.focus();
   };
 
-  setKind("idea");
-  setMode("send");
-  cancel.addEventListener("click", () => dialog.close());
-  github.addEventListener("click", openGithub);
-  closeOnBackdrop(dialog, () => dialog.close());
-  dialog.addEventListener("keydown", (e) => e.stopPropagation());
-  dialog.addEventListener("close", () => {
-    if (mode === "done") setMode("send");
-  });
-  go.addEventListener("click", () => void send());
-  return {
-    dialog,
+  const idea: MessagePart = {
+    fields,
+    buttons: [cancel, github, go],
+    words,
+    get busy() {
+      return busy;
+    },
     send,
-    show(k?: FeedbackKind) {
-      if (k) setKind(k);
-      if (mode === "done") setMode("send");
-      status.textContent = "";
-      github.hidden = true;
+    reset() {
+      say("");
+      setMode("send");
       // A picture taken last time is of the view as it was then: take it again if wanted.
       withPicture.checked = false;
       dropPicture();
-      dialog.showModal();
-      words.focus();
+    },
+  };
+  const bug = bugReportPart(doc, hooks.bug, { close: () => shell.finish(), state });
+  let designChosen = false; // the person set the design tick themselves: it stays as they left it
+  bug.include.addEventListener("change", () => (designChosen = true));
+  let asked = false; // opened as Report a bug
+  const startDesign = () => {
+    if (!designChosen) bug.include.checked = asked;
+    bug.showInclude();
+  };
+
+  const parts = [idea, bug];
+  const partOf = (k: FeedbackKind) => (k === "problem" ? bug : idea);
+  // Each part's buttons in a group of their own, so a part shows or hides whole.
+  const groups = parts.map((p) => {
+    const g = el("div", "feedback-buttons");
+    g.append(...p.buttons);
+    return g;
+  });
+  shell.body.append(kinds, ...parts.map((p) => p.fields));
+  shell.foot.append(...groups);
+
+  let kind: FeedbackKind = "idea";
+  const setKind = (k: FeedbackKind) => {
+    const [was, now] = [partOf(kind), partOf(k)];
+    if (was !== now) now.words.value = was.words.value;
+    kind = k;
+    for (const b of kindButtons) {
+      const on = b.dataset.kind === k;
+      b.setAttribute("aria-checked", String(on));
+      b.tabIndex = on ? 0 : -1;
+    }
+    parts.forEach((p, i) => (p.fields.hidden = groups[i].hidden = p !== now));
+    words.placeholder = EXAMPLE[k];
+  };
+  const choose = (k: FeedbackKind) => {
+    if (k === "problem" && kind !== "problem") startDesign();
+    setKind(k);
+  };
+  kinds.addEventListener("click", (e) => {
+    const b = (e.target as HTMLElement).closest<HTMLButtonElement>(".feedback-kind");
+    if (b) choose(b.dataset.kind as FeedbackKind);
+  });
+  setKind("idea");
+  setMode("send");
+  cancel.addEventListener("click", () => shell.finish());
+  github.addEventListener("click", openGithub);
+  go.addEventListener("click", () => void send());
+  return {
+    dialog: shell.dialog,
+    send: () => partOf(kind).send(),
+    show(k?: FeedbackKind) {
+      // One still on its way is shown as it is.
+      if (!parts.some((p) => p.busy)) {
+        const next = k ?? (partOf(kind).words.value.trim() === "" ? "idea" : kind);
+        // What is shown again with its words keeps its tick as it was.
+        if (k || next !== "problem") {
+          asked = k === "problem";
+          startDesign();
+        }
+        setKind(next);
+        for (const p of parts) p.reset();
+        state("ready");
+      }
+      shell.show(partOf(kind).words);
     },
   };
 }

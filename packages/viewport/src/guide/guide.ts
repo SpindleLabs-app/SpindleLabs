@@ -10,7 +10,7 @@
 // src/styles/guide.css.
 //
 // Beginners first, the technical side on demand (Ben, 2026-12-12: the guide
-// read as clunky): a card holds a chapter's plain words; its More button opens
+// read as clunky): a card holds a chapter's plain words; its Read more button opens
 // a panel with the chapter's technical detail and its special words, which
 // follows the chapter while it stays open. Contents lists every chapter by
 // part and jumps to one. Escape closes an open panel before the guide. A
@@ -18,11 +18,15 @@
 // tested") opens the guide at its chapter (guide-button.ts); so does
 // ?guide=<chapter id>. Panel styles: packages/ui src/styles/guide-panels.css.
 //
+// On a narrow or upright screen the bar holds the name and Close alone, Back
+// and Next are in a bar at the foot, in reach of a thumb, and Contents, Play
+// and the two links wait behind the foot bar's More.
+//
 // Moving between chapters: Next, the keys and the dots glide the scroll
 // (eased, chapters.ts glideAt) to exactly where the chapter's words come to
 // rest, so they arrive and stop rather than jump. Each chapter's card fits
 // the screen with no scroll bar of its own: its word list folds behind a
-// panel (More). On a narrow screen each card sits as
+// panel (Read more). On a narrow screen each card sits as
 // high as it needs and the scene fills the space above it. Two canvases
 // take turns: a new chapter's scene draws on the spare one and fades in
 // while the old one fades out (chapters.ts blendAt), both still turning.
@@ -36,6 +40,7 @@ const SPIN = 0.07; // radians a second when motion is allowed
 const BLEND_MS = 700; // how long one scene takes to fade into the next
 const NARROW_TOP = 0.35; // where a scene is framed above the words when no card says otherwise
 const NARROW_MIN_TOP = 0.2; // on a narrow screen a card starts no higher than this far down (the words are short enough to sit lower with the usual fonts; a wide font may need the room)
+const FOOT = 57; // the narrow screen's bar of Back and Next (guide.css .guide-nav: 56 px and its line), which no card sits under
 const WORDS_TOP = 72; // px below the top where the last chapter's long, unpinned list comes to rest (just under the bar)
 
 
@@ -49,7 +54,7 @@ const hasMore = (c: Chapter) => c.id !== "words" && ((c.detail?.length ?? 0) > 0
 /** What a card's More button says: whether there is a technical side, and the words it explains. */
 function moreLabel(c: Chapter): { shown: string; spoken: string } {
   const parts = [...(c.detail?.length ? ["For the technical"] : []), ...c.terms.map((t) => t.term)];
-  return { shown: parts.map(escapeHtml).join(" · "), spoken: `More: ${[...(c.detail?.length ? ["the technical side"] : []), ...(c.terms.length ? [`the words ${c.terms.map((t) => t.term).join(", ")}`] : [])].join(", and ") || "the whole story"}` };
+  return { shown: parts.map(escapeHtml).join(" · "), spoken: `Read more: ${[...(c.detail?.length ? ["the technical side"] : []), ...(c.terms.length ? [`the words ${c.terms.map((t) => t.term).join(", ")}`] : [])].join(", and ") || "the whole story"}` };
 }
 
 /** The More panel's contents for a chapter: its technical detail, its words, and the page with the whole story. */
@@ -80,7 +85,7 @@ function chapterHtml(c: Chapter, i: number): string {
     c.id === "words"
       ? text + termsHtml(glossary())
       : hasMore(c)
-        ? `${text}<button type="button" class="guide-more-open" aria-expanded="false" aria-controls="guide-more" aria-label="${escapeHtml(label.spoken)}"><span>More</span> ${label.shown}</button>`
+        ? `${text}<button type="button" class="guide-more-open" aria-expanded="false" aria-controls="guide-more" aria-label="${escapeHtml(label.spoken)}"><span>Read more</span> ${label.shown}</button>`
         : text;
   return `<section class="guide-chapter" data-id="${c.id}" aria-labelledby="guide-h-${c.id}"${c.id === "words" ? ' data-words=""' : ""}>
     <div class="guide-card">
@@ -114,14 +119,14 @@ export function openGuide(opener?: HTMLElement | null, start?: string): GuideDia
       <div class="guide-end"></div>
     </div>
     <header class="guide-bar">
-      <h1 id="guide-title" class="guide-title">How SpindleLabs works</h1>
+      <h1 id="guide-title" class="guide-title"><span class="guide-title-long">How SpindleLabs works</span><span class="guide-title-short">Guide</span></h1>
       <a class="guide-privacy" href="privacy.html" target="_blank" rel="noopener" title="What SpindleLabs keeps, what leaves your device, and the terms of use">Privacy</a>
       <a class="guide-licences" href="third-party-licences.txt" target="_blank" rel="noopener" title="The licences of the free code SpindleLabs is built with, and their notices">Licences</a>
       <button type="button" class="guide-close">Close</button>
       <div class="guide-progress" aria-hidden="true"><i></i></div>
     </header>
     <nav class="guide-rail" aria-label="Chapters">${CHAPTERS.map((c, i) => `<button type="button" data-index="${i}" aria-label="${escapeHtml(c.title)}" title="${escapeHtml(c.title)}"></button>`).join("")}</nav>
-    <p class="guide-hint" data-shown=""><span class="guide-hint-keys">Press <kbd>Space</kbd> to scroll through at a steady pace, and again to pause.</span><span class="guide-hint-touch">Tap <b>Play</b> to scroll through at a steady pace.</span></p>
+    <p class="guide-hint" data-shown=""><span class="guide-hint-keys">Press <kbd>Space</kbd> to scroll through at a steady pace, and again to pause.</span><span class="guide-hint-touch">Swipe up, or tap <b>Next</b>.</span></p>
     <aside class="guide-more" id="guide-more" aria-labelledby="guide-more-title" tabindex="-1" hidden>
       <button type="button" class="guide-panel-close">Back to the guide</button>
       <div class="guide-more-body"></div>
@@ -132,10 +137,13 @@ export function openGuide(opener?: HTMLElement | null, start?: string): GuideDia
       ${contentsHtml()}
     </nav>
     <div class="guide-nav">
-      <button type="button" class="guide-contents-open" aria-expanded="false" aria-controls="guide-contents">Contents</button>
-      <button type="button" class="guide-play" aria-label="Play">Play</button>
-      <button type="button" class="guide-prev" aria-label="Previous chapter">↑</button>
-      <button type="button" class="guide-next">Next ↓</button>
+      <button type="button" class="guide-options-open" aria-expanded="false" aria-controls="guide-options">More</button>
+      <div class="guide-options" id="guide-options">
+        <button type="button" class="guide-contents-open" aria-expanded="false" aria-controls="guide-contents">Contents</button>
+        <button type="button" class="guide-play" aria-label="Play">Play</button>
+      </div>
+      <button type="button" class="guide-prev" aria-label="Previous chapter"><span class="guide-prev-word">Back</span><span class="guide-prev-arrow" aria-hidden="true">↑</span></button>
+      <button type="button" class="guide-next">Next<span class="guide-next-arrow" aria-hidden="true"> ↓</span></button>
     </div>
     <p class="guide-no3d" hidden>This browser could not start 3D drawing (WebGL), so the pictures are off. The words all still work.</p>`;
   document.body.append(dialog);
@@ -158,6 +166,9 @@ export function openGuide(opener?: HTMLElement | null, start?: string): GuideDia
   const contents = $<HTMLElement>(".guide-contents");
   const contentsOpen = $<HTMLButtonElement>(".guide-contents-open");
   const contentsButtons = [...contents.querySelectorAll<HTMLButtonElement>("button[data-index]")];
+  const options = $<HTMLElement>(".guide-options");
+  const optionsOpen = $<HTMLButtonElement>(".guide-options-open");
+  const links = [$<HTMLElement>(".guide-privacy"), $<HTMLElement>(".guide-licences")];
   /** The button that opened the panel showing now, which gets focus back when it closes. */
   let panelOpener: HTMLElement | null = null;
 
@@ -272,9 +283,15 @@ export function openGuide(opener?: HTMLElement | null, start?: string): GuideDia
   function layout() {
     const h = scroller.clientHeight;
     const thin = narrow();
+    // The links stand beside Close, or behind More where the bar has no room for them.
+    if (thin !== options.contains(links[0])) {
+      if (thin) options.append(...links);
+      else $(".guide-close").before(...links);
+      setOptions(false);
+    }
     cards.forEach((card, i) => {
       if (CHAPTERS[i].id === "words") return;
-      card.style.top = thin ? `${Math.round(Math.max(NARROW_MIN_TOP * h, h - card.offsetHeight - 12))}px` : "";
+      card.style.top = thin ? `${Math.round(Math.max(NARROW_MIN_TOP * h, h - FOOT - card.offsetHeight - 12))}px` : "";
     });
     sections[0].style.paddingTop = thin ? cards[0].style.top : "";
     rests = sections.map((s, i) => {
@@ -316,12 +333,19 @@ export function openGuide(opener?: HTMLElement | null, start?: string): GuideDia
   };
   const target = () => glide?.index ?? index;
 
+  /** Shows or puts away what is behind the narrow screen's More. */
+  function setOptions(on: boolean) {
+    options.toggleAttribute("data-open", on);
+    optionsOpen.setAttribute("aria-expanded", String(on));
+  }
+
   function startPlay() {
     stopGlide();
     play = { y: scroller.scrollTop, last: performance.now() };
     dialog.dataset.playing = "";
     playButton.textContent = "Pause";
     playButton.setAttribute("aria-label", "Pause");
+    optionsOpen.textContent = "Pause"; // in reach while it plays, not behind More
     delete hint.dataset.shown;
   }
   function stopPlay() {
@@ -330,6 +354,7 @@ export function openGuide(opener?: HTMLElement | null, start?: string): GuideDia
     delete dialog.dataset.playing;
     playButton.textContent = "Play";
     playButton.setAttribute("aria-label", "Play");
+    optionsOpen.textContent = "More";
   }
   const togglePlay = () => (play ? stopPlay() : startPlay());
 
@@ -465,6 +490,11 @@ export function openGuide(opener?: HTMLElement | null, start?: string): GuideDia
   scroller.addEventListener("pointerup", endDrag);
   scroller.addEventListener("pointercancel", endDrag);
 
+  optionsOpen.addEventListener("click", () => (play ? stopPlay() : setOptions(!options.hasAttribute("data-open"))));
+  // Choosing one of More's, or a press anywhere else, puts it away.
+  dialog.addEventListener("click", (e) => {
+    if (!optionsOpen.contains(e.target as Node)) setOptions(false);
+  });
   // More on a card opens its technical side and words; Contents opens the list; a chapter in it is jumped to.
   dialog.addEventListener("click", (e) => {
     const target = e.target as Element;
@@ -478,13 +508,21 @@ export function openGuide(opener?: HTMLElement | null, start?: string): GuideDia
       scroller.focus({ preventScroll: true });
     }
   });
-  contentsOpen.addEventListener("click", () => (dialog.dataset.panel === "contents" ? closePanel() : openPanel("contents", contentsOpen)));
+  contentsOpen.addEventListener("click", () => (dialog.dataset.panel === "contents" ? closePanel() : openPanel("contents", narrow() ? optionsOpen : contentsOpen)));
   // Escape closes an open panel first, and only then the guide.
-  dialog.addEventListener("cancel", (e) => {
+  const backOut = (e: Event) => {
+    if (options.hasAttribute("data-open")) {
+      e.preventDefault();
+      setOptions(false);
+      return optionsOpen.focus({ preventScroll: true });
+    }
     if (!dialog.dataset.panel) return;
     e.preventDefault();
     closePanel();
-  });
+  };
+  // The key itself, since the browser lets a second Escape close a dialog whatever its cancel says; cancel is a phone's Back.
+  dialog.addEventListener("keydown", (e) => e.key === "Escape" && backOut(e));
+  dialog.addEventListener("cancel", backOut);
 
   // The reader's own scrolling takes over from a glide or a play.
   for (const type of ["wheel", "touchstart"])

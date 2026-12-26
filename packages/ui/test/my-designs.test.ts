@@ -200,7 +200,8 @@ test("projects from before signing in: asked first, then offered again once left
   await p.dialog.show();
   const box = () => p.doc.getElementById("my-designs-others")!;
   assert.equal(box().querySelector("p")!.textContent, othersWords("ask", 2));
-  assert.deepEqual([...box().querySelectorAll("button")].map((b) => b.textContent), ["Keep them in my account", "Not now"]);
+  assert.deepEqual([...box().querySelectorAll("button")].map((b) => b.textContent), ["Not now", "Keep them in my account"], "the one to press comes last");
+  assert.ok(box().querySelectorAll("button")[1]!.classList.contains("dialog-shell-main"));
   box().querySelector<HTMLButtonElement>(".my-designs-leave-others")!.click();
   state = "left";
   await p.settle();
