@@ -1,7 +1,7 @@
 // The gate on a paid plan's extras (plan-gate.ts): open until told otherwise, and heard only when it really changes.
 import { afterEach, test } from "node:test";
 import assert from "node:assert/strict";
-import { onPlanGate, paidOpen, setPlanGate } from "../src/index.ts";
+import { onPlanGate, paidOpen, setPlanGate, showPlans } from "../src/index.ts";
 
 afterEach(() => setPlanGate(null));
 
@@ -40,4 +40,14 @@ test("a listener that stops while being told doesn't stop the others being told"
   setPlanGate(null);
   stopB();
   assert.deepEqual(heard, ["a", "b", "b"]);
+});
+
+test("the way to the plans is the app's, and goes with the gate", () => {
+  assert.equal(showPlans(), undefined);
+  let shown = 0;
+  setPlanGate({ locked: true, paid: false, show: () => void shown++ });
+  showPlans()!();
+  assert.equal(shown, 1);
+  setPlanGate(null);
+  assert.equal(showPlans(), undefined);
 });

@@ -8,6 +8,8 @@ export interface PlanGate {
   readonly locked: boolean;
   /** Whether this person's plan has them. */
   readonly paid: boolean;
+  /** Opens the app's page about the plans, when there is one to open. */
+  readonly show?: () => void;
 }
 
 const OPEN: PlanGate = { locked: false, paid: false };
@@ -18,6 +20,9 @@ const listeners = new Set<() => void>();
 export function paidOpen(): boolean {
   return !gate.locked || gate.paid;
 }
+
+/** Opens the app's page about the plans; undefined when the app has none to show. */
+export const showPlans = (): (() => void) | undefined => gate.show;
 
 /** Sets the gate (null: back to everything open). Listeners hear it only when what may be used changed. */
 export function setPlanGate(next: PlanGate | null): void {
