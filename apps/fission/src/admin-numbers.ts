@@ -2,11 +2,12 @@
 // (e2e/admin.test.mjs). Every number comes from the database's admin_stats(); nothing here is about one person.
 
 /**
- * List prices (Ben's plans): Pro US$9 a month at most (it drops with each month in a row, to US$5), Supporter A$5,
- * the AI add-on US$2.25, Team US$40 a seat. The database keeps each person's plan, not what they pay, so the monthly
- * total is an estimate at list price: an upper bound for Pro, one seat per Team account. Stripe has the exact money.
+ * List prices a month (Ben's plans): Pro US$9 flat (US$90 a year paid yearly), Supporter A$5, Team US$40 a seat. The
+ * built-in AI is part of Pro and Team, so an AI allowance adds no money. The database keeps each person's plan, not
+ * what they pay, so the monthly total is an estimate at list price: yearly Pro pays less, and a Team account counts as
+ * one seat. Stripe has the exact money.
  */
-export const LIST_PRICES = { proUsd: 9, supporterAud: 5, aiUsd: 2.25, teamSeatUsd: 40 } as const;
+export const LIST_PRICES = { proUsd: 9, supporterAud: 5, teamSeatUsd: 40 } as const;
 
 /** Supabase's free plan (supabase.com/pricing, checked 12 Dec 2026): 500 MB database, 1 GB files, 50,000 monthly active users. */
 export const FREE_LIMITS = { databaseBytes: 500 * 1024 * 1024, storageBytes: 1024 * 1024 * 1024, monthlyUsers: 50_000 } as const;
@@ -15,13 +16,14 @@ export interface PlanCounts {
   readonly supporter: number;
   readonly pro: number;
   readonly team: number;
+  /** Accounts with a built-in AI allowance (part of Pro and Team: not a plan of its own, and no money of its own). */
   readonly ai: number;
 }
 
 /** The monthly money at list price, by currency (cents, so the sum is exact). */
 export function monthlyAtListPrice(p: PlanCounts): { usdCents: number; audCents: number } {
   return {
-    usdCents: p.pro * LIST_PRICES.proUsd * 100 + p.ai * Math.round(LIST_PRICES.aiUsd * 100) + p.team * LIST_PRICES.teamSeatUsd * 100,
+    usdCents: p.pro * LIST_PRICES.proUsd * 100 + p.team * LIST_PRICES.teamSeatUsd * 100,
     audCents: p.supporter * LIST_PRICES.supporterAud * 100,
   };
 }

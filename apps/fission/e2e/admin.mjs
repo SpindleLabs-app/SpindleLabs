@@ -180,9 +180,9 @@ try {
     assert.ok(Math.abs(heights[2] - 96 * 0.6) <= 1, `the 3 is 3/5: ${heights[2]}`);
     assert.ok(heights[0] >= 1 && heights[0] <= 1.5, `the 0 is a hairline: ${heights[0]}`);
     const subs = await cardText(x.page, "admin-subs");
-    for (const re of [/3Pro/, /2Supporter/, /2AI add-on/, /1Team/, /4new this month/, /1cancelled this month/, /1ending at period end/, /1card being retried/]) assert.match(subs, re);
-    // 3 × 9 + 2 × 2.25 + 40 = US$71.50; 2 × 5 = A$10 (worked by hand).
-    assert.match(subs, /About US\$71\.50 \+ A\$10 a month/);
+    for (const re of [/3Pro/, /2Supporter/, /2AI allowance/, /1Team/, /4new this month/, /1cancelled this month/, /1ending at period end/, /1card being retried/]) assert.match(subs, re);
+    // 3 × 9 + 40 = US$67 (the AI is inside Pro and Team); 2 × 5 = A$10 (worked by hand).
+    assert.match(subs, /About US\$67 \+ A\$10 a month/);
     const health = await cardText(x.page, "admin-health");
     assert.match(health, /380 MB of 500 MB \(76%\)/);
     assert.match(health, /12\.0 MB of 1\.00 GB \(2%\)/);
