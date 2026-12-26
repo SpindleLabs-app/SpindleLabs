@@ -25,6 +25,7 @@ export { signKey, turnSign } from "./sign-key.ts";
 export { announcer, SAID_KEPT } from "./announcer.ts";
 export { arrowKeys, startKeyFocus } from "./key-focus.ts";
 export { closeOnBackdrop, type BackdropParts } from "./backdrop.ts";
+export { dialogButton, dialogButtonLook, dialogShell, type DialogButtonLook, type DialogShell, type DialogShellParts, type DialogSize } from "./dialog-shell.ts";
 export { REPEAT_MS, repeatGuard, type RepeatGuard } from "./press-guard.ts";
 export { keepTypingVisible, takesTyping, typingHidden } from "./keep-typing-visible.ts";
 export { moreSides, SLACK, watchScrollMore } from "./scroll-more.ts";
