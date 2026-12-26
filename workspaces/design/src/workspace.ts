@@ -92,7 +92,7 @@ import { renameBox } from "./rename-box.ts";
 import { hideRow, itemName, renameItem, TIMELINE_STEPS, usedSketchHidden } from "./timeline-edits.ts";
 import { extrudeSketches, moreProfiles } from "./extrude-profiles.ts";
 import { DELETE_CHANGED, chooseBarAction, chooseEntry, menuEntries, openAction, renameEntry, type MenuHost } from "./timeline-menu.ts";
-import { showEntries, viewMenuEntries, viewMenuTarget } from "./view-menu.ts";
+import { showEntries, viewMenuEntries, viewMenuTarget, type BodyJob } from "./view-menu.ts";
 import { showAllBodies, showOnlyBody } from "./show-only.ts";
 import { applyChange, pickChange } from "./picking.ts";
 import { DESIGN_SHORTCUTS, designShortcut, sketchToolKey, typedSizeKey } from "./shortcuts.ts";
@@ -747,6 +747,19 @@ function mount(ctx: WorkspaceContext): MountedWorkspace {
   // The Body section's Colour row (step 66b): a pick is one undo step "Colour Body 3"; a drag across the custom picker is one.
   let colourRun = 0;
   const colours = colourRow(ctx.properties.querySelector<HTMLElement>("#body-colour-term")!, ctx.properties.querySelector<HTMLElement>("#body-colour")!, (body, colour, running) => press.colour(pickAhead() ? null : body, colour, running));
+  /** Colour, from the menu on a body in the view: Properties opened at the selected bodies' swatches, the keyboard on the one worn now. */
+  function showColours() {
+    fold?.reveal();
+    const Reveal = ctx.properties.ownerDocument.defaultView?.CustomEvent ?? CustomEvent;
+    ctx.properties.dispatchEvent(new Reveal("properties-reveal", { bubbles: true })); // a phone opens its sheet (main.ts)
+    const show = () => {
+      const swatches = ctx.properties.querySelector<HTMLElement>("#body-colour .colour-swatches");
+      swatches?.scrollIntoView?.({ block: "center" });
+      (swatches?.querySelector<HTMLElement>('[aria-pressed="true"]') ?? swatches?.querySelector<HTMLElement>("button"))?.focus({ preventScroll: true });
+    };
+    show();
+    ctx.properties.ownerDocument.defaultView?.requestAnimationFrame?.(show); // again once the sheet or panel that opens has its height
+  }
   let shape: PartKind = "box";
   const held = ctx.project.workspaces.design as DesignDocument | undefined;
   /** A document the project holds that this panel did not make (an opened file): shown as it is, and framed. */
@@ -873,6 +886,7 @@ function mount(ctx: WorkspaceContext): MountedWorkspace {
     });
   const handlers = {
     startSketch: () => typedFirst(startSketch),
+    sketchOnFace: (spot: SketchSpot & { kind: "face" }) => typedFirst(() => newSketchOn(spot)),
     startExtrude: () => typedFirst(() => whenBuilt(startExtrude)),
     startMove: (id: string | null = null, kind: MoveKind = "move") => typedFirst(() => whenBuilt(() => startMove(id, kind))),
     startCombine: () => typedFirst(() => whenBuilt(() => startCombine())),
@@ -894,6 +908,7 @@ function mount(ctx: WorkspaceContext): MountedWorkspace {
     toggleHidden,
     /** Picked while a click on a body was still in line (null): for the bodies it brings. */
     colour: (bodies: readonly string[] | null, colour: string | null, running: boolean) => (bodies === null ? onPicked(() => colourBody(coloured, colour, running)) : colourBody(bodies, colour, running)),
+    showColours: () => typedFirst(() => onPicked(showColours)),
     barAction: (a: Exclude<BarAction, { kind: "menu" }>) =>
       typedFirst(() => {
         const refused = barAction(a);
@@ -2477,7 +2492,7 @@ function mount(ctx: WorkspaceContext): MountedWorkspace {
   /**
    * The menu on a body in the view (missing basics, Ben 2026-11-04): a right-click or a held finger on a body's face
    * or edge selects it, as a click does (unless it is selected already, so a Shift-picked set stays), and opens its
-   * Body row's menu with Hide first. Nothing opens on empty space, while a sketch is being placed or edited, in
+   * menu of body jobs (view-menu.ts). Nothing opens on empty space, while a sketch is being placed or edited, in
    * Extrude or in a Move (their clicks pick other things), or with a box or menu already open.
    */
   function openViewMenu(pick: Parameters<NonNullable<SharedViewport["onMenu"]>>[0], at: { x: number; y: number }): boolean {
@@ -2488,12 +2503,24 @@ function mount(ctx: WorkspaceContext): MountedWorkspace {
     if (!target || !item) return false;
     const selected = ctx.selection.items.some((r) => r.kind === target.item.kind && r.id === target.item.id);
     if (!selected) pressPick(press.selectOnly(target.item));
-    const editing = editingId();
     // Its Delete with two or more bodies selected deletes them all, asked once (many-bodies.ts); its Hide hides them all (toggleHidden).
     const many = deleteManyTarget(doc, selected ? ctx.selection.items : [target.item], target.feature, failedNow);
-    const entries = viewMenuEntries(doc, target.feature, editing, target.row, failedNow).map((e) => ({
+    // Each job goes in as its toolbar button's press does, on the bodies selected; one on the face has the face alone picked first.
+    const spot = target.item.kind === "face" ? sketchSpot(pick, lastScene) : null;
+    const made = spot?.kind === "face" ? faceProfile(doc, lastScene, pick.face!) : null;
+    const jobs: Record<BodyJob, () => unknown> = {
+      "sketch-face": () => spot?.kind === "face" && press.sketchOnFace(spot),
+      "extrude-face": () => (pressPick(press.selectOnly(target.item)), press.startExtrude()),
+      move: () => press.startMove(),
+      duplicate: () => press.duplicate(),
+      colour: () => press.showColours(),
+      hide: () => press.toggleHidden(target.row),
+      "show-only": () => press.showFrom("show-only", target.row),
+      "show-all": () => press.showFrom("show-all", target.row),
+    };
+    const entries = viewMenuEntries(doc, target.feature, target.row, { sketch: spot?.kind === "face", extrude: made !== null && !("refused" in made) }, failedNow, (e) => switchedOff(target.feature, e)).map((e) => ({
       ...e,
-      run: () => void (e.action === "hide" ? press.toggleHidden(target.row) : e.action === "show-only" || e.action === "show-all" ? press.showFrom(e.action, target.row) : entryPressed(target.feature, e.action as MenuEntry["action"], e.off === null ? many : null)),
+      run: () => void (e.action in jobs ? jobs[e.action as BodyJob]() : entryPressed(target.feature, e.action as MenuEntry["action"], many)),
     }));
     menuAt = at;
     deleting.menu(itemName(item), at, entries);
@@ -3282,6 +3309,12 @@ function mount(ctx: WorkspaceContext): MountedWorkspace {
       return sketchBox.showError(e instanceof Error ? e.message : String(e));
     }
     startNewSketch(made);
+  }
+
+  /** Sketch on this face, from the menu on a body in the view: Create sketch, then a click on the face, as one press. */
+  function newSketchOn(spot: SketchSpot & { kind: "face" }) {
+    startSketch();
+    pickFace(spot);
   }
 
   /**

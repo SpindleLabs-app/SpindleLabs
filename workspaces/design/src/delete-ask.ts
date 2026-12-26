@@ -144,6 +144,8 @@ export interface RowMenuEntry {
   action: string;
   label: string;
   off: string | null;
+  /** The first of a new group: a line over it. */
+  gap?: true;
   run: () => void;
 }
 
@@ -262,7 +264,8 @@ export function deleteAsk(slot: HTMLElement): DeleteAsk {
           const b = button(`row-menu-${e.action}`, e.label);
           b.setAttribute("role", "menuitem");
           // "Edit sizes" reads "Edit Extrude 1" (25a2), "Edit Sketch" "Edit Sketch 1" (25a3); "Go back to this step", "Go back to Sketch 1".
-          b.setAttribute("aria-label", e.action === "edit" || e.action === "edit-sketch" ? `Edit ${name}` : e.action === "new-face" ? `${e.label} for ${name}` : e.action === "marker" ? e.label.replace("this step", name) : `${e.label} ${name}`);
+          b.setAttribute("aria-label", e.action === "edit" || e.action === "edit-sketch" ? `Edit ${name}` : e.action === "new-face" ? `${e.label} for ${name}` : e.action.endsWith("-face") ? `${e.label} of ${name}` : e.action === "marker" ? e.label.replace("this step", name) : `${e.label} ${name}`);
+          if (e.gap) b.classList.add("delete-ask-gap");
           if (e.off !== null) {
             // Greyed, with why under its words (a phone shows no tooltip).
             b.disabled = true;

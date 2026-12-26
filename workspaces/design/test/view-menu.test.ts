@@ -79,37 +79,40 @@ test("no menu on empty space, before a body is built, past the last face, or on 
   assert.throws(() => viewMenuTarget(doc, scene, { face: -1, shift: false }), /kernel index/);
 });
 
-test("the menu is Hide, then the body's item menu as its browser row has it", () => {
-  const entries = viewMenuEntries(doc, "feature-4");
-  assert.deepEqual(
-    entries.map((e) => [e.action, e.label]),
-    [
-      ["hide", "Hide"],
-      ["edit", "Edit sizes"],
-      ["marker", "Go back to this step"],
-      ["suppress", "Turn off"],
-      ["rename", "Rename"],
-      ["delete", "Delete"],
-    ],
-  );
-  assert.equal(entries[0].off, null, "Hide is never off");
+const said = (es: ReturnType<typeof viewMenuEntries>) => es.map((e) => `${e.gap ? "| " : ""}${e.action}: ${e.label}`);
+
+test("the menu on a face is what can be done with that face and body, then seeing, then the item; nothing of the timeline's, and nothing greyed", () => {
+  // Two bodies, none hidden: Show all would change nothing, so it is not there.
+  const entries = viewMenuEntries(doc, "feature-4", "body-2", { sketch: true, extrude: true });
+  assert.deepEqual(said(entries), [
+    "sketch-face: Sketch on this face",
+    "extrude-face: Extrude this face",
+    "move: Move",
+    "duplicate: Duplicate",
+    "colour: Colour",
+    "| hide: Hide",
+    "show-only: Show only this body",
+    "| edit: Edit sizes",
+    "rename: Rename",
+    "delete: Delete",
+  ]);
+  assert.deepEqual(entries.filter((e) => e.off !== null), []);
 });
 
-test("on a body's row, Show only this body and Show all bodies come after Hide; each off with why when it would change nothing (quick wins)", () => {
-  // Two bodies, none hidden: Show only is on, Show all is off (every body is shown).
-  const entries = viewMenuEntries(doc, "feature-4", null, "body-2");
-  assert.deepEqual(entries.slice(0, 3).map((e) => [e.action, e.label, e.off]), [
-    ["hide", "Hide", null],
-    ["show-only", "Show only this body", null],
-    ["show-all", "Show all bodies", "Every body is shown already"],
-  ]);
-  assert.deepEqual(entries.slice(3).map((e) => e.action), ["edit", "marker", "suppress", "rename", "delete"]);
-  // Body 1's eye shut: Show all is on.
+test("a job that can't be done is left out: on an edge, a curved face, a face Extrude can't use, the only body, a tool switched off", () => {
+  const actions = (es: ReturnType<typeof viewMenuEntries>) => es.map((e) => e.action);
+  // An edge, and a curved face: no sketch and no extrude.
+  for (const face of [null, { sketch: false, extrude: false }]) assert.deepEqual(actions(viewMenuEntries(doc, "feature-4", "body-2", face)).slice(0, 2), ["move", "duplicate"]);
+  assert.deepEqual(actions(viewMenuEntries(doc, "feature-4", "body-2", { sketch: true, extrude: false })).slice(0, 2), ["sketch-face", "move"]);
+  // Body 1's eye shut: Show all has something to show.
   const hidden: DesignDocument = { ...doc, hidden: ["body:feature-1"] };
-  assert.equal(viewMenuEntries(hidden, "feature-4", null, "body-2")[2].off, null);
-  // One body only: Show only is off.
+  assert.deepEqual(actions(viewMenuEntries(hidden, "feature-4", "body-2", null)).slice(3, 6), ["hide", "show-only", "show-all"]);
+  // One body only: nothing else to hide.
   const one: DesignDocument = { ...doc, timeline: { features: [doc.timeline.features[0]] } };
-  assert.equal(viewMenuEntries(one, "feature-1", null, "body-1")[1].off, "It is the only body");
+  assert.deepEqual(actions(viewMenuEntries(one, "feature-1", "body-1", null)), ["move", "duplicate", "colour", "hide", "edit", "rename", "delete"]);
+  // Edit off (Combine switched off, say): left out, and the group's line goes to the next entry.
+  const off = viewMenuEntries(one, "feature-1", "body-1", null, undefined, (e) => (e.action === "edit" ? { ...e, off: "Combine is off" } : e));
+  assert.deepEqual(said(off).slice(-2), ["| rename: Rename", "delete: Delete"]);
 });
 
 test("regression (found by the view menu's journey, 2026-11-04): a face or edge of a deleted item leaves the selection after the rebuild", () => {
