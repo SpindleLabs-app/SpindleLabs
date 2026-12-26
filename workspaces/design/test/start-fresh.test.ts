@@ -92,7 +92,7 @@ function setup(design: DesignDocument) {
   let confirmed = 0;
   const shortcutKeys: string[] = [];
   doc.addEventListener("keydown", (e) => shortcutKeys.push((e as KeyboardEvent).key));
-  const f = startFresh(slot, { current: () => current, confirm: () => confirmed++ });
+  const f = startFresh(slot, { current: () => current, ask: () => f.askNow(), confirm: () => confirmed++ });
   const $ = (id: string) => doc.getElementById(id) as HTMLElement;
   const key = (target: HTMLElement, k: string) => target.dispatchEvent(new window.KeyboardEvent("keydown", { key: k, bubbles: true }) as unknown as Event);
   const set = (d: DesignDocument) => (current = d);

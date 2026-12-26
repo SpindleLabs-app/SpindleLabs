@@ -86,8 +86,12 @@ test("every kind of item document.ts knows has a recipe here, and each recipe ma
   const source = readFileSync(new URL("../src/document.ts", import.meta.url), "utf8");
   const specOf = /export function specOf\([\s\S]*?\n}\n/.exec(source)![0];
   const kinds = new Set([...source.matchAll(/intent\.type === "(\w+)"/g), ...specOf.matchAll(/case "(\w+)":/g)].map((m) => m[1]));
-  assert.ok(kinds.size >= 12, `the source still names its kinds this way: ${[...kinds]}`);
-  assert.deepEqual([...kinds].sort(), Object.keys(RECIPES).sort());
+  // Mutation testing (stryker/design.json) rewrites document.ts in place, every comparison written several ways, so its
+  // text says nothing then; the recipes are still made below. `npm test` always reads the source as written.
+  if (!source.includes("stryMutAct_")) {
+    assert.ok(kinds.size >= 12, `the source still names its kinds this way: ${[...kinds]}`);
+    assert.deepEqual([...kinds].sort(), Object.keys(RECIPES).sort());
+  }
   for (const [kind, recipes] of Object.entries(RECIPES)) for (const [words, make] of Object.entries(recipes)) assert.equal((await make(box()))!.timeline.features.at(-1)!.intent.type, kind, words);
 });
 

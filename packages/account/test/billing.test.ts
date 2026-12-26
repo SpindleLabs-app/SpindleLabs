@@ -20,7 +20,6 @@ function world(envOver: Record<string, string | undefined> = {}) {
     STRIPE_WEBHOOK_SECRET: WHSEC,
     STRIPE_PRICE_MONTHLY: "price_M",
     STRIPE_PRICE_YEARLY: "price_Y",
-    STRIPE_COUPON_FIRST_YEAR: "coupon_FY",
     STRIPE_PRICE_SUPPORTER: "price_S",
     SUPABASE_URL: "https://db.test",
     SUPABASE_ANON_KEY: "anon",
@@ -215,7 +214,7 @@ test("with no secret key set, every route says it isn't set up", async () => {
 
 // Checkout
 
-test("monthly checkout: one customer linked to the person, the US$9 price, no coupon", async () => {
+test("monthly checkout: one customer linked to the person, the US$9 price", async () => {
   const w = world();
   const r = await w.call("checkout", { plan: "monthly", returnTo: "https://spindlelabs.app/" });
   assert.equal(r.status, 200);
@@ -223,7 +222,6 @@ test("monthly checkout: one customer linked to the person, the US$9 price, no co
   assert.equal(r.headers.get("access-control-allow-origin"), "https://spindlelabs.app");
   const [form] = w.s.sessions;
   assert.equal(form!["line_items[0][price]"], "price_M");
-  assert.equal(form!["discounts[0][coupon]"], undefined);
   assert.equal(form!.client_reference_id, ADA);
   assert.equal(form!.success_url, "https://spindlelabs.app/?checkout=done");
   assert.equal(w.s.billing.get(ADA)?.customer, "cus_1");
@@ -233,11 +231,23 @@ test("monthly checkout: one customer linked to the person, the US$9 price, no co
   assert.equal(w.s.customers.size, 1);
 });
 
-test("yearly checkout: the US$90 price with the first-year coupon", async () => {
-  const w = world();
-  assert.equal((await w.call("checkout", { plan: "yearly" })).status, 200);
-  assert.equal(w.s.sessions[0]!["line_items[0][price]"], "price_Y");
-  assert.equal(w.s.sessions[0]!["discounts[0][coupon]"], "coupon_FY");
+test("yearly checkout: the US$90 price, and Pro is flat: no plan ever gets a discount, first time or coming back", async () => {
+  // The first-year coupon Pro once had is still named in the secrets, as it is until someone deletes it: never used.
+  const w = world({ STRIPE_COUPON_FIRST_YEAR: "coupon_FY" });
+  for (const [plan, price] of [["yearly", "price_Y"], ["monthly", "price_M"], ["supporter", "price_S"], ["yearly", "price_Y"]] as const) {
+    assert.equal((await w.call("checkout", { plan })).status, 200, plan);
+    const form = w.s.sessions.at(-1)!;
+    assert.equal(form["line_items[0][price]"], price);
+    assert.deepEqual(Object.keys(form).filter((k) => /discount|coupon|promotion/.test(k)), [], plan);
+    // Paid, then stopped: the next one is a customer coming back.
+    w.paid("cus_1", "canceled", price);
+  }
+});
+
+test("yearly checkout needs only its price set up, not a coupon", async () => {
+  assert.equal((await world().call("checkout", { plan: "yearly" })).status, 200);
+  const r = await world({ STRIPE_PRICE_YEARLY: undefined }).call("checkout", { plan: "yearly" });
+  assert.deepEqual([r.status, await r.json()], [503, { error: "not-set-up" }]);
 });
 
 test("someone already on Pro gets no second subscription", async () => {
@@ -373,37 +383,6 @@ test("unknown routes, other methods and other sites' preflights get nothing usef
 
 // Security hunt 2026-11-13 (SpindleLabs-app/bug-reports#3), billing C1-C3.
 
-test("the first-year coupon is given once, never again to someone who cancels and takes yearly again (C1)", async () => {
-  const w = world();
-  assert.equal((await w.call("checkout", { plan: "yearly" })).status, 200);
-  assert.equal(w.s.sessions[0]!["discounts[0][coupon]"], "coupon_FY", "the first year has it");
-  const first = w.paid("cus_1");
-  await w.webhook({ type: "customer.subscription.created", data: { object: { id: first.id } } });
-  assert.equal(w.s.plans.get(ADA)?.plan, "pro");
-  // The year ends (cancelled at period end): Stripe says canceled.
-  first.status = "canceled";
-  await w.webhook({ type: "customer.subscription.deleted", data: { object: { id: first.id } } });
-  assert.equal(w.s.plans.get(ADA)?.plan, "free");
-  // Year two: the same person, the same Stripe customer, takes yearly again: US$90, not US$54.
-  assert.equal((await w.call("checkout", { plan: "yearly" })).status, 200);
-  assert.equal(w.s.sessions[1]!.customer, "cus_1");
-  assert.equal(w.s.sessions[1]!["discounts[0][coupon]"], undefined, "the second year of the same customer has no first-year coupon");
-});
-
-test("a first attempt that was never paid doesn't use up the first-year coupon (C1)", async () => {
-  const w = world();
-  await w.call("checkout", { plan: "yearly" });
-  // The card's confirmation was closed: Stripe keeps the subscription incomplete, then expires it.
-  const tried = w.paid("cus_1", "incomplete");
-  tried.status = "incomplete_expired";
-  assert.equal((await w.call("checkout", { plan: "yearly" })).status, 200);
-  assert.equal(w.s.sessions[1]!["discounts[0][coupon]"], "coupon_FY", "nothing was ever paid, so the first year is still to come");
-  // A monthly subscription paid once counts as having paid: yearly after it has no first-year coupon.
-  w.paid("cus_1", "canceled");
-  assert.equal((await w.call("checkout", { plan: "yearly" })).status, 200);
-  assert.equal(w.s.sessions[2]!["discounts[0][coupon]"], undefined);
-});
-
 test("an abandoned first attempt expiring a day later doesn't take Pro from the subscription that is paid (C2)", async () => {
   const w = world();
   await w.call("checkout", { plan: "monthly" });
@@ -447,14 +426,13 @@ test("checkout pressed several times at once leaves one Stripe customer (C3)", a
 
 // Supporter (A$5 a month, Ben 2026-12-10): the same plumbing, a different price, and nothing unlocked.
 
-test("supporter checkout: the Supporter price, no coupon, the plan named on the subscription", async () => {
+test("supporter checkout: the Supporter price, the plan named on the subscription", async () => {
   const w = world();
   const r = await w.call("checkout", { plan: "supporter", returnTo: "https://spindlelabs.app/" });
   assert.equal(r.status, 200);
   const [form] = w.s.sessions;
   assert.equal(form!["line_items[0][price]"], "price_S");
   assert.equal(form!["line_items[0][quantity]"], "1");
-  assert.equal(form!["discounts[0][coupon]"], undefined, "the first-year coupon is Pro's alone");
   assert.equal(form!["subscription_data[metadata][plan]"], "supporter");
   assert.equal(form!.mode, "subscription");
   assert.equal(w.s.billing.get(ADA)?.customer, "cus_1");
@@ -507,18 +485,6 @@ test("one paid plan at a time: a supporter can't also check out Pro, nor Pro als
   assert.deepEqual([r.status, await r.json()], [409, { error: "already-pro" }], "past_due still holds Pro");
 });
 
-test("a supporter who stopped keeps Pro's first-year coupon for later", async () => {
-  const w = world();
-  await w.call("checkout", { plan: "supporter" });
-  w.paid("cus_1", "canceled", "price_S");
-  assert.equal((await w.call("checkout", { plan: "yearly" })).status, 200);
-  assert.equal(w.s.sessions[1]!["discounts[0][coupon]"], "coupon_FY", "a Supporter subscription isn't a Pro year");
-  // But a past Pro year still uses it up, whatever Supporter history sits beside it.
-  w.paid("cus_1", "canceled", "price_M");
-  assert.equal((await w.call("checkout", { plan: "yearly" })).status, 200);
-  assert.equal(w.s.sessions[2]!["discounts[0][coupon]"], undefined);
-});
-
 test("a supporter whose account is gone is cancelled at Stripe, as for Pro", async () => {
   const w = world();
   const sub = w.paid("cus_orphan", "active", "price_S");
@@ -551,7 +517,7 @@ test("planOf: Supporter for the Supporter price, Pro for a known Pro price, noth
   assert.equal(planOf(sub("price_S_other"), prices), null, "a whole id, not a prefix");
   assert.equal(planOf(sub(""), pricesOf({ STRIPE_PRICE_MONTHLY: "", STRIPE_PRICE_SUPPORTER: "" })), null, "an empty secret matches nothing");
   for (const bad of [{}, null, { items: { data: "x" } }, { items: { data: [null, { price: null }] } }]) assert.equal(planOf(bad, prices), null);
-  // More Pro prices (the loyalty steps) through STRIPE_PRICES_PRO_EXTRA, a comma list.
+  // More Pro prices (a price that has since changed, still paid by someone) through STRIPE_PRICES_PRO_EXTRA, a comma list.
   const more = pricesOf({ STRIPE_PRICE_MONTHLY: "price_M", STRIPE_PRICES_PRO_EXTRA: " price_L1, price_L2 ,," });
   assert.deepEqual(more.pro, ["price_M", "price_L1", "price_L2"]);
   assert.equal(planOf(sub("price_L2"), more), "pro");

@@ -1,0 +1,3 @@
+/* TestLab's note about what comes with a paid plan (pro.ts). Quiet on purpose: no colour of a warning. Colours are tokens. */
+.testlab-pro { margin: var(--look-space-2) 0 0; padding: var(--look-space-2); border: 1px solid var(--look-edge); border-radius: var(--look-radius-s); display: grid; gap: var(--look-space-1); justify-items: start; }
+.testlab-pro p { margin: 0; overflow-wrap: anywhere; }

@@ -15,7 +15,7 @@
 //
 // Secrets (Supabase dashboard > Edge Functions > Secrets; never in the code or the chat):
 //   STRIPE_SECRET_KEY, STRIPE_WEBHOOK_SECRET, STRIPE_PRICE_MONTHLY, STRIPE_PRICE_YEARLY,
-//   STRIPE_COUPON_FIRST_YEAR, STRIPE_PRICE_SUPPORTER (unset: Supporter answers not-set-up), STRIPE_PRICES_PRO_EXTRA
+//   STRIPE_PRICE_SUPPORTER (unset: Supporter answers not-set-up), STRIPE_PRICES_PRO_EXTRA
 //   (optional: more Pro price ids, comma separated; a price on no list gives no plan). Supabase itself provides SUPABASE_URL, SUPABASE_ANON_KEY
 //   and SUPABASE_SERVICE_ROLE_KEY.
 // Tested in node by packages/account/test/billing.test.ts against a fake Stripe and Supabase.
@@ -33,14 +33,12 @@ export const SIGNATURE_TOLERANCE_S = 300;
 export const MAX_EVENT_BYTES = 1024 * 1024;
 /** Stripe's subscription statuses that keep a paid plan, Pro or Supporter (the database maps them the same way). */
 export const PRO_STATUSES = ["active", "trialing", "past_due"];
-/** Stripe's statuses of a subscription that was never paid: the first try's card was never confirmed. */
-export const NEVER_PAID_STATUSES = ["incomplete", "incomplete_expired"];
 
 /** The paid plans a subscription can be. */
 export type PaidPlan = "pro" | "supporter";
 
 /** The price ids that pay for each plan: Pro's monthly and yearly (and STRIPE_PRICES_PRO_EXTRA, a comma list, for
- *  Pro prices added later such as the loyalty steps), and Supporter's. */
+ *  Pro prices someone still pays after a price change), and Supporter's. */
 export type Prices = { pro: string[]; supporter: string | undefined };
 export function pricesOf(env: Env): Prices {
   const pro = [env.STRIPE_PRICE_MONTHLY, env.STRIPE_PRICE_YEARLY, ...(env.STRIPE_PRICES_PRO_EXTRA ?? "").split(",")].map((p) => (p ?? "").trim()).filter(Boolean);
@@ -192,7 +190,7 @@ export function billing(deps: Deps) {
     if (body?.plan !== "monthly" && !yearly && !supporter) return reply(req, 400, { error: "plan" });
     const want: PaidPlan = supporter ? "supporter" : "pro";
     const price = supporter ? env.STRIPE_PRICE_SUPPORTER : yearly ? env.STRIPE_PRICE_YEARLY : env.STRIPE_PRICE_MONTHLY;
-    if (!price || (yearly && !env.STRIPE_COUPON_FIRST_YEAR)) return reply(req, 503, { error: "not-set-up" });
+    if (!price) return reply(req, 503, { error: "not-set-up" });
     const customer = await customerFor(who);
     if (!customer) return reply(req, 502, { error: "unavailable" });
     // Never a second subscription, Pro or Supporter: someone already paying manages it in the portal instead. (Stripe
@@ -202,11 +200,8 @@ export function billing(deps: Deps) {
     const subs: { status?: unknown }[] = current.data;
     const paying = subs.find((s) => typeof s?.status === "string" && PRO_STATUSES.includes(s.status));
     if (paying) return reply(req, 409, { error: planOf(paying, prices) === "supporter" ? "already-supporter" : "already-pro" });
-    // The first-year coupon only while this customer never had a Pro subscription that got past its first payment
-    // (one ended, cancelled or paid monthly counts; a first try whose card was never confirmed doesn't; a Supporter
-    // subscription doesn't). More than a page of subscriptions counts as having had one.
-    const firstYear = current.has_more !== true && subs.every((s) => planOf(s, prices) === "supporter" || (typeof s?.status === "string" && NEVER_PAID_STATUSES.includes(s.status)));
     const back = returnAddress(body?.returnTo, origins);
+    // The flat price, for everyone: Pro has no discount for a first year or for staying (Ben 2026-12-25).
     const form: Record<string, string> = {
       mode: "subscription",
       customer,
@@ -218,8 +213,6 @@ export function billing(deps: Deps) {
       success_url: `${back}?checkout=done`,
       cancel_url: `${back}?checkout=cancelled`,
     };
-    // Yearly: US$36 off the first year only (US$54, then US$90 a year).
-    if (yearly && firstYear) form["discounts[0][coupon]"] = env.STRIPE_COUPON_FIRST_YEAR!;
     const session = await stripe("POST", "checkout/sessions", form);
     return typeof session?.url === "string" && session.url.startsWith("https://checkout.stripe.com/")
       ? reply(req, 200, { url: session.url })

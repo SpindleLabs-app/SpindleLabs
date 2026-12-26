@@ -119,7 +119,7 @@ export function adminCards(s: AdminStats): HTMLElement[] {
       columns("Sign-ups a week (last 8 weeks, from Monday)", u.weeks.map((w) => ({ label: dayWords(w.week), count: w.count }))),
     ),
     card("Subscribers", "admin-subs",
-      tiles(tile("Pro", n(p.pro)), tile("Supporter", n(p.supporter)), tile("AI add-on", n(p.ai)), tile("Team", n(p.team))),
+      tiles(tile("Pro", n(p.pro)), tile("Supporter", n(p.supporter)), tile("Team", n(p.team)), tile("AI allowance", n(p.ai), "part of Pro and Team")),
       tiles(
         tile("new this month", n(p.newMonth), since),
         tile("cancelled this month", n(p.cancelledMonth), "back to free, or account deleted"),
@@ -130,7 +130,7 @@ export function adminCards(s: AdminStats): HTMLElement[] {
         const line = el("p", "admin-mrr");
         line.append(
           el("strong", "", `About ${money(money$.usdCents, "US$")} + ${money(money$.audCents, "A$")} a month`),
-          document.createTextNode(` at list price (Pro US$${LIST_PRICES.proUsd} at most, Supporter A$${LIST_PRICES.supporterAud}, AI US$${LIST_PRICES.aiUsd}, Team US$${LIST_PRICES.teamSeatUsd} a seat counted once). Loyalty steps, yearly plans and coupons make the real figure lower: Stripe has the exact money.`),
+          document.createTextNode(` at list price (Pro US$${LIST_PRICES.proUsd}, Supporter A$${LIST_PRICES.supporterAud}, Team US$${LIST_PRICES.teamSeatUsd} a seat counted once). Yearly plans make the real figure lower: Stripe has the exact money.`),
         );
         return line;
       })(),
