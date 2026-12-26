@@ -5,7 +5,7 @@
 import assert from "node:assert/strict";
 import { mkdirSync } from "node:fs";
 import { launch } from "./browser.mjs";
-import { closePanels, gridSnapOn, openPanel, pickPlane } from "./start.mjs";
+import { closePanels, gridSnapOn, openPanel, pickPlane, PROFILE_READY } from "./start.mjs";
 import { preview } from "vite";
 
 const server = await preview({ preview: { port: 4210, strictPort: true }, logLevel: "error" });
@@ -55,7 +55,7 @@ async function sketchRectangle(page) {
   for (const [x, y] of [[-15, -10], [15, -10], [15, 10], [-15, 10], [-15, -10]]) await page.mouse.click(c.x + x * k, c.y - y * k);
   await until(page, () => /closed outline/.test(document.querySelector("#sketch-status")?.textContent ?? ""), null, "closed outline");
   await page.click("#sketch-extrude");
-  await until(page, () => document.querySelector("#extrude-ok")?.disabled === false, null, "Extrude's OK on");
+  await until(page, PROFILE_READY, null, "Extrude has its profile");
 }
 async function check(name, fn) {
   try {

@@ -152,11 +152,17 @@ try {
     await page.fill("#move-x", "30");
     await page.press("#move-x", "Tab");
     await page.waitForTimeout(500);
+    // The open tool's panel is the only thing in Properties, so the Downloads are out of reach; pressed all the same, they refuse.
+    const hiddenPress = async (words) => {
+      const button = page.locator(`#properties button:has-text("${words}")`);
+      assert.equal(await button.isVisible(), false, `${words} isn't offered while Move is open`);
+      await button.evaluate((b) => b.click());
+    };
     const routes = {
       "Export 3MF": async () => (await chooseFile(page, "file-export-mesh"), page.click("#export-choice-3mf")),
       "Export OBJ": async () => (await chooseFile(page, "file-export-mesh"), page.click("#export-choice-obj")),
-      "Download 3MF": () => page.click('#properties button:has-text("Download 3MF")'),
-      "Download OBJ": () => page.click('#properties button:has-text("Download OBJ")'),
+      "Download 3MF": () => hiddenPress("Download 3MF"),
+      "Download OBJ": () => hiddenPress("Download OBJ"),
     };
     for (const [name, press] of Object.entries(routes)) {
       const verb = name.replace("Download", "Export");

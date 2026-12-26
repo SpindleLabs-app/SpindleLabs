@@ -40,8 +40,6 @@
 .properties-panel summary::-webkit-details-marker { display: none; }
 .properties-panel #panel-details { padding-top: var(--look-space-1); margin-top: 0; }
 .properties-panel #feature-info { align-items: baseline; font-size: 13px; padding: var(--look-space-1) 0; }
-/* Under an open tool's box the panel is what the tool is not about: set off from it. */
-.properties-panel:is(#properties > section:not([hidden]) ~ .properties-panel):not([data-bare]) { border-top: 1px solid var(--line); padding-top: var(--look-space-3); }
 @media (max-width: 640px) {
   .properties-panel :is(.verbs button, summary, label :is(input, select)) { min-height: var(--look-target-touch); }
 }

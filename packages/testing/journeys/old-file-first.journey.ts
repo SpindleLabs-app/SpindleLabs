@@ -8,7 +8,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { emptyProject, projectFromJson, projectToJson, type DisplayMesh } from "@fission/core";
 import { BodyCache, builtPieceFaces, designWorkspace, followedDoc, insertCombine, insertMove, insertPreset, NO_MOVE, numberPieces, partDocument, rebuildTimeline, type DesignDocument } from "@fission/design";
-import { app, kernel } from "./design-app.ts";
+import { app, kernel, typeDistance } from "./design-app.ts";
 
 type App = Awaited<ReturnType<typeof app>>;
 const r6 = (x: number) => Math.round(x * 1e6) / 1e6 + 0;
@@ -79,7 +79,7 @@ async function drawnAndOpened(z: number, version: 21 | "today", body?: object) {
   for (const [x, y] of [[45, 10], [55, 10], [55, 20], [45, 20], [45.3, 9.8]]) await a.click(x, y);
   a.$("#sketch-extrude")!.click();
   await a.settle();
-  (a.$("#extrude-distance") as HTMLInputElement).value = "5";
+  typeDistance(a, "5");
   (a.$("#extrude-ok") as HTMLButtonElement).click();
   await a.settle();
   const saved = JSON.parse(file(a.doc()));

@@ -11,7 +11,7 @@ import assert from "node:assert/strict";
 import { launch } from "./browser.mjs";
 import { preview } from "vite";
 import { TOP, clickPlane, screenPoint } from "./sketch-screen.mjs";
-import { gridSnapOn, startWithBox, pickPlane } from "./start.mjs";
+import { gridSnapOn, startWithBox, pickPlane, PROFILE_READY } from "./start.mjs";
 
 const server = await preview({ preview: { port: 4197, strictPort: true }, logLevel: "error" });
 const url = "http://localhost:4197/";
@@ -70,7 +70,7 @@ async function choose(page, kind, group = null, tap = false) {
 
 async function extrudeVolume(page, distance, want, what) {
   await page.click("#sketch-extrude");
-  await until(page, () => document.querySelector("#extrude-ok")?.disabled === false, null, "Extrude's OK on");
+  await until(page, PROFILE_READY, null, "Extrude has its profile");
   await page.fill("#extrude-distance", String(distance));
   await page.click("#extrude-ok");
   await until(page, (w) => Math.abs(parseFloat(document.querySelector("#volume-full").textContent.replace(/,/g, "")) - w) < 1e-3, want, what);

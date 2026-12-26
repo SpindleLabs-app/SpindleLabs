@@ -127,7 +127,7 @@ try {
     assert.ok(said.left >= 0 && said.right <= said.w + 0.5 && !said.spill, `${width}: the words fit the screen (${JSON.stringify(said)})`);
     await page.locator("#combine-why").scrollIntoViewIfNeeded();
     if (shots) await page.screenshot({ path: `${shots}/combine-round-refused-${width}.png` });
-    if (tap) await page.locator("#combine-cancel").tap().catch(() => page.locator(".phone-float [data-cancel], #phone-float-cancel").first().tap());
+    if (tap) await page.locator("#float-cancel").tap(); // a phone's one Cancel is the bar's
     else await page.locator("#combine-cancel").click();
     await until(page, () => document.getElementById("combine-panel").hidden, null, `${width}: Cancel shuts the panel`);
     await closePanels(page, tap);

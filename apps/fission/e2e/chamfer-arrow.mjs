@@ -316,9 +316,11 @@ try {
       const probe = await screen(page, [12.33, 9.33, 10]);
       const red = await pixel(page, probe);
       assert.ok(red[0] > red[1] + 15 && red[0] > red[2] + 10, `red in the corner: ${red}`);
-      // OK refuses in the same words and records nothing.
+      // OK is off with those words in sight over it, and Enter records nothing.
+      assert.equal(await page.isDisabled("#chamfer-ok"), true, "OK off");
+      assert.match(await page.locator("#chamfer-panel .tool-message").innerText(), /inside corner/);
       await page.keyboard.press("Enter");
-      await until(page, () => /inside corner/.test(document.getElementById("chamfer-error")?.textContent ?? ""), null, "OK refuses in words");
+      await page.waitForTimeout(300);
       assert.equal(await page.$$eval("#timeline li[data-item]", (l) => l.length), 1);
       await page.click("#chamfer-cancel");
       await closed(page);

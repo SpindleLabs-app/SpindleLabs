@@ -58,7 +58,9 @@ test("Combine's preview line: shown with its words and colour, hidden by \"\", a
   panel.hide();
   assert.equal(line().hidden, true, "hidden with the panel");
   assert.equal(box().dataset.previewTint, "");
-  // It sits after Keep tools and before the error, so a refusal reads under it.
-  const order = [...box().children].map((c) => c.id || c.className);
-  assert.ok(order.indexOf("combine-preview") > order.indexOf("combine-panel-keep") && order.indexOf("combine-preview") < order.indexOf("combine-error"), order.join(" "));
+  // In the one message slot, straight above OK, with the error: only one of them is seen at a time (tool-panel.css).
+  assert.equal(line().parentElement!.className, "tool-message");
+  assert.equal(doc.getElementById("combine-error")!.parentElement, line().parentElement);
+  const after = [...box().children].slice([...box().children].indexOf(line().parentElement!) + 1);
+  assert.deepEqual(after.filter((c) => !(c as HTMLElement).hidden).map((c) => c.className), ["tool-buttons"]);
 });

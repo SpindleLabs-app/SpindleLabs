@@ -7,10 +7,7 @@
 /* The Snap toggle stands just before Finish Sketch, the pair pushed right together. */
 .sketchbar.sketchbar-snap:not(#none) { margin-left: auto; }
 .sketchbar.sketchbar-snap:not(#none) + .sketchbar.sketchbar-finish:not(#none) { margin-left: 0; }
-/* The Snap toggle (snap.ts snapsNow): lit while snapping is on, plain and dimmed while off. */
 .sketchbar #sketch-snap:not(#none) { display: inline-flex; align-items: center; gap: 6px; }
-.sketchbar #sketch-snap[aria-pressed="true"]:not(#none) { background: var(--look-active-fill); border-color: var(--look-accent); box-shadow: var(--look-glow); }
-.sketchbar #sketch-snap[aria-pressed="false"]:not(#none) { color: var(--text-dim); }
 /* UX2c: Finish Sketch is the sketch's one main action, so it takes the bright blue fill (it was green). */
 .sketchbar #finish-sketch:not(#none) { background: var(--look-primary-fill); border-color: transparent; color: var(--look-on-accent); box-shadow: var(--look-primary-glow); border-radius: var(--look-radius-pill); font-weight: 600; padding: 7px 18px; }
 .sketchbar #finish-sketch:not(#none):hover { filter: brightness(1.08); }

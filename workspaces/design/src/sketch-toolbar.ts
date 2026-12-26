@@ -23,8 +23,8 @@ export interface SketchToolbarEvents {
   tool(kind: ToolKind): void;
   /** Finish Sketch: back to modelling, the camera at the home view. */
   finish(): void;
-  /** The Snap button pressed: snapping turned on (true) or off. */
-  snap(on: boolean): void;
+  /** The Snapping button pressed: the panel's Snapping block is wanted. */
+  snap(): void;
   /** Type pressed (phone width only): the keys go to the typed-size boxes. */
   type(): void;
   /** Delete pressed: the sketch curves the Select tool picked are taken out (sketch-select.ts). */
@@ -66,11 +66,8 @@ export function createMenuRows(): MenuEntry[] {
   return entries;
 }
 
-/** The Snap button's tooltip, on and off. */
-export const SNAP_TITLE = {
-  on: "Shape snap on: points snap to nearby corners, edges, midpoints and centres, or line up with them. Click to turn it off. Hold Ctrl (Cmd on a Mac) to place one point without snapping. Snapping to the grid is separate: Snap to grid in the sketch panel.",
-  off: "Shape snap off: points don't snap to corners, edges or centres. Click to turn it on again. Snapping to the grid is separate: Snap to grid in the sketch panel.",
-} as const;
+/** The Snapping button's tooltip. */
+export const SNAP_TITLE = "Snapping: choose what points stick to as you draw. Hold Ctrl (Cmd on a Mac) to place one point without it.";
 
 /** Delete's tooltip while nothing is picked (it is off). */
 export const NOTHING_PICKED = "Delete: select a line, circle or arc first";
@@ -100,8 +97,6 @@ export function menuMove(at: number, key: string, count: number): number | null 
 export interface SketchToolbar {
   /** Shows the sketch's toolbar with this tool pressed. */
   show(tool: ToolKind): void;
-  /** The Snap button pressed (snapping on) or not. */
-  showSnap(on: boolean): void;
   /** The tool in use: its button pressed and its menu row ticked. */
   showTool(kind: ToolKind): void;
   /** Shows Type (only ever drawn at phone width on a touch screen, sketchbar.css) while the typed-size boxes show. */
@@ -353,19 +348,15 @@ export function sketchToolbar(slot: HTMLElement, on: SketchToolbarEvents): Sketc
   });
   finishGroup.append(finish);
 
-  // Shape snap: a toggle, pressed while snapping to shapes is on; its words say which. Named for what it snaps to, so it
-  // can't be read as the grid's (clutter audit 2026-12-11: "Snap on" beside an unticked Snap to grid).
+  // Snapping: opens the panel's Snapping block, the one place for everything points stick to.
   const snapGroup = group("sketchbar-snap", "Snapping");
-  const snap = withIcon(button("Shape snap on", "sketch-snap"), "snap");
-  const snapWord = snap.querySelector(".tool-word")!;
-  snap.addEventListener("click", () => on.snap(snap.getAttribute("aria-pressed") !== "true"));
+  const snap = withIcon(button("Snapping", "sketch-snap"), "snap");
+  snap.title = SNAP_TITLE;
+  snap.addEventListener("click", () => {
+    closeMenu();
+    on.snap();
+  });
   snapGroup.append(snap);
-  const showSnap = (on: boolean) => {
-    snap.setAttribute("aria-pressed", String(on));
-    snapWord.textContent = on ? "Shape snap on" : "Shape snap off";
-    snap.title = on ? SNAP_TITLE.on : SNAP_TITLE.off;
-  };
-  showSnap(true);
 
   slot.prepend(create);
   slot.append(snapGroup, finishGroup);
@@ -447,7 +438,6 @@ export function sketchToolbar(slot: HTMLElement, on: SketchToolbarEvents): Sketc
       showTool(tool);
       create.hidden = snapGroup.hidden = finishGroup.hidden = false;
     },
-    showSnap,
     showTool,
     showType(on) {
       const was = typeButton.hidden;

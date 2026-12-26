@@ -56,7 +56,7 @@ test("a double-click on a Copy or a Mirror leaves an open Move and its typed num
     await a.doubleClick(id);
     assert.equal(a.$("#move-panel")!.hidden, false, "the Move is still open");
     assert.equal(value(a, "#move-x"), "33", "with what was typed");
-    assert.match(a.$("#move-bodies")!.textContent, /Box 1/, "and its body");
+    assert.match(a.$("#move-bodies")!.textContent, /Body 1/, "and its body");
     assert.equal(a.error(), words);
     assert.doesNotMatch(a.error() ?? "", /is a sketch/);
   }

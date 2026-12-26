@@ -239,7 +239,7 @@ try {
       await page.click('#extrude-operation input[value="cut"]');
       await previewIs(page, 4 * Math.PI * 6.25 * 10);
       await until(page, () => /The extrude is cut from Body 1\./.test(document.querySelector("#extrude-panel").textContent), null, "what OK does");
-      assert.equal(await page.textContent("#extrude-status"), "4 profiles picked: OK extrudes them as one item.");
+      assert.equal(await page.textContent("#extrude-status"), "", "all is well: only what the cut does is said");
       await shot(page, `several-cut-picked-${width}`);
       if (tap) {
         await closePanels(page, true);

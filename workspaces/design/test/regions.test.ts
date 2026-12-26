@@ -422,7 +422,7 @@ test("regression (48d3 browser check): a region refused for a gap too thin says 
   const plate = found.regions.find((g) => !g.extrudes)!;
   const words = "line 1 and circle 1 come closer than 0.001 mm without meeting; move them apart or join them";
   assert.equal(plate.refused, `this region can't be extruded: ${words}`);
-  assert.equal(regionRefusedWords("Sketch 1", plate.refused!), `This region of Sketch 1 can't be extruded: ${words}`);
+  assert.equal(regionRefusedWords("Sketch 1", plate.refused!), `This part of Sketch 1 can't be extruded: ${words}`);
   // An extrude saved naming the plate fails with the same words, said once.
   const e = extrudeSketch(c.doc, s.id, 10, false, regionRef(plate, found.ids));
   const { build: b } = await build(e.doc);

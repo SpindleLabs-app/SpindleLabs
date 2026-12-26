@@ -124,7 +124,7 @@ try {
     await sketch(page);
     // The Grid box: the grid in inches, "in" after it; 0.5 typed is a 12.7 mm grid (0.5 x 25.4), shown 12.7 in mm.
     await openPanel(page, "properties", false);
-    assert.match((await page.locator(".sketch-grid").textContent()).trim(), / in$/);
+    assert.match((await page.locator(".tool-row:has(#sketch-grid)").textContent()).trim(), /^Grid size\s*in$/);
     await page.fill("#sketch-grid", "0.5");
     await page.press("#sketch-grid", "Enter");
     await page.locator("#sketch-grid").blur();
@@ -134,7 +134,7 @@ try {
     await chooseUnit(page, "mm");
     await openPanel(page, "properties", false);
     assert.equal(await page.inputValue("#sketch-grid"), "12.7", "the same grid, 12.7 mm");
-    assert.match((await page.locator(".sketch-grid").textContent()).trim(), / mm$/);
+    assert.match((await page.locator(".tool-row:has(#sketch-grid)").textContent()).trim(), /^Grid size\s*mm$/);
     // Back to a 1 mm grid, then a line typed "1 in" in millimetres: 25.4 mm (it was "isn't a length").
     await page.fill("#sketch-grid", "1");
     await page.locator("#sketch-grid").blur();

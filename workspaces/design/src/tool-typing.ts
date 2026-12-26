@@ -25,6 +25,15 @@ export function firstPressSelects(root: HTMLElement, signal: AbortSignal): void 
   root.addEventListener("focusin", (e) => void (fresh = numberBox(e.target)), { signal });
   root.addEventListener("focusout", () => void (fresh = null), { signal });
   root.addEventListener("input", () => void (fresh = null), { signal });
+  // A tool opens with its number selected: Chromium drops that selection only after the click, so it is let go first.
+  root.addEventListener(
+    "pointerdown",
+    (e) => {
+      const box = numberBox(e.target);
+      if (box !== null && box === fresh && box.selectionStart !== box.selectionEnd) box.setSelectionRange(0, 0);
+    },
+    { signal },
+  );
   root.addEventListener(
     "click",
     (e) => {

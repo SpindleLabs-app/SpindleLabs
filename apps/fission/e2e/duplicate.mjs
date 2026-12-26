@@ -104,7 +104,7 @@ try {
         assert.deepEqual(await items(page), ["feature-1", "feature-2"]);
         assert.equal(await page.getAttribute('#timeline [data-item="feature-2"]', "title"), "2. Copy 1\nCopy of Box 1");
         assert.equal(await page.evaluate(() => document.body.dataset.selection), "body:feature-2", "the copy picked for the Move");
-        assert.equal(await page.textContent("#move-bodies"), "Body: Copy 1");
+        assert.equal(await page.textContent("#move-bodies"), "Body 2");
         if (shots) await page.screenshot({ path: `${shots}/duplicate-move-${width}.png` });
         // Slid 50 along X: the copy x 50..90 beside the box's 0..40, so the STL spans x 0..90.
         await page.fill("#move-x", "50");
@@ -127,7 +127,7 @@ try {
       }
     });
   }
-  await check("1280 px, keys: Ctrl+C then Ctrl+V pastes a copy of the box and opens Move on it, Ctrl+D duplicates the copy, and another design's bodies don't paste", async () => {
+  await check("1280 px, keys: Ctrl+C then Ctrl+V pastes a copy of the box and opens Move on it, Cancel takes the copy away again, Ctrl+D duplicates a copy, and another design's bodies don't paste", async () => {
     const page = await fresh(1280, 800, false);
     try {
       await pressAt(page, [20, 15, 20], false);
@@ -142,17 +142,39 @@ try {
       assert.equal(await page.getAttribute('#timeline [data-item="feature-2"]', "title"), "2. Copy 1\nCopy of Box 1");
       assert.equal(await page.evaluate(() => document.body.dataset.selection), "body:feature-2");
       assert.match(await undoTitle(page), /Duplicate bodies/);
+      // Regression: Cancel here left the copy exactly on the box, unseen. It takes the copy away, by the one undo that made it.
       await page.click("#move-cancel");
       await until(page, () => document.getElementById("move-panel")?.hidden === true, null, "Move cancelled");
-      // The copy still picked: Ctrl+D copies it in turn.
-      assert.equal(await page.evaluate(() => document.body.dataset.selection), "body:feature-2");
+      await rebuilt(page);
+      assert.deepEqual(await items(page), ["feature-1"], "the copy is gone with the Move");
+      near(await stlBounds(page, false), [[0, 40], [0, 30], [0, 20]], "the box alone again");
+      assert.doesNotMatch(await undoTitle(page), /Duplicate|Move/);
+      // Redo is the way back to it, on the box and with no Move open.
+      await page.keyboard.press("Control+Shift+z");
+      await rebuilt(page);
+      assert.deepEqual(await items(page), ["feature-1", "feature-2"]);
+      await page.keyboard.press("Control+z");
+      await rebuilt(page);
+      // Pasted again and slid 50 along X with OK, it stays: picked by its row, Ctrl+D copies it in turn, and Escape is Cancel.
+      await page.keyboard.press("Control+v");
+      await until(page, () => document.getElementById("move-panel")?.hidden === false, null, "Move open on the pasted copy");
+      await rebuilt(page);
+      await page.fill("#move-x", "50");
+      await page.click("#move-ok");
+      await until(page, () => document.getElementById("move-panel")?.hidden === true, null, "Move recorded");
+      await rebuilt(page);
+      assert.deepEqual(await items(page), ["feature-1", "feature-2", "feature-3"]);
+      await page.evaluate(() => document.activeElement?.blur());
+      await page.click('#browser .tree-row[data-node="body-2"]');
+      await until(page, () => /feature-2/.test(document.body.dataset.selection), null, `the copy picked, not "${await page.evaluate(() => document.body.dataset.selection)}"`);
       await page.keyboard.press("Control+d");
       await until(page, () => document.getElementById("move-panel")?.hidden === false, null, "Move open on the copy's copy");
       await rebuilt(page);
-      assert.deepEqual(await items(page), ["feature-1", "feature-2", "feature-3"]);
-      assert.equal(await page.getAttribute('#timeline [data-item="feature-3"]', "title"), "3. Copy 2\nCopy of Copy 1");
+      assert.deepEqual(await items(page), ["feature-1", "feature-2", "feature-3", "feature-4"]);
+      assert.equal(await page.getAttribute('#timeline [data-item="feature-4"]', "title"), "4. Copy 2\nCopy of Copy 1");
       await page.click("#move-cancel");
       await until(page, () => document.getElementById("move-panel")?.hidden === true, null, "Move cancelled");
+      await rebuilt(page);
       // Bodies copied from another design (another token) are not pasted here, nor is other text.
       for (const text of [copied.replace(/bodies [a-z0-9]+:/, "bodies zz9:"), "body:feature-1"]) {
         await page.evaluate((t) => navigator.clipboard.writeText(t), text);
@@ -161,12 +183,12 @@ try {
         assert.equal(await page.evaluate(() => document.getElementById("move-panel")?.hidden), true, text);
         assert.deepEqual(await items(page), ["feature-1", "feature-2", "feature-3"], text);
       }
-      // The first copy pastes again (the clipboard put back): Copy 3, the box's.
+      // The first copy pastes again (the clipboard put back): Copy 2, the box's.
       await page.evaluate((t) => navigator.clipboard.writeText(t), copied);
       await page.keyboard.press("Control+v");
       await until(page, () => document.getElementById("move-panel")?.hidden === false, null, "Move open on the paste");
       await rebuilt(page);
-      assert.equal(await page.getAttribute('#timeline [data-item="feature-4"]', "title"), "4. Copy 3\nCopy of Box 1");
+      assert.equal(await page.getAttribute('#timeline [data-item="feature-4"]', "title"), "4. Copy 2\nCopy of Box 1");
       if (shots) await page.screenshot({ path: `${shots}/duplicate-keys-1280.png` });
     } finally {
       await page.context().close();

@@ -11,7 +11,7 @@ import { emptyProject, projectToJson } from "../../../packages/core/src/index.ts
 import { addFaceSketch, addSketch, drawCircle, drawnFrame, drawRectangle, facePlane, insertMove, insertPreset, NO_MOVE, partDocument } from "../../../workspaces/design/src/index.ts";
 import { extrudeSketch, setExtrudeEnd } from "../../../workspaces/design/src/extrude.ts";
 import { launch, listenErrors } from "./browser.mjs";
-import { closePanels, openPanel } from "./start.mjs";
+import { closePanels, openPanel, PROFILE_READY, pickEnd } from "./start.mjs";
 import { screenOf } from "./view-point.mjs";
 
 const server = await preview({ preview: { port: 4881, strictPort: true }, logLevel: "error" });
@@ -74,7 +74,7 @@ async function check(name, [width, height, tap], file, query, items, fn) {
     await rebuilt(page);
     await closePanels(page, tap);
     await press("#extrude");
-    await until(page, () => /makes a closed outline/.test(document.getElementById("extrude-status")?.textContent ?? ""), null, "the circle closed");
+    await until(page, PROFILE_READY, null, "the circle closed");
     if (tap) await openPanel(page, "properties", true);
     const at = async (p) => {
       await closePanels(page, tap);
@@ -99,12 +99,12 @@ async function check(name, [width, height, tap], file, query, items, fn) {
 }
 
 const post = async ({ page, press, shot, at, ok, tap }) => {
-  assert.equal(await page.isVisible("#extrude-wall"), false, "Through this wall only waits with the Operation row");
-  await press("#extrude-to");
+  assert.equal(await page.$$eval("#extrude-ends option", (all) => all.map((o) => o.value).join()), "distance,symmetric,to", "Through this wall waits with the Operation row");
+  await pickEnd(page, "extrude-ends", "to");
   assert.equal(await page.isDisabled("#extrude-ok"), true, "OK waits for the face");
   await shot("pick");
   // With the sheet shut the phone's floating bar says what to do next.
-  if (tap) assert.match(await page.textContent("#phone-float"), /Now click the flat face to stop at\./);
+  if (tap) assert.match(await page.textContent("#phone-float"), /Now pick the flat face to stop at\./);
   await at([95, 20, 50]);
   await previewIs(page, "extrude-panel", 500 * Math.PI);
   assert.equal(await page.textContent("#extrude-to-face"), "Face of Box 2");
@@ -122,7 +122,7 @@ const post = async ({ page, press, shot, at, ok, tap }) => {
   await stlIs(page, tap, 96000 + 60000, 250 * Math.PI, "Box 1 made 40 high");
 };
 const hole = async ({ page, press, shot, at, ok, tap }) => {
-  await press("#extrude-to");
+  await pickEnd(page, "extrude-ends", "to");
   await at([95, 20, 12]);
   await previewIs(page, "extrude-panel", 450 * Math.PI);
   await until(page, () => document.querySelector("#viewport").dataset.previewTint === "red", null, "the preview red");
@@ -133,7 +133,7 @@ const hole = async ({ page, press, shot, at, ok, tap }) => {
 const wall = async ({ page, press, shot, at, ok, tap }) => {
   void at;
   await page.click('#extrude-operation input[value="cut"]');
-  await press("#extrude-wall");
+  await pickEnd(page, "extrude-ends", "wall");
   await previewIs(page, "extrude-panel", 100 * Math.PI);
   await shot("wall");
   await ok("#extrude-ok", "extrude-panel");

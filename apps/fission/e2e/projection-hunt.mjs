@@ -15,7 +15,7 @@ import { mkdirSync } from "node:fs";
 import { launch } from "./browser.mjs";
 import { decodePng } from "./png.mjs";
 import { preview } from "vite";
-import { closePanels, sheetsClearFor, startWithBox, pickPlane } from "./start.mjs";
+import { closePanels, sheetsClearFor, startWithBox, pickPlane, PROFILE_READY } from "./start.mjs";
 
 const server = await preview({ preview: { port: 4234, strictPort: true }, logLevel: "error" });
 const url = "http://localhost:4234/?test-hooks";
@@ -264,7 +264,7 @@ try {
       // Extrude from the sketch panel, 10 mm: the panel says it closes, and the new body is 40 · 30 · 10 = 12,000 mm³.
       await page.evaluate(() => (window.scrollTo(0, 0), (document.getElementById("workspace").scrollTop = 0)));
       await press(page, "#sketch-extrude", tap);
-      await until(page, () => /makes a closed outline/.test(document.querySelector("#extrude-status")?.textContent ?? ""), null, "the extrude panel says it closes");
+      await until(page, PROFILE_READY, null, "the extrude panel says it closes");
       await page.fill("#extrude-distance", "10"); // Extrude starts at 0 mm
       await page.press("#extrude-distance", "Enter");
       await until(page, () => document.querySelector("#volume")?.textContent === "12,000 mm³", null, "the traced rectangle extruded 10: 12,000 mm³").catch(async (e) => assert.fail(`${e.message} (shown: ${await page.textContent("#volume")})`));

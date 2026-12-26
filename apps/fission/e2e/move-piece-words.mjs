@@ -2,7 +2,7 @@
 // (30 × 10 × 10 at the origin), Box 2 (4 × 20 × 20 moved (13, −5, −5), so it spans x 13..17 through all of Box 1)
 // and Combine 1 cutting Box 2 from Box 1. Worked by hand: two chunks are left, x 0..13 and x 17..30; one keeps Box 1's
 // body, the other is a piece of Combine 1. With the Move tool each chunk is clicked on its top (z = 10) from the Top view:
-// the Box 1 chunk's panel line says "Body: Box 1" and the piece's "Body: a piece of Combine 1", as Copy, Combine,
+// the Box 1 chunk's panel line says "Body 1" and the piece's "Body 3", as Copy, Combine,
 // Extrude and Chamfer name a piece (before, Move alone said "Body: Combine 1"). Moved 50 up, the new timeline row's
 // words are "Move a piece of Combine 1 by (0, 0, 50) mm". 1280 px with a mouse and 375 px with taps. Screenshots go to
 // E2E_SHOTS when set. Run with `npm run e2e` (after `npm run build`).
@@ -145,7 +145,7 @@ const lineIs = (page, words, what) => until(page, (w) => { const el = document.g
 
 try {
   for (const [width, height, tap] of [[1280, 800, false], [375, 667, true]]) {
-    await check(`${width} px${tap ? ", taps" : ""}: Move names Box 1's chunk "Box 1" and the other "a piece of Combine 1", in its panel and its timeline row`, async () => {
+    await check(`${width} px${tap ? ", taps" : ""}: Move names Box 1's chunk "Body 1" and the other "Body 3", as the browser does, and its timeline row says which piece it moved`, async () => {
       const page = await fresh(width, height, tap);
       try {
         assert.deepEqual(await failedRows(page), [], "no row fails as opened");
@@ -159,15 +159,15 @@ try {
         const said = [];
         for (const p of CHUNKS) {
           await at(page, p, tap);
-          await until(page, () => { const el = document.getElementById("move-bodies"); return !!el && !el.hidden && /^Body: /.test(el.textContent ?? ""); }, null, `the chunk at [${p}] picked`);
+          await until(page, () => { const el = document.getElementById("move-bodies"); return !!el && !el.hidden && /^Body \d+$/.test(el.textContent ?? ""); }, null, `the chunk at [${p}] picked`);
           said.push(await bodiesLine(page));
           await at(page, p, tap); // picked again: let go
           await until(page, () => document.getElementById("move-bodies")?.hidden !== false || document.getElementById("move-bodies")?.textContent === "", null, `the chunk at [${p}] let go`);
         }
-        assert.deepEqual([...said].sort(), ["Body: Box 1", "Body: a piece of Combine 1"], `the two chunks' lines: ${JSON.stringify(said)}`);
-        const piece = CHUNKS[said.indexOf("Body: a piece of Combine 1")];
+        assert.deepEqual([...said].sort(), ["Body 1", "Body 3"], `the two chunks' lines: ${JSON.stringify(said)}`);
+        const piece = CHUNKS[said.indexOf("Body 3")];
         await at(page, piece, tap);
-        await lineIs(page, "Body: a piece of Combine 1", "the piece picked again");
+        await lineIs(page, "Body 3", "the piece picked again");
         await page.fill("#move-z", "50");
         if (shots) await page.screenshot({ path: `${shots}/move-piece-words-${width}-panel.png` });
         await press(page, "#move-ok", tap);

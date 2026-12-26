@@ -457,19 +457,19 @@ test("35e2i: an edited Move's bodies changed in the app: a pick puts one in, ano
   const a = await app(insertPreset(first.doc, "box", 1, 1, 1).doc);
   const bodiesLine = () => a.$("#move-bodies")!.textContent;
   await a.doubleClick(first.id);
-  assert.equal(bodiesLine(), "Body: Box 1", "the edit opens on Move 1's own body");
+  assert.equal(bodiesLine(), "Body 1", "the edit opens on Move 1's own body");
   assert.deepEqual(a.selection.items.map((r) => r.id), [bodyReference("body:feature-1").id], "its body picked, lit as a new Move's are");
   // Cylinder 1's row clicked in the browser: put in, drawn 10 mm along X before OK.
   a.selection.toggle(bodyReference("body:feature-2"));
   await a.settle();
-  assert.equal(bodiesLine(), "Bodies: Box 1, Cylinder 1");
+  assert.equal(bodiesLine(), "Body 1, Body 2");
   // Box 1 clicked in the view (its first face, joined face 0): taken out, drawn where it was made.
   await a.pick({ face: 0 });
-  assert.equal(bodiesLine(), "Body: Cylinder 1");
+  assert.equal(bodiesLine(), "Body 2");
   // Box 2 clicked in the view (after Box 1's 6 faces and Cylinder 1's 3: joined face 9): refused, nothing changes.
   await a.pick({ face: 9 });
   assert.equal(a.$("#move-error")!.textContent, madeAfter("Box 2", "Move 1"));
-  assert.equal(bodiesLine(), "Body: Cylinder 1", "Box 2 let go");
+  assert.equal(bodiesLine(), "Body 2", "Box 2 let go");
   assert.deepEqual(a.selection.items.map((r) => r.id), [bodyReference("body:feature-2").id]);
   const preview = a.mesh()!.positions.slice();
   (a.$("#move-ok") as HTMLButtonElement).click();
@@ -491,7 +491,7 @@ test("35e2i: an edited Move's bodies changed in the app: a pick puts one in, ano
   assert.deepEqual(a.doc().timeline.features.find((f) => f.id === first.id)!.dependsOn, ["feature-1"]);
 });
 
-test("35e2i: every body taken out of an edited Move asks for one again, and OK says to pick one; Cancel keeps the Move as it was", async () => {
+test("35e2i: every body taken out of an edited Move asks for one again, and OK is off saying so; Cancel keeps the Move as it was", async () => {
   const { app } = await import("./design-app.ts");
   const moved = insertMove(BOX(), ["body:feature-1"], v({ x: 10 }));
   const a = await app(moved.doc);
@@ -499,9 +499,10 @@ test("35e2i: every body taken out of an edited Move asks for one again, and OK s
   await a.pick({ face: 0 });
   assert.equal(a.$("#move-bodies")!.hidden, true);
   assert.equal(a.$("#move-pick")!.hidden, false, "how to pick shown again");
-  (a.$("#move-ok") as HTMLButtonElement).click();
-  await a.settle();
-  assert.equal(a.$("#move-error")!.textContent, "pick at least one body for Move 1 to move");
+  assert.equal((a.$("#move-ok") as HTMLButtonElement).disabled, true);
+  assert.deepEqual([a.$("#move-wait")!.hidden, a.$("#move-wait")!.textContent], [false, "Pick a body first."]);
+  await a.key("extrude-ok"); // Enter
+  assert.equal(a.doc(), moved.doc, "Enter records nothing either");
   (a.$("#move-cancel") as HTMLButtonElement).click();
   await a.settle();
   assert.deepEqual(a.doc().timeline.features.at(-1)!.dependsOn, ["feature-1"]);

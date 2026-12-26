@@ -270,6 +270,7 @@ const ctx: WorkspaceContext = {
     fileOwner++;
   },
   toolChanged: () => refreshUndoRedo(),
+  undo: () => undoRedo("undo"),
   kept: new Map(),
   fileName: () => (projectFile === null ? null : baseNameOf(projectFile, PROJECT_KIND.extension)),
 };
@@ -619,6 +620,7 @@ function paneCtx(pane: PaneId, slots: Slots): WorkspaceContext {
     openFile: ctx.openFile,
     startedFresh: ctx.startedFresh,
     toolChanged: ctx.toolChanged,
+    undo: ctx.undo,
     fileName: ctx.fileName,
     kept: ctx.kept,
   };
@@ -2268,8 +2270,8 @@ phone.addEventListener("change", () => {
   if (lastSheet !== "assistant") setAssistant(false);
 });
 // At phone width what a tool asks for lives in the Properties sheet, so the sheet opens when it appears
-// (Edit feature, Move's boxes once a body is picked, Combine's once its bodies are: without the sheet open they are out of reach; not the plane prompt or
-// Extrude's box: the bar over the view, phone-float.ts, holds the planes, Finish and Cancel) and closes again, if it opened it, when
+// (Edit feature, Move's boxes once a body is picked, Combine's once its bodies are: without the sheet open they are out of reach; Extrude's once its shape is picked; not the plane prompt:
+// the bar over the view, phone-float.ts, holds the planes, Finish and Cancel) and closes again, if it opened it, when
 // that is done, leaving the view clear to draw in; as the folded panel opens for a tool's box on a wide screen.
 {
   const toggle = $("properties-toggle");
@@ -2289,6 +2291,8 @@ phone.addEventListener("change", () => {
       (props.querySelector("#shell-panel:not([hidden])") !== null && document.querySelector("#shell-hint[hidden]") !== null) ||
       // Pattern's boxes and OK once a body is picked (or an edited Pattern's), its hint over the view gone (61c).
       (props.querySelector("#pattern-panel:not([hidden])") !== null && document.querySelector("#pattern-hint[hidden]") !== null) ||
+      // Extrude's distance once the shape picked can be extruded.
+      props.querySelector("#extrude-panel:not([hidden])[data-closed='true']") !== null ||
       // Construct's rows, lists and number (step 59a2): the sheet opens with it, a tap on the view puts it away to pick.
       props.querySelector("#construct-panel:not([hidden])") !== null;
     const again = (props.querySelector<HTMLElement>("#combine-panel:not([hidden])") ?? props.querySelector<HTMLElement>("#pattern-panel:not([hidden])") ?? props.querySelector<HTMLElement>("#construct-panel:not([hidden])"))?.dataset.shows ?? "";
@@ -2313,7 +2317,7 @@ phone.addEventListener("change", () => {
     } else if (!now) opened = false;
   };
   phone.addEventListener("change", () => phone.matches && update(true));
-  new MutationObserver(() => update(false)).observe($("workspace"), { subtree: true, childList: true, attributes: true, attributeFilter: ["hidden", "data-shows"] });
+  new MutationObserver(() => update(false)).observe($("workspace"), { subtree: true, childList: true, attributes: true, attributeFilter: ["hidden", "data-shows", "data-closed"] });
 }
 // At phone width the bar over the view (phone-float.ts) ends the tool in use; a tool ending puts the Properties sheet away.
 startPhoneFloat($("workspace"), $("viewport"), () => {

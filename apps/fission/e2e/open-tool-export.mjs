@@ -151,7 +151,8 @@ try {
     const { page, downloads } = await fresh(375, 740, true);
     await page.tap("#create-sketch");
     await refused(page, downloads, routes(page, true).toolbar, true, "Sketch is still open: pick its plane or press Cancel first, then Export STL.", "action-note");
-    await page.tap("#sketch-cancel");
+    assert.equal(await page.isVisible("#sketch-cancel"), false, "the phone's one Cancel is the bar's");
+    await page.tap("#float-cancel");
     await until(page, () => document.getElementById("action-note")?.textContent === "", null, "Cancel takes the refusal away at 375 px");
     if (shots) await page.screenshot({ path: `${shots}/open-tool-note-cleared-375.png` });
     await page.context().close();

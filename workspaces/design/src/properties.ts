@@ -177,7 +177,7 @@ const HTML = `<div class="properties-panel">
   <p id="stale-note" role="status" hidden>Out of date: these numbers are for the last part that built.</p>
   <p id="error" role="alert"></p>
   <p id="kept-warning" class="kept kept-warning" role="status" hidden></p>
-  <button id="kept-gap" class="sketch-look-at" type="button" title="${GAP_TITLE}" hidden></button>
+  <button id="kept-gap" type="button" title="${GAP_TITLE}" hidden></button>
   <details id="panel-details" hidden>
     <summary>Details</summary>
     <dl id="feature-info">

@@ -198,7 +198,7 @@ try {
         await insertPreset(page, "box", tap, true);
         await until(page, () => document.querySelector("#volume")?.textContent === "24,000 mm³", null, "the box");
         await moveOpen("Move opens on the box");
-        assert.equal(await page.textContent("#move-bodies"), "Body: Box 1");
+        assert.equal(await page.textContent("#move-bodies"), "Body 1");
         assert.equal(await page.evaluate(() => document.body.dataset.selection), "body:feature-1", "only the box picked");
         if (shots) await page.screenshot({ path: `${shots}/insert-starts-move-${width}.png` });
         // Cancel: nothing recorded, the box where Insert put it.
@@ -215,7 +215,7 @@ try {
         await insertPreset(page, "cylinder", tap, true);
         await until(page, () => document.querySelectorAll("#timeline [data-item]").length === 2, null, "the cylinder");
         await moveOpen("Move opens on the cylinder");
-        assert.equal(await page.textContent("#move-bodies"), "Body: Cylinder 1");
+        assert.equal(await page.textContent("#move-bodies"), "Body 2");
         assert.equal(await page.evaluate(() => document.body.dataset.selection), "body:feature-2", "only the cylinder picked");
         await openPanel(page, "properties", tap);
         await page.fill("#move-x", "100");

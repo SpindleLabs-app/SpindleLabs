@@ -9,7 +9,7 @@ import assert from "node:assert/strict";
 import { preview } from "vite";
 import { chosen, launch, listenErrors } from "./browser.mjs";
 import { Walker } from "./click-guard-lib.mjs";
-import { closePanels, openPanel, pickPlane, startWithBox } from "./start.mjs";
+import { closePanels, openPanel, pickPlane, PROFILE_READY, startWithBox } from "./start.mjs";
 
 const server = await preview({ preview: { port: 4880, strictPort: true }, logLevel: "error" });
 const url = "http://localhost:4880/?combine&test-hooks#design";
@@ -23,6 +23,11 @@ async function open(tap) {
   await page.goto(url);
   await page.locator("#start-hint").waitFor({ timeout: 60000 });
   return { page, w: new Walker(page, { tap }) };
+}
+/** Chooses `value` in the list `sel` as a mouse does: pressed first, so its keys go back to the tool. */
+async function byMouse(page, sel, value) {
+  await page.click(sel);
+  await page.selectOption(sel, value);
 }
 const value = (page, sel) => page.$eval(sel, (e) => e.value);
 const becomes = (page, sel, want, what) =>
@@ -57,7 +62,7 @@ async function cutOpen(w) {
   await rectangle(w, [2, 2, 20]);
   await w.key("e");
   await w.until("Extrude open", () => document.getElementById("extrude-panel")?.hidden === false);
-  await w.extrudeReady();
+  await w.until("Extrude has its profile", PROFILE_READY);
 }
 
 let failed = 0;
@@ -133,14 +138,13 @@ try {
         await w.until("extruded", () => /\d/.test(document.querySelector("#volume")?.textContent ?? "") );
         assert.equal(await page.textContent("#volume"), "1,200 mm³"); // 10 · 10 · 12
       });
-      await check("A10: Enter after Through all is OK, and it stays on", false, async (page, w) => {
+      await check("A10: Enter after Through everything is OK, and it stays on", false, async (page, w) => {
         await cutOpen(w);
         await page.click('#extrude-operation input[value="cut"]');
-        await page.click("#extrude-through");
-        assert.equal(await page.getAttribute("#extrude-through", "aria-pressed"), "true");
+        await byMouse(page, "#extrude-ends", "through");
         await w.extrudeReady();
         await page.keyboard.press("Enter");
-        await page.waitForFunction(() => document.getElementById("extrude-panel")?.hidden === true, null, { timeout: 8000 }).catch(async () => assert.fail(`Enter made nothing; Through all is ${await page.getAttribute("#extrude-through", "aria-pressed")}`));
+        await page.waitForFunction(() => document.getElementById("extrude-panel")?.hidden === true, null, { timeout: 8000 }).catch(async () => assert.fail(`Enter made nothing; Ends is ${await page.inputValue("#extrude-ends")}`));
         await w.until("a hole through", () => document.querySelector("#volume")?.textContent === "22,000 mm³"); // 24,000 − 10 · 10 · 20
       });
       await check("A10: a number typed after a button or a picture in the panel is the Distance", false, async (page, w) => {
@@ -148,15 +152,19 @@ try {
         await page.click('#extrude-operation input[value="cut"]');
         await page.keyboard.type("6");
         await becomes(page, "#extrude-distance", "6", "after the Operation pictures");
-        await page.click("#extrude-symmetric");
+        await byMouse(page, "#extrude-ends", "symmetric");
         await page.keyboard.type("8");
-        await becomes(page, "#extrude-distance", "8", "after Symmetric");
-        // Reached with the keyboard, a button keeps its Enter and Space.
+        await becomes(page, "#extrude-distance", "8", "after Ends");
+        // Reached with the keyboard, a control keeps its keys: the list its arrows, a button its Space.
         await page.focus("#extrude-distance");
-        for (let i = 0; i < 6 && !(await page.evaluate(() => document.activeElement?.id === "extrude-symmetric")); i++) await page.keyboard.press("Tab");
+        for (let i = 0; i < 6 && !(await page.evaluate(() => document.activeElement?.id === "extrude-ends")); i++) await page.keyboard.press("Tab");
+        await page.keyboard.press("ArrowUp");
+        assert.equal(await page.inputValue("#extrude-ends"), "distance");
+        assert.equal(await page.evaluate(() => document.activeElement?.id), "extrude-ends", "Tab and an arrow leave the keys on the list");
+        await page.focus("#extrude-distance");
+        await page.keyboard.press("Tab");
         await page.keyboard.press("Space");
-        assert.equal(await page.getAttribute("#extrude-symmetric", "aria-pressed"), "false");
-        assert.equal(await page.evaluate(() => document.activeElement?.id), "extrude-symmetric", "Tab and Space leave the keys on the button");
+        assert.deepEqual([await page.inputValue("#extrude-distance"), await page.evaluate(() => document.activeElement?.id)], ["-8", "extrude-flip"], "Tab and Space leave the keys on Flip");
       });
       await check("A10: a tool opens with its panel at the top, however far the panel was scrolled", false, async (page, w) => {
         await startWithBox(page);

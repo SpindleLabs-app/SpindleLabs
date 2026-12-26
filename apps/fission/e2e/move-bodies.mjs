@@ -135,7 +135,7 @@ try {
         else await page.keyboard.press("m");
         await opened(page);
         await at(page, [35, 25, 20], tap);
-        await named(page, "Body: Box 1", "Box 1 picked");
+        await named(page, "Body 1", "Box 1 picked");
         await page.fill("#move-x", "50");
         await press(page, "#move-ok", tap);
         await closed(page);
@@ -145,11 +145,11 @@ try {
         await press(page, '[data-view="top"]', tap);
         await settle(page);
         await editMove(page, tap);
-        await named(page, "Body: Box 1", "the edit opens on Box 1");
+        await named(page, "Body 1", "the edit opens on Box 1");
         await at(page, [-10, -10, 20], tap);
-        await named(page, "Bodies: Box 1, Cylinder 1", "the cylinder put in");
+        await named(page, "Body 1, Body 2", "the cylinder put in");
         await at(page, [80, 20, 20], tap);
-        await named(page, "Body: Cylinder 1", "the box taken out");
+        await named(page, "Body 2", "the box taken out");
         if (shots) await page.screenshot({ path: `${shots}/move-bodies-${width}.png` });
         await press(page, "#move-ok", tap);
         await closed(page);
@@ -178,9 +178,9 @@ try {
       await page.keyboard.press("m");
       await opened(page);
       await at(page, [35, 25, 20]);
-      await named(page, "Body: Box 1", "Box 1 picked");
+      await named(page, "Body 1", "Box 1 picked");
       await at(page, [-10, -10, 20]);
-      await named(page, "Bodies: Box 1, Cylinder 1", "the cylinder picked too");
+      await named(page, "Body 1, Body 2", "the cylinder picked too");
       await page.fill("#move-x", "100");
       await page.click("#move-ok");
       await closed(page);
@@ -188,9 +188,9 @@ try {
       await page.click('[data-view="top"]');
       await settle(page);
       await editMove(page, false);
-      await named(page, "Bodies: Box 1, Cylinder 1", "the edit opens on both");
+      await named(page, "Body 1, Body 2", "the edit opens on both");
       await at(page, [90, -10, 20]); // the cylinder where Move 1 put it
-      await named(page, "Body: Box 1", "the cylinder clicked out");
+      await named(page, "Body 1", "the cylinder clicked out");
       await nextFrame(page);
       // Zoomed out so the origin, where the cylinder is drawn now, is on screen too.
       const b = await canvasBox(page);

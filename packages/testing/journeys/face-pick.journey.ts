@@ -12,7 +12,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import type { DisplayMesh } from "@fission/core";
 import { CURVED_FACE, partDocument } from "@fission/design";
-import { app, close } from "./design-app.ts";
+import { app, close, typeDistance } from "./design-app.ts";
 
 type App = Awaited<ReturnType<typeof app>>;
 
@@ -54,7 +54,7 @@ async function rectangle(a: App, [x0, y0]: number[], [x1, y1]: number[]) {
 async function extrude(a: App, distance: number) {
   a.$("#sketch-extrude")!.click();
   await a.settle();
-  (a.$("#extrude-distance") as HTMLInputElement).value = String(distance);
+  typeDistance(a, String(distance));
   (a.$("#extrude-ok") as HTMLButtonElement).click();
   await a.settle();
 }
@@ -114,10 +114,8 @@ test("hand-worked: the bottom picked is looked at from below (side −1), drawn 
   near(look.plane.normal, [0, 0, 1], "normal");
   assert.equal(look.side, -1, "looked at from below, outside the box");
   assert.equal(a.drawings().find((d) => d.editing)!.side, -1);
-  // The sketch panel's Look at turns the same way.
-  a.$("#sketch-look-at")!.click();
-  await a.settle();
-  assert.equal(a.looks().at(-1)!.side, -1);
+  // The view bar's Look at is the one there is; it turns to the side drawn above (viewer.ts sketchSide).
+  assert.equal(a.$("#sketch-look-at"), null);
   await rectangle(a, [10, 5], [30, 25]);
   await extrude(a, 10);
   assert.ok(close(a.volume(), 28000), `${a.volume()} mm³`);

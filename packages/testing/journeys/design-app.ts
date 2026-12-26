@@ -184,6 +184,7 @@ export async function app(start: DesignDocument, plugin: WorkspacePlugin = desig
     throw new Error(words);
   };
   const shell = shellPresses({ history, openTool: () => view.openTool?.() ?? null, project: () => ctx.project, say, changed: () => {} });
+  ctx.undo = () => shell.undoRedo("undo");
   const startBodies = (await kernel.call("body_count")) as number;
   mount();
   const $ = (sel: string) => document.querySelector(sel) as HTMLElement | null;
@@ -425,4 +426,22 @@ export async function rebuildChanges(doc: DesignDocument, plugin: WorkspacePlugi
     return `the rebuild changed the design it wrote, at ${i}: «${text.slice(Math.max(0, i - 80), i + 120)}» became «${after.slice(Math.max(0, i - 80), i + 120)}»`;
   }
   return freed ? null : "a body was not freed when the reopened design was put away";
+}
+
+type App = Awaited<ReturnType<typeof app>>;
+
+/** An end chosen in a panel's Ends list, `list` (#extrude-ends or #edit-ends), as a person does; false when it isn't offered. */
+export function pickEnd(a: Pick<App, "$" | "window">, list: string, end: string): boolean {
+  const ends = a.$(list) as HTMLSelectElement | null;
+  if (!ends || ![...ends.options].some((o) => o.value === end)) return false;
+  ends.value = end;
+  ends.dispatchEvent(new (a.window as unknown as { Event: typeof Event }).Event("change", { bubbles: true }));
+  return true;
+}
+
+/** A distance typed in Extrude's box, as a keyboard does: the panel hears it, which is what turns OK on. */
+export function typeDistance(a: Pick<App, "$" | "window">, distance: string): void {
+  const box = a.$("#extrude-distance") as HTMLInputElement;
+  box.value = distance;
+  box.dispatchEvent(new (a.window as unknown as { Event: typeof Event }).Event("input", { bubbles: true }));
 }
