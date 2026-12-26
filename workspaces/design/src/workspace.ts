@@ -162,6 +162,21 @@ let framedKind: PartKind | null = null;
  */
 let putAwayByRestore: object | null = null;
 /**
+ * What the person did on the Design an Undo or Redo still in line then put away, which stands in no line itself: the
+ * toolbar menu they opened (and the item the focus was on), and where they moved the pointer in the sketch. The Design
+ * mounted in its place takes it over: the menu shut under the next click (private bug-reports #106), and a size typed
+ * after the move had no direction to go (a line typed straight after an Undo was not drawn).
+ */
+let leftByRestore: { menu: { button: string; item: string } | null; pointer: KeptPointer | null } | null = null;
+/** The sketch's pointer: its moves counted, the last one, and where it was (`moves`, `lastMove`, `pointerAt` in `mount`). */
+interface KeptPointer {
+  moves: number;
+  lastMove: LastMove;
+  at: SketchXY | null;
+}
+/** The pointer's last move over the sketch: where it was, its pixel, and the kernel's rounding of it on the way. */
+type LastMove = { at: SketchXY; pixel: number | undefined; rounded: Promise<SketchXY> } | null;
+/**
  * Rebuilds asked for and not answered yet, per view element: its `data-rebuilding` says whether any is, so a test reads
  * the page only once it shows the last edit (the monkey). Counted across mounts: every Undo remounts Design on the same
  * view, and a rebuild of the Design put away that ends first must not say "done" while the new one's still runs
@@ -761,6 +776,8 @@ function mount(ctx: WorkspaceContext): MountedWorkspace {
   if (putAwayByRestore !== null && !restored) stopEditingSketch(); // that sketch was the old project's
   let keepCamera = ctx.history.restoring() || restored;
   putAwayByRestore = null;
+  const left = restored ? leftByRestore : null;
+  leftByRestore = null;
   /** Whether Body facts' press is what shows the numbers now, on a wide screen (the fold's reveal) or a phone (the sheet). */
   let factsByFold = false;
   let factsBySheet = false;
@@ -866,6 +883,7 @@ function mount(ctx: WorkspaceContext): MountedWorkspace {
     insertExample: (example: ExampleModel) => typedFirst(() => void insertExample(example)),
     landExample,
     duplicate: (bodies?: readonly string[], mirror?: MirrorPlane) => typedFirst(() => whenBuilt(() => duplicateBodies(bodies, mirror))),
+    askFresh: () => fresh.askNow(),
     startFresh: () => (ctx.startedFresh?.(), clearDesign()),
     openItem: (id: string) => typedFirst(() => onDrawn(id, () => openItem(id))),
     menuEntry: (id: string, action: MenuEntry["action"], many: readonly string[] | null) => typedFirst(() => (action === "edit" ? onDrawn(id, () => menuEntry(id, action, many)) : menuEntry(id, action, many))),
@@ -1029,7 +1047,7 @@ function mount(ctx: WorkspaceContext): MountedWorkspace {
   const meshChoice = exportChoice(ctx.toolbar, (format) => void press.exportMesh(format.action, format.name));
   // A Cut or Join whose tools change nothing asks before OK records it (Ben, 11 Nov).
   const missAsk = cutAsk(ctx.toolbar);
-  const fresh = startFresh(ctx.toolbar, { current: () => designDoc(), confirm: () => void press.startFresh() });
+  const fresh = startFresh(ctx.toolbar, { current: () => designDoc(), ask: () => void press.askFresh(), confirm: () => void press.startFresh() });
   /** Draws the build area again (set once the build area's own state exists below; wake() calls it, after the Slice page may have ticked the warm-up loop or Better grip). */
   let refreshArea = () => {};
   /** File ▾ > Slice for printing (and DESIGN ▾'s Slice with the page off): the Slice page, unless a tool is still open (#639), which it says (SP5b2c). */
@@ -2949,7 +2967,7 @@ function mount(ctx: WorkspaceContext): MountedWorkspace {
   let locks: Locks = {};
   let screen = { x: 0, y: 0 };
   /** Where on the edited sketch's plane the pointer was last (the raw point, before snapping): `screen` again after the view changes size. */
-  let pointerAt: SketchXY | null = null;
+  let pointerAt: SketchXY | null = left?.pointer?.at ?? null;
   const typed = typedBoxes(viewport.element, {
     locks: (next) => ((locks = next), scheduleDimensionLive(), drawSketches()),
     enter: () => enterTyped(),
@@ -8004,15 +8022,14 @@ function mount(ctx: WorkspaceContext): MountedWorkspace {
     return r.op === "snap_to_grid" ? kernel.call("snap_to_grid", ...r.args) : kernel.call("place_freely", ...r.args);
   };
   /** The pointer's moves counted, the pointer leaving the view among them: a move's rounding answered after a later move is dropped, so it never shows a snap where the pointer was. */
-  let moves = 0;
+  let moves = left?.pointer?.moves ?? 0;
   /** The last hover the kernel has answered (its move's count, where the pointer was, rounded, its pixel); null once the pointer left the view. */
   let hovered: { move: number; at: SketchXY; rounded: SketchXY; pixel: number | undefined } | null = null;
   /**
    * The pointer's last move since the last click (its count, where it was, its pixel, and the kernel's rounding of it
    * on the way), or null: an Enter places from where the pointer was as Enter was pressed, once that move is rounded.
    */
-  let lastMove: LastMove = null;
-  type LastMove = { at: SketchXY; pixel: number | undefined; rounded: Promise<SketchXY> } | null;
+  let lastMove: LastMove = left?.pointer?.lastMove ?? null;
   /**
    * An Enter in the typed boxes placed a point and the pointer has not moved since: a second Enter with nothing typed
    * places nothing (typed-sizes hunt 2026-11-01: "10, Tab, 0, Enter, Enter" drew a stray line to where the pointer had
@@ -8753,6 +8770,16 @@ function mount(ctx: WorkspaceContext): MountedWorkspace {
   // button unlit: nothing said why they were out of place or how to put them back (Undo hunt 2026-11-12, #623). The
   // bar and the button say so again. Opened any other way (another project, another workspace left) it starts off.
   if (explodeSpread !== null) setExploded(ctx.history.restoring() ? explodeSpread : null);
+  if (left?.menu) {
+    // A menu opened behind the Undo that mounted this Design: open still, unless its button is not there now (a sketch open or shut by the Undo).
+    const button = ctx.toolbar.querySelector<HTMLElement>(`#${left.menu.button}`);
+    const Click = button?.ownerDocument.defaultView?.MouseEvent;
+    if (button && Click && button.closest("[hidden]") === null) {
+      button.dispatchEvent(new Click("click", { bubbles: true, detail: 1 })); // as a pointer opens it: the focus stays on the button
+      if (left.menu.item !== "") button.parentElement!.querySelector<HTMLElement>(`#${left.menu.item}`)?.focus();
+    }
+  }
+
   return {
     ready: first.then(
       () => {},
@@ -8837,6 +8864,9 @@ function mount(ctx: WorkspaceContext): MountedWorkspace {
       for (const d of [pointDrag, liveDrag]) if (d) cancelDrag(d);
       putAwayByRestore = ctx.history.restoring() ? ctx.project : null;
       if (putAwayByRestore === null) stopEditingSketch();
+      const menu = ctx.toolbar.querySelector<HTMLElement>('.menu-button-toggle[aria-expanded="true"]');
+      const item = menu === null ? "" : (menu.parentElement!.querySelector<HTMLElement>(".menu-button-item:focus")?.id ?? "");
+      leftByRestore = putAwayByRestore === null ? null : { menu: menu && { button: menu.id, item }, pointer: mode.kind === "edit" && presses.waiting() > 0 ? { moves, lastMove, at: pointerAt } : null };
       // A click, Enter or hover still waiting on the kernel was for the sketch shown until now; an undo that puts the
       // workspace away may have taken that sketch out, so it is dropped as a tool change drops it (app sweep 2026-10-28).
       toolChanges++;
