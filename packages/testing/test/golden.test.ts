@@ -191,6 +191,11 @@ test("the comparer on sketches and pins: the face's name, its plane at 0.9× and
   assert.match(compare(want, sketch({ placed: { normal: [0, 0, -1], origin: [0, 0, 20] } })).join(), /placed facing \(0, 0, -1\)/);
   assert.match(compare(want, sketch({ placed: { normal: [0, 0, 1], origin: [0, 0, 20 + 1.1 * POINT_ABS] } })).join(), /placed .* off its face's plane/);
   assert.match(compare(want, sketch({ placed: null })).join(), /not placed/);
+  // A face a later cut turned over: placed facing down only, the face as it is now still facing up.
+  const turned = { ...want, sketches: [{ ...want.sketches[0], placed: { normal: [0, 0, -1] as [number, number, number], why: "it bounded the drill then" } }] };
+  assert.deepEqual(compare(turned, sketch({ placed: { normal: [0, 0, -1], origin: [0, 0, 20] } })), []);
+  assert.match(compare(turned, sketch({})).join(), /placed facing \(0, 0, 1\), not \(0, 0, -1\)/);
+  assert.match(compare(turned, sketch({ normal: [0, 0, -1], placed: { normal: [0, 0, -1], origin: [0, 0, 20] } })).join(), /faces \(0, 0, -1\), not \(0, 0, 1\)/);
   assert.match(compare(want, { ...exact(), sketches: [] }).join(), /sketches on faces none, not sketch-2/);
   // Pins.
   const pin = (change: Partial<Measured["pins"][0]>): Measured => ({ ...exact(), pins: [{ ...exact().pins[0], ...change }] });

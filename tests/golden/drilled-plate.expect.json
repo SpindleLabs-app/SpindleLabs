@@ -12,36 +12,36 @@
       "makes": "sketch-2"
     },
     {
-      "do": "Circle tool: click the centre (15, 20), then (19, 20) for r 4 (point 3, circle 4). The top's corners and edge middles (30, 0), (30, 40), (0, 20), (60, 20) are elsewhere, so nothing is pinned."
+      "do": "Circle tool: click the centre (15, 20), then (19, 20) for r 4 (point 3, circle 4). The top's corners and edge middles (30, 0), (30, 40), (0, 20), (60, 20) are elsewhere, but the centre is level with the last two, so it is held level with the nearer, (0, 20): a Horizontal (constraint 5) to point 6, pinned to it."
     },
     {
       "do": "Extrude the sketch 6, flipped (down, z 6 to 0): Body 2, the through drill.",
-      "makes": "feature-5"
+      "makes": "feature-7"
     },
     {
       "do": "Combine: target Body 1, tool Body 2, Cut, Keep tools off.",
-      "makes": "feature-6"
+      "makes": "feature-8"
     },
     {
       "do": "Create Sketch on the box's top face, which has the first hole in it now.",
-      "makes": "sketch-7"
+      "makes": "sketch-9"
     },
     {
-      "do": "Circle tool: click the centre (45, 20), then (48, 20) for r 3 (point 8, circle 9). The first hole offers its centre (15, 20) and its circles' vertices, none here."
+      "do": "Circle tool: click the centre (45, 20), then (48, 20) for r 3 (point 10, circle 11). The first hole offers its centre (15, 20) and its circles' vertices, none here. The centre is held level with the nearer edge middle, (60, 20): a Horizontal (constraint 12) to point 13, pinned to it."
     },
     {
       "do": "Extrude the sketch 4, flipped (down, z 6 to 2): Body 3, the blind drill, ending 2 above the bottom.",
-      "makes": "feature-10"
+      "makes": "feature-14"
     },
     {
       "do": "Combine: target Body 1, tool Body 3, Cut, Keep tools off.",
-      "makes": "feature-11"
+      "makes": "feature-15"
     }
   ],
   "bodies": [
     {
       "body": "Body 1",
-      "item": "feature-11",
+      "item": "feature-1",
       "volume": {
         "is": "60*40*6 - pi*4^2*6 - pi*3^2*4",
         "why": "the plate's 14400 less the through hole πr²H = π·16·6 = 96π and the blind hole π·9·4 = 36π: 14400 − 132π"
@@ -96,7 +96,7 @@
       }
     },
     {
-      "sketch": "sketch-7",
+      "sketch": "sketch-9",
       "face": "face:feature-1/top",
       "plane": {
         "normal": [
@@ -113,5 +113,34 @@
       }
     }
   ],
-  "pins": []
+  "pins": [
+    {
+      "sketch": "sketch-2",
+      "point": "point-6",
+      "kind": "midpoint",
+      "name": "left+top",
+      "at": {
+        "is": [
+          0,
+          20,
+          6
+        ],
+        "why": "the middle of the top's left edge: x = 0, y half of 40, z = 6"
+      }
+    },
+    {
+      "sketch": "sketch-9",
+      "point": "point-13",
+      "kind": "midpoint",
+      "name": "design:face%3Afeature-1%2Fright%2Bface%3Afeature-1%2Ftop",
+      "at": {
+        "is": [
+          60,
+          20,
+          6
+        ],
+        "why": "the middle of the top's right edge: x = 60, y half of 40, z = 6 (once the body is cut, an edge is named by its two faces in full)"
+      }
+    }
+  ]
 }

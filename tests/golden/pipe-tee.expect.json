@@ -4,7 +4,7 @@
   "from": "41b",
   "recipe": [
     {
-      "do": "Start a new part and delete its ready-made box (feature-1) from the timeline, as the L bracket's make does, so the counter goes on from 2."
+      "do": "Start a new part and delete its ready-made box (feature-1) from the timeline, as the L bracket's make does, so the counter goes on from 2. The deleted box was Body 1, so the numbers go on from 2."
     },
     {
       "do": "Create Sketch on the side plane YZ (sketch x is Y, sketch y is Z, its normal +X).",
@@ -14,7 +14,7 @@
       "do": "Circle tool: click the centre (0, 0), then (10, 0) for r 10 (point 3, circle 4)."
     },
     {
-      "do": "Extrude the sketch 60 (x 0 to 60): Body 1, the main pipe's outside.",
+      "do": "Extrude the sketch 60 (x 0 to 60): Body 2, the main pipe's outside.",
       "makes": "feature-5"
     },
     {
@@ -22,10 +22,10 @@
       "makes": "sketch-6"
     },
     {
-      "do": "Circle tool: click the centre (30, 0), then (36, 0) for r 6 (point 7, circle 8). Seen along Z Body 1 offers its circles' centres (0, 0) and (60, 0) and their seam vertices, none here."
+      "do": "Circle tool: click the centre (30, 0), then (36, 0) for r 6 (point 7, circle 8). Seen along Z Body 2 offers its circles' centres (0, 0) and (60, 0) and their seam vertices, none here."
     },
     {
-      "do": "Extrude the sketch 25 (z 0 to 25): Body 2, the branch's outside; its start cap at z = 0 lies inside the main pipe, through its axis.",
+      "do": "Extrude the sketch 25 (z 0 to 25): Body 3, the branch's outside; its start cap at z = 0 lies inside the main pipe, through its axis.",
       "makes": "feature-9"
     },
     {
@@ -33,10 +33,10 @@
       "makes": "sketch-10"
     },
     {
-      "do": "Circle tool: click the centre (0, 0), then (8, 0) for r 8 (point 11, circle 12). The centre lands on Body 1's start circle's centre, which lies on the plane and is offered first (27c), so point 11 is pinned to it."
+      "do": "Circle tool: click the centre (0, 0), then (8, 0) for r 8 (point 11, circle 12). The centre lands on Body 2's start circle's centre, which lies on the plane and is offered first (27c), so point 11 is pinned to it."
     },
     {
-      "do": "Extrude the sketch 60 (x 0 to 60): Body 3, the main bore.",
+      "do": "Extrude the sketch 60 (x 0 to 60): Body 4, the main bore.",
       "makes": "feature-13"
     },
     {
@@ -44,25 +44,25 @@
       "makes": "sketch-14"
     },
     {
-      "do": "Circle tool: click the centre (30, 0), then (34, 0) for r 4 (point 15, circle 16). The centre lands on Body 2's start circle's centre at z = 0, on the plane, so point 15 is pinned to it."
+      "do": "Circle tool: click the centre (30, 0), then (34, 0) for r 4 (point 15, circle 16). The centre lands on Body 3's start circle's centre at z = 0, on the plane, so point 15 is pinned to it."
     },
     {
-      "do": "Extrude the sketch 25 (z 0 to 25): Body 4, the branch's bore.",
+      "do": "Extrude the sketch 25 (z 0 to 25): Body 5, the branch's bore.",
       "makes": "feature-17"
     },
     {
-      "do": "Combine: target Body 1, tool Body 2, Join, Keep tools off.",
+      "do": "Combine: target Body 2, tool Body 3, Join, Keep tools off.",
       "makes": "feature-18"
     },
     {
-      "do": "Combine: target Body 1, tools Body 3 and Body 4, Cut, Keep tools off.",
+      "do": "Combine: target Body 2, tools Body 4 and Body 5, Cut, Keep tools off.",
       "makes": "feature-19"
     }
   ],
   "bodies": [
     {
-      "body": "Body 1",
-      "item": "feature-19",
+      "body": "Body 2",
+      "item": "feature-5",
       "volume": {
         "is": "pi*10^2*60 + pi*6^2*25 - 4*10/3*((10^2 + 6^2)*ellipe(0.6) - (10^2 - 6^2)*ellipk(0.6)) - (pi*8^2*60 + pi*4^2*25 - 4*8/3*((8^2 + 4^2)*ellipe(0.5) - (8^2 - 4^2)*ellipk(0.5)))",
         "why": "the outsides' union less the bores' union (the bores lie wholly inside the outsides). A branch r a standing on the axis of a main pipe r R overlaps it in the main's height above its axis, √(R² − y²), over the branch's disc: ∫ 2√(a² − y²)√(R² − y²) dy over −a..a, which with y = a sin t and k = a/R is (4R/3)[(R² + a²)E(k) − (R² − a²)K(k)], complete elliptic integrals of modulus k (at a = R it is 8R³/3, half the Steinmetz solid 16R³/3). Outsides: π·10²·60 + π·6²·25 less that for R 10, a 6, k 0.6; bores: π·8²·60 + π·4²·25 less that for R 8, a 4, k 0.5"
@@ -95,6 +95,13 @@
       "tolerance": {
         "is": "1e-5",
         "why": "LINEAR (10 nm): the crossings are exact in closed form (one square root, B0 decision 4) and the circles exact, so nothing measures past LINEAR"
+      },
+      "noStep": {
+        "says": [
+          "two round faces cross",
+          "STEP"
+        ],
+        "why": "where two pipes cross the edge is no line, circle or ellipse, and STEP has no curve that is exactly it, so the file is refused in words rather than written nearly right"
       }
     }
   ],
@@ -112,7 +119,7 @@
           0,
           0
         ],
-        "why": "the main bore's centre click on Body 1's start circle's centre, the origin: a centre is named by its edge, here the one between the side and the start cap (sorted, +), and the pin names feature-5 since the edge is on that feature's body, not a face the sketch is on"
+        "why": "the main bore's centre click on Body 2's start circle's centre, the origin: a centre is named by its edge, here the one between the side and the start cap (sorted, +), and the pin names feature-5 since the edge is on that feature's body, not a face the sketch is on"
       }
     },
     {
@@ -127,7 +134,7 @@
           0,
           0
         ],
-        "why": "the branch bore's centre click on Body 2's start circle's centre, (30, 0) on the plane z = 0"
+        "why": "the branch bore's centre click on Body 3's start circle's centre, (30, 0) on the plane z = 0"
       }
     }
   ]

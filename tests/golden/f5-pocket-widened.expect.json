@@ -1,0 +1,195 @@
+{
+  "model": "f5-pocket-widened",
+  "what": "Ben's Fusion check F5: a round pocket ⌀20, 5 deep, in the top of a 60 × 60 × 20 block, a sketch on the pocket's floor with a post extruded from it, then the pocket's circle made ⌀26. No warning: the sketch stays on the floor at z = 15, its circle still round the pocket's centre.",
+  "from": "39",
+  "recipe": [
+    {
+      "do": "Start a new part with its ready-made box 60 × 60 × 20 from the origin: Body 1.",
+      "makes": "feature-1"
+    },
+    {
+      "do": "Create Sketch on the box's top face (z = 20).",
+      "makes": "sketch-2"
+    },
+    {
+      "do": "Circle tool: click the centre (30, 30), then (40, 30) for r 10 (point 3, circle 4). The centre is in line with the middles of the top's back and left edges, so it is held to both (constraint 5 and point 6, constraint 7 and point 8)."
+    },
+    {
+      "do": "Dimension tool: click the circle, type 20, Enter (constraint 9)."
+    },
+    {
+      "do": "Extrude the sketch 5, flipped (down, z 20 to 15), as a Cut on Body 1: the pocket.",
+      "makes": "feature-10"
+    },
+    {
+      "do": "Create Sketch on the pocket's floor (z = 15).",
+      "makes": "sketch-11"
+    },
+    {
+      "do": "Circle tool: click the centre (30, 30), then (34, 30) for r 4 (point 12, circle 13). The centre lands on the centre of the floor's rim, so point 12 is pinned to it."
+    },
+    {
+      "do": "Extrude the sketch 8 (up, z 15 to 23) as a new body: Body 2, the post.",
+      "makes": "feature-14"
+    },
+    {
+      "do": "Open sketch-2 again, tap the ⌀20 with the Dimension tool, type 26, Enter, Finish Sketch."
+    }
+  ],
+  "bodies": [
+    {
+      "body": "Body 1",
+      "item": "feature-1",
+      "volume": {
+        "is": "60*60*20 - pi*13^2*5",
+        "why": "the block less the widened pocket, r 13 and 5 deep"
+      },
+      "area": {
+        "is": "2*60*60 + 4*60*20 + 2*pi*13*5",
+        "why": "the block's own area, the disc the top loses coming back as the floor, and the pocket's wall 2π·13 round by 5"
+      },
+      "topology": {
+        "faces": 8,
+        "edges": 14,
+        "vertices": 10,
+        "why": "the block's 6, the pocket's wall and floor; the block's 12 edges and the wall's 2 circles; 8 corners and a vertex on each circle. Loops: the top 2, the wall 2, the rest 1: 10. 10 − 14 + 8 − (10 − 8) = 2 = 2(1 shell)"
+      },
+      "box": {
+        "is": [
+          [
+            0,
+            0,
+            0
+          ],
+          [
+            60,
+            60,
+            20
+          ]
+        ],
+        "why": "the block's"
+      },
+      "tolerance": {
+        "is": "1e-5",
+        "why": "LINEAR (10 nm): every circle is a plane square to a cylinder's axis meeting it, exact"
+      }
+    },
+    {
+      "body": "Body 2",
+      "item": "feature-14",
+      "volume": {
+        "is": "pi*4^2*8",
+        "why": "the post, r 4 and 8 tall, untouched by the pocket's size"
+      },
+      "area": {
+        "is": "2*pi*4^2 + 2*pi*4*8",
+        "why": "two ends and the side"
+      },
+      "topology": {
+        "faces": 3,
+        "edges": 2,
+        "vertices": 2,
+        "why": "two ends and a side with no seam edge; two circles, one vertex each. Loops: 1 + 1 + 2 = 4. 2 − 2 + 3 − (4 − 3) = 2"
+      },
+      "box": {
+        "is": [
+          [
+            26,
+            26,
+            15
+          ],
+          [
+            34,
+            34,
+            23
+          ]
+        ],
+        "why": "r 4 round (30, 30), from the floor at z = 15 up 8"
+      },
+      "tolerance": {
+        "is": "1e-5",
+        "why": "LINEAR (10 nm): every circle is a plane square to a cylinder's axis meeting it, exact"
+      }
+    }
+  ],
+  "sketches": [
+    {
+      "sketch": "sketch-2",
+      "face": "face:feature-1/top",
+      "plane": {
+        "normal": [
+          0,
+          0,
+          1
+        ],
+        "point": [
+          0,
+          0,
+          20
+        ],
+        "why": "the block's top at z = 20"
+      }
+    },
+    {
+      "sketch": "sketch-11",
+      "face": "face:feature-10/end",
+      "plane": {
+        "normal": [
+          0,
+          0,
+          1
+        ],
+        "point": [
+          0,
+          0,
+          15
+        ],
+        "why": "the pocket's floor, still 5 below the top"
+      }
+    }
+  ],
+  "pins": [
+    {
+      "sketch": "sketch-2",
+      "point": "point-6",
+      "kind": "midpoint",
+      "name": "back+top",
+      "at": {
+        "is": [
+          30,
+          60,
+          20
+        ],
+        "why": "the middle of the top's back edge"
+      }
+    },
+    {
+      "sketch": "sketch-2",
+      "point": "point-8",
+      "kind": "midpoint",
+      "name": "left+top",
+      "at": {
+        "is": [
+          0,
+          30,
+          20
+        ],
+        "why": "the middle of the top's left edge"
+      }
+    },
+    {
+      "sketch": "sketch-11",
+      "point": "point-12",
+      "kind": "centre",
+      "name": "design:face%3Afeature-10%2Fend%2Bface%3Afeature-10%2Fside%3Acircle-4",
+      "at": {
+        "is": [
+          30,
+          30,
+          15
+        ],
+        "why": "the centre of the floor's rim, the edge between the pocket's floor and its wall: still round (30, 30) when the pocket is wider"
+      }
+    }
+  ]
+}

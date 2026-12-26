@@ -1,0 +1,127 @@
+{
+  "model": "f4-cut-after-body",
+  "what": "Ben's Fusion check F4: a 100 × 20 × 10 bar with a notch cut into it (an Extrude cut on the bar), then a second block made in the notch's path, then the cut dragged after that block in the timeline and edited. The cut keeps the one body it was made to cut: the second block, which the notch's prism crosses over x 30–40, y 22–30, stays whole. A cut that took in every body in its path would leave it 10 × 8 × 6 = 480 mm³ short.",
+  "from": "39",
+  "recipe": [
+    {
+      "do": "Start a new part and delete its ready-made box (feature-1) from the timeline, as the L bracket's make does, so the counter goes on from 2. The deleted box was Body 1, so the numbers go on from 2."
+    },
+    {
+      "do": "Create Sketch on the top plane XY.",
+      "makes": "sketch-2"
+    },
+    {
+      "do": "Rectangle tool: click (0, 0), then (100, 20) (points 3, 4, 6, 8; lines 5, 7, 9, 10: line 5 the side y = 0, line 7, the second, the side x = 100; its four sides held level or upright, constraints 11 to 14)."
+    },
+    {
+      "do": "Extrude the sketch 10 (z 0 to 10): Body 2, the bar.",
+      "makes": "feature-15"
+    },
+    {
+      "do": "Create Sketch on the top plane XY.",
+      "makes": "sketch-16"
+    },
+    {
+      "do": "Rectangle tool: click (30, 5), then (40, 30): the notch, 15 into the bar and 10 past it (points and lines 17 to 24, constraints 25 to 28)."
+    },
+    {
+      "do": "Extrude the sketch 10 as a Cut on Body 2.",
+      "makes": "feature-29"
+    },
+    {
+      "do": "Create Sketch on the top plane XY.",
+      "makes": "sketch-30"
+    },
+    {
+      "do": "Rectangle tool: click (25, 22), then (45, 40) (points and lines 31 to 38, constraints 39 to 42)."
+    },
+    {
+      "do": "Extrude the sketch 10 as a new body: Body 3, 2 clear of the bar, across the notch's path.",
+      "makes": "feature-43"
+    },
+    {
+      "do": "Drag the cut (feature-29) past feature-43, to the end of the timeline."
+    },
+    {
+      "do": "Edit the cut: its distance 6 in place of 10, OK. No warning, and its body list is still Body 2 alone."
+    }
+  ],
+  "bodies": [
+    {
+      "body": "Body 2",
+      "item": "feature-15",
+      "volume": {
+        "is": "100*20*10 - 10*15*6",
+        "why": "the bar less the notch where they overlap: x 30..40, y 5..20, z 0..6"
+      },
+      "area": {
+        "is": "2*(100*20 + 100*10 + 20*10) - 10*15 - 10*6 + 10*15 + 2*15*6 + 10*6",
+        "why": "the bar's 6400; its bottom loses 10 × 15 and its side y = 20 loses 10 × 6; the notch adds its ceiling 10 × 15, two walls 15 × 6 and its back 10 × 6"
+      },
+      "topology": {
+        "faces": 10,
+        "edges": 24,
+        "vertices": 16,
+        "why": "the bar's 6 and the notch's ceiling, two walls and back: 10. The bar's 12 edges, the one at y = 20, z = 0 cut in two: 13; 3 round the notch on the bottom, 3 on the side y = 20, and inside it 2 upright and 3 round the ceiling: 24. 8 corners, and 8 of the notch's: 16. One loop each: 16 − 24 + 10 = 2"
+      },
+      "box": {
+        "is": [
+          [
+            0,
+            0,
+            0
+          ],
+          [
+            100,
+            20,
+            10
+          ]
+        ],
+        "why": "the bar's: the notch leaves all its corners"
+      },
+      "tolerance": {
+        "is": "1e-5 + 64*2^-52*3*sqrt(100^2 + 30^2 + 10^2)",
+        "why": "LINEAR (10 nm) plus the kernel's stated allowance for floating-point rounding on edges a cut makes inside faces (box-minus-box says the rule): at most 64·2⁻⁵²·max(1, 3D) past LINEAR, D the diagonal of the box round both bodies, the bar and the notch's prism (x 0..100, y 0..30, z 0..10): D ≈ 104.9, ≈ 4.5e-12"
+      }
+    },
+    {
+      "body": "Body 3",
+      "item": "feature-43",
+      "volume": {
+        "is": "20*18*10",
+        "why": "whole: x 25..45, y 22..40, z 0..10"
+      },
+      "area": {
+        "is": "2*(20*18 + 20*10 + 18*10)",
+        "why": "a 20 × 18 × 10 box"
+      },
+      "topology": {
+        "faces": 6,
+        "edges": 12,
+        "vertices": 8,
+        "why": "a box: 8 − 12 + 6 = 2"
+      },
+      "box": {
+        "is": [
+          [
+            25,
+            22,
+            0
+          ],
+          [
+            45,
+            40,
+            10
+          ]
+        ],
+        "why": "as drawn"
+      },
+      "tolerance": {
+        "is": "1e-5",
+        "why": "LINEAR (10 nm): every crossing here is between planes at round numbers, exact"
+      }
+    }
+  ],
+  "sketches": [],
+  "pins": []
+}

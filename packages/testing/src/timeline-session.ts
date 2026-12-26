@@ -145,7 +145,8 @@ function moveNumbers(r: SeededRandom): { shift: Vec3; turnZ: number; pivot: Poin
  * timeline sessions, written before either exists, as the golden models
  * waiting for those steps are (golden.ts, `from`). The naming sessions
  * already model the owner's cut cases (naming-session.ts, `cuts`), which run
- * on Design from 39b.
+ * on Design from 39b. Extrude's two moves wait for 39b as well: 39 has landed
+ * (its golden models run), but the timeline model doesn't answer them yet.
  */
 export const WAITING_MOVES: readonly WaitingMove[] = [
   {
@@ -197,7 +198,7 @@ export const WAITING_MOVES: readonly WaitingMove[] = [
   },
   {
     op: "add-extrude-into",
-    from: "39",
+    from: "39b",
     weight: 8,
     does: "Extrude a sketch with Join, Cut or Intersect (39a): the bodies it overlaps when made are the ones it changes, kept by body id.",
     model:
@@ -206,7 +207,7 @@ export const WAITING_MOVES: readonly WaitingMove[] = [
   },
   {
     op: "set-extrude-operation",
-    from: "39",
+    from: "39b",
     weight: 4,
     does: "Edit an extrude and change its operation, New body included.",
     model: "As add-extrude-into with the new operation, against the bodies the extrude was made with; to New body, the bodies it had changed come back as they were.",

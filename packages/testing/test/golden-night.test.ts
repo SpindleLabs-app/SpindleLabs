@@ -8,7 +8,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { firstDifference } from "../golden/rebuild.ts";
-import { goldenReport, replay, shuffled, type GoldenNight } from "../golden/night.ts";
+import { goldenReport, noStepProblem, replay, shuffled, type GoldenNight } from "../golden/night.ts";
 import { failedPercent, goldenMetric } from "../baseline/golden.ts";
 import { seeded } from "../src/index.ts";
 
@@ -44,6 +44,16 @@ test("seeded shuffles are permutations, the same for the same seed, and each of 
     const s = seeded(seed);
     assert.deepEqual(shuffled([1, 2, 3, 4, 5, 6], again.next), shuffled([1, 2, 3, 4, 5, 6], s.next));
   }
+});
+
+test("a body said to have no STEP file: refused in the words given passes; refused in others, or written, is a problem", () => {
+  const body = { body: "Body 2", item: "feature-5", noStep: { says: ["round faces cross", "STEP"], why: "no exact curve" } } as Parameters<typeof noStepProblem>[0];
+  const step = (step: string | null, step_refused: string | null) => ({ body: "Body 2", item: "feature-5", step, step_refused });
+  assert.equal(noStepProblem(body, step(null, "edge 3 is where two Round Faces Cross: writing it to step isn't supported")), null);
+  assert.equal(noStepProblem(body, step(null, "the body is invalid")), 'Body 2 (feature-5): its STEP file is refused without saying "round faces cross", "STEP": the body is invalid');
+  assert.match(noStepProblem(body, step("ISO-10303-21;", null))!, /written now: take noStep out/);
+  // Said nothing: left to the oracle, refused or not.
+  assert.equal(noStepProblem({ ...body, noStep: undefined }, step(null, "the body is invalid")), null);
 });
 
 test("where two answers first differ", () => {
