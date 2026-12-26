@@ -1,0 +1,2 @@
+Golden models' STEP files: 1 of 49 bodies failed
+failure: ball-notch: step volume | also: step area; 
