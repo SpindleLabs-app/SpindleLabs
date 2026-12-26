@@ -206,7 +206,8 @@ for (const [width, tap] of [[1280, false], [375, true]]) {
       assert.equal(card.layers, 100);
       await t.page.$eval("#slice-page-details", (d) => (d.open = true));
       for (const to of ["#slice-page-live", "#slice-page-supports", "#slice-page-fits-open"]) {
-        await t.page.locator(to).scrollIntoViewIfNeeded();
+        // A control reached with Tab scrolls only as far as it must, which must be clear of the bar at the bottom; the live line is scrolled to.
+        await t.page.$eval(to, (e) => e.scrollIntoView({ block: e.matches("input, button") ? "nearest" : "center" }));
         const free = await t.page.evaluate((sel) => {
           const top = (e) => { const r = e.getBoundingClientRect(); const hit = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2); return r.top >= 0 && r.bottom <= innerHeight && (e === hit || e.contains(hit)); };
           return ["#slice-page-untested", "#slice-page-download", "#slice-page-preview", sel].filter((s) => !top(document.querySelector(s)));

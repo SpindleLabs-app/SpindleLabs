@@ -32,6 +32,8 @@
 /* What the panel is for, kept in sight at its bottom while the choices above scroll under it. */
 .lab-panel .lab-panel-actions { position: sticky; bottom: 0; z-index: 1; display: flex; flex-direction: column; gap: var(--look-space-2); margin: auto -16px 0; padding: var(--look-space-3) 16px 16px; border-top: 1px solid var(--line); background: var(--surface); }
 .lab-panel .lab-panel-actions > button { width: 100%; }
+/* Tabbed to, a control scrolls clear of that bar, never under it. */
+.lab-panel:has(> .lab-panel-actions:not([hidden])) :is(input, select, button, summary):not(.lab-panel-actions *) { scroll-margin-bottom: 200px; }
 .lab-panel:has(> .lab-panel-actions:not([hidden])) { padding-bottom: 0; }
 /* Nothing to work on yet: one line of what is missing, one of what to do, and the button that goes there. */
 .lab-panel .lab-panel-empty { display: flex; flex-direction: column; align-items: stretch; gap: var(--look-space-2); }
