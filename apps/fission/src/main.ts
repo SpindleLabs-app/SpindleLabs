@@ -31,7 +31,7 @@ import { type FileFormat, ActionRegistry, CLIPBOARD_CHORDS, chordLabel, chordOf,
 import { ProjectGone, shellTabs, Stayed, type ShellTabs } from "./design-tabs.ts";
 import type { LiveShell } from "@fission/live";
 import { keepTyping } from "./keep-typing.ts";
-import { showAppVersion, startKeyFocus, closeOnBackdrop, sendBugReport, historyPanel, baseNameOf, startDesignDefaults, readGridSize, readGridSnap, readBuildTimes, bugReportDialog, bugReportEndpoint, feedbackDialog, shrinkPicture, startCounts, startPresence, countUsage, firstBodyMade, COUNTS_KEY, changeNote, fileMenu, fileSections, shellCommands, NEW_ID, type FileMenuParts, holdSkeleton, type HeldSkeleton, keepTypingVisible, PLAIN_PROJECT_KIND, PROJECT_KIND, repeatGuard, saveFile, type FileHandle, iconSvg, openElsewhere, shortcutList, parseWhatsNew, whatsNewList, whatsNewNote, defaultSplit, showPlaceholder, workspaceEta, SPLIT_MIN_WIDTH_PX, splitChoices, WarmPool, fillSettings, SETTINGS_KEY, SettingsStore, startTheme, startUnits, readUnitChoice, startTemperatures, readTemperatureChoice, startMouse, readMouseChoice, startTooltips, readThemeChoice, applyCustom, readCustom, withIcon, workspaceSwitcher, homeScreen, projectNameBox, HOME_MOTION_KEY, motionChoiceOf, type MotionChoice } from "@fission/ui";
+import { showAppVersion, startKeyFocus, sendBugReport, historyPanel, baseNameOf, startDesignDefaults, readGridSize, readGridSnap, readBuildTimes, bugReportDialog, bugReportEndpoint, feedbackDialog, shrinkPicture, startCounts, startPresence, countUsage, firstBodyMade, COUNTS_KEY, changeNote, fileMenu, fileSections, shellCommands, NEW_ID, type FileMenuParts, holdSkeleton, type HeldSkeleton, keepTypingVisible, PLAIN_PROJECT_KIND, PROJECT_KIND, repeatGuard, saveFile, type FileHandle, iconSvg, openElsewhere, shortcutsDialog, parseWhatsNew, whatsNewDialog, defaultSplit, showPlaceholder, workspaceEta, SPLIT_MIN_WIDTH_PX, splitChoices, WarmPool, fillSettings, settingsDialog, SETTINGS_KEY, SettingsStore, startTheme, startUnits, readUnitChoice, startTemperatures, readTemperatureChoice, startMouse, readMouseChoice, startTooltips, readThemeChoice, applyCustom, readCustom, withIcon, workspaceSwitcher, homeScreen, projectNameBox, HOME_MOTION_KEY, motionChoiceOf, type MotionChoice } from "@fission/ui";
 import { paneViewports, Viewer, type ViewportView } from "@fission/viewport";
 import { communityPage } from "@fission/community";
 import { bringForward, forget, listWithHeld, openAsStored, MAX_PROJECT_NAME, ProjectChangedError, rename as renameKept, keepStorage, keptEntry, localStore, OPENING_KEY, recoverUnsaved, reopenGuard, startAutosave, STORAGE_ANSWER_MS, storedCopyOf, type Autosave, type ProjectSummary, type AutosaveStatus, type OpeningChannel } from "@fission/storage";
@@ -1818,9 +1818,7 @@ document.addEventListener("keydown", (e) => {
 for (const type of ["copy", "cut", "paste"] as const) document.addEventListener(type, (e) => runShortcut(CLIPBOARD_CHORDS[type], e));
 // The list of every key (?), the workspaces on screen first. No top-bar button:
 // the bar has no room left for one at 1280 px (the wide-screen smoke check).
-const shortcutDialog = Object.assign(document.createElement("dialog"), { id: "shortcuts", className: "shortcut-list" });
-shortcutDialog.setAttribute("aria-labelledby", "shortcuts-title");
-document.body.append(shortcutDialog);
+const shortcutsList = shortcutsDialog(document);
 const mac = /Mac|iPhone|iPad/.test(navigator.platform);
 /** Opens the list; `back`, when given, runs once it closes (Close or Escape): opened from Settings, it goes back there. */
 function showShortcuts(back?: () => void) {
@@ -1829,35 +1827,19 @@ function showShortcuts(back?: () => void) {
     onScreen: g.onScreen,
     rows: g.entries.map((e) => ({ keys: chordLabel(e.chord, mac), label: e.label })),
   }));
-  shortcutDialog.innerHTML = `<header><h2 id="shortcuts-title">Keyboard shortcuts</h2><button type="button" class="close">Close</button></header>${shortcutList(groups)}`;
-  shortcutDialog.querySelector(".close")!.addEventListener("click", () => shortcutDialog.close());
-  if (back) shortcutDialog.addEventListener("close", back, { once: true });
-  shortcutDialog.showModal();
+  shortcutsList.show(groups, back);
 }
 // What's new (Settings > About): the public list of changes, built in from WHATS_NEW.md (whats-new.mjs). Like the
 // shortcuts list, Close and Escape go back to Settings.
 declare const __WHATS_NEW__: string;
 declare const __WHATS_NEW_TIMES__: Record<string, string>;
 declare const __APP_VERSION__: string | null;
-const whatsNewDialog = Object.assign(document.createElement("dialog"), { id: "whats-new", className: "whats-new" });
-whatsNewDialog.setAttribute("aria-labelledby", "whats-new-title");
-document.body.append(whatsNewDialog);
-function showWhatsNew(back?: () => void) {
-  const note = Object.assign(document.createElement("p"), { className: "whats-new-note", textContent: whatsNewNote(__APP_VERSION__) });
-  whatsNewDialog.innerHTML = `<header class="whats-new-head"><div class="whats-new-title"><h2 id="whats-new-title">What's new</h2><button type="button" class="close">Close</button></div></header><div class="whats-new-body">${whatsNewList(parseWhatsNew(__WHATS_NEW__, __WHATS_NEW_TIMES__))}</div>`;
-  whatsNewDialog.querySelector(".whats-new-head")!.append(note);
-  whatsNewDialog.querySelector(".close")!.addEventListener("click", () => whatsNewDialog.close());
-  if (back) whatsNewDialog.addEventListener("close", back, { once: true });
-  whatsNewDialog.showModal();
-  whatsNewDialog.querySelector<HTMLElement>(".whats-new-body")!.scrollTop = 0;
-}
+const whatsNew = whatsNewDialog(document, __APP_VERSION__, () => parseWhatsNew(__WHATS_NEW__, __WHATS_NEW_TIMES__));
+const showWhatsNew = (back?: () => void) => whatsNew.show(back);
 // The top bar's number is What's new's own (the kernel's is in Settings > About); a press opens the list.
 showAppVersion($("version") as HTMLButtonElement, __APP_VERSION__, () => showWhatsNew());
-// Settings: a card dialog of sections (@fission/ui settings.ts), kept in this
-// browser alone. Close, Escape and a tap outside the card all leave it.
-const settingsDialog = Object.assign(document.createElement("dialog"), { id: "settings", className: "settings" });
-settingsDialog.setAttribute("aria-labelledby", "settings-title");
-document.body.append(settingsDialog);
+// Settings: a pop-up of sections (@fission/ui settings.ts), kept in this browser alone.
+const settingsPage = settingsDialog(document);
 let browserSettings: SettingsStore | null = null;
 const settings = () => (browserSettings ??= new SettingsStore(local));
 // Counting visits (Ben, 2026-12-10; @fission/ui usage-counts.ts): anonymous daily totals in the account service, only
@@ -1888,12 +1870,9 @@ const chooseTheme = startTheme(document, settings(), typeof matchMedia === "func
 $("settings-open").addEventListener("click", () => {
   settings(); // read once now, so the first real setting has its place
   // The shortcuts list opened from Settings closes back to it, with focus on its Show (Ben, 2026-11-04: it closed both).
-  const backToSettings = () => {
-    settingsDialog.showModal();
-    document.getElementById("settings-shortcuts")?.focus();
-  };
+  const backToSettings = () => settingsPage.show(document.getElementById("settings-shortcuts"));
   fillSettingsNow(backToSettings);
-  settingsDialog.showModal();
+  settingsPage.show();
 });
 /** The AI provider settings live in the assistant panel: open it (the AI button, if closed) and bring them into view. */
 function showAiSettings() {
@@ -1905,11 +1884,10 @@ function showAiSettings() {
 }
 /** What's new opened from Settings closes back to it, with focus on its Show. */
 function backFromWhatsNew() {
-  settingsDialog.showModal();
-  document.getElementById("settings-whats-new")?.focus();
+  settingsPage.show(document.getElementById("settings-whats-new"));
 }
 function fillSettingsNow(backToSettings: () => void) {
-  fillSettings(settingsDialog, { version: __APP_VERSION__, kernel: kernelBuild, onShortcuts: () => showShortcuts(backToSettings), onWhatsNew: () => showWhatsNew(backFromWhatsNew), theme: readThemeChoice(settings()), onTheme: chooseTheme, custom: readCustom(settings()), onCustom: (c) => applyCustom(document, settings(), c).notes, unit: readUnitChoice(settings()), onUnit: chooseUnit, ...(heatShown() ? { temperature: readTemperatureChoice(settings()), onTemperature: chooseTemperature } : {}), onReportBug: () => bugReport.show(), onFeedback: () => feedback.show(), ...(__ACCOUNTS__ ? { counts: (settings().get(COUNTS_KEY, "on") as string) !== "off", onCounts: (on: boolean) => settings().set(COUNTS_KEY, on ? "on" : "off") } : {}), mouse: readMouseChoice(settings()), onMouse: chooseMouse, grid: readGridSize(settings()), onGrid: designDefaults.setGrid, snap: readGridSnap(settings()), onSnap: designDefaults.setSnap, buildTimes: readBuildTimes(settings()), onBuildTimes: designDefaults.setBuildTimes, onAiSettings: showAiSettings, ...(home ? { motion: motionChoiceOf(settings().get(HOME_MOTION_KEY, "system")), onMotion: (choice: MotionChoice) => settings().set(HOME_MOTION_KEY, choice) } : {}) });
+  fillSettings(settingsPage.body, { version: __APP_VERSION__, kernel: kernelBuild, onShortcuts: () => showShortcuts(backToSettings), onWhatsNew: () => showWhatsNew(backFromWhatsNew), theme: readThemeChoice(settings()), onTheme: chooseTheme, custom: readCustom(settings()), onCustom: (c) => applyCustom(document, settings(), c).notes, unit: readUnitChoice(settings()), onUnit: chooseUnit, ...(heatShown() ? { temperature: readTemperatureChoice(settings()), onTemperature: chooseTemperature } : {}), onReportBug: () => bugReport.show(), onFeedback: () => feedback.show(), ...(__ACCOUNTS__ ? { counts: (settings().get(COUNTS_KEY, "on") as string) !== "off", onCounts: (on: boolean) => settings().set(COUNTS_KEY, on ? "on" : "off") } : {}), mouse: readMouseChoice(settings()), onMouse: chooseMouse, grid: readGridSize(settings()), onGrid: designDefaults.setGrid, snap: readGridSnap(settings()), onSnap: designDefaults.setSnap, buildTimes: readBuildTimes(settings()), onBuildTimes: designDefaults.setBuildTimes, onAiSettings: showAiSettings, ...(home ? { motion: motionChoiceOf(settings().get(HOME_MOTION_KEY, "system")), onMotion: (choice: MotionChoice) => settings().set(HOME_MOTION_KEY, choice) } : {}) });
 }
 // Report a bug (Ben, 2026-11-04, easier 2026-11-11; @fission/ui bug-report.ts): from Settings > About, one optional
 // box and the open design attached (ticked by default), sent to the report service when there is one, else a filled-in
@@ -1958,7 +1936,6 @@ ctx.history.onChange(() => {
   if (bodiesSeen >= 0 && firstBodyMade(bodiesSeen, now, ctx.history.canUndo())) countUsage(window, "first-body");
   bodiesSeen = now;
 });
-closeOnBackdrop(settingsDialog, () => settingsDialog.close());
 /** The kernel's release, once it has started (Settings > About shows it; live design waits for it). */
 const kernelVersion = ctx.kernel.call("kernel_version") as Promise<string>;
 /**
@@ -2083,7 +2060,7 @@ if (__ACCOUNTS__)
           chooseTemperature(readTemperatureChoice(settings()));
           chooseMouse(readMouseChoice(settings()));
           // Open meanwhile: it shows the new choices.
-          if (settingsDialog.open) fillSettingsNow(() => settingsDialog.showModal());
+          if (settingsPage.open) fillSettingsNow(() => settingsPage.show());
         },
       }, {
         // Sharing links (community C2): the open design's text, a picture of it, and a link's copy opened as a new project.
