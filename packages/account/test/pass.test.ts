@@ -99,6 +99,12 @@ test("putting the clock back doesn't bring a finished pass back; a renewal does"
   w.answer = { kind: "ok", body: { pass: make({ iat: T0 / 1000 + 86_400, exp: T0 / 1000 + 86_400 + PASS_MAX_SECONDS }) } };
   assert.equal(await w.pass.renew(), true);
   assert.notEqual(await w.pass.current(), null);
+  // Renewed while the clock itself is wrong, then the clock is put right: still good.
+  const x = world();
+  x.now = T0 + 100 * DAY;
+  await x.pass.renew();
+  x.now = T0;
+  assert.notEqual(await x.pass.current(), null);
 });
 
 test("asked once a day: never asked, a day old, or a clock gone back", async () => {
@@ -158,6 +164,11 @@ test("a pass is one person's: signed out, or someone else in this browser, has n
 test("someone signing out or in while the service answers never gets the answer meant for the other", async () => {
   const w = world();
   w.during = () => (w.user = BO);
+  assert.equal(await w.pass.renew(), false);
+  assert.equal(w.store.size, 0);
+  // Nor "no pass": Ada's answer landing after Bo signed in must not wipe what Bo has kept.
+  w.user = ADA;
+  w.answer = { kind: "ok", body: { pass: null, plan: "free" } };
   assert.equal(await w.pass.renew(), false);
   assert.equal(w.store.size, 0);
 });

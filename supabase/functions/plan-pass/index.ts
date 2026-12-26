@@ -92,7 +92,7 @@ export function planPass(deps: Deps) {
   async function key(): Promise<Kept | null> {
     if (kept) return kept;
     let k = await rpc("plan_pass_key", {});
-    if (k === undefined) return null; // couldn't be asked: never make a second key on a guess
+    // Null is the database saying there is none yet; undefined is not being able to ask, and never makes a second key.
     if (k === null) {
       const pair = await crypto.subtle.generateKey(P256, true, ["sign", "verify"]);
       const pub = await crypto.subtle.exportKey("jwk", pair.publicKey);
