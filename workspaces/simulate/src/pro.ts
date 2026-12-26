@@ -4,7 +4,7 @@
 // and every warning about trusting it are never locked, and a note never stands in for a warning or adds to one.
 
 import { paidOpen, showPlans } from "@fission/core";
-import { isStress, type TestStudy } from "./study.ts";
+import type { TestStudy } from "./study.ts";
 
 /** The materials everybody tests with; the rest of the library is an extra. */
 export const COMMON_MATERIALS: readonly string[] = ["pla", "petg", "abs", "aluminium-6061", "steel-a36", "acrylic"];
@@ -26,7 +26,7 @@ export const EXTRA_WORDS: Readonly<Record<Extra, { what: string; free: string }>
 /** The extras `study` uses (the whole study, with all its load cases), in the order the note says them. */
 export function extrasIn(study: TestStudy | null): Extra[] {
   if (study === null) return [];
-  if (!isStress(study)) return ["heat"];
+  if (study.kind === "heat") return ["heat"];
   const out: Extra[] = [];
   if (study.cases !== undefined) out.push("cases");
   else if (study.loads.length > 1) out.push("loads");

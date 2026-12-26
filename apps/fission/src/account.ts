@@ -5,7 +5,7 @@
 // The service is contacted only when the person signs in, returns from
 // signing in, or uses their session; a visit with no account sends nothing.
 
-import { accountData, type AccountData, authClient, type AuthClient, checkConfig, type DataResult, FAILURE_WORDS, type FoundingOffer, type Plan, SESSION_KEY, type SmallStore, type SyncReport } from "@fission/account";
+import { accountData, type AccountData, authClient, type AuthClient, checkConfig, type DataResult, FAILURE_WORDS, type FoundingOffer, PASS_KEY, PASS_PLANS, type PassKey, type Plan, SESSION_KEY, type SmallStore, type SyncReport } from "@fission/account";
 import { type AccountVersions, dialogButton, dialogShell, type IconName, iconSvg, withIcon } from "@fission/ui";
 import { displayNameRow } from "./display-name.ts";
 import { hideNotice, showNotice } from "./app-notice.ts";
@@ -15,6 +15,7 @@ import { startLibrary } from "./library.ts";
 import { pageFriendsSwitch } from "./friends-switch.ts";
 import { type FriendsDialog, friendsDialog } from "./friends.ts";
 import { offersShown, pagePaymentsSwitch } from "./payments-switch.ts";
+import { keepLooking, locksApply, type PlanLocks, planLocks } from "./plan-pass.ts";
 import { FOUNDER_AFTER_PRO, FOUNDER_DELETE_WORDS, FOUNDER_WORDS, foundingWords, whyNotSold } from "./founding.ts";
 import { type AskSignIn, type ShareHost, startShares } from "./share.ts";
 import type { LiveHost } from "./live.ts";
@@ -45,8 +46,7 @@ export const DESIGNS_SIGN_IN = { title: "Sign in to see your designs", words: "Y
  * Payments are in Stripe's TEST MODE: no real money is taken, and the dialog says so. The offers
  * show only with ?payments (payments-switch.ts), so nobody but a tester meets a test payment.
  * Live payments wait for the lawyer's review and the hosting move (the billing function
- * refuses a live key too). Pro's features (the AI allowance) aren't built yet, so Pro
- * shows only its badge.
+ * refuses a live key too). What Pro opens is locked only while it can be bought (plan-pass.ts).
  */
 export const PAYMENTS_TEST_MODE = true;
 
@@ -58,6 +58,9 @@ export const PRO_PRICES = {
   monthly: "US$9 a month",
   yearly: "US$90 a year",
 };
+
+/** What Pro opens today. Each line must be true in the build that ships it. */
+export const PRO_GIVES = "Pro opens all of TestLab: several loads and load cases, the Fine mesh, Check the mesh, heat, reading any spot, and every material. Its AI allowance is on its way.";
 
 /** The Supporter price's words (set in Stripe as A$5 a month; this must match it). Supporter unlocks nothing. */
 export const SUPPORTER_PRICE = "A$5 a month";
@@ -106,7 +109,7 @@ export interface AccountHooks {
   leaveLiveFirst(): Promise<boolean>;
 }
 
-export async function startAccounts(service: { url: string; anonKey: string }, host?: DesignsHost, settingsHost?: SettingsHost, shareHost?: ShareHost, liveHost?: LiveHost): Promise<AccountHooks | undefined> {
+export async function startAccounts(service: { url: string; anonKey: string; passKeys?: readonly PassKey[] }, host?: DesignsHost, settingsHost?: SettingsHost, shareHost?: ShareHost, liveHost?: LiveHost): Promise<AccountHooks | undefined> {
   const redirectTo = location.origin + location.pathname;
   const checked = checkConfig({ ...service, redirectTo });
   if (!checked.ok) return; // a build with broken settings simply has no sign-in
@@ -127,6 +130,11 @@ export async function startAccounts(service: { url: string; anonKey: string }, h
     },
   });
   const store = browserStore();
+  // The paid extras: open for someone whose plan has them, locked for others while there is a plan to buy (plan-pass.ts).
+  const keys = service.passKeys ?? [];
+  const applies = locksApply(offersShown(PAYMENTS_TEST_MODE, pagePaymentsSwitch()), keys, previews());
+  const showPlan = () => ui.open(client.state().kind === "signed-in" ? "" : "Pro comes with an account. Sign in to see what it costs.");
+  const plan = planLocks({ client, store, keys, now: () => Date.now(), locks: applies, show: showPlan });
   const data = accountData(client, store);
   // Read by sessionLost above, which is only called from a request, and the first one is made after this line.
   const designs: Designs | null = host ? startDesigns(client, host, store, (r) => notKept(r)) : null;
@@ -156,6 +164,7 @@ export async function startAccounts(service: { url: string; anonKey: string }, h
    */
   function signedOutHere(user: string, deleted: boolean): void {
     data.forgetEmailChoice();
+    plan.forget();
     settings?.forget(user, deleted);
     printLog.forget(user, deleted);
     if (deleted) designs?.forget(user);
@@ -164,7 +173,7 @@ export async function startAccounts(service: { url: string; anonKey: string }, h
     closeTheirs();
   }
   const links = { show: null as (() => void) | null, library: null as (() => void) | null, close: null as (() => void) | null, preview: null as PreviewGate | null }; // My links and My library, once sharing is on (below)
-  const ui = accountUi(client, data, designs, settings, links, signedOutHere);
+  const ui = accountUi(client, data, designs, settings, links, signedOutHere, plan);
   say = () => {
     ui.render();
     showNotice("signed-out", SIGNED_OUT_WORDS, { label: "Sign in", title: "Open the sign-in dialog", press: () => (hideNotice("signed-out"), ui.open()) });
@@ -185,6 +194,10 @@ export async function startAccounts(service: { url: string; anonKey: string }, h
   const back = await client.finishSignIn(location.href);
   if (back.kind !== "none") history.replaceState(history.state, "", back.cleanUrl);
   ui.render();
+  if (applies) {
+    void plan.look();
+    keepLooking(plan);
+  }
   if (back.kind === "failed") ui.open(FAILURE_WORDS[back.reason]);
   // The owner's dashboard (?admin, src/admin.ts): loaded only when asked; anyone but the owner is sent to the app.
   if (wantsAdmin(location.href)) void import("./admin.ts").then((m) => m.startAdmin(client));
@@ -238,6 +251,7 @@ export async function startAccounts(service: { url: string; anonKey: string }, h
   };
   let person = personNow();
   addEventListener("storage", (e) => {
+    if (e.key === SESSION_KEY || e.key === PASS_KEY || e.key === null) void plan.look();
     if ((e.key === SESSION_KEY || e.key === null) && personNow() !== person) {
       person = personNow();
       closeTheirs();
@@ -270,7 +284,7 @@ function dataWords(r: Exclude<DataResult<unknown>, { kind: "ok" }>): string {
   return r.kind === "signed-out" ? "You're signed out. Sign in again to do that." : FAILURE_WORDS[r.reason];
 }
 
-function accountUi(client: AuthClient, data: AccountData, designs: Designs | null, settings: Settings | null, links: { show: (() => void) | null; library: (() => void) | null; preview: PreviewGate | null }, signedOutHere: (user: string, deleted: boolean) => void) {
+function accountUi(client: AuthClient, data: AccountData, designs: Designs | null, settings: Settings | null, links: { show: (() => void) | null; library: (() => void) | null; preview: PreviewGate | null }, signedOutHere: (user: string, deleted: boolean) => void, locks: PlanLocks) {
   const doc = document;
   const el = <K extends keyof HTMLElementTagNameMap>(tag: K, className?: string, text?: string) => {
     const e = doc.createElement(tag);
@@ -548,6 +562,7 @@ function accountUi(client: AuthClient, data: AccountData, designs: Designs | nul
         setTimeout(() => void data.plan().then(show), 2000);
       } else waitForPro = 0;
       founder = p.plan === "founding";
+      void locks.planSeen(PASS_PLANS.some((x) => x === p.plan));
       button.classList.toggle("account-is-pro", p.plan === "pro" || p.plan === "founding");
       button.classList.toggle("account-is-supporter", p.plan === "supporter");
       if (p.plan === "founding") return box.replaceChildren(badgeLine("Founding licence"), ...FOUNDER_WORDS.map((w) => el("p", "account-small", w)));
@@ -623,7 +638,7 @@ function accountUi(client: AuthClient, data: AccountData, designs: Designs | nul
     if (PAYMENTS_TEST_MODE) head.append(el("span", "account-test-tag", "Test mode"));
     part.append(
       head,
-      el("p", undefined, `${SUPPORTER_PRICE} helps pay for SpindleLabs. Nothing is locked, everything stays free; you get a Supporter badge and our thanks. Cancel any time.`),
+      el("p", undefined, `${SUPPORTER_PRICE} helps pay for SpindleLabs. It unlocks nothing: you get a Supporter badge and our thanks. Cancel any time.`),
     );
     if (PAYMENTS_TEST_MODE) part.append(el("p", "account-small", "Test mode: no real money is taken. Pay with Stripe's test card 4242 4242 4242 4242, any future date and any CVC."));
     const go = planButton(`Become a supporter: ${SUPPORTER_PRICE}`, "account-support-go");
@@ -637,7 +652,7 @@ function accountUi(client: AuthClient, data: AccountData, designs: Designs | nul
     const when = dateWords(p.renewsAt);
     const lines: HTMLElement[] = [badgeLine(p.plan === "team" ? "Team" : "Pro")];
     if (when) lines.push(el("p", "account-small", p.cancels ? `Pro ends on ${when}. It won't renew.` : `Renews on ${when}.`));
-    lines.push(el("p", "account-small", "Pro's features (the AI allowance) are on their way. For now Pro shows this badge."));
+    lines.push(el("p", "account-small", PRO_GIVES));
     if (p.plan === "pro") lines.push(manageButton("Manage or cancel Pro"));
     return lines;
   }
@@ -645,7 +660,8 @@ function accountUi(client: AuthClient, data: AccountData, designs: Designs | nul
   function upgradeLines() {
     const lines: HTMLElement[] = [badgeLine("SpindleLabs Pro"), el("p", undefined, `${PRO_PRICES.monthly}, or ${PRO_PRICES.yearly}.`)];
     if (PAYMENTS_TEST_MODE)
-      lines.push(el("p", "account-small", "Test mode: no real money is taken. Pay with Stripe's test card 4242 4242 4242 4242, any future date and any CVC. Pro's features aren't built yet, so Pro shows a badge for now."));
+      lines.push(el("p", "account-small", "Test mode: no real money is taken. Pay with Stripe's test card 4242 4242 4242 4242, any future date and any CVC."));
+    lines.push(el("p", "account-small", PRO_GIVES));
     const row = el("div", "account-upgrades");
     for (const which of ["monthly", "yearly"] as const) {
       const go = planButton(`Upgrade: ${PRO_PRICES[which]}`, "account-upgrade");

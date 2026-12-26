@@ -517,7 +517,7 @@ try {
     await context.close();
   });
 
-  await check("switch on: Supporter in test mode: the offer says nothing is locked, pays through Stripe's page, comes back with the badge and thanks, and hides Pro", async () => {
+  await check("switch on: Supporter in test mode: the offer says it unlocks nothing, pays through Stripe's page, comes back with the badge and thanks, and hides Pro", async () => {
     const { page, svc, context } = await fresh(PAY_URL);
     await page.locator("#account-open").waitFor();
     await page.click("#account-open");
@@ -526,7 +526,7 @@ try {
     await page.click("#account-open");
     await page.locator("#account .account-support-go").waitFor();
     const offer = await page.locator("#account .account-support").textContent();
-    assert.match(offer, /^Support SpindleLabsTest modeA\$5 a month helps pay for SpindleLabs\. Nothing is locked, everything stays free.*no real money is taken/);
+    assert.match(offer, /^Support SpindleLabsTest modeA\$5 a month helps pay for SpindleLabs\. It unlocks nothing: you get a Supporter badge.*no real money is taken/);
     assert.equal(await page.locator("#account .account-supporter-badge").count(), 0, "no Supporter badge before paying");
     assert.equal(await page.locator("#account .account-support-go").textContent(), "Become a supporter: A$5 a month");
     assert.equal(await page.locator("#account .account-upgrade").count(), 2, "Pro's offer is still there beside it");

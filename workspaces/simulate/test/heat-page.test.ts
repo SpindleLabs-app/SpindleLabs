@@ -3,7 +3,7 @@
 // journeys/testlab-heat-run.journey.ts; the browser: apps/fission/e2e/testlab-page.mjs.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { ChangeNotes, DependencyGraph, KernelError, emptyProject, RepresentationRegistry, type AnalysisOverlay, type BodyReference, type DisplayMesh, type FaceFound, type FaceReference, type HeatTest, type HeatTestResult, type StableId, type ViewPin, type ViewportPick, type WorkspaceContext } from "@fission/core";
+import { ChangeNotes, DependencyGraph, KernelError, emptyProject, RepresentationRegistry, setPlanGate, type AnalysisOverlay, type BodyReference, type DisplayMesh, type FaceFound, type FaceReference, type HeatTest, type HeatTestResult, type StableId, type ViewPin, type ViewportPick, type WorkspaceContext } from "@fission/core";
 import { meshSizeOf } from "../src/heat-mesh.ts";
 import { heatPlace, outsideWords } from "../src/heat-results.ts";
 import { COLDEST_OVERLAY, heatGroupOverlay, HEAT_ABOUT, HOTTEST_OVERLAY, mountTestLabPage, readTestFile, readTestLab, setHeatShown, studyNode, TEST_FILE_VERSION, type HeatStudy } from "../src/index.ts";
@@ -897,4 +897,28 @@ test("a feature added in Design while a heat Run works leaves its answer out of 
   assert.ok(c.q(".testlab-heat-card"), "the answer is kept");
   assert.equal(c.graph.isStale(studyNode(c.heat()!.id)), true);
   assert.match(c.q(".testlab-page-state")!.textContent!, /^Out of date: the design changed/);
+});
+
+test("a plan that ended: the heat result stays as it was, and Run and Check the mesh stop before the kernel", async () => {
+  setHeatShown(true);
+  const c = context();
+  await mountTestLabPage(c.ctx).ready;
+  await readyStudy(c);
+  await c.click("[data-testlab=run]");
+  const ran = c.kernel.tests.length;
+  const card = c.q(".testlab-heat-results")!.textContent;
+  try {
+    setPlanGate({ locked: true, paid: false });
+    await new Promise((r) => setTimeout(r, 0));
+    assert.equal(c.q(".testlab-heat-results")!.textContent, card);
+    await c.click("[data-testlab=check-mesh]");
+    assert.equal(c.kernel.tests.length, ran);
+    assert.ok(c.q(".testlab-pro [data-extra=mesh-check]"));
+    await c.click("[data-testlab=run]");
+    assert.equal(c.kernel.tests.length, ran);
+    assert.equal(c.q(".testlab-heat-results")!.textContent, card, "a Run that is stopped leaves the last result");
+  } finally {
+    setPlanGate(null);
+    setHeatShown(null);
+  }
 });
