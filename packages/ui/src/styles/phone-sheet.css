@@ -40,7 +40,7 @@
   .phone-sheet .menu-button .menu-button-heading:not(#none) { grid-column: 1 / -1; }
   .phone-sheet .menu-button .menu-button-item:not(#none):not(#no-such-id) { min-height: 44px; padding: 4px 8px; gap: 2px 8px; flex-wrap: wrap; justify-content: flex-start; white-space: normal; }
   .phone-sheet .menu-button .menu-button-key:not(#none) { display: none; }
-  .phone-sheet .menu-button .menu-button-note:not(#none) { flex-basis: 100%; padding-left: 24px; font-size: 12px; color: var(--text-dim); }
+  .phone-sheet .menu-button .menu-button-note:not(#none) { flex-basis: 100%; padding-left: 24px; font-size: 13px; color: var(--text-dim); }
   /* The clean look (UX2b, after Life360): every sheet has a grab handle at
      the top middle, and Browser and Properties are pill buttons floating
      over the view's top left (their row goes back to the view; the toggles'

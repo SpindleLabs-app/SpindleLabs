@@ -12,7 +12,7 @@
 .menu-button .menu-button-title { flex: none; padding: 6px 10px; font-size: 14px; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 @media (min-width: 1200px) { .menu-button .menu-button-title { display: none; } }
 .menu-button .menu-button-section + .menu-button-section { margin-top: 6px; padding-top: 6px; border-top: 1px solid var(--line); }
-.menu-button .menu-button-heading { padding: 4px 10px 2px; font-size: 11px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.06em; color: var(--text-dim); }
+.menu-button .menu-button-heading { padding: 4px 10px 2px; font-size: 13px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.04em; color: var(--text-dim); }
 .menu-button .menu-button-item:not(#none) { display: flex; width: 100%; justify-content: space-between; align-items: center; gap: 16px; min-height: var(--look-target); padding: 4px 10px; background: none; border: 1px solid transparent; border-radius: var(--look-radius-s); color: inherit; font: inherit; text-align: left; cursor: pointer; white-space: nowrap; }
 .menu-button .menu-button-item:not(#none):hover, .menu-button .menu-button-item:not(#none):focus-visible { background: var(--fill-263142); outline: none; border-color: var(--line-strong); }
 /* The keyboard's item is ringed in the accent, unlike the mouse's hover (the shade alone is too faint, and two items lit
@@ -25,7 +25,7 @@
 .menu-button .menu-button-two .menu-button-note { grid-column: 2; grid-row: 1 / span 2; align-self: center; }
 .menu-button .menu-button-name { display: inline-flex; align-items: center; gap: 10px; }
 .menu-button .menu-button-name > .icon { flex-shrink: 0; }
-.menu-button .menu-button-key { font-family: inherit; font-size: 12px; font-variant-numeric: tabular-nums; color: var(--text-dim); }
+.menu-button .menu-button-key { font-family: inherit; font-size: 13px; font-variant-numeric: tabular-nums; color: var(--text-dim); }
 /* A fold ("More"): its row's arrowhead turns over when open, and what it holds sits in under it. */
 .menu-button .menu-button-fold > .icon { flex-shrink: 0; color: var(--text-dim); }
 .menu-button .menu-button-fold[aria-expanded="true"] > .icon { transform: rotate(180deg); }
