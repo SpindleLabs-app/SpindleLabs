@@ -1889,6 +1889,9 @@ function mount(ctx: WorkspaceContext): MountedWorkspace {
     if (changed && label !== undefined && current) unsettled ??= current;
     ctx.project.workspaces.design = doc;
     if (changed) ctx.projectChanged(label, mergeKey); // the shell autosaves (19c) and records the undo step (20b)
+    // Mounted anew (an Undo, an opened design): the panel says what it is about before the first build lands, so it never
+    // blinks empty and the size box typed in is there to take its focus back (keep-typing.ts).
+    if (lastScene === null) showSelection();
     return show(doc, kind);
   }
 

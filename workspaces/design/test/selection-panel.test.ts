@@ -4,6 +4,10 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import type { BodyView, Feature } from "@fission/core";
 import { LAST_MADE, propertiesPanel } from "../src/properties.ts";
+import { freshDesign } from "../src/start-fresh.ts";
+import { inserted } from "../src/insert.ts";
+import { profileReference } from "../src/references.ts";
+import { panelPart, pickedFeature } from "../src/selection.ts";
 
 const { Window } = await import("happy-dom");
 
@@ -137,4 +141,15 @@ test("where a part comes from is a row of its own only when it is another lab's"
   assert.equal($("provenance").hidden, true, "Made from already names Sketch 1");
   p.showFeature(feature("feature-4", "Relief 1", "extrude", {}, [{ workspace: "image", id: "image-1", label: "Photo" }]));
   assert.equal($("provenance").hidden, false);
+});
+
+test("a ready-made shape's profile picked: the panel's sizes are that shape's, not the last one's; a sketch's stay no body's", () => {
+  // Two shapes: Star 1 (made first, with its profile) and a box after it.
+  const star = inserted(freshDesign(), "star");
+  const { doc } = inserted(star.doc, "box");
+  const pick = [profileReference(star.doc.profiles[0].id)];
+  assert.equal(pickedFeature(pick, null, doc)?.id, star.id);
+  assert.equal(panelPart(pick, null, doc)?.id, star.id);
+  assert.notEqual(panelPart([], null, doc)?.id, star.id, "with nothing picked: the box, the last");
+  assert.equal(pickedFeature([profileReference("sketch-99")], null, doc), null);
 });

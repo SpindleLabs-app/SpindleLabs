@@ -129,7 +129,8 @@ export interface PanelFocus {
  * item 1); null with no part. A selected
  * body that did not build is described as having none, never by another
  * body's numbers (bug hunt 2026-10-19, finding 5). Items that name no
- * feature of `doc` (a profile, a deleted feature) are passed over.
+ * feature of `doc` (a sketch, a deleted feature) are passed over; a
+ * ready-made shape's profile is of that shape.
  */
 export function panelFocus(items: readonly GeometryReference[], scene: Scene | null, doc: DesignDocument): PanelFocus | null {
   const picked = selectedFocus(items, scene, doc);
@@ -172,13 +173,17 @@ function holderOf(doc: DesignDocument, scene: Scene, body: string, after: string
   return scene.bodies.find((b) => b.body === id) ?? null;
 }
 
-/** The feature the newest pick is of, or null: a sketch's outline is of none, so no body's sizes or numbers are about it. */
+/** The feature the newest pick is of, or null: a sketch is of none, so no body's sizes or numbers are about it. */
 export const pickedFeature = (items: readonly GeometryReference[], scene: Scene | null, doc: DesignDocument): Feature | null => selectedFocus(items, scene, doc)?.feature ?? null;
 
 /** The selection's focus as `panelFocus` reads it, or undefined when no selected item names a feature of `doc`. */
 function selectedFocus(items: readonly GeometryReference[], scene: Scene | null, doc: DesignDocument): PanelFocus | undefined {
   for (let i = items.length - 1; i >= 0; i--) {
     const r = readDesignReference(items[i]);
+    // A ready-made shape's profile is that shape's: its boxes are the profile's sizes.
+    const profile = readProfileReference(items[i]);
+    const owner = profile === null ? undefined : doc.timeline.features.find((f) => ownShape(f) && f.intent.parameters.profile === profile);
+    if (owner) return { feature: owner, body: scene?.bodies.find((b) => b.feature === owner.id) ?? null };
     const feature = r && doc.timeline.features.find((f) => f.id === r.featureId);
     if (!feature) continue;
     // A selected body is the scene's body of that id: one item can make several (a Combine's pieces), and a body
