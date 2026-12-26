@@ -188,7 +188,7 @@ const glowing = (page) =>
   page.evaluate(() =>
     ["x", "y", "z", "turnX", "turnY", "turnZ"].filter((k) => {
       const box = document.getElementById(`move-${k}`);
-      return box.classList.contains("move-panel-dragged") && getComputedStyle(box).boxShadow !== "none";
+      return box.classList.contains("tool-dragged") && getComputedStyle(box).boxShadow !== "none";
     }),
   );
 
@@ -322,7 +322,7 @@ try {
           if (shots && !tap) await page.screenshot({ path: `${shots}/move-glow-${width}.png` });
         });
         assert.deepEqual(held, ["x"], "X's box glows while its arrow is held");
-        await until(page, () => !document.querySelector(".move-panel-dragged"), null, "the glow goes when the drag ends");
+        await until(page, () => !document.querySelector(".tool-dragged"), null, "the glow goes when the drag ends");
         assert.equal(await boxValue(page, "x"), "15", "15.3 mm snaps to 15");
         assert.deepEqual((await handles(page)).centre, [35, 15, 10], "the handles followed");
         assert.equal(await page.evaluate(() => document.body.dataset.selection), "body:feature-1", "the drag picked nothing");
@@ -359,7 +359,7 @@ try {
           if (shots && !tap) await page.screenshot({ path: `${shots}/rotate-glow-${width}.png` });
         });
         assert.deepEqual(held, ["turnZ"], "Z's angle box glows while its grip is held");
-        await until(page, () => !document.querySelector(".move-panel-dragged"), null, "the glow goes when the drag ends");
+        await until(page, () => !document.querySelector(".tool-dragged"), null, "the glow goes when the drag ends");
         assert.equal(await boxValue(page, "turnZ"), "90", "a quarter turn");
         assert.equal(await page.evaluate(() => document.body.dataset.selection), "body:feature-1", "the drag picked nothing");
         if (shots) await page.screenshot({ path: `${shots}/rotate-dragged-${width}.png` });

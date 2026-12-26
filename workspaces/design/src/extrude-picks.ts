@@ -40,10 +40,10 @@ export const pickedCount = (picks: Picks): number => (picks.first === null ? 0 :
 export const pickedWords = (picks: Picks, nameOfFirst: string | null): string | null => (pickedCount(picks) > 1 ? `${pickedCount(picks)} selected` : nameOfFirst);
 
 /** What the panel says when a flat face is added to several picks: a face extrudes alone for now. */
-export const FACE_ALONE = "A flat face extrudes on its own for now: pick sketch regions to extrude several at once, or click the face without Ctrl to extrude just it.";
+export const FACE_ALONE = "A flat face extrudes on its own for now. Pick several from sketches instead.";
 
 /** The status line with several profiles picked, all closed; profiles that touch become one body only for a new body (the bodies list says what the rest do). */
-export const severalWords = (n: number, operation: ExtrudeOperation = "new") => `${n} profiles picked: OK extrudes them as one item.${operation === "new" ? " Profiles that touch become one body." : ""}`;
+export const severalWords = (n: number, operation: ExtrudeOperation = "new") => (operation === "new" ? `${n} shapes picked. Shapes that touch become one body.` : "");
 
 /** One display mesh holding every mesh in `meshes`, each's points numbered after the ones before (for drawing only). */
 export function joinedMesh(meshes: readonly DisplayMesh[]): DisplayMesh {

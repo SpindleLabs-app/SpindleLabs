@@ -8,7 +8,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { launch, listenErrors } from "./browser.mjs";
 import { preview } from "vite";
-import { chooseFile } from "./start.mjs";
+import { chooseFile, PROFILE_READY } from "./start.mjs";
 
 const server = await preview({ preview: { port: 4890, strictPort: true }, logLevel: "error" });
 const url = "http://localhost:4890/";
@@ -50,7 +50,7 @@ const LINES = {
   },
   "Extrude a sketch into an exact solid": async (page) => {
     await page.click("#extrude");
-    await until(page, () => /Sketch 1 makes a closed outline/.test(document.getElementById("extrude-status")?.textContent ?? ""), null, "Sketch 1 chosen");
+    await until(page, PROFILE_READY, null, "Sketch 1 chosen");
     assert.equal(await page.isVisible("#extrude-operation"), false, "no Join or Cut here yet: once there is, this line can say so");
     await page.fill("#extrude-distance", "5");
     await until(page, () => !document.getElementById("extrude-ok").disabled, null, "OK on");

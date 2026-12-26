@@ -3,8 +3,8 @@
 // along X, Y and Z (mm), the angle about each axis (degrees, turned X then
 // Y then Z), the pivot they turn about (folded under its summary, as it is
 // rarely changed: the centre of the picked bodies until a pivot box is
-// typed in, "Centre of the bodies" giving that back), the kernel's
-// refusal, OK, Cancel, and Snap (35e2d: a face or edge of the bodies
+// typed in, "Middle of the bodies" giving that back), the kernel's
+// refusal, OK, Cancel (OK off until a body is picked, saying so), and Snap (35e2d: a face or edge of the bodies
 // laid on another body's, move-snap.ts, which sets the boxes). Since Ben's
 // ask (2026-10-29) it is two tools: Move shows the distances and Snap,
 // Rotate the angles and the pivot, and (step 35e2) Scale its factor and the
@@ -14,7 +14,8 @@
 // (workspace.ts `shortcut`). A new Move picks its bodies in the view or the
 // browser while the panel is open; an edited one keeps the bodies it was
 // made with. The workspace drives it; the panel only shows what it is given
-// and reports what was typed and clicked. Styles: src/styles/move-panel.css.
+// and reports what was typed and clicked. Styles: src/styles/tool-panel.css
+// and move-panel.css.
 // Scale's factor has a slider beside its box (scale-slider.ts, Ben 11-09):
 // dragging it sets the box and the preview follows, as a typed factor does.
 
@@ -24,6 +25,7 @@ import { MOVE_PARAMS, MOVE_SCALE, type MoveParam } from "./document.ts";
 import { followUnit, sizeBox, type SizeBox } from "./properties.ts";
 import { MOVE_VERBS, type MoveBox, type MoveValues } from "./move.ts";
 import { boxText } from "./move-tool.ts";
+import { numberInput, toolFoot } from "./tool-panel.ts";
 import { factorAt, factorWords, positionOf, SCALE_SLIDER_STEPS } from "./scale-slider.ts";
 
 export interface MoveEvents {
@@ -102,8 +104,12 @@ const ROWS: readonly { legend: string; keys: readonly MoveBox[]; unit: string; i
   { legend: "Scale", keys: [MOVE_SCALE], unit: "×", id: "move-scale-row" }, // its box is #move-scale
 ];
 
-/** What the folded pivot's summary says: where the Move turns about (`p` as the boxes show it, in `unit`). */
-export const pivotWords = (typed: boolean, p: readonly string[], unit: Unit = "mm") => (typed ? `Pivot (${p.join(", ")}) ${unit}` : "Pivot: centre of the bodies");
+/** What the folded pivot's summary says: the point the bodies turn round, or are sized from (`p` as the boxes show it, in `unit`). */
+export const pivotWords = (typed: boolean, p: readonly string[], unit: Unit = "mm", kind: MoveKind = "rotate", several = false) =>
+  `${kind === "scale" ? "Resize from" : "Turn around"}: ${typed ? `(${p.join(", ")}) ${unit}` : `middle of the ${several ? "bodies" : "body"}`}`;
+
+/** What a click in the view does while nothing is picked. */
+const PICK_WORDS: Record<MoveKind, string> = { move: "the bodies to move", rotate: "the bodies to turn", scale: "the bodies to resize" };
 
 /** The unit a row's legend names: lengths follow Settings (U2c3), angles are degrees. */
 const rowUnit = (row: { unit: string }, length: Unit): string => (row.unit === "mm" ? length : row.unit);
@@ -119,15 +125,15 @@ export function movePanel(slot: HTMLElement, on: MoveEvents): MovePanel {
     if (text) e.textContent = text;
     return e;
   };
-  const box = el("section", "move-panel", "move-panel"); // the ids are read by the e2e test
+  const box = el("section", "move-panel", "tool-panel move-panel"); // the ids are read by the e2e test
   box.setAttribute("aria-label", "Move");
   box.hidden = true;
   slot.prepend(box);
   const title = el("h2", "move-title");
   // The bodies picked, or how to pick them; the second is hidden once there is one (main.ts opens a phone's sheet then).
-  const bodies = el("p", "move-bodies", "move-panel-bodies");
-  const pick = el("p", "move-pick", "move-panel-note", "Click the bodies to move in the view, or their rows in the browser.");
-  const snapNote = el("p", "move-snap-note", "move-panel-bodies");
+  const bodies = el("p", "move-bodies", "tool-picked");
+  const pick = el("p", "move-pick", "tool-note");
+  const snapNote = el("p", "move-snap-note", "tool-picked");
   snapNote.hidden = true;
   const inputs = new Map<MoveBox, HTMLInputElement>();
   // The length boxes (distances, pivot) show the unit chosen in Settings; everything outside them, `typed` included, is
@@ -178,9 +184,20 @@ export function movePanel(slot: HTMLElement, on: MoveEvents): MovePanel {
   let kind: MoveKind = "move";
   let open = false;
   const summary = el("summary", "move-pivot-summary");
-  const showSummary = () => (summary.textContent = pivotWords(pivotTyped, ["pivotX", "pivotY", "pivotZ"].map((k) => inputs.get(k as MoveParam)!.value), unitNow()));
+  const showSummary = () => (summary.textContent = pivotWords(pivotTyped, ["pivotX", "pivotY", "pivotZ"].map((k) => inputs.get(k as MoveParam)!.value), unitNow(), kind, picked > 1));
+  /** How many bodies are picked. */
+  let picked = 0;
   const legends: { set: HTMLElement; legend: HTMLElement; row: (typeof ROWS)[number] }[] = [];
-  const ok = el("button", "move-ok", "", "OK");
+  // In the panel's message slot: as a line over the view it was drawn across the app's name, and under OK it moved the buttons.
+  const later = el("p", "move-later", "tool-note");
+  later.setAttribute("role", "status");
+  later.hidden = true;
+  const foot = toolFoot(document, "move", "", { ok: () => on.ok(typed()), cancel: () => on.cancel() }, [later]);
+  const { ok, error } = foot;
+  const okState = () => {
+    ok.disabled = ok.dataset.busy === "1" || picked === 0;
+    foot.wait(picked === 0 ? "Pick a body first." : "");
+  };
   // Scale's slider (scale-slider.ts): sets the factor's box as it is dragged, and follows a typed factor.
   const slider = el("input", "scale-slider", "move-panel-slider");
   Object.assign(slider, { type: "range", min: String(-SCALE_SLIDER_STEPS), max: String(SCALE_SLIDER_STEPS), step: "1", value: "0" });
@@ -202,12 +219,11 @@ export function movePanel(slot: HTMLElement, on: MoveEvents): MovePanel {
     const set = el("div", row.id, "move-panel-row");
     set.setAttribute("role", "group");
     set.setAttribute("aria-label", `${row.legend} (${rowUnit(row, unitNow())})`);
-    const legend = el("span", "", "move-panel-legend", `${row.legend} (${rowUnit(row, unitNow())})`);
+    const legend = el("span", "", "tool-name move-panel-legend", `${row.legend} (${rowUnit(row, unitNow())})`);
     legends.push({ set, legend, row });
     set.append(legend);
     for (const key of row.keys) {
-      const input = el("input", `move-${key}`);
-      Object.assign(input, { type: "text", inputMode: "decimal", autocomplete: "off", spellcheck: false });
+      const input = numberInput(document, `move-${key}`);
       const axis = key.slice(-1).toUpperCase();
       input.setAttribute("aria-label", key === MOVE_SCALE ? "Scale factor" : `${row.legend} ${axis}`);
       if (isLength(key)) fields.set(key, sizeBox(input, unitNow));
@@ -255,38 +271,25 @@ export function movePanel(slot: HTMLElement, on: MoveEvents): MovePanel {
   };
   followUnit(document, onUnit);
   const pivot = el("details", "move-pivot-fold", "move-panel-pivot");
-  const centre = el("button", "move-pivot-centre", "", "Centre of the bodies");
+  const centre = el("button", "move-pivot-centre", "", "Middle of the bodies");
   centre.type = "button";
-  centre.title = "Turn about the middle of the box round the picked bodies";
+  centre.title = "The middle of the picked bodies again";
   centre.addEventListener("click", () => {
     pivotTyped = false;
     showSummary();
     on.centre();
   });
   pivot.append(summary, rows[2], centre);
-  const error = el("p", "move-error", "bad");
-  error.hidden = true;
-  error.setAttribute("role", "alert");
-  ok.type = "button";
-  ok.addEventListener("click", () => on.ok(typed()));
-  const cancel = el("button", "move-cancel", "", "Cancel");
-  cancel.type = "button";
-  cancel.addEventListener("click", () => on.cancel());
   // Snap (35e2d): pressed while the view's clicks pick what to snap and where it lands; off until there are bodies.
-  const snap = el("button", "move-snap", "", "Snap");
+  const snap = el("button", "move-snap", "", "Snap to another body");
   snap.type = "button";
-  snap.title = "Snap: click a face or edge of the bodies, then a face or edge of another body to land it on";
+  snap.title = "Click a face or edge of the bodies, then a face or edge of another body to land it on";
   snap.setAttribute("aria-pressed", "false");
   snap.addEventListener("click", () => on.snap());
-  const buttons = el("div", "", "move-panel-buttons");
-  buttons.append(ok, cancel, snap, signKey(ROWS.flatMap((r) => r.keys).filter((k) => k !== MOVE_SCALE).map((k) => inputs.get(k)!)));
-  const note = el("p", "move-note", "move-panel-note");
-  // In the panel and last in it: as a line over the view it was drawn across the app's name, and above OK it moved the buttons as it came.
-  const later = el("p", "move-later", "move-panel-note");
-  later.setAttribute("role", "status");
-  later.hidden = true;
-  box.append(title, bodies, snapNote, pick, rows[0], rows[1], rows[3], pivot, error, note, buttons, later);
-  /** The rows this tool shows, and any other that holds something; the note says what OK does with what is shown. */
+  const extras = el("div", "", "move-panel-extras");
+  extras.append(snap, signKey(ROWS.flatMap((r) => r.keys).filter((k) => k !== MOVE_SCALE).map((k) => inputs.get(k)!)));
+  box.append(title, bodies, snapNote, pick, rows[0], rows[1], rows[3], pivot, extras, ...foot.parts);
+  /** The rows this tool shows, and any other that holds something. */
   const showRows = () => {
     const holds = (keys: readonly MoveBox[]) => keys.some((k) => Number(inputs.get(k)!.value) !== 0);
     const distances = kind === "move" || holds(ROWS[0].keys);
@@ -297,17 +300,15 @@ export function movePanel(slot: HTMLElement, on: MoveEvents): MovePanel {
     rows[3].hidden = !scaled;
     pivot.hidden = !angles && !scaled;
     snap.hidden = kind !== "move";
-    // In the order the kernel is asked (moveMotions): the turns, the scale, the shift.
-    const turned = angles ? "Turned about X, then Y, then Z through the pivot" : "";
-    const sized = scaled ? (turned ? ", then sized about it" : "Sized about the pivot") : "";
-    const moved = distances ? (turned || sized ? ", then moved" : "Moved along X, Y and Z") : "";
-    note.textContent = `${turned}${sized}${moved}.`;
   };
   const setBodies = (names: readonly string[]) => {
-    bodies.textContent = names.length === 0 ? "" : `${names.length === 1 ? "Body" : "Bodies"}: ${names.join(", ")}`;
+    picked = names.length;
+    bodies.textContent = names.join(", ");
     bodies.hidden = names.length === 0 || !snapNote.hidden;
     pick.hidden = names.length > 0; // an edited Move whose bodies were all taken out asks again (35e2i)
     snap.disabled = names.length === 0;
+    showSummary();
+    okState();
   };
   return {
     onUnit, // kept by the panel, which the page's listener holds only weakly
@@ -320,6 +321,8 @@ export function movePanel(slot: HTMLElement, on: MoveEvents): MovePanel {
       title.textContent = m.id === null ? m.name : `Edit ${m.name}`;
       box.setAttribute("aria-label", MOVE_VERBS[kind]);
       box.dataset.kind = kind; // read by the e2e test
+      pick.textContent = `${document.defaultView?.matchMedia?.("(pointer: coarse)").matches ? "Tap" : "Click"} ${PICK_WORDS[kind]}.`;
+      ok.title = `${MOVE_VERBS[kind]} the bodies (Enter)`;
       this.dragging(null);
       exact.clear();
       for (const k of MOVE_PARAMS) put(k, m.values[k]);
@@ -327,11 +330,10 @@ export function movePanel(slot: HTMLElement, on: MoveEvents): MovePanel {
       followFactor();
       showRows();
       pivot.open = false;
-      showSummary();
+      delete ok.dataset.busy;
       setBodies(m.bodies);
       error.hidden = true;
       later.hidden = true;
-      ok.disabled = false;
       box.hidden = false;
       const first = inputs.get(kind === "rotate" ? "turnX" : kind === "scale" ? MOVE_SCALE : "x")!;
       // Not on a touch screen: the focus there pops the on-screen keyboard up over the view before the
@@ -351,7 +353,7 @@ export function movePanel(slot: HTMLElement, on: MoveEvents): MovePanel {
       put(key, value);
     },
     dragging(key) {
-      for (const [k, input] of inputs) input.classList.toggle("move-panel-dragged", k === key);
+      for (const [k, input] of inputs) input.classList.toggle("tool-dragged", k === key);
     },
     setValues(values) {
       for (const k of ["x", "y", "z", "turnX", "turnY", "turnZ"] as const) {
@@ -376,7 +378,9 @@ export function movePanel(slot: HTMLElement, on: MoveEvents): MovePanel {
       later.hidden = words === null;
     },
     busy(on) {
-      ok.disabled = on;
+      if (on) ok.dataset.busy = "1";
+      else delete ok.dataset.busy;
+      okState();
     },
     hide() {
       editing = null;

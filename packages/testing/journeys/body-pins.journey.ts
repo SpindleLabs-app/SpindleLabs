@@ -30,7 +30,7 @@ import assert from "node:assert/strict";
 import { emptyProject, projectFromJson, projectToJson } from "@fission/core";
 import type { KernelCalls } from "@fission/core";
 import { addSketch, BodyCache, changePreset, designWorkspace, drawCircle, drawRectangle, dropState, extrudeSketch, partDocument, pinNewPoints, rebuildTimeline, reorderItem, settleKept, type DesignDocument, type EdgeTarget } from "@fission/design";
-import { app, close, kernel } from "./design-app.ts";
+import { app, close, kernel, typeDistance } from "./design-app.ts";
 
 type App = Awaited<ReturnType<typeof app>>;
 
@@ -98,7 +98,7 @@ test("hand-worked: a sketch on the ground plane snaps onto the box's corner seen
   assert.deepEqual(a.doc().timeline.features[1].dependsOn, [box], "the sketch is built on the box now");
   a.$("#sketch-extrude")!.click();
   await a.settle();
-  (a.$("#extrude-distance") as HTMLInputElement).value = "5";
+  typeDistance(a, "5");
   (a.$("#extrude-ok") as HTMLButtonElement).click();
   await a.settle();
   if (a.sketching()) await a.finish();

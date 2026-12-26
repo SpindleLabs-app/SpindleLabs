@@ -46,9 +46,9 @@ test("Edit Rotate 1, Centre of the bodies, the box clicked out and in again: the
   await press(a, "#move-pivot-centre");
   assert.deepEqual(pivot(a), ["20", "15", "10"], "Centre of the bodies: Box 1 before Rotate 1 is 0..40 × 0..30 × 0..20");
   await clickBody(a, 0); // out of the Rotate
-  assert.doesNotMatch(a.$("#move-bodies")!.textContent, /Box 1/, "the box is out of the Rotate");
+  assert.doesNotMatch(a.$("#move-bodies")!.textContent, /Body 1/, "the box is out of the Rotate");
   await clickBody(a, 0); // and in again
-  assert.match(a.$("#move-bodies")!.textContent, /Box 1/);
+  assert.match(a.$("#move-bodies")!.textContent, /Body 1/);
   // By hand: nothing about Box 1 before Rotate 1 changed, so its centre is (20, 15, 10) still.
   // The mistake read the view's box (105..135, −5..35, 0..20) and gave (120, 15, 10).
   assert.deepEqual(pivot(a), ["20", "15", "10"], "the centre of Box 1 before Rotate 1, whatever was clicked");
@@ -85,7 +85,7 @@ test("Edit Rotate 1, Centre of the bodies, a second body clicked in: the pivot i
   await press(a, "#move-pivot-centre");
   assert.deepEqual(pivot(a), ["20", "15", "10"], "Box 1 alone");
   await clickBody(a, 1); // Box 2 into Rotate 1
-  assert.match(a.$("#move-bodies")!.textContent, /Box 1.*Box 2/);
+  assert.match(a.$("#move-bodies")!.textContent, /Body 1.*Body 2/);
   // (0 + 70) / 2, (0 + 30) / 2, (0 + 20) / 2: worked above.
   assert.deepEqual(pivot(a), ["35", "15", "10"], "the box round Box 1 (0..40) and Box 2 (60..70) before Rotate 1");
   await press(a, "#move-ok");

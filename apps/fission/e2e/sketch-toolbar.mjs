@@ -14,7 +14,7 @@ import assert from "node:assert/strict";
 import { launch } from "./browser.mjs";
 import { preview } from "vite";
 import { TOP, clickPlane } from "./sketch-screen.mjs";
-import { gridSnapOn, openPanel, startWithBox, pickPlane } from "./start.mjs";
+import { gridSnapOn, openPanel, startWithBox, pickPlane, PROFILE_READY } from "./start.mjs";
 
 const server = await preview({ preview: { port: 4193, strictPort: true }, logLevel: "error" });
 const url = "http://localhost:4193/?test-hooks";
@@ -282,7 +282,7 @@ await check("Undo inside a sketch keeps the sketch's toolbar and its tool; Extru
     await page.click("#redo");
     await page.waitForFunction(() => document.querySelector("#sketch-status")?.textContent === "1 circle, a closed outline.");
     await page.click("#extrude");
-    await page.waitForFunction(() => document.querySelector("#extrude-status")?.textContent === "Sketch 1 makes a closed outline.");
+    await page.waitForFunction(PROFILE_READY);
     assert.equal(await visible(page, "#finish-sketch"), false, "Extrude left the sketch");
     assert.equal(await visible(page, "#create-sketch"), true);
   } finally {

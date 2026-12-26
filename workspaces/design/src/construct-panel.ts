@@ -8,7 +8,7 @@
 // takes the typing as the panel opens, as Extrude's does; never on a touch
 // screen. Enter anywhere in the panel but on a button is OK; Escape is
 // Cancel. The controller (construct-view.ts) drives it. Styles:
-// src/styles/construct-panel.css.
+// src/styles/tool-panel.css and construct-panel.css.
 
 import { wordsInUnit } from "@fission/core";
 import { currentUnit, signKey } from "@fission/ui";
@@ -16,7 +16,7 @@ import { CONSTRUCT_KINDS, kindNumber, type ConstructKind } from "./construct-dat
 import { KIND_WORDS } from "./construct.ts";
 import { DEFAULT_ANGLE, DEFAULT_DISTANCE, KIND_GROUPS, type Choice } from "./construct-tool.ts";
 import { typesStraightAway } from "./extrude-panel.ts";
-import { sizeBox } from "./properties.ts";
+import { lengthBox, numberInput, toolFoot, toolRow } from "./tool-panel.ts";
 
 /** One row: a slot, its name, what fills it (null: nothing yet), its list and whether the next pick goes to it. */
 export interface SlotRow {
@@ -70,7 +70,7 @@ export function constructPanel(slot: HTMLElement, on: ConstructEvents): Construc
     if (text) e.textContent = text;
     return e;
   };
-  const box = el("section", "construct-panel", "construct-panel"); // the ids are read by the e2e test
+  const box = el("section", "construct-panel", "tool-panel construct-panel"); // the ids are read by the e2e test
   box.setAttribute("aria-label", "Construct");
   box.hidden = true;
   slot.prepend(box);
@@ -87,49 +87,40 @@ export function constructPanel(slot: HTMLElement, on: ConstructEvents): Construc
     }
     kind.append(group);
   }
-  const kindRow = el("label", "", "construct-panel-row");
-  kindRow.append(el("span", "", "construct-panel-legend", "Type"), kind);
+  const kindRow = toolRow(document, "", "Type", [kind]);
   const rows = el("div", "construct-rows", "construct-panel-rows");
-  const numberInput = el("input", "construct-number");
-  Object.assign(numberInput, { type: "text", inputMode: "decimal", autocomplete: "off", spellcheck: false });
-  const distance = sizeBox(numberInput, () => currentUnit(document));
-  const numberRow = el("label", "construct-number-row", "construct-panel-row");
-  numberRow.append(el("span", "", "construct-panel-legend", "Distance"), numberInput);
-  const angleInput = el("input", "construct-angle");
-  Object.assign(angleInput, { type: "text", inputMode: "decimal", autocomplete: "off", spellcheck: false });
-  const angleRow = el("label", "construct-angle-row", "construct-panel-row");
-  angleRow.append(el("span", "", "construct-panel-legend", "Angle (°)"), angleInput);
-  const preview = el("p", "construct-preview", "construct-panel-note");
+  const distance = lengthBox(document, "construct-number");
+  const numberRow = toolRow(document, "construct-number-row", "Distance", [distance.input, distance.unit]);
+  const angleInput = numberInput(document, "construct-angle");
+  const angleRow = toolRow(document, "construct-angle-row", "Angle", [angleInput], "°");
+  const sign = signKey([distance.input, angleInput]);
+  const preview = el("p", "construct-preview", "tool-note");
   preview.hidden = true;
-  const error = el("p", "construct-error", "bad");
-  error.hidden = true;
-  error.setAttribute("role", "alert");
-  const ok = el("button", "construct-ok", "", "OK");
-  ok.type = "button";
-  ok.title = "Make the construction (Enter)";
-  ok.addEventListener("click", () => on.ok());
-  const cancel = el("button", "construct-cancel", "", "Cancel");
-  cancel.type = "button";
-  cancel.addEventListener("click", () => on.cancel());
-  const buttons = el("div", "", "construct-panel-buttons");
-  buttons.append(ok, cancel, signKey([numberInput, angleInput]));
-  box.append(title, kindRow, rows, numberRow, angleRow, preview, error, buttons);
+  const foot = toolFoot(document, "construct", "Make the construction (Enter)", on, [preview]);
+  const { ok, error } = foot;
+  box.append(title, kindRow, rows, numberRow, angleRow, sign, ...foot.parts);
 
   let open = false;
   let ready = false;
-  const okState = () => (ok.disabled = ok.dataset.busy === "1" || !ready);
+  /** The first row nothing fills yet, by name. */
+  let missing = "";
+  const okState = () => {
+    ok.disabled = ok.dataset.busy === "1" || !ready;
+    foot.wait(missing === "" ? "" : `Pick the ${missing} first.`);
+  };
   const showNumber = () => {
     const k = kind.value as ConstructKind;
     const need = kindNumber(k);
     numberRow.hidden = need !== "distance";
     angleRow.hidden = need !== "angle";
+    sign.hidden = need === null;
     title.textContent = KIND_WORDS[k];
     box.dataset.kind = k;
   };
   // A new kind starts its own number: a distance 10 mm (the box shows Settings' unit), an angle 45°.
   const startNumber = (k: ConstructKind) => {
     const need = kindNumber(k);
-    if (need === "distance") distance.value = String(DEFAULT_DISTANCE);
+    if (need === "distance") distance.field.value = String(DEFAULT_DISTANCE);
     else if (need === "angle") angleInput.value = String(DEFAULT_ANGLE);
   };
   kind.addEventListener("change", () => {
@@ -138,7 +129,7 @@ export function constructPanel(slot: HTMLElement, on: ConstructEvents): Construc
     showNumber();
     on.kind(k);
   });
-  for (const input of [numberInput, angleInput]) input.addEventListener("input", () => on.changed());
+  for (const input of [distance.input, angleInput]) input.addEventListener("input", () => on.changed());
   box.addEventListener("keydown", (e) => {
     const target = e.target as Element | null;
     // A button's own Enter clicks it, and a list's Enter opens it; anywhere else (the number) Enter is OK.
@@ -161,7 +152,7 @@ export function constructPanel(slot: HTMLElement, on: ConstructEvents): Construc
       okState();
       box.dataset.shows = String(Number(box.dataset.shows ?? 0) + 1); // the phone's sheet opens again for a Construct started over an open one
       box.hidden = false;
-      const typed = kindNumber(k) === "distance" ? numberInput : kindNumber(k) === "angle" ? angleInput : null;
+      const typed = kindNumber(k) === "distance" ? distance.input : kindNumber(k) === "angle" ? angleInput : null;
       if (typed !== null && typesStraightAway(document)) {
         typed.focus({ preventScroll: true });
         typed.select();
@@ -171,16 +162,19 @@ export function constructPanel(slot: HTMLElement, on: ConstructEvents): Construc
       return kind.value as ConstructKind;
     },
     setRows(list) {
+      missing = list.find((r) => r.words === null)?.legend.toLowerCase() ?? "";
+      okState();
       rows.replaceChildren();
       for (const r of list) {
         const row = el("div", `construct-slot-${r.slot}`, "construct-panel-slot");
         row.dataset.slot = r.slot;
         row.classList.toggle("construct-panel-active", r.active);
         if (r.active) row.setAttribute("aria-current", "true");
-        const pick = el("button", `construct-pick-${r.slot}`, "construct-panel-pick");
+        const pick = el("button", `construct-pick-${r.slot}`, "tool-field");
         pick.type = "button";
+        pick.setAttribute("aria-pressed", String(r.active)); // lit while the next pick goes to it
         pick.title = `Pick the ${r.legend.toLowerCase()} in the view`;
-        pick.append(el("span", "", "construct-panel-legend", r.legend), el("span", `construct-value-${r.slot}`, r.words === null ? "construct-panel-value construct-panel-empty" : "construct-panel-value", r.words ?? "Pick in the view"));
+        pick.append(el("span", "", "tool-name", r.legend), el("span", `construct-value-${r.slot}`, r.words === null ? "tool-value tool-empty" : "tool-value", r.words ?? "Pick in the view"));
         pick.addEventListener("click", () => on.activate(r.slot));
         const list = el("select", `construct-choose-${r.slot}`, "dark-select");
         list.setAttribute("aria-label", `${r.legend}: or choose`);
@@ -195,19 +189,19 @@ export function constructPanel(slot: HTMLElement, on: ConstructEvents): Construc
         list.value = r.chosen;
         list.hidden = r.choices.length === 0;
         list.addEventListener("change", () => on.choose(r.slot, list.value));
-        const drop = el("button", `construct-drop-${r.slot}`, "construct-panel-drop", "×");
+        const drop = el("button", `construct-drop-${r.slot}`, "tool-drop", "×");
         drop.type = "button";
         drop.title = `Let the ${r.legend.toLowerCase()} go`;
         drop.setAttribute("aria-label", drop.title);
         drop.hidden = r.words === null;
         drop.addEventListener("click", () => on.choose(r.slot, ""));
-        row.append(pick, list, drop);
+        row.append(pick, drop, list);
         rows.append(row);
       }
     },
     get typed() {
       const need = kindNumber(kind.value as ConstructKind);
-      return need === "distance" ? distance.value : need === "angle" ? angleInput.value : "";
+      return need === "distance" ? distance.field.value : need === "angle" ? angleInput.value : "";
     },
     showPreview(words, refused = false) {
       preview.textContent = refused ? wordsInUnit(words, currentUnit(document)) : words;

@@ -53,13 +53,13 @@ function bar() {
   doc.body.append(slot);
   const chosen: ToolKind[] = [];
   let finished = 0;
-  const snaps: boolean[] = [];
+  let snapped = 0;
   let removed = 0;
   let turned = 0;
   let parted = 0;
-  const t = sketchToolbar(slot, { tool: (k) => chosen.push(k), finish: () => finished++, snap: (on) => snaps.push(on), type: () => {}, remove: () => void removed++, construction: () => void turned++, separate: () => void parted++ });
+  const t = sketchToolbar(slot, { tool: (k) => chosen.push(k), finish: () => finished++, snap: () => void snapped++, type: () => {}, remove: () => void removed++, construction: () => void turned++, separate: () => void parted++ });
   const $ = (id: string) => doc.getElementById(id) as HTMLElement;
-  return { doc, slot, t, $, chosen, snaps, finished: () => finished, removed: () => removed, turned: () => turned, parted: () => parted };
+  return { doc, slot, t, $, chosen, snaps: () => snapped, finished: () => finished, removed: () => removed, turned: () => turned, parted: () => parted };
 }
 
 test("hidden until shown; shown, the Create group comes first, then the modelling buttons, Snap, and Finish Sketch last", () => {
@@ -146,27 +146,39 @@ test("Separate: a press is reported, and it shows pressed only while it is on", 
   assert.equal(b.getAttribute("aria-pressed"), "false");
 });
 
-test("the Snap button: pressed and \"Shape snap on\" at the start; a click asks for off, and shown off it reads \"Shape snap off\" and asks for on", () => {
+test("the Snapping button only asks for the panel's Snapping block: it is no switch, so it never says on or off", () => {
   const { t, $, snaps } = bar();
   t.show("line");
   const snap = $("sketch-snap");
-  assert.equal(snap.getAttribute("aria-pressed"), "true");
-  // Named for what it does (clutter audit 2026-12-11 H1): "Snap on" beside an unticked "Snap to grid" read as a contradiction.
-  assert.equal(snap.textContent, "Shape snap on");
-  assert.equal(snap.title, SNAP_TITLE.on);
+  assert.deepEqual([snap.textContent, snap.getAttribute("aria-pressed"), snap.title], ["Snapping", null, SNAP_TITLE]);
   assert.match(snap.title, /Hold Ctrl \(Cmd on a Mac\)/);
-  assert.match(snap.title, /Snap to grid/, "says the grid is the other, separate snap");
   snap.click();
-  // The toolbar only reports: the workspace turns snapping off and shows it so.
-  assert.deepEqual(snaps, [false]);
-  assert.equal(snap.getAttribute("aria-pressed"), "true", "unchanged until shown");
-  t.showSnap(false);
-  assert.equal(snap.getAttribute("aria-pressed"), "false");
-  assert.equal(snap.textContent, "Shape snap off");
-  assert.equal(snap.title, SNAP_TITLE.off);
-  assert.match(snap.title, /Snap to grid/);
   snap.click();
-  assert.deepEqual(snaps, [false, true]);
+  assert.equal(snaps(), 2);
+  assert.deepEqual([snap.textContent, snap.getAttribute("aria-pressed")], ["Snapping", null], "the same after a press");
+});
+
+test("one Snapping block in the sketch's panel holds both ticks and the grid's size, each told by itself", () => {
+  const window = new Window();
+  const doc = window.document as unknown as Document;
+  const slot = doc.createElement("aside");
+  doc.body.append(slot);
+  const heard: string[] = [];
+  const noop = () => {};
+  const panel = sketchPanel(slot, { pickPlane: noop, pickConstruct: noop, cancel: noop, grid: (g) => heard.push(`grid ${g}`), gridSnap: (on) => heard.push(`to grid ${on}`), shapeSnap: (on) => heard.push(`to shapes ${on}`), extrude: noop });
+  panel.showEditing("Sketch 1", "10", false, "line");
+  const block = slot.querySelector("#sketch-snapping")!;
+  const [shapes, grid, size] = ["#sketch-shape-snap", "#sketch-grid-snap", "#sketch-grid"].map((id) => block.querySelector<HTMLInputElement>(id)!);
+  assert.deepEqual([shapes.checked, grid.checked, size.value], [true, false, "10"]);
+  shapes.click();
+  grid.click();
+  size.value = "5";
+  size.dispatchEvent(new window.Event("change") as unknown as Event);
+  assert.deepEqual(heard, ["to shapes false", "to grid true", "grid 5"]);
+  // Opened again as it was left; nothing else in the panel switches a snap.
+  panel.showEditing("Sketch 1", "5", true, "line", false);
+  assert.deepEqual([slot.querySelector<HTMLInputElement>("#sketch-shape-snap")!.checked, slot.querySelector<HTMLInputElement>("#sketch-grid-snap")!.checked], [false, true]);
+  assert.equal(slot.querySelectorAll("input[type=checkbox]").length, 2);
 });
 
 test("the tool in use: exactly its button pressed and its menu row ticked, keys in the titles", () => {
@@ -324,7 +336,7 @@ test("the sketch panel no longer has tool buttons (they moved to the toolbar), o
   const slot = doc.createElement("aside");
   doc.body.append(slot);
   const noop = () => {};
-  const panel = sketchPanel(slot, { pickPlane: noop, pickConstruct: noop, cancel: noop, grid: noop, gridSnap: noop, extrude: noop, lookAt: noop });
+  const panel = sketchPanel(slot, { pickPlane: noop, pickConstruct: noop, cancel: noop, grid: noop, gridSnap: noop, shapeSnap: noop, extrude: noop });
   panel.showEditing("Sketch 1", "10", false, "circle");
   assert.equal(slot.querySelectorAll("[id^=sketch-tool-]").length, 0);
   assert.match(slot.querySelector("#sketch-help")!.textContent!, /^Click the centre/);
@@ -339,12 +351,15 @@ test("the sketch panel has Extrude but no second Finish sketch: the toolbar's Fi
   doc.body.append(slot);
   let extruded = 0;
   const noop = () => {};
-  const panel = sketchPanel(slot, { pickPlane: noop, pickConstruct: noop, cancel: noop, grid: noop, gridSnap: noop, extrude: () => void extruded++, lookAt: noop });
+  const panel = sketchPanel(slot, { pickPlane: noop, pickConstruct: noop, cancel: noop, grid: noop, gridSnap: noop, shapeSnap: noop, extrude: () => void extruded++ });
   panel.showEditing("Sketch 1", "10", false, "line");
   assert.equal(slot.querySelector("#sketch-finish") === null, true, "no Finish sketch in the panel");
   assert.deepEqual([...slot.querySelectorAll(".sketch-buttons button")].map((b) => b.textContent), ["Extrude"]);
   (slot.querySelector("#sketch-extrude") as HTMLButtonElement).click();
   assert.equal(extruded, 1);
-  // The help names the toolbar's snap by its words, so the two snaps can't be mixed up.
-  assert.match(slot.querySelector("#sketch-snap-help")!.textContent!, /turn Shape snap off in the toolbar/);
+  // The help is folded away, and names no switch in another place: both ticks are right above it.
+  const help = slot.querySelector("#sketch-snap-help")!;
+  assert.equal(help.closest("details")!.open, false);
+  assert.match(help.textContent!, /Hold Ctrl \(Cmd on a Mac\)/);
+  assert.doesNotMatch(help.textContent!, /toolbar/);
 });

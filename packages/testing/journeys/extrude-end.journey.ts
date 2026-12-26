@@ -1,4 +1,4 @@
-// Extrude's Up to a face and Through this wall only, in the real Design app on the real kernel: pressed, a face clicked,
+// Extrude's ends At a face and Through this wall, in the real Design app on the real kernel: chosen, a face clicked,
 // the preview's volume before OK, what OK saves, and the design built afresh after the face or the wall has moved. Every
 // volume is by hand beside it; the seeded one at the end checks stacks of plates against plain arithmetic on heights.
 import { test } from "node:test";
@@ -7,7 +7,7 @@ import { addFaceSketch, addSketch, changePreset, drawCircle, drawnFrame, drawRec
 import { EDIT_TYPING_MS } from "../../../workspaces/design/src/edit-preview.ts";
 import { extrudeSketch, setExtrudeEnd } from "../../../workspaces/design/src/extrude.ts";
 import { fresh, offers, reopen, type, type App } from "./several-hunt-a-lib.ts";
-import { app } from "./design-app.ts";
+import { app, pickEnd } from "./design-app.ts";
 setCombineShown(true);
 
 const ROD = Math.PI * 25; // radius 5
@@ -24,6 +24,12 @@ const face = async (a: App, name: string) => {
   await a.extrudePointer({ kind: "pick", profile: name } as never);
   await a.settle();
 };
+/** An end chosen in an Ends list, which must offer it. */
+const end = async (a: App, list: string, how: string) => {
+  assert.ok(pickEnd(a, list, how), `${how} is offered in ${list}`);
+  await a.settle();
+};
+const ends = (a: App, list: string) => a.$(list) as HTMLSelectElement;
 const near = (got: number, want: number, what: string) => assert.ok(Math.abs(got - want) <= 2e-6 * Math.max(1, want), `${what}: ${got}, expected ${want}`);
 const preview = (a: App, panel = "#extrude-panel") => Number(a.$(panel)!.dataset.previewVolume || NaN);
 /** Edit feature's preview, once its wait after a change is over (edit-preview.ts EDIT_TYPING_MS). */
@@ -47,8 +53,8 @@ test("a post up to a shelf: only faces level with it are offered, the preview re
   const { doc, other } = pair([60, 40, 10], [0, 0, 50]);
   const a = await app(doc);
   await press(a, "#extrude");
-  await press(a, "#extrude-to");
-  assert.equal(text(a, "#extrude-to-face"), "Now click the flat face to stop at.");
+  await end(a, "#extrude-ends", "to");
+  assert.equal(text(a, "#extrude-to-face"), "Now pick the flat face to stop at.");
   assert.equal((a.$("#extrude-ok") as HTMLButtonElement).disabled, true, "OK waits for the face");
   assert.deepEqual([hidden(a, "#extrude-distance"), hidden(a, "#extrude-to-face")], [true, false]);
   // Of the 12 faces, level with the sketch and not in its own plane: Box 1's bottom, Box 2's bottom and top.
@@ -82,7 +88,7 @@ test("down to a face it goes into its box, so it is a hole by itself, as deep as
   const { doc, other } = pair([10, 10, 12], [80, 0, 0]);
   const a = await app(doc);
   await press(a, "#extrude");
-  await press(a, "#extrude-to");
+  await end(a, "#extrude-ends", "to");
   await face(a, `face:${other}/top`);
   assert.equal(op(a), "cut");
   near(preview(a), 18 * ROD, "the preview");
@@ -101,14 +107,14 @@ test("let go it keeps the distance it went; a tilted or curved face is refused a
   const { doc, other } = pair([60, 40, 10], [0, 0, 50]);
   const a = await app(doc);
   await press(a, "#extrude");
-  await press(a, "#extrude-to");
+  await end(a, "#extrude-ends", "to");
   // A side of Box 1 is not offered: clicked as a bare face, it is refused in words.
   let refused = 0;
   for (let f = 0; f < 6; f++) {
     await a.extrudePointer({ kind: "pick", profile: null, face: f } as never);
     await a.settle();
     if (/tilted/.test(text(a, "#extrude-error"))) refused++;
-    if (text(a, "#extrude-to-face") !== "Now click the flat face to stop at.") await press(a, "#extrude-to-face");
+    if (text(a, "#extrude-to-face") !== "Now pick the flat face to stop at.") await press(a, "#extrude-to-face");
   }
   assert.equal(refused, 4, "the four sides");
   await face(a, `face:${other}/top`);
@@ -117,7 +123,7 @@ test("let go it keeps the distance it went; a tilted or curved face is refused a
   await press(a, "#extrude-to-face");
   await face(a, `face:${other}/bottom`);
   near(preview(a), 20 * ROD, "picked again");
-  await press(a, "#extrude-to");
+  await end(a, "#extrude-ends", "distance");
   assert.equal(hidden(a, "#extrude-distance"), false);
   assert.equal((a.$("#extrude-distance") as HTMLInputElement).value, "20");
   near(preview(a), 20 * ROD, "the same distance, typed now");
@@ -127,14 +133,14 @@ test("let go it keeps the distance it went; a tilted or curved face is refused a
   await a.close();
 });
 
-test("without the Operation row it is there too, and Through this wall only isn't", async () => {
+test("without the Operation row it is there too, and Through this wall isn't", async () => {
   setCombineShown(false);
   try {
     const { doc, other } = pair([60, 40, 10], [0, 0, 50]);
     const a = await app(doc);
     await press(a, "#extrude");
-    assert.deepEqual([hidden(a, "#extrude-to"), hidden(a, "#extrude-wall"), hidden(a, "#extrude-through")], [false, true, true]);
-    await press(a, "#extrude-to");
+    assert.deepEqual([...ends(a, "#extrude-ends").options].map((o) => o.value), ["distance", "symmetric", "to"]);
+    await end(a, "#extrude-ends", "to");
     await face(a, `face:${other}/bottom`);
     await press(a, "#extrude-ok");
     near((await fresh(a.doc())).bodies[`body:${last(a.doc()).id}`].vol, 20 * ROD, "the rod");
@@ -153,27 +159,26 @@ function duct(wall: number): DesignDocument {
 }
 const DUCT = 72_000 - 60 * 30 * 24; // walls 3: the hole is 30 × 24
 
-test("a hole through one wall of a duct leaves the wall behind; pressed again it is a distance; Edit feature swaps it for Through all", async () => {
+test("a hole through one wall of a duct leaves the wall behind; a distance chosen lets it go; Edit feature swaps it for Through everything", async () => {
   const a = await app(duct(3));
   await press(a, "#extrude");
-  assert.equal((a.$("#extrude-wall") as HTMLButtonElement).disabled, true, "not for a separate piece");
+  assert.equal(pickEnd(a, "#extrude-ends", "wall"), false, "not for a separate piece");
   await pickOp(a, "cut");
-  await press(a, "#extrude-wall");
-  assert.equal(text(a, ".extrude-through[data-part=words]"), "through the first wall only");
+  await end(a, "#extrude-ends", "wall");
+  assert.deepEqual([ends(a, "#extrude-ends").selectedOptions[0].textContent, hidden(a, "#extrude-distance")], ["Through this wall", true]);
   // It starts into the box by itself; the wall is z 27..30, so the red preview is 3 + 1 past it: 4 long.
   near(preview(a), 4 * ROD, "the preview");
   await pickOp(a, "intersect");
-  assert.deepEqual([(a.$("#extrude-wall") as HTMLButtonElement).disabled, hidden(a, "#extrude-distance")], [true, false], "an Intersect lets it go");
+  assert.deepEqual([pickEnd(a, "#extrude-ends", "wall"), ends(a, "#extrude-ends").value, hidden(a, "#extrude-distance")], [false, "distance", false], "an Intersect lets it go");
   await pickOp(a, "cut");
-  await press(a, "#extrude-wall");
+  await end(a, "#extrude-ends", "wall");
   await press(a, "#extrude-ok");
   const id = last(a.doc()).id;
   assert.equal(last(a.doc()).intent.parameters.wall, true);
   near((await fresh(a.doc())).bodies["body:feature-1"].vol, DUCT - 3 * ROD, "one wall");
   await a.menu(id, "edit");
-  assert.equal((a.$("#edit-wall") as HTMLInputElement).checked, true);
-  await press(a, "#edit-through");
-  assert.equal((a.$("#edit-wall") as HTMLInputElement).checked, false, "one or the other");
+  assert.equal(ends(a, "#edit-ends").value, "wall");
+  await end(a, "#edit-ends", "through");
   near(await edited(a), 31 * ROD, "through all: 30 and 1 past it");
   await press(a, "#feature-edit-ok");
   near((await fresh(a.doc())).bodies["body:feature-1"].vol, DUCT - 6 * ROD, "both walls");
@@ -188,8 +193,8 @@ test("Edit feature gives an old extrude a face to go up to, turning it round whe
   const e = extrudeSketch(base, s, 5, true);
   const a = await app(e.doc);
   await a.menu(e.id, "edit");
-  await press(a, "#edit-to");
-  assert.equal(text(a, "#edit-to-face"), "Now click the flat face to stop at.");
+  await end(a, "#edit-ends", "to");
+  assert.equal(text(a, "#edit-to-face"), "Now pick the flat face to stop at.");
   assert.equal((a.$("#feature-edit-ok") as HTMLButtonElement).disabled, true);
   await face(a, `face:${other}/bottom`);
   assert.equal(text(a, "#edit-to-face"), "Face of Box 2");
@@ -200,8 +205,8 @@ test("Edit feature gives an old extrude a face to go up to, turning it round whe
   assert.equal(last(a.doc()).intent.parameters.to, `face:${other}/bottom`);
   // Let go: the distance it had, 5, now upwards.
   await a.menu(e.id, "edit");
-  assert.equal((a.$("#edit-to") as HTMLInputElement).checked, true);
-  await press(a, "#edit-to");
+  assert.equal(ends(a, "#edit-ends").value, "to");
+  await end(a, "#edit-ends", "distance");
   near(await edited(a), 5 * ROD, "let go");
   await press(a, "#feature-edit-ok");
   assert.equal(last(a.doc()).intent.parameters.to, undefined);
@@ -214,7 +219,7 @@ test("Cancel in Edit feature while a face is being picked changes nothing and gi
   const e = extrudeSketch(base, base.timeline.features.at(-1)!.id, 5, false);
   const a = await app(e.doc);
   await a.menu(e.id, "edit");
-  await press(a, "#edit-to");
+  await end(a, "#edit-ends", "to");
   assert.ok(offers(a).some((o) => o.id === `face:${other}/top`));
   assert.ok(!offers(a).some((o) => o.id.startsWith(`face:${e.id}/`)), "not its own faces");
   await press(a, "#feature-edit-cancel");

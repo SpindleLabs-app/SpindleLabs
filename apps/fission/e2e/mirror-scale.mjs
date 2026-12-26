@@ -174,7 +174,7 @@ try {
           snap: !document.getElementById("move-snap").hidden,
         }));
         assert.deepEqual(panel, { kind: "scale", title: "Scale", factor: "1", scaleRow: true, distances: false, snap: false });
-        assert.equal(await page.textContent("#move-bodies"), "Body: Box 1");
+        assert.equal(await page.textContent("#move-bodies"), "Body 1");
         // On a phone the bar over the view finishes the tool by its own name.
         if (tap) await until(page, () => /Finish Scale/.test(document.getElementById("phone-float")?.textContent ?? ""), null, "the phone's bar says Finish Scale");
         // About the origin (the pivot opened on the box's middle): open the pivot fold and type 0, 0, 0; factor 2.

@@ -168,6 +168,8 @@ export interface SketchDrawing {
 /** An origin plane drawn small at the origin to be picked (Create sketch); one not offered is drawn faint and can't be clicked. */
 export interface OriginPlane {
   id: string;
+  /** Written on the plane while it is offered ("Ground"); left out, it carries no name. */
+  name?: string;
   plane: Plane;
   offered: boolean;
   /** Drawn round `plane.origin` (a construction plane offered for a sketch, step 59a3), else from it as the origin planes are. */

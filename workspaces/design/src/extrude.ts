@@ -45,7 +45,7 @@ export const PICK_PROFILE_STATUS = "Click a closed sketch or a flat face in the 
 export const ZERO_DISTANCE = "Type a distance other than 0 mm: a negative one goes the other way.";
 
 /** What the Extrude panel's OK says at 0 mm, where Extrude starts (Ben, 2026-10-28): what to do next, in plain words. */
-export const ZERO_OK = "Drag the arrow or type a distance first: at 0 mm there is nothing to make. A negative distance goes the other way.";
+export const ZERO_OK = "Drag the arrow or type a distance.";
 
 /** The undo step an extrude is recorded as: "Extrude Sketch 1". */
 export const extrudeStep = (doc: DesignDocument, sketchId: string) => `Extrude ${sketchItem(doc, sketchId).provenance.self.label}`;

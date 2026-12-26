@@ -92,7 +92,8 @@ test("an offset plane 10 mm from XY: asked of the real kernel, drawn as the prev
   assert.equal(p.kind, "plane");
   assert.deepEqual((p as { point: number[] }).point.map((x) => Math.abs(x) < 1e-9 ? 0 : x), [0, 0, 10]); // 10 mm along the plane's own normal, +z
   assert.deepEqual((p as { normal: number[] }).normal, [0, 0, 1]);
-  assert.match($("construct-preview").textContent!, /^A plane through/);
+  assert.equal($("construct-preview").textContent, "", "the plane is seen in the view, so nothing more is said");
+  assert.equal($("construct-preview").hidden, true);
   assert.equal(($("construct-ok") as HTMLButtonElement).disabled, false);
   ($("construct-ok") as HTMLButtonElement).click();
   await new Promise((r) => setTimeout(r, 200));

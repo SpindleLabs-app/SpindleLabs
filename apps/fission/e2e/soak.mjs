@@ -41,7 +41,7 @@ import { launch, untilBodies } from "./browser.mjs";
 import { rng } from "./monkey-core.mjs";
 import { clickPlane, EMPTY_TOP } from "./sketch-screen.mjs";
 import { pinProperties } from "./properties.mjs";
-import { chooseFile, closePanels, gridSnapOn, insertPreset, openPanel, pickPlane, sheetsClearFor, switchTo } from "./start.mjs";
+import { chooseFile, closePanels, gridSnapOn, insertPreset, openPanel, pickPlane, sheetsClearFor, switchTo, PROFILE_READY } from "./start.mjs";
 import { judgeSoak, treeSize, WARM_UP } from "./soak-judge.mjs";
 import { expected, matchesModel, sameState, stlFacts } from "./soak-model.mjs";
 
@@ -177,7 +177,7 @@ async function cycle(i, random) {
   for (const corner of [[0, 0], [w, d]]) await clickPlane(page, corner, EMPTY_TOP, false, fitted);
   await until(page, () => document.querySelector("#sketch-status")?.textContent === "4 lines, a closed outline.");
   await page.click("#sketch-extrude");
-  await until(page, () => document.querySelector("#extrude-status")?.textContent.startsWith("Sketch 1 makes a closed outline."));
+  await until(page, PROFILE_READY);
   await page.fill("#extrude-distance", String(h));
   await page.click("#extrude-ok");
   await untilShown(page, 1);

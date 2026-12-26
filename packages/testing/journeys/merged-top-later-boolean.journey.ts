@@ -8,7 +8,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import type { DisplayMesh } from "@fission/core";
 import { addSketch, BodyCache, builtPieceFaces, designWorkspace, drawRectangle, extrudeSketch, followedDoc, insertCombine, insertMove, insertPreset, NO_MOVE, numberPieces, partDocument, rebuildTimeline, suppressItem, type DesignDocument } from "@fission/design";
-import { app, kernel } from "./design-app.ts";
+import { app, kernel, typeDistance } from "./design-app.ts";
 
 type App = Awaited<ReturnType<typeof app>>;
 type Box3 = number[][];
@@ -103,13 +103,13 @@ async function start(later: Hole, off = false, lift = 0, snap = false) {
   const top = facesWhere(a.mesh()!, (p) => p[2] === 20 + lift);
   assert.equal(top.length, 1, "one top face");
   await a.pick({ face: top[0], point: [60, 15, 20 + lift] } as never);
-  if (!snap) a.$("#sketch-snap")!.click();
+  if (!snap) a.$("#sketch-shape-snap")!.click();
   for (const [x, y] of [[55, 10], [65, 10], [65, 20], [55, 20]]) await a.click(x, y);
-  if (!snap) a.$("#sketch-snap")!.click();
+  if (!snap) a.$("#sketch-shape-snap")!.click();
   await a.click(55.3, 9.8); // back on the first corner
   a.$("#sketch-extrude")!.click();
   await a.settle();
-  (a.$("#extrude-distance") as HTMLInputElement).value = "5";
+  typeDistance(a, "5");
   (a.$("#extrude-ok") as HTMLButtonElement).click();
   await a.settle();
   return { a, move: m.id, hole, pad: a.doc().timeline.features.at(-1)!.id };

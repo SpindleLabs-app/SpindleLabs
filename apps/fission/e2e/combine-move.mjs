@@ -163,7 +163,7 @@ try {
         else await page.keyboard.press("m");
         await opened(page);
         await at(page, [5, 5, 20], tap);
-        await until(page, () => { const el = document.getElementById("move-bodies"); return !el?.hidden && /^Body: /.test(el?.textContent ?? ""); }, null, "the joined body picked");
+        await until(page, () => { const el = document.getElementById("move-bodies"); return !el?.hidden && /^Body \d+$/.test(el?.textContent ?? ""); }, null, "the joined body picked");
         await page.fill("#move-y", "50");
         if (shots) await page.screenshot({ path: `${shots}/combine-move-${width}-panel.png` });
         await press(page, "#move-ok", tap);

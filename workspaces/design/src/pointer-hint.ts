@@ -56,9 +56,10 @@ export interface PointerHint {
  * past the window and the page scrolled sideways (hunt 3f). Whole pixels,
  * rounded outwards so no part pixel stays out; an element bigger than the
  * host keeps its left and top edges in. `floor` is the lowest client y its
- * bottom may reach (the host's own bottom unless given).
+ * bottom may reach (the host's own bottom unless given), `wall` the furthest
+ * client x its right may.
  */
-export function keepInside(el: HTMLElement, host: HTMLElement, floor = Infinity): void {
+export function keepInside(el: HTMLElement, host: HTMLElement, floor = Infinity, wall = Infinity): void {
   const b = el.getBoundingClientRect();
   const h = host.getBoundingClientRect();
   const shift = (start: number, end: number, from: number, to: number) => {
@@ -66,10 +67,23 @@ export function keepInside(el: HTMLElement, host: HTMLElement, floor = Infinity)
     if (start + d < from) d = Math.ceil(from - start);
     return d;
   };
-  const dx = shift(b.left, b.right, h.left, h.right);
+  const dx = shift(b.left, b.right, h.left, Math.min(h.right, wall));
   const dy = shift(b.top, b.bottom, h.top, Math.min(h.bottom, floor));
   if (dx !== 0) el.style.left = `${parseFloat(el.style.left) + dx}px`;
   if (dy !== 0) el.style.top = `${parseFloat(el.style.top) + dy}px`;
+}
+
+/** Moves `el` straight up clear of `others` where it lies over one (down under it when there is no room above), so the box typed in is always seen. */
+export function keepClear(el: HTMLElement, host: HTMLElement, others: Iterable<Element>): void {
+  const GAP = 6;
+  for (const other of others) {
+    const b = el.getBoundingClientRect();
+    const o = other.getBoundingClientRect();
+    if (o.width === 0 || b.right <= o.left || b.left >= o.right || b.bottom <= o.top || b.top >= o.bottom) continue;
+    const up = b.bottom - o.top + GAP;
+    const move = b.top - up >= host.getBoundingClientRect().top ? -up : o.bottom - b.top + GAP;
+    el.style.top = `${Math.round(parseFloat(el.style.top) + move)}px`;
+  }
 }
 
 export function pointerHint(host: HTMLElement): PointerHint {
@@ -88,7 +102,11 @@ export function pointerHint(host: HTMLElement): PointerHint {
       el.hidden = false;
       el.style.left = `${Math.round(x)}px`;
       el.style.top = `${Math.round(y)}px`;
-      keepInside(el, host);
+      // The open Properties panel floats over the view's right side: its left edge is as far as the hint goes.
+      const panel = host.ownerDocument.querySelector("#properties:not([data-folded])")?.getBoundingClientRect();
+      const over = panel !== undefined && panel.width > 0 && panel.left > host.getBoundingClientRect().left ? panel.left - 8 : Infinity;
+      keepInside(el, host, Infinity, over);
+      keepClear(el, host, host.querySelectorAll(".typed-entry:not([hidden])"));
     },
     hide() {
       el.hidden = true;

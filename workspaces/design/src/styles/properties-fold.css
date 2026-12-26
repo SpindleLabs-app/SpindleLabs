@@ -26,7 +26,7 @@
   .properties-fold:is(#workspace:not([data-split="on"]) #properties) > .properties-fold-handle:not(#none) { align-self: flex-end; padding: 3px 12px; font-size: 13px; font-weight: 600; color: var(--text-c9d1d9); background: var(--look-float-raised); border: 1px solid var(--look-edge); border-radius: var(--look-radius-pill); box-shadow: var(--look-top-light), var(--look-shadow-1); }
   /* Open, the button stays at the panel's top right however far its words are scrolled (Ben 2026-11-05: it scrolled
      away with them): stuck 6 px under the panel's top edge (top counts from inside its 12 px of padding), over the words that pass under it. */
-  .properties-fold:is(#workspace:not([data-split="on"]) #properties):not([data-folded]) > .properties-fold-handle:not(#none) { position: sticky; top: -6px; z-index: 1; flex-shrink: 0; }
+  .properties-fold:is(#workspace:not([data-split="on"]) #properties):not([data-folded]) > .properties-fold-handle:not(#none) { position: sticky; top: -6px; z-index: 2; flex-shrink: 0; }
   /* On the same row as the title under it, a tool's or the panel's own, which leaves it room. */
   .properties-fold:is(#workspace:not([data-split="on"]) #properties):not([data-folded]) > .properties-fold-handle:not(#none) { margin-bottom: -38px; line-height: 20px; }
   .properties-fold:is(#workspace:not([data-split="on"]) #properties):not([data-folded]) > section:not(#downstream) > h2:first-of-type { margin-top: -4px; padding-right: 80px; line-height: 28px; }

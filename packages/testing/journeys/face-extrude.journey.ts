@@ -15,6 +15,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import type { BodyView, OfferedProfile } from "@fission/core";
 import { addSketch, BodyCache, builtBody, changePreset, drawRectangle, featureSpec, NO_SKETCH, partDocument, PICK_PROFILE_STATUS, rebuildTimeline, type DesignDocument } from "@fission/design";
+import { FACE_ONLY_NEW_BODY_NOTE } from "../../../workspaces/design/src/extrude-panel.ts";
 import { app, kernel } from "./design-app.ts";
 
 type App = Awaited<ReturnType<typeof app>>;
@@ -101,7 +102,8 @@ test("hand-worked: a box's six faces are offered; its top face, extruded 10 then
   assert.equal(shown(a).preview, null);
   await type(a, "10");
   assert.equal(a.$("#extrude-profile")!.textContent, "Face of Box 1");
-  assert.match(a.$("#extrude-status")!.textContent!, /^Face of Box 1 makes a closed outline\. Joining the new body to the one under the face comes with the Combine tool\.$/);
+  assert.deepEqual([a.$("#extrude-status")!.textContent, a.$("#extrude-panel")!.dataset.closed], ["", "true"], "a face that can be extruded says nothing");
+  assert.equal(a.$("#extrude-what")!.textContent, FACE_ONLY_NEW_BODY_NOTE, "no Cut away to pick here");
   // 40 · 30 · 10 = 12,000 mm³ going up from the top; the arrow from the face's centre (20, 15, 20), straight up.
   near(previewVolume(a), 12000, "the top face's preview");
   const arrow = shown(a).arrow!;
@@ -143,6 +145,16 @@ test("hand-worked: sketches come before faces; the bottom face goes down, a side
   await openExtrude(a);
   assert.deepEqual(shown(a).profiles.map((p) => !!p.face), [false, true, true, true, true, true, true], "the sketch first, then the six faces");
   assert.equal(shown(a).chosen, s1.id, "the newest sketch is chosen to start, as before");
+  // Regression: a click on a face beside the sketch took the whole face in its place, unsaid. It stays, saying how to let it go.
+  await type(a, "3");
+  for (const [n, p] of [[[0, 0, 1], [0, 0, 0]], [[1, 0, 0], [40, 0, 0]]]) {
+    await a.extrudePointer({ kind: "pick", profile: faceAt(a, n as [number, number, number], p as [number, number, number]).id });
+    assert.deepEqual([shown(a).chosen, a.$("#extrude-profile")!.textContent, a.$("#extrude-error")!.textContent], [s1.id, "Sketch 1", "Still using Sketch 1. Press ✕ to pick something else."]);
+    assert.equal((a.$("#extrude-distance") as HTMLInputElement).getAttribute("aria-invalid"), null, "the distance isn't what's wrong");
+  }
+  a.$("#extrude-clear")!.click();
+  await a.settle();
+  assert.equal(shown(a).chosen, null);
   // The bottom, z = 0: outward is down. 10 mm: z −10 to 0.
   await a.extrudePointer({ kind: "pick", profile: faceAt(a, [0, 0, 1], [0, 0, 0]).id });
   await type(a, "10"); // Extrude starts at 0 mm (Ben, 2026-10-28)

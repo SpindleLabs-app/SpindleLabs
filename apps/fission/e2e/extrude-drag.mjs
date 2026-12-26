@@ -311,8 +311,9 @@ try {
       else await page.mouse.click(top.x, top.y);
       await until(page, () => document.querySelector("#viewport").dataset.extrudeChosen === "face:feature-1/top", null, "the top face chosen");
       assert.equal(await page.textContent("#extrude-profile"), "Face of Box 1");
-      // The kernel checks the face's outline first ("Checking Face of Box 1…"), then the status says the body is a new one.
-      await until(page, () => /Joining the new body to the one under the face comes with the Combine tool\.$/.test(document.querySelector("#extrude-status").textContent), null, "the status saying the extrude is a new body", panelState);
+      // The kernel checks the face's outline first ("Checking Face of Box 1…"), then the panel says the body is a separate one.
+      await until(page, () => document.querySelector("#extrude-panel").dataset.closed === "true", null, "the face's outline checked", panelState);
+      assert.equal(await page.textContent("#extrude-what"), "This makes a separate piece. Cutting and joining are coming.");
       // At 0 mm nothing is previewed; the arrow stands on the face.
       await until(page, () => document.querySelector("#viewport").dataset.extrudeDistance === "0", null, "the face's arrow at 0");
       assert.equal(await view(page, "extrudePreview"), "false");

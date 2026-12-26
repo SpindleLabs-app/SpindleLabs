@@ -171,9 +171,9 @@ test("the arrow's drag (Ben 2026-11-16): setFirst puts the dragged mm in the Dis
   assert.equal(panel.typed.first, "2.3");
   assert.equal($<HTMLInputElement>("chamfer-distance").value, "2.3");
   panel.dragging(true);
-  assert.equal($("chamfer-distance").classList.contains("chamfer-panel-dragged"), true);
+  assert.equal($("chamfer-distance").classList.contains("tool-dragged"), true);
   panel.dragging(false);
-  assert.equal($("chamfer-distance").classList.contains("chamfer-panel-dragged"), false);
+  assert.equal($("chamfer-distance").classList.contains("tool-dragged"), false);
   // Refused: the words shown, red (class "bad"), and the panel marked for the browser check.
   panel.showPreview(null, "This edge is an inside corner", true);
   assert.equal($("chamfer-preview-why").hidden, false);

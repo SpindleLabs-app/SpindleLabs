@@ -9,7 +9,7 @@ import { preview } from "vite";
 import { emptyProject, projectToJson } from "../../../packages/core/src/index.ts";
 import { addFaceSketch, drawCircle, drawnFrame, facePlane, partDocument } from "../../../workspaces/design/src/index.ts";
 import { launch, listenErrors } from "./browser.mjs";
-import { closePanels, openPanel } from "./start.mjs";
+import { closePanels, openPanel, PROFILE_READY } from "./start.mjs";
 
 const server = await preview({ preview: { port: 4879, strictPort: true }, logLevel: "error" });
 const browser = await launch();
@@ -54,12 +54,12 @@ try {
       await rebuilt(page);
       await closePanels(page, tap);
       await press("#extrude");
-      await until(page, () => /makes a closed outline/.test(document.getElementById("extrude-status")?.textContent ?? ""), null, "the circle closed");
+      await until(page, PROFILE_READY, null, "the circle closed");
       if (tap) await openPanel(page, "properties", true);
       await page.fill("#extrude-distance", "10");
       await until(page, () => document.getElementById("extrude-panel").dataset.previewVolume !== "", null, "the preview up");
       await operationIs(page, "new", "out of the box, a new body");
-      assert.equal(await page.textContent("#extrude-what"), "This adds a separate piece. It does not cut a hole.");
+      assert.equal(await page.textContent("#extrude-what"), "This adds a separate piece. Pick Cut away to make a hole.");
       await shot("out");
       await press("#extrude-flip");
       await operationIs(page, "cut", "turned into the box, a Cut");
@@ -98,7 +98,7 @@ try {
       await press("#extrude-cancel");
       await closePanels(page, tap);
       await press("#extrude");
-      await until(page, () => /makes a closed outline/.test(document.getElementById("extrude-status")?.textContent ?? ""), null, "the circle closed again");
+      await until(page, PROFILE_READY, null, "the circle closed again");
       if (tap) await openPanel(page, "properties", true);
       await page.fill("#extrude-distance", "-10");
       await press("#extrude-ok");

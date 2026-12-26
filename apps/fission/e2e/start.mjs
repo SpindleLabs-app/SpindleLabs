@@ -216,3 +216,17 @@ export async function pickPlane(page, id = "XY", tap) {
   const sel = (await page.isVisible(`#float-plane-${id}`)) ? `#float-plane-${id}` : `#sketch-plane-${id}`;
   await (tap ? page.tap(sel) : page.click(sel));
 }
+
+/** An end chosen in Extrude's or Edit feature's Ends list (`list` its id), with the Properties sheet opened first on a phone. */
+export async function pickEnd(page, list, end) {
+  await openPanel(page, "properties");
+  await page.selectOption(`#${list}`, end);
+}
+/** Extrude has a profile the kernel finds closed: it can be extruded once it has a distance. */
+export const PROFILE_READY = () => document.querySelector("#extrude-panel:not([hidden])")?.dataset.closed === "true";
+/** A tick in the sketch panel's Snapping block put on or off: `id` "sketch-shape-snap" (corners and edges) or "sketch-grid-snap". */
+export async function setSnap(page, id, on, tap = false) {
+  await openPanel(page, "properties", tap);
+  await page.setChecked(`#${id}`, on);
+  await closePanels(page, tap);
+}
