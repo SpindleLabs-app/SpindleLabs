@@ -120,3 +120,8 @@ test("hand-worked (bug-reports #39): a plate square to the bed that reaches the 
   const told = (stl: Uint8Array) => printFileOfStls(kernel, async () => [stl], PRINT_DEFAULTS, "textured").then(() => "sliced", refusalOf);
   assert.doesNotMatch(await told(turnedBox(245, 235, 1, 0)), /Without its warm-up loop it fits:/);
 });
+
+test("bodies with no triangles are asked about like any other: they fill no plate, so none of them fits one", () => {
+  const { fits } = bodiesOfFiles([new Uint8Array(84)]);
+  assert.equal(fits({ warmUp: false, betterGrip: false }), false);
+});

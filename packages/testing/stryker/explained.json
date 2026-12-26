@@ -6627,5 +6627,12 @@
     "original": "x.name !== r.material.name",
     "replacement": "true",
     "why": "The part's own material gives the safety factor it has now, below the 1.25 times MATERIAL_MARGIN asks for, so it is dropped two lines on."
+  },
+  {
+    "file": "packages/print/src/slice-run.ts",
+    "mutator": "ArithmeticOperator",
+    "original": "positions.length / 3",
+    "replacement": "positions.length * 3",
+    "why": "The indices past the last corner read no numbers, and the build area compares each with < only (keepOutMoves), which no such corner passes, so the extra triangles touch nothing."
   }
 ]
