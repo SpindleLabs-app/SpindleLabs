@@ -249,6 +249,8 @@ test("hand-worked: a name too big for its part goes above it, else along a side 
   // A name already written above it: beside it, from 120 + 5, in its middle, 210 − 7 = 203. Written there too: nowhere, picked or not.
   assert.deepEqual(nameSpot("Part", part, size, [], [spot(96.4, 181)]), spot(125, 203));
   assert.equal(nameSpot("Part", part, size, [], [spot(96.4, 181), spot(125, 203)], true), null);
+  // Beside a part flatter than the name (6 px): the name's foot is level with the part's, 206 − 14 = 192 (its middle would be 196, 4 px under it).
+  assert.deepEqual(nameSpot("Part", { ...part, bottom: 206 }, size, [], [spot(96.4, 181)]), spot(125, 192));
   // At the view's top edge there is no room above (10 − 19 is off it): beside it.
   assert.deepEqual(nameSpot("Part", { left: 100, top: 10, right: 120, bottom: 30 }, size, [], []), spot(125, 13));
 });

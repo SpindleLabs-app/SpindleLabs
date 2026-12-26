@@ -240,7 +240,7 @@ export const boxesMeet = (a: Card, b: Card): boolean => a.left < b.right && b.le
 export function nameSpot(text: string, part: Card, size: Size, parts: readonly Card[], taken: readonly Card[], must = false): Card | null {
   const w = wordsWidth(text);
   const above = part.top - NAME_GAP - NAME_HEIGHT;
-  const mid = (part.top + part.bottom - NAME_HEIGHT) / 2;
+  const mid = Math.min((part.top + part.bottom - NAME_HEIGHT) / 2, part.bottom - NAME_HEIGHT); // no lower than a flat part itself: in the rows the bed's edge is under it
   const at = (left: number, top: number): Card => ({ left, top, right: left + w, bottom: top + NAME_HEIGHT });
   const spots = [at((part.left + part.right - w) / 2, above), at(part.left, above), at(part.right - w, above), at(part.right + NAME_GAP, mid)];
   const inSight = spots.filter((s) => s.left >= 0 && s.top >= 0 && s.right <= size.width && s.bottom <= size.height && !taken.some((t) => boxesMeet(s, t)));
