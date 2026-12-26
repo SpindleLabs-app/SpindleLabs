@@ -33,6 +33,16 @@ export interface ShellPresses {
   replacing<T>(run: () => T | Promise<T>): Promise<T>;
 }
 
+/**
+ * What the line does with a press that threw: its words in the top bar, and the error handed on to the page as one
+ * nobody caught (`report`, the window's reportError), so a bug report carries it and the browser checks see it. The line
+ * catches it only so the presses behind it go on (private bug-reports #97: caught, a crash in a tool went unseen).
+ */
+export const pressFailed = (say: (words: string) => void, report: (error: unknown) => void) => (error: unknown) => {
+  say(error instanceof Error ? error.message : String(error));
+  report(error);
+};
+
 export function shellPresses(host: ShellPressesHost): ShellPresses {
   const { history } = host;
   const waiting = { undo: 0, redo: 0 };

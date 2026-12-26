@@ -97,6 +97,8 @@ test("the study as the kernel's test: PLA's weaker way in MPa, each face once, l
     strength: 35,
     held: [0],
     loads: [{ faces: [1], force: [-19.6133, 0, 0] }],
+    // Seen from the first face the second stands 3 mm off: a volume of 6 mm² × 3 mm / 3 = 6 mm³, and ∛(6/500) = 0.2289 mm.
+    size: 0.228,
   });
 });
 
@@ -108,7 +110,7 @@ function tetraMesh(): DisplayMesh {
   return { positions, normals: positions.map(() => 0), indices: T.flatMap((_, f) => [3 * f, 3 * f + 1, 3 * f + 2]), triangle_faces: [0, 1, 2, 3], edge_lines: [], edge_line_edges: [] };
 }
 
-test("H4g: the stress test sends the mesh size the study asks for: none for Normal, Fine and Coarse from the part, refused when it can't be measured", () => {
+test("H4g: the stress test sends the mesh size the study asks for: Normal, Fine and Coarse from the part, refused when it can't be measured", () => {
   const study = (mesh: Study["mesh"]): Study => ({
     id: "study-1",
     name: "Study 1",
@@ -126,20 +128,21 @@ test("H4g: the stress test sends the mesh size the study asks for: none for Norm
   const on = (mesh: DisplayMesh): StudyNow => ({ faces: { mesh, faces: [ref("a"), ref("b")], labels: ["Bottom face", "Slope"], found: [], inputs: [] }, found, lost: [] });
   const pla = materialLibrary().get("pla")!.mechanical!;
   const sent = (mesh: Study["mesh"], m = tetraMesh()) => stressTestOf(study(mesh), on(m), pla);
-  assert.equal("size" in (sent("normal") as object), false, "Normal leaves the size to the kernel, as every stress run before H4g");
-  // The same sizes as the heat study's on this part (heat-page.test.ts works them by hand): the smallest box is along
-  // the slope's normal, thinnest 10/√3 = 5.774, so the kernel's own 2.887 mm; Fine half, 1.443 down to 1.44; Coarse
-  // twice, 5.77, capped at 5.774/1.5 = 3.849, so 3.84.
-  assert.equal((sent("fine") as { size?: number }).size, 1.44);
-  assert.equal((sent("coarse") as { size?: number }).size, 3.84);
+  // The tetrahedron holds 10³/6 = 166.67 mm³; a 500th of that is a cube of ∛0.3333 = 0.69336 mm, finer than the
+  // kernel's own 2.887 mm (heat-page.test.ts works that by hand). Fine half of 0.693, Coarse twice.
+  assert.equal((sent("normal") as { size?: number }).size, 0.693);
+  assert.equal((sent("fine") as { size?: number }).size, 0.346);
+  assert.equal((sent("coarse") as { size?: number }).size, 1.38);
   // Everything else as Normal sends it.
   const { size: _fine, ...rest } = sent("fine") as { size?: number };
-  assert.deepEqual(rest, sent("normal"));
+  const { size: _normal, ...usual } = sent("normal") as { size?: number };
+  assert.deepEqual(rest, usual);
   // A flat stand-in, four triangles all in z = 1 (no thickness): Fine and Coarse can't be sized, said in words; Normal still goes.
   const flat = meshOf([0, 1, 2, 3].map((i) => [[i, 0, 1], [i + 1, 0, 1], [i, 1, 1]]));
   assert.deepEqual(sent("fine", flat), { refused: "the part's size can't be measured, so the Fine mesh can't be sized: choose Normal, which lets the kernel size it." });
   assert.deepEqual(sent("coarse", flat), { refused: "the part's size can't be measured, so the Coarse mesh can't be sized: choose Normal, which lets the kernel size it." });
   assert.equal("refused" in (sent("normal", flat) as object), false);
+  assert.equal("size" in (sent("normal", flat) as object), false, "an unmeasurable part leaves Normal to the kernel");
 });
 
 /** The sound answer's one load as sent: 1000 N along +X on face 3. */

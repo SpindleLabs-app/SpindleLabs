@@ -71,7 +71,7 @@ test("SETTLED (5%) at 0.9× and 1.1× of itself, rising and falling; nothing to 
   assert.equal(meshPercentWords(Infinity), "from nothing");
 });
 
-test("hand-worked: the reason is looked for at Fine's biggest stress, within one Fine element, and only when it climbs", () => {
+test("hand-worked: the reason is looked for at the higher run's biggest stress, within one of its elements, and only when it didn't settle", () => {
   // The edge x = 5, z = 0. Fine's size 2: a peak at (5, 5, 1.8) is 1.8 from it (in), at (5, 5, 2.2) 2.2 (out).
   const at = (h: number): [number, number, number] => [5, 5, h];
   assert.deepEqual(meshCheckOf(answer({ stress: 1 }), answer({ stress: 2, inside: true, at: at(1.8) })).why, ["corner"]);
@@ -81,10 +81,14 @@ test("hand-worked: the reason is looked for at Fine's biggest stress, within one
   // Held: point 0 (5, 0, 0) still; the peak at (5, 0, 1.8) is 1.8 from it. Both reasons together are both said.
   assert.deepEqual(meshCheckOf(answer({ stress: 1 }), answer({ stress: 2, held: true, at: [5, 0, 1.8] })).why, ["held"]);
   assert.deepEqual(meshCheckOf(answer({ stress: 1 }), answer({ stress: 2, held: true, inside: true, at: [5, 0, 0] })).why, ["corner", "held"]);
-  // Settled or falling: no reason is looked for, even at a sharp inside corner.
+  // Settled: no reason is looked for, even at a sharp inside corner.
   assert.deepEqual(meshCheckOf(answer({ stress: 1 }), answer({ stress: 1.01, inside: true })).why, []);
+  // Falling: read from Normal's answer, the higher, within Normal's element (4 here: 3.6 in, 4.4 out), never from Fine's.
   assert.deepEqual(meshCheckOf(answer({ stress: 1 }), answer({ stress: 0.5, inside: true })).why, []);
-  // Normal's own corner never counts: the reason is read from Fine's answer.
+  assert.deepEqual(meshCheckOf(answer({ stress: 1, size: 4, inside: true, at: at(3.6) }), answer({ stress: 0.5 })).why, ["corner"]);
+  assert.deepEqual(meshCheckOf(answer({ stress: 1, size: 4, inside: true, at: at(4.4) }), answer({ stress: 0.5 })).why, []);
+  assert.deepEqual(meshCheckOf(answer({ stress: 1, held: true, inside: true, at: [5, 0, 0] }), answer({ stress: 0.5 })).why, ["corner", "held"]);
+  // Climbing: Normal's own corner never counts, the reason is read from Fine's answer.
   assert.deepEqual(meshCheckOf(answer({ stress: 1, inside: true }), answer({ stress: 2, at: at(0) })).why, []);
 });
 
@@ -108,6 +112,10 @@ test("hand-worked words: settled, climbing at a corner and at a hold, falling, a
   assert.match(meshCheckLines(none)[1], /^TestLab found no sharp inside corner or held face there, so the mesh may simply not be fine enough yet/);
   const falling = meshCheckOf(answer({ stress: 1 }), answer({ stress: 0.8 }));
   assert.equal(meshVerdictWords(falling), "Not settled: the biggest stress fell 20% from Normal to Fine.");
+  // Falling from a spot with no top (measured on a 40 × 30 × 20 box held on its front): neither number is called the nearer.
+  const spike = meshCheckLines(meshCheckOf(answer({ stress: 1, held: true, at: [5, 0, 0] }), answer({ stress: 0.8, held: true, at: [5, 0, 0] })));
+  assert.equal(spike[1], "On Normal it is where the part is held. The stress this kind of model works out at such a spot has no top, so it depends on the mesh, and neither number is the one true one.");
+  assert.ok(!spike.some((l) => /nearer of the two/.test(l)));
   assert.match(meshCheckLines(falling)[1], /^Normal's mesh was too coarse to catch it well\./);
   // Settled: 1 → 1.03 (3%), the bend exactly the same.
   const settled = meshCheckOf(answer({ stress: 1 }), answer({ stress: 1.03 }));
@@ -235,7 +243,7 @@ test("patent rule: no word of the check suggests or offers a change of shape (ha
     cases.push(meshCheckOf(answer({ stress: n, away: r() * 10, size, inside, bend: r() }), answer({ stress: r() * 150, away: r() * 10, size: size / 2, bend: r(), inside, held: r() < 0.5, at: [5, r() * 10, r() * 3] })));
   }
   const kinds = new Set(cases.map((c) => `${c.stress}:${c.why.join("+")}`));
-  for (const k of ["settled:", "drops:", "climbs:", "climbs:corner", "climbs:held", "climbs:corner+held"]) assert.ok(kinds.has(k), `the seeded cases reach ${k}`);
+  for (const k of ["settled:", "drops:", "drops:corner", "climbs:", "climbs:corner", "climbs:held", "climbs:corner+held"]) assert.ok(kinds.has(k), `the seeded cases reach ${k}`);
   const awayKinds = new Set(cases.filter((c) => c.stress !== "settled").map((c) => String(c.away.stress)));
   for (const k of ["settled", "climbs", "drops", "null"]) assert.ok(awayKinds.has(k), `the seeded cases' away line reaches ${k}`);
   cases.push(checkOf(answer({ stress: 1, nodes: 100 }), answer({ stress: 2, nodes: 90 })));

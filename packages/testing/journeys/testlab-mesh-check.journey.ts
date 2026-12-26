@@ -1,5 +1,5 @@
 // TestLab H4h on the real kernel: Check the mesh (mesh-check.ts) on answers the kernel works out at the Normal mesh
-// (no size sent) and the Fine one (heat-mesh.ts's size, from the display mesh). Three PLA parts, 10 N, each run as the
+// and the Fine one, at the sizes the app sends (heat-mesh.ts stressMeshSizeOf), and at the kernel's own size where said. Three PLA parts, 10 N, each run as the
 // page runs it:
 // - a 100 × 10 × 10 bar held on its whole bottom and pushed down on its top: the stress is nearly even through it,
 //   so the biggest stress settles (0.3% apart on kernel 0.33.93);
@@ -10,14 +10,14 @@
 //   biggest pull climbs, in the sharp inside corner when the push opens it, at the held foot when pushed across.
 // H4i: the stress away from sharp spots (more than 2 Normal elements from any held face or sharp inside corner, both
 // meshes read at the same spots) on the same runs: it settles on the cantilever, checked against beam theory where it
-// was read, and on the L and the browser's 40 × 30 × 20 box, each checked against a run at a quarter of Normal's size.
+// was read, and on the L and the browser's 40 × 30 × 20 box, each checked against a finer run still (a third of Normal's size, or a quarter of the kernel's own).
 // Every face is found by its normal and area first, so a change in the kernel's face numbering fails here in words.
 // Every line of words is checked against Ben's patent rule (no suggested change of shape) as in test/mesh-check.test.ts.
 
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import type { DisplayMesh, ShapeSpec, StressTest } from "@fission/core";
-import { answerProblem, AWAY, awayWords, faceFacts, stressAt, meshCheckLines, meshCheckOf, meshSizeOf, meshVerdictWords, SETTLED } from "@fission/simulate";
+import { answerProblem, AWAY, awayWords, faceFacts, meshSizeOf, stressAt, meshCheckLines, meshCheckOf, stressMeshSizeOf, meshVerdictWords, SETTLED } from "@fission/simulate";
 import { nodeKernel } from "../src/node-kernel.ts";
 
 const kernel = nodeKernel();
@@ -41,15 +41,15 @@ function faceWith(mesh: DisplayMesh, normal: [number, number, number], area: num
 const SUGGESTS = /\b(fillets?|round(ed|ing|s)?|chamfers?|radius|radii|thick(er|en)|reshape|redesign|smooth(er)?|blend|add(ing)?|change it|try)\b/i;
 
 /** PLA across its layers (2160 MPa, ν 0.35, 35 MPa): the check of `held` and 10 N (down z unless said) on `pushed`, Normal against Fine. */
-async function check(spec: ShapeSpec, held: (m: DisplayMesh) => number, pushed: (m: DisplayMesh) => number, quarter = false, force: [number, number, number] = [0, 0, -10]) {
+async function check(spec: ShapeSpec, held: (m: DisplayMesh) => number, pushed: (m: DisplayMesh) => number, finer = false, force: [number, number, number] = [0, 0, -10], kernelOwn = false) {
   const before = await kernel.call("body_count");
   const body = await kernel.call("body_build", spec);
   try {
     const view = await kernel.call("body_view", body);
     const testOf = (size?: number): StressTest => ({ youngsModulus: 2160, poissonsRatio: 0.35, strength: 35, held: [held(view.mesh)], loads: [{ faces: [pushed(view.mesh)], force }], ...(size !== undefined ? { size } : {}) });
-    const fineSize = meshSizeOf("fine", view.mesh);
+    const fineSize = kernelOwn ? meshSizeOf("fine", view.mesh) : stressMeshSizeOf("fine", view.mesh);
     assert.equal(typeof fineSize, "number");
-    const normal = await kernel.call("stress_test", body, testOf());
+    const normal = await kernel.call("stress_test", body, testOf(kernelOwn ? undefined : (stressMeshSizeOf("normal", view.mesh) as number | undefined)));
     const fine = await kernel.call("stress_test", body, testOf(fineSize as number));
     assert.equal(answerProblem(normal, 35, testOf().loads), null);
     assert.equal(answerProblem(fine, 35, testOf().loads), null);
@@ -57,8 +57,8 @@ async function check(spec: ShapeSpec, held: (m: DisplayMesh) => number, pushed: 
     assert.ok(fine.nodes > normal.nodes);
     const c = meshCheckOf(normal, fine);
     for (const w of [meshVerdictWords(c), ...meshCheckLines(c)]) assert.ok(!SUGGESTS.test(w), `"${w}" suggests a change`);
-    // The judge for H4i: a run at half Fine's size (a quarter of Normal's), about 8 times Fine's points again.
-    const judge = quarter ? await kernel.call("stress_test", body, testOf((fineSize as number) / 2)) : null;
+    // The judge for H4i: a run at two thirds of Fine's size, about 3 times Fine's points again (half is past the solver's cap); on the kernel's own coarser pair, half.
+    const judge = finer ? await kernel.call("stress_test", body, testOf((fineSize as number) / (kernelOwn ? 2 : 1.5))) : null;
     if (judge !== null) assert.equal(answerProblem(judge, 35, testOf().loads), null);
     return Object.assign(c, { judge, answer: fine });
   } finally {
@@ -68,10 +68,20 @@ async function check(spec: ShapeSpec, held: (m: DisplayMesh) => number, pushed: 
 }
 
 test("a bar held on its bottom and pushed down on its top: the biggest stress settles", async () => {
-  const c = await check(BAR, (m) => faceWith(m, [0, 0, -1], 1000), (m) => faceWith(m, [0, 0, 1], 1000));
+  // At the kernel's own size (5 mm) and the heat study's Fine, the pair every check used before a stress run's Normal was made finer.
+  const c = await check(BAR, (m) => faceWith(m, [0, 0, -1], 1000), (m) => faceWith(m, [0, 0, 1], 1000), false, [0, 0, -10], true);
   assert.equal(c.stress, "settled", JSON.stringify(c));
   assert.ok(Math.abs(c.stressChange) < SETTLED / 5, `well inside 5%: ${c.stressChange}`);
   assert.match(meshVerdictWords(c), /^Settled: /);
+});
+
+test("the same bar at the sizes the app asks for: the finer meshes start to see the held edge, so its biggest stress climbs there while the rest of the part settles", async () => {
+  const c = await check(BAR, (m) => faceWith(m, [0, 0, -1], 1000), (m) => faceWith(m, [0, 0, 1], 1000));
+  assert.equal(c.stress, "climbs", JSON.stringify(c));
+  assert.deepEqual(c.why, ["held"]);
+  // 10 N over the 100 × 10 mm top is 0.01 MPa all through it, by hand: away from the hold both meshes read that within 5%.
+  assert.equal(c.away.stress, "settled", JSON.stringify(c.away));
+  for (const s of c.away.spots) for (const read of [s.normal, s.fine]) assert.ok(Math.abs(read - 0.01) <= 0.05 * 0.01, `${read} at ${s.at}`);
 });
 
 test("the bar as a cantilever: the biggest stress climbs at the held end, and is said to be where it is held", async () => {
@@ -118,7 +128,7 @@ test("the same L pushed down z: its corner has the biggest stress, but the safet
   assert.deepEqual(c.why, ["held"]);
 });
 
-/** H4i: away from sharp spots settled, and at each spot Fine within 2% of the quarter-size judge (so the check's "settled" is near the truth). */
+/** H4i: away from sharp spots settled, and at each spot Fine within 2% of the finest run (so the check's "settled" is near the truth). */
 function awaySettled(c: Awaited<ReturnType<typeof check>>) {
   assert.equal(c.away.distance, AWAY * c.normal.size);
   assert.equal(c.away.stress, "settled", JSON.stringify(c.away));
@@ -126,22 +136,37 @@ function awaySettled(c: Awaited<ReturnType<typeof check>>) {
   assert.ok(meshCheckLines(c).includes(awayWords(c.away)));
   for (const s of c.away.spots) {
     const judged = stressAt(c.judge!, s.at)!;
-    assert.ok(Math.abs(s.fine - judged) <= 0.02 * judged, `at ${s.at}: Fine ${s.fine} against the quarter-size ${judged}`);
+    assert.ok(Math.abs(s.fine - judged) <= 0.02 * judged, `at ${s.at}: Fine ${s.fine} against the finest ${judged}`);
     // And Normal within the check's own promise: settled means Normal's error is under about 4/3 × 5%.
-    assert.ok(Math.abs(s.normal - judged) <= (4 / 3) * SETTLED * judged, `at ${s.at}: Normal ${s.normal} against the quarter-size ${judged}`);
+    assert.ok(Math.abs(s.normal - judged) <= (4 / 3) * SETTLED * judged, `at ${s.at}: Normal ${s.normal} against the finest ${judged}`);
   }
 }
 
-test("H4i: the L, away from its inside corner and held foot, settles (3.1% at 0.33.93), judged by a quarter-size run", async () => {
+test("H4i: the L, away from its inside corner and held foot, settles (3.1% at 0.33.93), judged by a third-size run", async () => {
   const c = await check(L, (m) => faceWith(m, [0, -1, 0], 300), (m) => faceWith(m, [0, 1, 0], 60), true);
   assert.equal(c.stress, "climbs");
   awaySettled(c);
 });
 
-test("H4i: the browser's 40 × 30 × 20 box held on its front and pushed on top, away from the hold, settles (4.6% at 0.33.93)", async () => {
-  const BOX = prism([0, 0, 40, 0, 40, 30, 0, 30], 20);
-  const c = await check(BOX, (m) => faceWith(m, [0, -1, 0], 800), (m) => faceWith(m, [0, 0, 1], 1200), true);
+const BOX = prism([0, 0, 40, 0, 40, 30, 0, 30], 20);
+const boxCheck = (kernelOwn: boolean) => check(BOX, (m) => faceWith(m, [0, -1, 0], 800), (m) => faceWith(m, [0, 0, 1], 1200), true, [0, 0, -10], kernelOwn);
+
+test("H4i: the browser's 40 × 30 × 20 box held on its front and pushed on top, away from the hold, settles at the kernel's own size (4.6% at 0.33.93)", async () => {
+  const c = await boxCheck(true);
   assert.equal(c.stress, "climbs");
   assert.deepEqual(c.why, ["held"]);
   awaySettled(c);
+});
+
+test("the same box at the sizes the app asks for: a high reading at the held edge is said to be the hold, and Fine is the nearer wherever the check says so", async () => {
+  const c = await boxCheck(false);
+  assert.notEqual(c.stress, "settled", JSON.stringify(c));
+  assert.deepEqual(c.why, ["held"]);
+  assert.ok(meshCheckLines(c).some((l) => /where the part is held/.test(l) && /has no top/.test(l)), JSON.stringify(meshCheckLines(c)));
+  assert.equal(c.away.spots.length, 2);
+  for (const s of c.away.spots) {
+    const judged = stressAt(c.judge!, s.at)!;
+    assert.ok(Math.abs(s.fine - judged) <= 0.02 * judged, `at ${s.at}: Fine ${s.fine} against the finest ${judged}`);
+    if (Math.abs(s.fine - s.normal) > SETTLED * s.normal) assert.ok(Math.abs(s.fine - judged) < Math.abs(s.normal - judged), `at ${s.at}: Normal ${s.normal}, Fine ${s.fine}, the finest ${judged}`);
+  }
 });

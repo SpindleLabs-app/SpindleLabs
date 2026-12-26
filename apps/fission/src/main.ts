@@ -11,7 +11,7 @@
 // each pane's viewport, for the workspace in that pane.
 /// <reference types="vite/client" />
 // First, before any module that starts work: a framed page stops here (audit S10).
-import { shellPresses } from "./shell-presses.ts";
+import { pressFailed, shellPresses } from "./shell-presses.ts";
 import { checkMeshCache, type CacheCheck } from "./mesh-cache-check.ts";
 import { showSavedShapes, type SavedShapesShown } from "./saved-shapes.ts";
 import type { ReadMeshCache } from "@fission/open-format";
@@ -278,7 +278,7 @@ ctx.history = createHistory({
   capture: () => projectToJson(ctx.project),
   restore: restoreSnapshot,
   presses: {
-    failed: (e) => passingStatus(e instanceof Error ? e.message : String(e)),
+    failed: pressFailed((words) => passingStatus(words), (e) => reportError(e)),
     lost: (what) => passingStatus(`DesignLab closed before ${what ?? "your last click or key"} was carried out, so it changed nothing.`),
   },
 });

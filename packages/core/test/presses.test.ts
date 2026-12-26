@@ -498,3 +498,27 @@ test("opening: from the press of a tool until it is open, waiting in line or at 
   await tick();
   assert.equal(p.opening(), false);
 });
+
+test("opening: not while a press that opens nothing stands in line, nor for work told of from outside a press", async () => {
+  const p = createPresses();
+  const [settle, plain] = [work(), work()];
+  void p.work(settle.done);
+  assert.equal(p.opening(), false, "work from no press");
+  p.press(() => plain.done);
+  assert.equal(p.waiting(), 1);
+  assert.equal(p.opening(), false, "a plain press in line");
+  settle.end();
+  plain.end();
+  await tick();
+  assert.equal(p.clear(), true);
+});
+
+test("a press nothing takes, with nobody told of lost ones, is no failure", () => {
+  const failed: unknown[] = [];
+  const p = createPresses({ failed: (e) => void failed.push(e) });
+  const handlers = { go() {} };
+  const door = p.door("design", handlers);
+  p.shut("design", handlers);
+  door.go();
+  assert.deepEqual(failed, []);
+});

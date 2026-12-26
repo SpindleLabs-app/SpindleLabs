@@ -75,7 +75,7 @@ export function standInAnswer(test: StressTest, bend = 0.002): StressTestResult 
     reaction: [-applied[0], -applied[1], -applied[2]],
     size: 0.5,
     // Fine's elements are half the size: eight times the points.
-    nodes: test.size === 1.44 ? 80 : 10,
+    nodes: test.size === 0.346 ? 80 : 10,
     elements: 1,
     worstQuality: 0.8,
     method: "direct",
@@ -721,17 +721,19 @@ function tetraMesh(): DisplayMesh {
   return { positions, normals: positions.map(() => 0), indices: T.flatMap((_, f) => [3 * f, 3 * f + 1, 3 * f + 2]), triangle_faces: [0, 1, 2, 3], edge_lines: [], edge_line_edges: [] };
 }
 
-test("Mesh (H4g): Normal sends no size; Fine and Coarse send the part's own size halved and doubled, one undo step each, kept in the project", async () => {
+test("Mesh (H4g): Normal sends the size this part needs; Fine and Coarse send the part's own size halved and doubled, one undo step each, kept in the project", async () => {
   const c = context(1, tetraMesh);
   design.names["body:feature-1"] = ["top", "bottom", "front", null];
   const page = await setUp(c);
   const select = () => c.ctx.properties.querySelector<HTMLSelectElement>("select[name=mesh]")!;
   const words = () => c.ctx.properties.querySelector(".testlab-page-mesh .testlab-page-words")!.textContent!;
   assert.equal(select().value, "normal");
-  assert.match(words(), /^Normal: the size the kernel picks/);
+  assert.match(words(), /^Normal: sized to suit this part/);
   c.click("[data-testlab=run]");
   for (let i = 0; i < 4; i++) await c.settle();
-  assert.equal("size" in c.kernel.tests[0].test, false, "Normal leaves it to the kernel, as every run before H4g");
+  // The tetrahedron holds 10³/6 = 166.67 mm³, and a 500th of that is a cube of ∛0.3333 = 0.69336 mm: finer than the
+  // kernel's own 2.887 mm (heat-page.test.ts works that by hand), so it is sent, down to 0.693.
+  assert.equal(c.kernel.tests[0].test.size, 0.693);
   assert.match(last(c, ".testlab-results-how")!.textContent!, /A mesh of 1 tetrahedra/);
   select().value = "fine";
   select().dispatchEvent(new c.ctx.properties.ownerDocument.defaultView!.Event("change"));
@@ -741,15 +743,15 @@ test("Mesh (H4g): Normal sends no size; Fine and Coarse send the part's own size
   assert.match(words(), /^Fine: half the usual size, about eight times the points\. Slower; the stress at sharp inside corners and held edges reads higher the finer the mesh/);
   c.click("[data-testlab=run]");
   for (let i = 0; i < 4; i++) await c.settle();
-  // As the heat study's on this part (heat-page.test.ts works it by hand): the kernel's own 2.887 mm, Fine 1.44.
-  assert.equal(c.kernel.tests[1].test.size, 1.44);
+  // Half of Normal's, 0.3465 down to 0.346.
+  assert.equal(c.kernel.tests[1].test.size, 0.346);
   assert.match(last(c, ".testlab-results-how")!.textContent!, /A fine mesh of 1 tetrahedra/);
   select().value = "coarse";
   select().dispatchEvent(new c.ctx.properties.ownerDocument.defaultView!.Event("change"));
   assert.match(words(), /^Coarse: about twice the usual size/);
   c.click("[data-testlab=run]");
   for (let i = 0; i < 4; i++) await c.settle();
-  assert.equal(c.kernel.tests[2].test.size, 3.84);
+  assert.equal(c.kernel.tests[2].test.size, 1.38); // twice Normal's, 1.386 down
   assert.match(last(c, ".testlab-results-how")!.textContent!, /A coarse mesh of 1 tetrahedra/);
   // Kept through a remount (an Undo or a reload reads it from the project).
   page.unmount();
@@ -807,8 +809,8 @@ test("Check the mesh (H4h): after a Normal Run only Fine is solved, on one lent 
   const c = context(1, tetraMesh);
   design.names["body:feature-1"] = ["top", "bottom", "front", null];
   const page = await setUp(c);
-  // The stand-in's stress grows as the mesh gets finer: 10 MPa at the kernel's own size, 13 at Fine's 1.44 mm (30% up).
-  c.kernel.answer = (t) => ({ ...standInAnswer(t), maxVonMises: t.size === 1.44 ? 13 : 10, vonMises: t.size === 1.44 ? [13, 5, 0] : [10, 5, 0], safetyFactor: t.strength / (t.size === 1.44 ? 13 : 10), size: t.size ?? 2.887, nodes: t.size === 1.44 ? 80 : 10 });
+  // The stand-in's stress grows as the mesh gets finer: 10 MPa at Normal's 0.693 mm, 13 at Fine's 0.346 mm (30% up).
+  c.kernel.answer = (t) => ({ ...standInAnswer(t), maxVonMises: t.size === 0.346 ? 13 : 10, vonMises: t.size === 0.346 ? [13, 5, 0] : [10, 5, 0], safetyFactor: t.strength / (t.size === 0.346 ? 13 : 10), size: t.size!, nodes: t.size === 0.346 ? 80 : 10 });
   assert.equal(last(c, "[data-testlab=check-mesh]"), null, "nothing to check before a Run");
   c.click("[data-testlab=run]");
   for (let i = 0; i < 4; i++) await c.settle();
@@ -826,14 +828,14 @@ test("Check the mesh (H4h): after a Normal Run only Fine is solved, on one lent 
   c.kernel.release!();
   for (let i = 0; i < 4; i++) await c.settle();
   assert.equal(c.kernel.tests.length, 2, "the Run and one Fine run");
-  assert.equal(c.kernel.tests[1].test.size, 1.44, "Fine at the part's own size halved, as the Mesh choice's");
+  assert.equal(c.kernel.tests[1].test.size, 0.346, "Fine at the part's own size halved, as the Mesh choice's");
   assert.equal(c.lending.lent - lentBefore, 1);
   assert.equal(c.lending.out, 0);
   const box = last<HTMLElement>(c, ".testlab-meshcheck")!;
   assert.equal(box.dataset.settles, "climbs");
   // (13 − 10) / 10 = 30%.
   assert.equal(box.querySelector(".testlab-meshcheck-verdict")!.textContent, "Not settled: the biggest stress rose 30% from Normal to Fine.");
-  assert.match(box.textContent!, /Normal: 10 MPa, 10 points about 2\.89 mm apart\. Fine: 13 MPa, 80 points about 1\.44 mm apart\./);
+  assert.match(box.textContent!, /Normal: 10 MPa, 10 points about 0\.693 mm apart\. Fine: 13 MPa, 80 points about 0\.346 mm apart\./);
   // The result shown is still the Run's: 35 / 10.
   assert.equal(last(c, ".testlab-results-factor-value")!.textContent, "3.5");
   assert.equal(c.data().studies[0].mesh, "normal", "the study's own choice is untouched");
@@ -849,9 +851,9 @@ test("Check the mesh (H4j): Show Fine's result puts the check's Fine run in the 
   const c = context(1, tetraMesh);
   design.names["body:feature-1"] = ["top", "bottom", "front", null];
   const page = await setUp(c);
-  // As H4h's: 10 MPa at the kernel's own size, 13 at Fine's 1.44 mm.
-  const fine = (t: StressTest) => t.size === 1.44;
-  c.kernel.answer = (t) => ({ ...standInAnswer(t), maxVonMises: fine(t) ? 13 : 10, vonMises: fine(t) ? [13, 5, 0] : [10, 5, 0], safetyFactor: t.strength / (fine(t) ? 13 : 10), size: t.size ?? 2.887, nodes: fine(t) ? 80 : 10 });
+  // As H4h's: 10 MPa at Normal's 0.693 mm, 13 at Fine's 0.346 mm.
+  const fine = (t: StressTest) => t.size === 0.346;
+  c.kernel.answer = (t) => ({ ...standInAnswer(t), maxVonMises: fine(t) ? 13 : 10, vonMises: fine(t) ? [13, 5, 0] : [10, 5, 0], safetyFactor: t.strength / (fine(t) ? 13 : 10), size: t.size!, nodes: fine(t) ? 80 : 10 });
   c.click("[data-testlab=run]");
   for (let i = 0; i < 4; i++) await c.settle();
   assert.equal(last(c, "[data-testlab=show-fine]"), null, "nothing to show before a check");
@@ -918,12 +920,12 @@ test("Check the mesh (H4j): the amber dot at the away line's spot, on whichever 
   const c = context(1, tetraMesh);
   design.names["body:feature-1"] = ["top", "bottom", "front", null];
   const page = await setUp(c);
-  // A thin strip held only at the origin (point 0 still), point 1 100 mm away (far past 2 × Normal's 2.887 mm), point 2
+  // A thin strip held only at the origin (point 0 still), point 1 100 mm away (far past 2 × Normal's 0.693 mm), point 2
   // 1 mm from the hold. The biggest stress, at the hold, climbs 10 → 13; away, at (100, 0, 0), 4 → 5: up 25%.
-  const fine = (t: StressTest) => t.size === 1.44;
+  const fine = (t: StressTest) => t.size === 0.346;
   c.kernel.answer = (t) => {
     const top = fine(t) ? 13 : 10;
-    return { ...standInAnswer(t), points: [0, 0, 0, 100, 0, 0, 0, 1, 0], displacement: [0, 0, 0, 0.002, 0, 0, 0.002, 0, 0], vonMises: [top, fine(t) ? 5 : 4, 1], maxVonMises: top, safetyFactor: t.strength / top, maxDisplacementAt: [100, 0, 0], size: t.size ?? 2.887 };
+    return { ...standInAnswer(t), points: [0, 0, 0, 100, 0, 0, 0, 1, 0], displacement: [0, 0, 0, 0.002, 0, 0, 0.002, 0, 0], vonMises: [top, fine(t) ? 5 : 4, 1], maxVonMises: top, safetyFactor: t.strength / top, maxDisplacementAt: [100, 0, 0], size: t.size! };
   };
   const asked: number[][] = [];
   c.viewport.lookAtPlace = (p) => (asked.push([...p]), { centre: [...p], radius: 1 });
@@ -970,7 +972,7 @@ test("Check the mesh (H4h): after a Coarse Run both Normal and Fine are solved; 
   for (let i = 0; i < 4; i++) await c.settle();
   last<HTMLButtonElement>(c, "[data-testlab=check-mesh]")!.click();
   for (let i = 0; i < 6; i++) await c.settle();
-  assert.deepEqual(c.kernel.tests.map((t) => t.test.size), [3.84, undefined, 1.44], "Coarse's Run, then Normal (no size) and Fine");
+  assert.deepEqual(c.kernel.tests.map((t) => t.test.size), [1.38, 0.693, 0.346], "Coarse's Run, then Normal and Fine");
   assert.equal(last<HTMLElement>(c, ".testlab-meshcheck")!.dataset.settles, "settled", "the stand-in's 10 MPa on both");
   assert.match(last(c, ".testlab-meshcheck-verdict")!.textContent!, /^Settled: the biggest stress changed by 0% from Normal to Fine, within 5%\.$/);
   choose("fine");
@@ -978,7 +980,7 @@ test("Check the mesh (H4h): after a Coarse Run both Normal and Fine are solved; 
   for (let i = 0; i < 4; i++) await c.settle();
   last<HTMLButtonElement>(c, "[data-testlab=check-mesh]")!.click();
   for (let i = 0; i < 6; i++) await c.settle();
-  assert.deepEqual(c.kernel.tests.slice(3).map((t) => t.test.size), [1.44, undefined], "Fine's Run, then Normal only");
+  assert.deepEqual(c.kernel.tests.slice(3).map((t) => t.test.size), [0.346, 0.693], "Fine's Run, then Normal only");
   page.unmount();
 });
 
@@ -999,17 +1001,17 @@ test("Check the mesh (H4h): Cancel shows nothing; a kernel refusal of Fine says 
   assert.equal(last<HTMLElement>(c, ".testlab-meshcheck")!.dataset.settles, undefined, "nothing compared");
   assert.ok(last(c, ".testlab-results"), "the Run's result stays");
   c.kernel.hold = false;
-  c.kernel.answer = (t) => (t.size === 1.44 ? new KernelError({ kind: "invalid-input", message: "The mesh is too big.", inputs: [] }) : standInAnswer(t));
+  c.kernel.answer = (t) => (t.size === 0.346 ? new KernelError({ kind: "invalid-input", message: "The mesh is too big.", inputs: [] }) : standInAnswer(t));
   last<HTMLButtonElement>(c, "[data-testlab=check-mesh]")!.click();
   for (let i = 0; i < 4; i++) await c.settle();
   assert.equal(last(c, ".testlab-meshcheck-refused")!.textContent, "Not checked: The mesh is too big. This was with the Fine mesh: Normal asks for about an eighth of the points.");
   // H4o: the kernel's too-many-points refusal of the Fine run, in TestLab's words.
-  c.kernel.answer = (t) => (t.size === 1.44 ? new KernelError({ kind: "invalid-input", message: TOO_MANY, inputs: [] }) : standInAnswer(t));
+  c.kernel.answer = (t) => (t.size === 0.346 ? new KernelError({ kind: "invalid-input", message: TOO_MANY, inputs: [] }) : standInAnswer(t));
   last<HTMLButtonElement>(c, "[data-testlab=check-mesh]")!.click();
   for (let i = 0; i < 4; i++) await c.settle();
   assert.equal(last(c, ".testlab-meshcheck-refused")!.textContent, "Not checked: This part's Fine mesh needs more points than TestLab can solve (at most 150,000). Normal asks for about an eighth of the points.");
   // An answer that fails the Run's checks (out of balance) is refused, never compared.
-  c.kernel.answer = (t) => (t.size === 1.44 ? { ...standInAnswer(t), reaction: [0, 0, 0] } : standInAnswer(t));
+  c.kernel.answer = (t) => (t.size === 0.346 ? { ...standInAnswer(t), reaction: [0, 0, 0] } : standInAnswer(t));
   last<HTMLButtonElement>(c, "[data-testlab=check-mesh]")!.click();
   for (let i = 0; i < 4; i++) await c.settle();
   assert.match(last(c, ".testlab-meshcheck-refused")!.textContent!, /^Not checked: /);

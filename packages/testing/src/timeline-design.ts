@@ -526,14 +526,14 @@ export function designSubject(kernel: KernelCalls, faults: Iterable<DesignFault>
   function liftOf(id: string, at: SketchPlacement | undefined): { lift: number; turn?: Turn; down?: true } {
     if (at === undefined) throw new Error(`${id} is built but lies nowhere`);
     const { origin, xAxis, normal } = at.plane;
-    // 35f1e: on a face a Combine turned to look down (a cut's roof) it faces −Z, its height alone compared (as the model's).
+    // On a face a Combine turned to look down (a cut's roof) it faces −Z by its side alone (bug-reports #75): its frame's
+    // own normal stays up, so its x and y run as on a face looking up, and are compared the same.
     const down = normal[2] * at.side < 0;
     const off = Math.max(Math.abs(xAxis[2]), Math.abs(normal[0]), Math.abs(normal[1]), Math.abs(Math.abs(normal[2]) - 1));
     if (off > 1e-12) throw new Error(`${id} lies in a frame that does not face +Z or −Z: ${JSON.stringify(at)}`);
-    if (down) return { lift: origin[2], down: true };
-    if (at.side !== 1 || normal[2] < 0) throw new Error(`${id} lies in a frame that does not face +Z: ${JSON.stringify(at)}`);
+    if (normal[2] < 0) throw new Error(`${id} lies in a frame whose normal does not face +Z: ${JSON.stringify(at)}`);
     const moved = origin[0] !== 0 || origin[1] !== 0 || xAxis[0] !== 1 || xAxis[1] !== 0;
-    return { lift: origin[2], ...(moved && { turn: { x: [xAxis[0], xAxis[1]], at: [origin[0], origin[1]] } }) };
+    return { lift: origin[2], ...(down && { down: true as const }), ...(moved && { turn: { x: [xAxis[0], xAxis[1]], at: [origin[0], origin[1]] } }) };
   }
 
   /** Design's rebuild on the subject's cache, with the planted bugs that reach it. */
@@ -666,6 +666,9 @@ function parseDesignFace(full: string): FaceName {
   return faceName(decodeURIComponent(m[1]), m[2], -1);
 }
 
+/** Whether a top or an end looks down now, by the kernel's own outward normal: a Combine can turn one round (a cut's roof carries the tool's top). */
+const looks = (view: BodyView, name: FaceName, f: number): { down?: true } => ((name.role === "top" || name.role === "end") && (view.face_normals[f]?.[2] ?? 1) < 0 ? { down: true } : {});
+
 /**
  * A Combine's result (35f1d2) in the model's terms: each face by the names
  * its Combine gave it (the shown one first, rule 4), each edge by its two
@@ -676,7 +679,8 @@ function measureCombined(view: BodyView, names: readonly { names: readonly strin
   const geometry = edgeGeometry(view);
   const faces = view.face_areas.map((area, f) => {
     const [shown, ...rest] = (names[f]?.names ?? []).map(parseDesignFace);
-    return { name: shown ?? faceName("", null, f), ...(rest.length > 0 && { also: rest }), area, centroid: view.face_centroids[f] as unknown as Vec3 };
+    const name = shown ?? faceName("", null, f);
+    return { name, ...(rest.length > 0 && { also: rest }), area, centroid: view.face_centroids[f] as unknown as Vec3, ...looks(view, name, f) };
   });
   return {
     volume: view.volume,
@@ -692,7 +696,7 @@ function measure(feature: string, view: BodyView, curveOf: CurveOf): ModelBody {
   const edges = edgeGeometry(view);
   return {
     volume: view.volume,
-    faces: names.faces.map((part, f) => ({ name: faceName(feature, part, f), area: view.face_areas[f], centroid: view.face_centroids[f] })),
+    faces: names.faces.map((part, f) => ({ name: faceName(feature, part, f), area: view.face_areas[f], centroid: view.face_centroids[f], ...looks(view, faceName(feature, part, f), f) })),
     edges: names.edges.map((part, e) => {
       const m = part === null ? null : /^(.*?)([>+])(.*)$/.exec(part);
       const name = m

@@ -115,6 +115,11 @@ export interface OnFace {
   motion?: Motion2;
   /** 35e2h: the turn and shift along its face it holds while its face is lost, with `held` (left out: none). */
   heldTurn?: Turn;
+  /**
+   * The way its face last looked, down (left out: up, as every face the sessions draw on), which it keeps while its face
+   * is lost (`lookNow`); while it holds a place (`held`), the way it looked there.
+   */
+  looks?: "down";
 }
 
 /** How a body's Moves have turned it about Z (`a`, radians) and shifted it across (`t`, mm): a point (x, y) goes to R(a)(x, y) + t (35e2h). */
@@ -160,6 +165,8 @@ export interface Kept {
   curves: string[];
   lift?: number;
   turn?: Turn;
+  /** That its face looked down there (left out: up). */
+  down?: true;
 }
 
 /** A piece (`pieceKey`) that came off body `of` (an item's id, or such a piece's key) since the item holding it was made (bug-reports #75 M2-6). */
@@ -802,6 +809,7 @@ const extruded = (id: string, s: ModelShape, curves: readonly string[], d: numbe
 /** An extrude whose sketch is lost: its kept shape (where it lay) with a warning, or failed with the cause when it has none. */
 function lost(item: Extract<ModelItem, { kind: "extrude" }>, cause: LostCause, faults: ReadonlySet<ModelFault>): ItemResult {
   if (item.kept === undefined) return { status: "failed", cause, input: item.sketch };
+  if (item.kept.down) throw new UnmodelledCombine(`${item.id} keeps a sketch from a face a Combine turned to look down, which goes down: not modelled`);
   const body = lifted(extruded(item.id, item.kept.shape, item.kept.curves, item.distance, faults), item.kept.lift, item.kept.turn, faults);
   // Planted bug: the kept shape is built, but nothing says so.
   return faults.has("warning-dropped") ? { status: "built", body } : { status: "built", body, warning: { cause, input: item.sketch } };
@@ -1217,13 +1225,15 @@ function placeSketch(item: SketchItem, done: Record<string, ItemResult>, faults:
     // 35e2h: carried along the face by what its body's Moves did since it was drawn. Planted bug ("sketch-not-carried"): only its height follows.
     // SL #430 (Design's rule from SL #707): on a face merged from level faces, by the Moves of the input face its name names.
     const turn = faults.has("sketch-not-carried") ? undefined : turnSince(faceMotion(body, body.faces[found.face], ref), item.on.motion);
-    // 35f1e2 (seed 137 on the next kernel): on a face a Combine turned to look down (a cut's roof carrying a tool's top)
-    // the sketch still faces up, the side it was drawn on (rule 8, naming-model.ts `frameNow`: the normal stays on the
-    // drawn normal's side; every face the sessions draw on looks up). 35f1e had it facing down, against rule 8.
-    return { status: "built", lift: body.faces[found.face].centroid[2], ...(turn && { turn }), ...(found.split && { plane: "plane-split" as const }) };
+    // It looks the way its face looks now (bug-reports #75, Design data version 38; naming-model.ts rule 2): up as it was
+    // drawn, but down on a face a Combine turned to look down (a cut's roof carrying a tool's top, seed 137 on the next
+    // kernel). Its x and y run where they ran, so it is carried along the face just the same. (Before version 38 it kept
+    // the side it was drawn on, up.)
+    const down = body.faces[found.face].down === true;
+    return { status: "built", lift: body.faces[found.face].centroid[2], ...(turn && { turn }), ...(down && { down: true as const }), ...(found.split && { plane: "plane-split" as const }) };
   }
   const held = item.on.held === undefined ? undefined : item.on.heldTurn;
-  return { status: "built", lift: item.on.held ?? item.on.drawn, ...(held && { turn: held }), plane: found === null ? "plane-lost" : "plane-ambiguous" };
+  return { status: "built", lift: item.on.held ?? item.on.drawn, ...(held && { turn: held }), ...(item.on.looks && { down: true as const }), plane: found === null ? "plane-lost" : "plane-ambiguous" };
 }
 
 /**
@@ -1282,7 +1292,7 @@ function settle(before: ModelDoc, doc: ModelDoc, faults: ReadonlySet<ModelFault>
   const liftBefore = (id: string) => {
     was ??= rebuild(opened(before), faults);
     const r = was.results[id];
-    return r?.status === "built" && r.lift !== undefined ? { lift: r.lift, ...(r.turn && { turn: r.turn }) } : undefined;
+    return r?.status === "built" && r.lift !== undefined ? { lift: r.lift, ...(r.turn && { turn: r.turn }), ...(r.down && { down: r.down }) } : undefined;
   };
   for (const item of doc.items) {
     if (item.kind !== "extrude") continue;
@@ -1314,8 +1324,26 @@ function settle(before: ModelDoc, doc: ModelDoc, faults: ReadonlySet<ModelFault>
       if (lift !== undefined) {
         item.on.held = lift.lift;
         if (lift.turn) item.on.heldTurn = lift.turn;
+        lookNow(item.on, lift.down);
       }
     }
+  }
+}
+
+/** `on` remembers the way its face looks: down, or up. */
+function lookNow(on: OnFace, down: true | undefined): void {
+  if (down) on.looks = "down";
+  else delete on.looks;
+}
+
+/**
+ * Each face sketch of `doc` that holds no place remembers the way its face looks where rebuild `r` finds it (Design data
+ * version 38: the sketch turns round with its face); one whose face `r` does not find keeps what it remembers.
+ */
+function lookOn(doc: ModelDoc, r: Rebuild): void {
+  for (const item of doc.items) {
+    const now = r.results[item.id];
+    if (item.kind === "sketch" && item.on !== undefined && item.on.held === undefined && now?.status === "built" && (now.plane === undefined || now.plane === "plane-split")) lookNow(item.on, now.down);
   }
 }
 
@@ -1737,8 +1765,10 @@ export function resolveFace(r: Rebuild, name: FaceName, faults: ReadonlySet<Mode
  * new pieces of a body it holds (SL #624 item 2). The same document when
  * nothing changes.
  */
-export function takeIn(doc: ModelDoc): ModelDoc {
-  const r = rebuild(doc);
+export function takeIn(was: ModelDoc): ModelDoc {
+  const r = rebuild(was);
+  const doc = clone(was);
+  lookOn(doc, r);
   const seen = new Set(doc.seen ?? []);
   for (const { piece } of piecesNow(r.results)) seen.add(piece);
   const takes = new Map(Object.entries(r.results).flatMap(([id, res]) => (res.status === "built" && res.takes ? [[id, res.takes] as const] : [])));
