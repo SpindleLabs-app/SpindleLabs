@@ -469,7 +469,7 @@ def check_kinds(reports, jobs, explained_dirs, present_dirs=()):
         elif top.startswith("mutants-") and path.endswith("/exit-code.txt"):
             code = text.strip()
             if code not in MUTANTS_FINE:
-                why = "the unmutated tests failed" if code == "4" else f"cargo mutants stopped with exit code {code}"
+                why = "the unmutated tests failed" if code == "4" else "the rotation stood still (units begun, no mutant tested)" if code == "5" else f"cargo mutants stopped with exit code {code}"
                 found.append((f"check whole-kernel mutants: {why}", f"{top}: exit code {code}"))
             else:
                 clean_dirs.add(top)

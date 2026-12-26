@@ -475,6 +475,8 @@ class Checks(unittest.TestCase):
             self.assertEqual(check_kinds({"mutants-1/exit-code.txt": code + "\n"}, {}, set()), [], code)
         self.assertEqual(check_kinds({"mutants-1/exit-code.txt": "4\n"}, {}, set()),
                          [("check whole-kernel mutants: the unmutated tests failed", "mutants-1: exit code 4")])
+        self.assertEqual(check_kinds({"mutants-1/exit-code.txt": "5\n"}, {}, set()),
+                         [("check whole-kernel mutants: the rotation stood still (units begun, no mutant tested)", "mutants-1: exit code 5")])
         self.assertEqual(check_kinds({"mutants-0/exit-code.txt": "1"}, {}, set()),
                          [("check whole-kernel mutants: cargo mutants stopped with exit code 1", "mutants-0: exit code 1")])
 
