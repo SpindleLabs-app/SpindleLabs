@@ -737,9 +737,12 @@ if (!WITH_TABS) {
     await volume(page, "24,000 mm³");
     await settled(page);
     await page.click("#assistant-toggle");
-    await until(page, () => !/Looking/.test(document.querySelector("#ai-found").textContent) && document.querySelector("#ai-found").textContent !== "", null, "the AI looked around");
+    await until(page, () => document.querySelector("#assistant").dataset.looked === "true", null, "the AI looked around");
+    await page.click("#ai-more > summary");
     await page.click("#ai-detect");
-    await until(page, () => document.querySelector("#assistant-toggle").textContent === "AI Ollama", null, "Ollama chosen");
+    await until(page, () => document.querySelector("#ai-model-pick").value !== "" && document.querySelector("#ai-provider").value === "ollama", null, "Ollama found");
+    await page.click("#ai-turn-on");
+    await until(page, () => document.querySelector("#assistant").dataset.on === "true", null, "Ollama turned on");
     const answer = JSON.stringify({ commands: [{ op: "set_part", shape: "box", width: 50, depth: 30, height: 20 }], explanation: "Box 50 wide." });
     await page.evaluate((a) => (globalThis.heldLines = [JSON.stringify({ message: { role: "assistant", content: a }, done: false }) + "\n", '{"message":{"role":"assistant","content":""},"done":true}\n']), answer);
     return { context, page };

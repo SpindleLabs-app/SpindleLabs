@@ -553,7 +553,7 @@ function showPage(page: WorkspaceId) {
   if (swap) mountSplit(swap);
   if (split) fillSplitChoice();
   showNotes();
-  assistant.show(page, workspaceTitle(page));
+  assistant.show(page);
   if (location.hash !== `#${page}`) history.replaceState(null, "", `#${page}`);
 }
 
@@ -763,16 +763,21 @@ if (everyWorkspace) {
 }
 // At phone width the AI panel is a sheet over the view, and Escape puts it away as it does every other sheet and menu
 // (SL #522 item 5, a phone with a keyboard), its own key: the shortcut table below never also hears it. Wider, the panel
-// sits beside the view and Escape stays the workspace's.
+// sits beside the view: Escape closes it with the focus in it, and stays the workspace's anywhere else.
 document.addEventListener("keydown", (e) => {
-  if (e.key !== "Escape" || $("assistant").hidden || !window.matchMedia("(max-width: 640px)").matches) return;
+  if (e.key !== "Escape" || $("assistant").hidden || !(window.matchMedia("(max-width: 640px)").matches || $("assistant").contains(document.activeElement) || document.activeElement === $("assistant-toggle"))) return;
   if (document.querySelector("dialog[open]")) return; // an open dialog (the first-send question) takes its own Escape
   e.preventDefault();
   e.stopImmediatePropagation();
+  shutAssistant();
+});
+/** Closes the AI panel from inside it: the focus goes back to its button. */
+function shutAssistant() {
   setAssistant(false);
   const opener = $("assistant-toggle");
   (opener.offsetParent !== null ? opener : $("menu-toggle")).focus(); // behind Menu at phone width
-});
+}
+$("assistant-close").addEventListener("click", shutAssistant);
 
 // Autosave (19c): the project is kept in this browser and saved a moment
 // after each change; the top bar says "Saving…", "Saved" or what went wrong.
@@ -1880,7 +1885,7 @@ function showAiSettings() {
   if (toggle.getAttribute("aria-pressed") !== "true") toggle.click();
   const target = document.querySelector<HTMLElement>(".ai-settings");
   target?.scrollIntoView({ block: "start" });
-  target?.querySelector<HTMLElement>("select, input, button")?.focus();
+  [...(target?.querySelectorAll<HTMLElement>("select, input, button") ?? [])].find((e) => e.checkVisibility())?.focus();
 }
 /** What's new opened from Settings closes back to it, with focus on its Show. */
 function backFromWhatsNew() {

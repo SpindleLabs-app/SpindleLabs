@@ -13,16 +13,18 @@ test("the settings text covers what the spec asks for", () => {
   assert.match(notes("api-key"), /Consumer chat subscriptions can't be used/);
   assert.match(notes("api-key"), /stored only in this browser/);
   assert.match(notes("api-key"), /shows exactly what will be sent/);
+  // Where the words go, said for each choice before it can be turned on.
+  const said = (k: string) => PROVIDERS.find((p) => p.kind === k)!.description;
+  for (const k of ["in-browser", "ollama", "browser-built-in"]) assert.match(said(k), /Nothing you ask leaves this computer/, k);
+  assert.match(said("api-key"), /What you ask, with a short summary of your project.*goes to the company your key is from/);
+  assert.match(said("api-key"), /You pay them.*You see the first request in full before it is sent/);
+  assert.doesNotMatch(said("api-key"), /leaves this computer/);
   assert.match(notes("in-browser"), /size is shown before the download/);
   assert.match(notes("in-browser"), /too weak, SpindleLabs suggests/);
 });
 
 test("specialist models are placeholders, one list covering the spec's tasks", async () => {
-  const { loadSpecialist, SPECIALISTS, AI_FEATURES } = await import("../src/index.ts");
+  const { loadSpecialist, SPECIALISTS } = await import("../src/index.ts");
   assert.throws(() => loadSpecialist("upscaling"), /not implemented/);
   assert.deepEqual(SPECIALISTS.map((s) => s.task), ["background-removal", "segmentation", "upscaling", "inpainting", "tracing", "print-failure"]);
-  // Every workspace and the suite has its planned AI features listed.
-  assert.deepEqual(Object.keys(AI_FEATURES).sort(), ["circuit", "design", "image", "laser", "layout", "manufacture", "render", "simulate", "slice", "suite", "vector", "video"]);
-  assert.match(AI_FEATURES.manufacture.join(" "), /Never runs a machine/);
-  assert.match(AI_FEATURES.circuit.join(" "), /AI draft — review required/);
 });

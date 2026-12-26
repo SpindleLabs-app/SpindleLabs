@@ -67,7 +67,7 @@ export async function ollamaModels(o: { endpoint?: string; fetch: Fetch }): Prom
   return ((reply as { models?: { name?: unknown }[] }).models ?? []).map((m) => m?.name).filter((n): n is string => typeof n === "string");
 }
 
-const UNREACHABLE = "Is Ollama running, and does OLLAMA_ORIGINS allow this page? (see the Ollama notes in the provider list)";
+const UNREACHABLE = "Is Ollama running, and does OLLAMA_ORIGINS allow this page? (see the notes below)";
 
 export function ollamaProvider(o: { model?: string; endpoint?: string; fetch: Fetch; timeoutMs?: number }): AIProvider {
   const endpoint = ollamaEndpoint(o.endpoint);

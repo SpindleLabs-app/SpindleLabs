@@ -528,6 +528,4 @@ input:is([type="checkbox"], [type="radio"]):not(#none):disabled { opacity: 0.55;
 [hidden] { display: none !important; }
 #assistant { width: 320px; padding: 16px; background: var(--surface); border-left: 1px solid var(--line); overflow-y: auto; }
 #assistant[hidden] { display: none; }
-#assistant h4 { margin: 12px 0 4px; }
-#assistant .where { font-weight: normal; font-size: 12px; color: var(--text-dim); }
 #ai-status { font-size: 12px; color: var(--text-dim); }

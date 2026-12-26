@@ -141,7 +141,8 @@ try {
         const m = await page.$eval(`#${id}`, (b) => [b.querySelector("svg.icon").getBoundingClientRect().width, getComputedStyle(b).fontSize, b.querySelector(".tool-word").getBoundingClientRect().width > 10]);
         assert.deepEqual(m, [16, "13px", true], id);
       }
-      assert.equal(await page.textContent("#ai-status"), "off", "the AI's state still shows, inside its button");
+      assert.equal((await page.textContent("#assistant-toggle")).trim(), "Assistant", "said by name, with nothing after it while it is off");
+      assert.equal(await page.textContent("#ai-status"), "");
       assert.equal(await page.getAttribute("#save", "title"), "Save the whole project as a .spindle file");
       // Again in DejaVu Sans, the wide font CI's Linux uses for system-ui.
       await page.addStyleTag({ content: "html, body { font-family: 'DejaVu Sans' !important; }" });
@@ -444,12 +445,10 @@ try {
         assert.equal(await page.isVisible("#assistant"), false, "AI pressed again closes");
         assert.equal(await page.getAttribute("#assistant-toggle", "aria-pressed"), "false");
         // Escape puts it away too (SL #522 item 5: on a phone the sheet stayed).
-        if (tap) {
-          await bar("assistant-toggle");
-          assert.equal(await page.isVisible("#assistant"), true, "AI opens again");
-          await page.keyboard.press("Escape");
-          await until(page, () => document.getElementById("assistant").hidden, null, "Escape put the AI panel away");
-        }
+        await bar("assistant-toggle");
+        assert.equal(await page.isVisible("#assistant"), true, "AI opens again");
+        await page.keyboard.press("Escape");
+        await until(page, () => document.getElementById("assistant").hidden, null, "Escape put the AI panel away");
         await bar("guide-open");
         await page.waitForSelector("dialog.guide[open]");
         assert.equal(await page.getAttribute("#guide-open", "aria-pressed"), "true");

@@ -15,7 +15,7 @@ import { hasModel, isThisComputer, ollamaEndpoint, ollamaModels, ollamaProvider 
 import { builtInProvider, gpuCanRun, inBrowserDownloadBytes, inBrowserProvider, type BuiltInModelLike, type GpuLike, type WebLLMLike } from "../src/local.ts";
 import { systemPrompt } from "../src/prompt.ts";
 import { SPECIALISTS } from "../src/specialists.ts";
-import { AI_FEATURES } from "../src/features.ts";
+import { AI_RULES } from "../src/features.ts";
 import { chooseModel, createProvider, detectProviders, inBrowserDownloadSize, PROVIDERS } from "../src/providers.ts";
 import type { AIProvider, AIRequest } from "../src/index.ts";
 import { fakeServer } from "./fakes.ts";
@@ -299,19 +299,12 @@ test("the planned specialist models, as the provider list names them", () => {
 
 // ---------- features.ts ----------
 
-test("every workspace and the suite promise at least one AI feature, each a real line, and Manufacture's says it never runs a machine", () => {
-  // Kills each list => [] and each line => "". The machine line is the project's rule (the
+test("the assistant's rules are said in words: nothing changes before Accept, Undo takes it back, and it never runs a machine", () => {
+  // Kills the list => [] and each line => "". The machine line is the project's rule (the
   // assistant never controls a machine), shown where a user would look for it.
-  const all: (WorkspaceId | "suite")[] = ["design", "render", "simulate", "manufacture", "laser", "slice", "circuit", "vector", "image", "layout", "video", "suite"];
-  assert.deepEqual(Object.keys(AI_FEATURES).sort(), [...all].sort());
-  for (const w of all) {
-    const lines = AI_FEATURES[w];
-    assert.ok(lines.length > 0, `${w} has no AI features`);
-    for (const line of lines) assert.ok(line.trim().length >= 5, `${w}: ${JSON.stringify(line)}`);
-    assert.equal(new Set(lines).size, lines.length, `${w} names one twice`);
-  }
-  assert.ok(AI_FEATURES.manufacture.includes("Never runs a machine"));
-  assert.ok(AI_FEATURES.circuit.some((l) => l.includes("review required")), "AI-drafted schematics are marked for review");
+  assert.equal(AI_RULES.length, 2);
+  assert.match(AI_RULES[0], /^It shows each change first\. Nothing changes until you press Accept, and Undo takes it back in one step\.$/);
+  assert.match(AI_RULES[1], /^It never starts or sends anything to a printer, laser or CNC machine\.$/);
 });
 
 // ---------- hosted.ts: where an API key may go ----------
@@ -419,14 +412,14 @@ test("a hosted answer waits as long as asked, else 180 s", async () => {
 // ---------- providers.ts ----------
 
 test("the provider list: each has a title, a description and notes, and only the API key sends data away", () => {
-  // Kills each title, description and note => "" and the built-in model's notes => []. The two
+  // Kills each title, description and note => "" and the built-in model's notes => []. The three
   // local ones promise that nothing leaves the machine, in those words.
   for (const p of PROVIDERS) {
     assert.ok(p.title.length >= 5 && p.description.length >= 20, p.kind);
     assert.ok(p.notes.length > 0 && p.notes.every((n) => n.length >= 20), p.kind);
   }
   assert.deepEqual(PROVIDERS.map((p) => [p.kind, p.remote]), [["in-browser", false], ["ollama", false], ["api-key", true], ["browser-built-in", false]]);
-  for (const kind of ["in-browser", "ollama"]) assert.match(PROVIDERS.find((p) => p.kind === kind)!.description, /nothing leaves your machine/i, kind);
+  for (const kind of ["in-browser", "ollama", "browser-built-in"]) assert.match(PROVIDERS.find((p) => p.kind === kind)!.description, /nothing you ask leaves this computer/i, kind);
   assert.deepEqual(PROVIDERS.map((p) => p.title), ["In your browser", "Ollama on your computer", "Your own API key", "Your browser's built-in AI"]);
 });
 

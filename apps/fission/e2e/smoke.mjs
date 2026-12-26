@@ -1040,23 +1040,25 @@ try {
     await page.goto(url + "#design");
     await partShown(page);
     // Off by default: nothing is sent anywhere.
-    assert.equal(await page.textContent("#assistant-toggle"), "AI off");
+    assert.equal(await page.textContent("#assistant-toggle"), "Assistant ", "its name, and nothing after it while it is off");
     assert.equal(await page.isVisible("#assistant"), false);
     await page.click("#assistant-toggle");
-    assert.equal(await page.isDisabled("#ai-ask-button"), true, "nothing to ask with until a provider is chosen");
+    assert.equal(await page.isVisible("#ai-ask"), false, "nothing to ask with until it is turned on");
+    assert.equal(await page.isDisabled("#ai-turn-on"), true, "and nothing to turn on until a choice is made");
     assert.match(await page.textContent("#ai-status-detail"), /Nothing is sent anywhere/);
-    assert.match(await page.textContent("#assistant"), /Planned in DesignLab.*Plain-English commands/s);
-    assert.match(await page.textContent("#assistant"), /Works today in DesignLab.*Extruding a sketch.*Planned in DesignLab/s);
-    // The settings list the four providers and say which keep data local.
-    assert.equal(await page.locator("#assistant [data-provider]").count(), 4);
-    assert.match(await page.textContent('[data-provider="ollama"]'), /stays on your machine.*OLLAMA_ORIGINS/s);
-    assert.match(await page.textContent('[data-provider="api-key"]'), /sends your request to the provider.*Consumer chat subscriptions can't be used/s);
+    assert.match(await page.textContent("#ai-can"), /What it can do.*Extrude a sketch.*Nothing changes until you press Accept/s);
+    assert.doesNotMatch(await page.textContent("#assistant"), /Planned|coming/i, "only what works");
+    // Four ways to run it, and the one chosen says where the words go before it is turned on.
+    assert.deepEqual(await page.$$eval("#ai-provider option", (os) => os.map((o) => o.value)), ["", "in-browser", "ollama", "api-key", "browser-built-in"]);
+    await page.selectOption("#ai-provider", "api-key");
+    assert.match(await page.textContent("#ai-choice"), /goes to the company your key is from.*You see the first request in full before it is sent/s);
+    assert.match(await page.textContent("#ai-notes"), /Consumer chat subscriptions can't be used/);
+    assert.match(await page.textContent("#ai-status-detail"), /Nothing is sent anywhere/, "chosen, and still off");
     await page.screenshot({ path: "e2e/assistant.png" });
-    // Switching workspace keeps the panel and changes what it lists.
+    // Switching workspace keeps the panel, and says where what it can do is.
     await switchTo(page, "laser");
-    assert.match(await page.textContent("#assistant"), /Planned in Laser.*finger-joint boxes/s);
-    assert.doesNotMatch(await page.textContent("#assistant"), /Planned in Design/);
-    assert.doesNotMatch(await page.textContent("#assistant"), /Works today in/);
+    assert.equal(await page.isVisible("#assistant"), true);
+    assert.match(await page.textContent("#ai-can-where"), /DesignLab/);
     await page.click("#assistant-toggle");
     assert.equal(await page.isVisible("#assistant"), false);
     await switchTo(page, "design");
