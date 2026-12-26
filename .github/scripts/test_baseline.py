@@ -302,13 +302,26 @@ class TheRealBaseline(unittest.TestCase):
         # plus one solve (SL #545, 11-11): its sketch is pinned to the box and holds a
         # Horizontal, so each rebuild checks it still holds as stored: 8;
         # f2-gap-join, two boxes joined into two pieces: 2 x 2 + 1 + 2 = 7.
+        # The ten made on 12-26, sketches + builds + solves + cuts or joins + views (each
+        # count's reasons are in packages/testing/journeys/golden-night.journey.ts):
+        # ball-notch and ball-pocket, the ball built where made and again where moved,
+        # 3 + 1 + 3 = 7; drilled-block 1 + 2 + 1 + 1 + 3 = 8; drilled-plate and
+        # bracket-extrude-cuts 2 + 3 + 2 + 2 + 5 = 14; counterbore, its second sketch only
+        # pinned, 2 + 3 + 1 + 2 + 5 = 13; f1-bar-slot 2 + 2 + 1 + 4 = 9; f4-cut-after-body
+        # 3 + 3 + 1 + 4 = 11; f5-pocket-widened 2 + 3 + 1 + 1 + 4 = 11; pipe-tee
+        # 4 + 4 + 2 + 6 = 16.
         with open(baseline.BASELINE) as f:
             b = json.load(f)
         calls = {m[len("app.golden_"):-len(".kernel_calls")]: v for m, v in b["metrics"].items() if m.startswith("app.golden_") and m.endswith(".kernel_calls")}
         self.assertEqual(calls, {"bracket_two_holes": 2 * 1 + 0, "enclosure": 2 * 5 + 4, "gear": 2 * 1 + 1, "l_bracket": 2 * 1 + 1, "stepped_boss": 2 * 3 + 2, "thirty_features": 2 * 16 + 15,
                                  "box_minus_box": 2 + 2 * 2 + 1 + 1, "far_wall_outside": 2 + 2 * 2 + 1 + 1, "hollow_box": 2 + 2 * 2 + 1 + 1,
                                  "km_plate": 2 + 2 * 2 + 1 + 1, "small_cube_halved": 2 + 2 * 2 + 1 + 1, "micron_cube_halved": 2 + 2 * 2 + 1,
-                                 "flush_blocks": 1 + 2 * 2 + 1 + 1 + 1, "f2_gap_join": 2 * 2 + 1 + 2})
+                                 "flush_blocks": 1 + 2 * 2 + 1 + 1 + 1, "f2_gap_join": 2 * 2 + 1 + 2,
+                                 "ball_notch": 3 + 1 + 3, "ball_pocket": 3 + 1 + 3, "drilled_block": 1 + 2 + 1 + 1 + 3,
+                                 "drilled_plate": 2 + 3 + 2 + 2 + 5, "bracket_extrude_cuts": 2 + 3 + 2 + 2 + 5,
+                                 "counterbore": 2 + 3 + 1 + 2 + 5, "f1_bar_slot": 2 + 2 + 1 + 4,
+                                 "f4_cut_after_body": 3 + 3 + 1 + 4, "f5_pocket_widened": 2 + 3 + 1 + 1 + 4,
+                                 "pipe_tee": 4 + 4 + 2 + 6})
         m = "app.golden_models.failed_percent"
         self.assertEqual(b["metrics"][m], 0)
         self.assertEqual(b["margins"]["failed_percent"]["fail"], 0)
