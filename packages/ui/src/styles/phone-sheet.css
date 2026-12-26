@@ -30,8 +30,8 @@
   .phone-sheet #topbar-actions button:not(#none):not(#no-such-id) { display: flex; align-items: center; justify-content: flex-start; gap: 10px; min-height: 48px; padding: 4px 8px; font-size: 14px; text-align: left; color: var(--text); background: none; border: 1px solid transparent; border-radius: var(--look-radius-s); }
   .phone-sheet #topbar-actions button[hidden]:not(#none):not(#no-such-id) { display: none; }
   .phone-sheet #topbar-actions button[aria-pressed="true"]:not(#none):not(#no-such-id) { background: var(--look-active-fill); }
-  /* File ▾'s head: the open project's name, which the bar has no room for. */
-  .phone-sheet .menu-button .menu-button-title:not(#none) { padding: 0 8px 6px; font-size: 14px; }
+  /* File ▾'s head: the open project's name, which the bar has no room for; close under the handle, so Save stays in sight on a small phone. */
+  .phone-sheet .menu-button .menu-button-title:not(#none) { margin-top: -6px; padding: 0 8px 2px; font-size: 14px; line-height: 20px; }
   /* The menu sheet's items in two columns, the rest scrolling (a cut-off last row shows there is more); no key letters, as a
      phone has no keyboard; each item keeps a finger's height. */
   .phone-sheet .menu-button .menu-button-section:not(#none) { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: 4px; }
