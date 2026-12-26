@@ -5,6 +5,8 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { materialLibrary, type HeatTest, type HeatTestResult } from "@fission/core";
+import { limitParts, strayParts } from "../src/heat-results.ts";
+import { SUGGESTS } from "./shape-words.ts";
 const { Window } = await import("happy-dom");
 import {
   faceAreas,
@@ -291,7 +293,14 @@ test("the card and the summary carry the limit warning first, as an alert; a coo
   const w = box.querySelector(".testlab-heat-limit")!;
   assert.equal(w.getAttribute("role"), "alert");
   assert.equal(w.getAttribute("data-past"), "melts");
-  assert.equal(w.textContent, lines[1]);
+  // The headline and one plain line in sight, both limits and the number in it; the reason behind Why?, in the same box.
+  assert.deepEqual([...w.children].map((e) => e.tagName), ["STRONG", "P", "DETAILS"]);
+  assert.equal(w.querySelector("strong")!.textContent, "Far too hot for PLA.");
+  assert.equal(w.querySelector(":scope > p")!.textContent, "107,128.6 °C at the hottest spot; PLA starts to soften at 57 °C and melts at 160 °C, so a real part would soften and melt long before it got this hot.");
+  const why = w.querySelector<HTMLDetailsElement>("details.fold")!;
+  assert.equal(why.open, false);
+  assert.equal(why.querySelector("summary")!.textContent, "Why?");
+  assert.equal(why.querySelector("p")!.textContent, "The test treats the part as solid at any temperature, so its number keeps climbing. Read it as much more heat than the part can take, not as a temperature it would reach.");
   // The hottest box still shows the number as worked out (never capped).
   assert.equal(box.querySelector('[data-which="hottest"] .testlab-heat-extreme-value')!.textContent, "107,128.6 °C");
   const warm = heatResultOf(answer(), TEST, heatSetUpOf(STUDY, { name: "PLA", conductivity: 0.182, limits: PLA.limits }));
@@ -299,4 +308,33 @@ test("the card and the summary carry the limit warning first, as an alert; a coo
   const cool = heatResultOf(answer({ hottest: 50, temperature: [50, 30, 20] }), TEST, warm.setUp);
   assert.equal(heatResultSection(doc, cool, false, "C").querySelector(".testlab-heat-limit"), null);
   assert.ok(!heatSummaryText(cool).includes("soften"));
+});
+
+test("hand-worked: each heat warning as a headline and one plain line, nothing of its trust left to the fold", () => {
+  const limits = PLA.limits!;
+  const at = (t: number) => limitParts({ hottest: t }, "PLA", limits);
+  assert.equal(at(57), null);
+  assert.equal(at(100)!.head, "Too hot for PLA.");
+  assert.equal(at(100)!.line, "100 °C at the hottest spot; PLA starts to soften and lose strength at 57 °C, so a real part may sag or bend out of shape there.");
+  // Past it by less than the words show: "just past", never "57 °C ... softens at 57 °C" as if it hadn't passed.
+  assert.match(at(57.01)!.line, /^Just past 57 °C at the hottest spot; /);
+  assert.match(at(160.01)!.line, /^Just past 160 °C at the hottest spot; /);
+  assert.match(limitParts({ hottest: 100 }, "PLA", limits, "F")!.line, /^212 °F at the hottest spot; PLA starts to soften and lose strength at 134\.6 °F/);
+
+  assert.equal(strayParts(stray(0)), null);
+  // Aluminium in water (a 16 mm layer the mesh follows): where it strays isn't known, so the whole answer is doubted a little.
+  assert.deepEqual(strayParts(stray(3, 2.5, 160, [10_000])), {
+    head: "Part of this answer can't be right.",
+    line: "Somewhere the answer goes 3 °C past the temperatures you set, which the real part can't do. Don't trust the temperatures near there; further away they are less affected.",
+    why: "The mesh is too coarse near where it strays. Check the mesh, under the result, runs Fine and shows whether it clears.",
+  });
+  // PLA in water: the cooling is named in the headline, and the heat through it is doubted in sight too.
+  assert.deepEqual(strayParts(stray(17.4, 10, 0.182, [10_000])), {
+    head: "Don't trust the numbers near Cooling 1.",
+    line: "Somewhere the answer goes 17.4 °C past the temperatures you set, which the real part can't do. The heat moved through Cooling 1's faces isn't to be trusted either; further away the temperatures are less affected.",
+    why: "Cooling 1 takes heat so strongly that where its faces meet a face held or cooled at another temperature, the temperature changes across a layer about 0.0182 mm thin, far thinner than this mesh's points, about 10 mm apart, can follow. A mesh clears it only once its points are about 0.182 mm apart, about 165,877 times the points of this run. Check the mesh, under the result, runs Fine and shows how much of it is left.",
+  });
+  assert.doesNotMatch(strayParts(stray(2, 2.5, 0.182, [10_000], "fine"))!.why, /Check the mesh/);
+  // The numbers are the summary's own (outsideWords, heatLimitWords), and no word suggests a change of shape.
+  for (const p of [at(100)!, at(1000)!, strayParts(stray(3, 2.5, 160, [10_000]))!, strayParts(stray(17.4, 10, 0.182, [10_000]))!]) for (const w of [p.head, p.line, p.why]) assert.doesNotMatch(w, SUGGESTS);
 });
