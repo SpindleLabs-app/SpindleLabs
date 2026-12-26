@@ -5,11 +5,9 @@ import test from "node:test";
 import { appAddress, dayWords, FREE_LIMITS, fullness, money, monthlyAtListPrice, percentOf, perthTime, sizeWords, wantsAdmin } from "../src/admin-numbers.ts";
 
 test("monthly money at list price, worked by hand", () => {
-  // 3 Pro (3 × 9 = 27), 2 AI (2 × 2.25 = 4.50), 1 Team seat (40): US$71.50; 2 Supporters: A$10.
-  assert.deepEqual(monthlyAtListPrice({ pro: 3, ai: 2, team: 1, supporter: 2 }), { usdCents: 7150, audCents: 1000 });
+  // 3 Pro (3 × 9 = 27), 1 Team seat (40): US$67; 2 Supporters: A$10. The 2 AI allowances are Pro's own: no money of their own.
+  assert.deepEqual(monthlyAtListPrice({ pro: 3, ai: 2, team: 1, supporter: 2 }), { usdCents: 6700, audCents: 1000 });
   assert.deepEqual(monthlyAtListPrice({ pro: 0, ai: 0, team: 0, supporter: 0 }), { usdCents: 0, audCents: 0 });
-  // One AI add-on is 225 cents exactly, 1000 of them 2250 dollars (no float drift).
-  assert.equal(monthlyAtListPrice({ pro: 0, ai: 1000, team: 0, supporter: 0 }).usdCents, 225000);
   assert.equal(money(7150, "US$"), "US$71.50");
   assert.equal(money(1000, "A$"), "A$10");
   assert.equal(money(123456705, "US$"), "US$1,234,567.05");

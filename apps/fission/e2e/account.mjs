@@ -471,8 +471,9 @@ try {
     await page.waitForFunction(() => document.getElementById("account-open")?.textContent === "Ada");
     await page.click("#account-open");
     await page.locator("#account .account-upgrade").first().waitFor();
-    assert.match(await page.locator("#account .account-plan").textContent(), /Test mode.*US\$9 a month, or US\$54 for the first year, then US\$90 a year\..*no real money is taken/);
+    assert.match(await page.locator("#account .account-plan").textContent(), /Test mode.*US\$9 a month, or US\$90 a year\..*no real money is taken/);
     assert.deepEqual(await page.$$eval("#account .account-upgrade", (b) => b.map((x) => x.dataset.plan)), ["monthly", "yearly"]);
+    assert.deepEqual(await page.$$eval("#account .account-upgrade", (b) => b.map((x) => x.textContent)), ["Upgrade: US$9 a month", "Upgrade: US$90 a year"]);
     if (shots) await page.screenshot({ path: `${shots}/account-upgrade-1280.png` });
     await page.click("#account .account-upgrade[data-plan=yearly]");
     await page.waitForSelector("#account[open] .account-note");
