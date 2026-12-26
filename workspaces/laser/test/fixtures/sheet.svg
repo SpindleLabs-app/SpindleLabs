@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="300mm" height="200.5mm" viewBox="0 -200.5 300 200.5">
+<title>Sample sheet</title>
+<g id="engrave"><title>Engrave</title>
+<path id="part-slot" d="M32.5 -60.669873L49.820508 -70.669873A5 5 0 0 0 51.650635 -77.5A5 5 0 0 0 44.820508 -79.330127L27.5 -69.330127A5 5 0 0 0 25.669873 -62.5A5 5 0 0 0 32.5 -60.669873Z" fill-rule="evenodd" fill="#000" stroke="none"><title>The slot &amp; &lt;co&gt;</title></path>
+</g>
+<g id="score"><title>Score</title>
+<path id="part-disc" d="M118 -15.5A12.5 12.5 0 0 0 105.5 -28A12.5 12.5 0 0 0 93 -15.5A12.5 12.5 0 0 0 105.5 -3A12.5 12.5 0 0 0 118 -15.5Z" fill-rule="evenodd" fill="none" stroke="#00f" stroke-width="0.1" vector-effect="non-scaling-stroke"><title>The disc &amp; &lt;co&gt;</title></path>
+</g>
+<g id="cut"><title>Cut</title>
+<path id="part-plate" d="M34.25 -37A4.25 4.25 0 0 0 30 -41.25A4.25 4.25 0 0 0 25.75 -37A4.25 4.25 0 0 0 30 -32.75A4.25 4.25 0 0 0 34.25 -37ZM50 -32L70 -32A5 5 0 0 0 75 -37A5 5 0 0 0 70 -42L50 -42A5 5 0 0 0 45 -37A5 5 0 0 0 50 -32ZM10 -12L90 -12L90 -62L10 -62Z" fill-rule="evenodd" fill="none" stroke="#f00" stroke-width="0.1" vector-effect="non-scaling-stroke"><title>The plate &amp; &lt;co&gt;</title></path>
+<path id="part-ell" d="M315 -120L285 -120L285 -110L305 -110L305 -100L315 -100Z" fill-rule="evenodd" fill="none" stroke="#f00" stroke-width="0.1" vector-effect="non-scaling-stroke"><title>The ell &amp; &lt;co&gt;</title></path>
+</g>
+</svg>

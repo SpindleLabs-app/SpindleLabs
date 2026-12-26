@@ -189,7 +189,7 @@ test("the warm-up loop and Better grip's brim must fit on the plate too: a 230 �
   // 256 mm plate; the engine refuses it, so the build area is red, and says turning the loop off makes it fit.
   const plate = box(0, 0, 0, 230, 251, 1);
   assert.equal(buildArea([plate])!.outside, null);
-  assert.equal(buildArea([plate], P1S_AREA, LOOP)!.outside, "Too big for the P1S's plate: the bodies shown are 251 mm deep, 258.9 mm with the warm-up loop (256 × 256 mm fits). Turn Warm-up loop off in Slice for printing and they fit.");
+  assert.equal(buildArea([plate], P1S_AREA, LOOP)!.outside, "Too big for the P1S's plate: the bodies shown are 251 mm deep, 258.9 mm with the warm-up loop (256 × 256 mm fits). Turn Warm-up loop off in SliceLab and they fit.");
   assert.match((await engineSays(kernel, 230, 251, LOOP))!, /with its warm-up loop.*off the 256 × 256 mm bed/);
   assert.equal(await engineSays(kernel, 230, 251, NONE), null);
   // Both on, 222 × 222: 222 + 2 × 8.672 = 239.3 each way reaches into the corner with no room to move (238 and 228 fit,
@@ -197,14 +197,14 @@ test("the warm-up loop and Better grip's brim must fit on the plate too: a 230 �
   // clear of it, so turning the loop alone off is enough.
   assert.equal(
     buildArea([box(0, 0, 0, 222, 222, 1)], P1S_AREA, BOTH)!.outside,
-    "The bodies shown with Better grip's brim and the warm-up loop reach into the P1S plate's front-left corner, which must stay clear, and moving them right or back would take them off the plate: make them smaller or turn them (with Better grip's brim and the warm-up loop, up to 220.7 mm wide or 210.7 mm deep fits). Turn Warm-up loop off in Slice for printing and they fit.",
+    "The bodies shown with Better grip's brim and the warm-up loop reach into the P1S plate's front-left corner, which must stay clear, and moving them right or back would take them off the plate: make them smaller or turn them (with Better grip's brim and the warm-up loop, up to 220.7 mm wide or 210.7 mm deep fits). Turn Warm-up loop off in SliceLab and they fit.",
   );
   assert.match((await engineSays(kernel, 222, 222, BOTH))!, /with its brim and warm-up loop .*front-left corner/);
   assert.equal(await engineSays(kernel, 222, 222, BRIM), null);
   // The front strip with the loop: 100 × 248 is 248 + 7.914 = 255.9 deep, over 251; 248 alone fits.
   assert.equal(
     buildArea([box(0, 0, 0, 100, 248, 1)], P1S_AREA, LOOP)!.outside,
-    "Too deep for the P1S: the bodies shown are 248 mm deep, 255.9 mm with the warm-up loop, and the front 5 mm of the plate is kept for the nozzle's prime line (251 mm fits). Turn Warm-up loop off in Slice for printing and they fit.",
+    "Too deep for the P1S: the bodies shown are 248 mm deep, 255.9 mm with the warm-up loop, and the front 5 mm of the plate is kept for the nozzle's prime line (251 mm fits). Turn Warm-up loop off in SliceLab and they fit.",
   );
   // Too big without them too: no "turn off" sentence. 300 wide + 2 × 3.957 = 307.9.
   assert.equal(buildArea([box(0, 0, 0, 300, 10, 1)], P1S_AREA, LOOP)!.outside, "Too big for the P1S's plate: the bodies shown are 300 mm wide, 307.9 mm with the warm-up loop (256 × 256 mm fits).");
@@ -229,7 +229,7 @@ test("with the loop, the brim or both, each limit at 0.9× and 1.1× of their ma
         assert.equal(ours === null, k === 1.1, what);
         assert.equal(engine === null, k === 1.1, what);
         // Without the extras every one of them fits, and the words say so.
-        if (ours !== null) assert.match(ours, /Turn (Warm-up loop|Better grip|Better grip and Warm-up loop) off in Slice for printing and they fit\.$/, what);
+        if (ours !== null) assert.match(ours, /Turn (Warm-up loop|Better grip|Better grip and Warm-up loop) off in SliceLab and they fit\.$/, what);
       }
     }
   }

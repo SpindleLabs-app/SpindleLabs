@@ -27,16 +27,16 @@
 //   1280 and 375 px (testlab-aim-edge-*, testlab-aim-angle-panel-*, testlab-aim-run-*.png).
 // - H5c3: the load's arrow dragged by the mouse at 1280 px and a finger at 375 px, snapped to 15°, the camera still
 //   (testlab-aim-drag-*, testlab-aim-dragged-*.png).
-// - TV3: the card's scope line (a linear static estimate, and what it leaves out) and its link, which opens the guide
+// - TV3: the card's scope line (an estimate for a load that stays still, and what it leaves out) and its link, which opens the guide
 //   in place at the TestLab chapter; Escape closes it and the result is still there, at 1280 and 375 px.
-//   Each dot's legend line has one mark: a round swatch in its colour, no "●" in the words (UI review R3c follow-up).
+//   Each dot's line in the key by the part has one mark: a round swatch in its colour, no "●" in the words (UI review R3c follow-up).
 // Screenshots: E2E_SHOTS=<dir> saves testlab-1280.png, testlab-taller-1280.png, testlab-lost-1280.png, testlab-375.png, the picking hint over the view as testlab-hint-1280.png and testlab-hint-375.png, and the cards as testlab-card-holds-1280.png and testlab-card-breaks-{1280,375}.png (with testlab-page-breaks-*.png), and the suggestions as testlab-suggest-{1280,375}.png, and a face shown from the card as testlab-face-top-1280.png and testlab-face-front-{1280,375}.png, and the Mesh choice (H4g) as testlab-mesh-fine-{1280,375}.png and testlab-mesh-fine-page-{1280,375}.png, and Check the mesh (H4h, with H4i's line away from sharp spots) as testlab-meshcheck-{1280,375}.png and testlab-meshcheck-page-{1280,375}.png, Fine's result shown (H4j) as testlab-meshcheck-fine-{1280,375}.png and testlab-meshcheck-fine-page-{1280,375}.png, and the view turned to the amber dot as testlab-meshcheck-away-{1280,375}.png, and the biggest pull that sets the safety factor (H4q) as testlab-pull-{1280,375}.png, and the scope line (TV3) as testlab-scope-{1280,375}.png with the guide it opens as testlab-scope-guide-{1280,375}.png.
 import { readFileSync, writeFileSync } from "node:fs";
 import assert from "node:assert/strict";
 import { preview } from "vite";
 import { launch, listenErrors } from "./browser.mjs";
 import { openPanel, chooseShape, closePanels, startWithBox } from "./start.mjs";
-import { openMore, setStored, setUpMyself, stepsFollow } from "./testlab-step.mjs";
+import { openFold, openMore, setStored, setUpMyself, stepsFollow } from "./testlab-step.mjs";
 import { pinProperties } from "./properties.mjs";
 
 const PORT = 4637;
@@ -208,27 +208,63 @@ async function shownResult(page) {
   assert.equal(await page.locator(".testlab-results-verdict").textContent(), "Holds");
   const setUp = await page.locator(".testlab-results-setup").evaluate((dl) => [...dl.children].map((e) => e.textContent));
   assert.deepEqual(setUp, ["Part", "Body 1", "Made of", "PLA, printed", "Pushed", "5 kg hanging (49.0 N) square into Top face", "Held", "Front face"]);
-  assert.match(await page.locator(".testlab-results-limit").textContent(), /^It could take about [\d,]+ kg before it starts to break\.$/);
+  assert.match(await page.locator(".testlab-results-limit").textContent(), /^It could take about [\d,]+ kg before it starts to break: about [\d.,]+ times this load\.$/);
+  await onlyTheAnswer(page);
   await cardInSight(page);
   await dotsExplained(page);
 }
 
+/** What a new result shows without a press: the answer, its limits and the two buttons; the set-up is behind Details, shut. */
+async function onlyTheAnswer(page) {
+  const seen = await page.evaluate(() => {
+    const card = document.querySelector(".testlab-results-card");
+    const shown = (sel) => card.querySelector(sel)?.checkVisibility() ?? null;
+    const buttons = [...card.querySelectorAll(".testlab-results-foot button"), document.querySelector("[data-testlab=check-mesh]")].map((b) => Math.round(b.getBoundingClientRect().height));
+    const folds = [...document.querySelectorAll(".testlab-results details")];
+    return { verdict: shown(".testlab-results-verdict"), limit: shown(".testlab-results-limit"), scope: shown(".testlab-results-scope"), setUp: shown(".testlab-results-setup"), open: card.querySelector(".testlab-results-details").open, buttons, plain: folds.filter((d) => !d.classList.contains("fold")).length, rows: folds.map((d) => Math.round(d.querySelector("summary").getBoundingClientRect().height)).filter((h) => h > 0), phone: innerWidth <= 640 };
+  });
+  assert.deepEqual([seen.verdict, seen.limit, seen.scope, seen.setUp, seen.open], [true, true, true, false, false], JSON.stringify(seen));
+  assert.equal(seen.plain, 0, "every fold has the shared look");
+  assert.ok(seen.buttons.every((h) => h >= (seen.phone ? 44 : 36)) && seen.rows.every((h) => h >= (seen.phone ? 44 : 40)), `buttons and folds big enough to press: ${JSON.stringify(seen)}`);
+}
+
 /**
- * Ben (19 Nov): each dot over the result has its own legend line, in the dot's own colour and naming it (the one red
- * "Biggest stress and bend" left the violet dot unexplained); the lines wholly on screen.
+ * Ben (19 Nov): each dot over the result has its own line, naming it, with one round swatch in the dot's own colour. The
+ * lines are in the key by the part (view-scale.ts), once, with what red means against what the material can take, since a
+ * beginner reads red as danger on any part. The key is wholly in the view and clear of its button bar, Undo and Redo and
+ * a phone's open sheet, and takes no presses.
  */
 async function dotsExplained(page) {
-  const lines = await page.locator("#viewport .overlay-legend li").evaluateAll((lis) => lis.map((li) => {
-    const r = li.getBoundingClientRect();
-    const before = getComputedStyle(li, "::before");
-    return { words: li.textContent, severity: li.dataset.severity, colour: getComputedStyle(li).color, inside: r.left >= 0 && r.right <= innerWidth && r.top >= 0 && r.bottom <= innerHeight, swatch: before.content !== "none" ? `${before.borderRadius} ${before.backgroundColor}` : "none" };
-  }));
-  assert.deepEqual(lines.map((l) => [l.words, l.severity]), [["Red dot: biggest stress", "error"], ["Violet dot: biggest bend", "info"]]);
-  assert.notEqual(lines[0].colour, lines[1].colour, "each line in its own dot's colour");
-  assert.ok(lines.every((l) => l.inside), JSON.stringify(lines));
-  // One mark per line (UI review R3c follow-up): the key's swatch is round like the dot it stands for, in the line's colour,
-  // and the words carry no dot of their own (they once began "● ", which showed as a square then a dot).
-  for (const l of lines) assert.equal(l.swatch, `50% ${l.colour}`, `${l.words}: one round swatch in its own colour ${JSON.stringify(l)}`);
+  const key = await page.evaluate(() => {
+    const box = document.querySelector("#viewport .testlab-scale");
+    const r = box.getBoundingClientRect();
+    const v = document.getElementById("viewport").getBoundingClientRect();
+    const seen = (e) => e !== null && e.getClientRects().length > 0 && getComputedStyle(e).visibility !== "hidden";
+    const over = [...document.querySelectorAll("#view-controls, #undo, #redo, #history, #viewport .view-cube, #properties, #browser")].filter(seen).filter((e) => {
+      const o = e.getBoundingClientRect();
+      return o.width > 0 && o.height > 0 && o.left < r.right - 0.5 && r.left < o.right - 0.5 && o.top < r.bottom - 0.5 && r.top < o.bottom - 0.5;
+    }).map((e) => e.id || e.className);
+    const sheet = document.querySelector(".testlab-results-red");
+    return {
+      lines: [...box.querySelectorAll("li")].map((li) => {
+        const before = getComputedStyle(li, "::before");
+        return { words: li.textContent, severity: li.dataset.severity, round: before.borderRadius, colour: before.backgroundColor };
+      }),
+      listed: [...document.querySelectorAll("#viewport .overlay-legend li")].map((li) => li.textContent),
+      ends: box.querySelector(".testlab-scale-row").textContent,
+      means: [box.querySelector(".testlab-scale-means"), sheet].filter(seen).map((e) => e.textContent),
+      inside: r.left >= v.left && r.right <= v.right && r.top >= v.top && r.bottom <= v.bottom,
+      over,
+      presses: getComputedStyle(box).pointerEvents,
+    };
+  });
+  assert.deepEqual(key.lines.map((l) => [l.words, l.severity, l.round]), [["Red dot: biggest stress", "error", "50%"], ["Violet dot: biggest bend", "info", "50%"]]);
+  assert.notEqual(key.lines[0].colour, key.lines[1].colour, "each swatch in its own dot's colour");
+  assert.deepEqual(key.listed, [], "said once: not in the view's own legend too");
+  assert.match(key.ends, /^0[\d.,]+ MPa$/);
+  assert.equal(key.means.length, 1, `what red means, said once in sight: ${JSON.stringify(key)}`);
+  assert.match(key.means[0], /^(Red is|The reddest spot is) .*\d MPa/);
+  assert.ok(key.inside && key.over.length === 0 && key.presses === "none", JSON.stringify(key));
 }
 
 /**
@@ -238,6 +274,7 @@ async function dotsExplained(page) {
  * 4 mm of the middle and its direction within 10° of square on. The camera may still be gliding for about half a second.
  */
 async function showsFace(page, tap, name, centre, toward, shot) {
+  await openFold(page, tap); // the set-up is behind the card's Details
   const button = page.locator(".testlab-results-card button[data-testlab-face]", { hasText: name }).first();
   assert.equal(await button.getAttribute("aria-label"), `Show ${name} in the view`);
   const sized = await button.boundingBox();
@@ -355,12 +392,12 @@ async function exported(page, tap, width) {
  * or bend on the card (not real once broken); the details say so first.
  */
 /**
- * TV3: the card says what kind of answer it is (a linear static estimate and what it leaves out) and links to the guide's
+ * TV3: the card says what kind of answer it is (an estimate for a load that stays still, and what it leaves out) and links to the guide's
  * TestLab chapter; the link opens the guide in place at that chapter, over the page, and closing it leaves TestLab as it was.
  */
 async function scopeOpensGuide(page, tap, width) {
   const scope = page.locator(".testlab-results-card .testlab-results-scope");
-  assert.equal(await scope.textContent(), "Linear static estimate: no own weight, buckling, fatigue, contact, big bends or impacts. What it leaves out");
+  assert.equal(await scope.textContent(), "An estimate, not a promise, for a load that stays still. It leaves out the part's own weight, buckling, cracks from repeated loads, parts touching, big bends and knocks. What it leaves out");
   assert.ok(await scope.isVisible(), "the scope line is on the card");
   if (shots) await page.locator(".testlab-results-card").screenshot({ path: `${shots}/testlab-scope-${width}.png` });
   const link = scope.locator("a[data-guide=testlab]");
@@ -393,7 +430,7 @@ async function breaks(page, tap, shot) {
   await until(page, () => document.querySelector(".testlab-results-verdict") !== null || /^Not run|^Stopped/.test(document.querySelector(".testlab-page-status")?.textContent ?? ""), null, "Run's result", 120000);
   assert.equal(await page.locator(".testlab-results-verdict").textContent(), "Would break");
   assert.equal(await page.getAttribute(".testlab-results-card", "data-band"), "fails");
-  assert.match(await page.locator(".testlab-results-limit").textContent(), /^It would start to break at about [\d,.]+ kg\.$/);
+  assert.match(await page.locator(".testlab-results-limit").textContent(), /^It would start to break at about [\d,.]+ kg, about (a|two|three|nine|\d+%) ?[a-z]* of this load\.$/);
   const card = await page.locator(".testlab-results-card").textContent();
   assert.doesNotMatch(card, /MPa|Bends at most/, card);
   assert.match(await page.locator(".testlab-results-broken").textContent(), /^Worked out as if the part stayed in one piece/);
@@ -413,18 +450,27 @@ async function breaks(page, tap, shot) {
 async function suggestions(page, shot) {
   const box = page.locator(".testlab-suggest");
   assert.equal(await box.evaluate((d) => d.open), true, "open when it would break");
-  assert.equal(await box.locator("summary").textContent(), "How to make it hold");
+  assert.equal(await box.locator(":scope > summary").textContent(), "How to make it hold");
   const ids = await box.locator("li").evaluateAll((lis) => lis.map((li) => li.dataset.suggest));
-  assert.deepEqual(ids, ["material", "layers", "load"]);
+  assert.deepEqual(ids, ["load", "material", "layers"], "what reaches 2 first");
+  // Only the load does it: that opens the list, and the other two say they are not enough, in sight.
+  assert.match(await box.locator("[data-suggest=load] strong").textContent(), /^Only a smaller load fixes this by itself: keep it to about [\d,.]+ kg\.$/);
+  assert.equal(await box.locator("[data-suggest=load] .testlab-suggest-mark").count(), 0);
+  for (const id of ["material", "layers"]) {
+    const mark = box.locator(`[data-suggest=${id}] .testlab-suggest-mark`);
+    assert.equal(await mark.textContent(), "Not enough on its own: it would still break.");
+    assert.ok(await mark.isVisible(), `${id} says so without a press`);
+  }
+  assert.equal(await box.locator("details[open]").count(), 0, "the sums are behind Details");
   const text = await box.textContent();
   assert.doesNotMatch(text, /\b(fillets?|round(ed|ing)?|thick(er|en)|more material|change of shape|hold it differently|change the hold)\b/i, "no change of shape or hold offered");
   // A printed part is offered at most three other filaments, never a metal (10 Dec 2026): for PLA (35 MPa across),
   // PC (56), PA6-CF (48) and PAHT-CF (47), strongest first.
-  const offered = await box.locator("[data-suggest=material] p").textContent();
+  const offered = await box.locator("[data-suggest=material] details p").textContent();
   assert.match(offered, /^PC \(polycarbonate\): about [\d.,]+; PA6-CF \(nylon, carbon fibre\): about [\d.,]+; PAHT-CF \(nylon, carbon fibre\): about [\d.,]+\. /);
   assert.doesNotMatch(offered, /Aluminium|Steel|Brass|Copper/);
   const factor = Number((await page.locator(".testlab-results-factor-value").textContent()).replace(/,/g, ""));
-  const words = await box.locator("[data-suggest=load] p").textContent();
+  const words = await box.locator("[data-suggest=load] details p").textContent();
   const kg = Number(words.match(/keep the load to about ([\d,.]+) kg\./)[1].replace(/,/g, ""));
   assert.ok(Math.abs(kg - (1000 * factor) / 2) <= 0.01 * kg, `${kg} kg against 1,000 × ${factor} / 2`);
   await box.scrollIntoViewIfNeeded();
@@ -483,9 +529,9 @@ try {
     const jumped = await page.evaluate(() => window.fissionTest.camera());
     assert.ok(degrees(jumped, before) < 0.5, `under reduced motion the view is at the front at once (${degrees(jumped, before).toFixed(1)}° off)`);
     await page.emulateMedia({ reducedMotion: "no-preference" });
-    // Colour by Bend: the legend runs 0 mm to the biggest bend.
+    // Colour by Bend: the key runs 0 to the biggest bend.
     await page.click("[data-testlab-by=bend]");
-    await until(page, () => /^0 mm.* mm$/.test(document.querySelector(".testlab-results-legend")?.textContent ?? ""), null, "the bend's legend");
+    await until(page, () => /^0[\d.]+ mm$/.test(document.querySelector("#viewport .testlab-scale-row")?.textContent ?? ""), null, "the bend's key");
     assert.equal(await page.getAttribute("[data-testlab-by=bend]", "aria-pressed"), "true");
     assert.ok((await page.getAttribute("[data-colour-map]", "data-colour-map")) !== null);
 
@@ -599,18 +645,24 @@ try {
       else await page.click("[data-testlab=run]");
       await shownResult(page);
       const factor = await page.locator(".testlab-results-factor-value").textContent();
-      assert.match(await page.locator(".testlab-meshcheck-about").textContent(), /^Runs this set-up on the Normal and Fine meshes/);
+      assert.match(await page.locator(".testlab-meshcheck-about").textContent(), /^Runs the test on two meshes, Normal and Fine/);
       if (width === 375) await page.locator("[data-testlab=check-mesh]").tap();
       else await page.click("[data-testlab=check-mesh]");
       await until(page, () => document.querySelector(".testlab-meshcheck[data-settles]") !== null || document.querySelector(".testlab-meshcheck-refused") !== null || /^Stopped/.test(document.querySelector(".testlab-page-status")?.textContent ?? ""), null, "the mesh check", 240000);
       assert.equal(await page.locator(".testlab-meshcheck-refused").count(), 0, await page.locator(".testlab-meshcheck").textContent());
       const verdict = await page.locator(".testlab-meshcheck-verdict").textContent();
-      assert.match(verdict, /^(Settled: the biggest (stress|pull) changed by [\d.]+% from Normal to Fine, within 5%\.|Not settled: the biggest (stress|pull) (rose|fell) [\d.]+% from Normal to Fine\.)$/);
+      assert.match(verdict, /^(Sure: a finer check gives (the same safety factor, [\d.,]+|about the same safety factor: [\d.,]+, not [\d.,]+)\.|Less sure: a finer check gives a safety factor of [\d.,]+, not [\d.,]+\.)$/);
+      // What moved by how much is behind Details; why it moved, when it did, is in sight.
+      assert.equal(await page.locator(".testlab-meshcheck-moved").isVisible(), false);
+      const moved = await page.locator(".testlab-meshcheck-moved").textContent();
+      assert.match(moved, /^(Settled: the biggest (stress|pull) changed by [\d.]+% from Normal to Fine, within 5%\.|Not settled: the biggest (stress|pull) (rose|fell) [\d.]+% from Normal to Fine\.)$/);
+      const why = await page.locator(".testlab-meshcheck > .testlab-meshcheck-why").allTextContents();
+      if (moved.startsWith("Not settled")) assert.ok(why.some((w) => /held|corner|edge/.test(w)) && (await page.locator(".testlab-meshcheck-why").first().isVisible()), `the reason in sight: ${why}`);
       const lines = await page.locator(".testlab-meshcheck-lines li").allTextContents();
       assert.match(lines[0], /^Normal: [\d.,]+ MPa, [\d,]+ points about 3\.63 mm apart\. Fine: [\d.,]+ MPa, [\d,]+ points about 1\.81 mm apart\.$/);
       // H4i: when it didn't settle, the stress away from held faces and sharp inside corners, at 2 × Normal's 3.63 mm.
-      if (verdict.startsWith("Not settled")) assert.ok(lines.some((l) => /^(More than 7\.26 mm from any held face or sharp inside corner, the stress (settled|didn't settle either): the biggest there is [\d.,]+ MPa on Fine, and |No point of the surface is more than 7\.26 mm from any held face or sharp inside corner on both meshes)/.test(l)), lines.join("\n"));
-      for (const w of [verdict, ...lines]) assert.doesNotMatch(w, /\b(fillets?|round(ed|ing|s)?|chamfers?|radius|thick(er|en)|reshape|add(ing)?|change it|try)\b/i);
+      if (moved.startsWith("Not settled")) assert.ok([...why, ...lines].some((l) => /^(More than 7\.26 mm from any held face or sharp inside corner, the stress (settled|didn't settle either): the biggest there is [\d.,]+ MPa on Fine, and |No point of the surface is more than 7\.26 mm from any held face or sharp inside corner on both meshes)/.test(l)), lines.join("\n"));
+      for (const w of [verdict, moved, ...why, ...lines]) assert.doesNotMatch(w, /\b(fillets?|round(ed|ing|s)?|chamfers?|radius|thick(er|en)|reshape|add(ing)?|change it|try)\b/i);
       assert.equal(await page.locator(".testlab-meshcheck a").count(), 0, "no link in the check");
       assert.equal(await page.locator(".testlab-results-factor-value").textContent(), factor, "the Run's result stays as it was");
       await openMore(page);
@@ -632,6 +684,7 @@ try {
       await until(page, () => document.querySelector(".testlab-results h3")?.textContent === "Result", null, "the Run's result back");
       assert.equal(await page.locator(".testlab-results-factor-value").textContent(), factor, "the Run's own result again");
       if ((await page.locator("[data-testlab=show-away]").count()) > 0) {
+        await openFold(page, width === 375, ".testlab-meshcheck-details");
         await press("[data-testlab=show-away]");
         await page.waitForTimeout(900); // the glide
         if (shots) await page.screenshot({ path: `${shots}/testlab-meshcheck-away-${width}.png` });

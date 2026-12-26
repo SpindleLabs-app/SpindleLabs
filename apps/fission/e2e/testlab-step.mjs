@@ -154,3 +154,12 @@ export async function setStored(page, selector, value, { tries = 3, timeout = 40
     if (i >= tries) throw new Error(`${selector}: ${value} was never stored (${tries} tries)`);
   }
 }
+
+/** Opens a fold in the results, if it is shut, by pressing its name as a person does: the card's Details unless said. */
+export async function openFold(page, tap = false, sel = ".testlab-results-details") {
+  const fold = page.locator(`details.fold${sel}`).first();
+  if (await fold.evaluate((d) => d.open)) return;
+  const name = fold.locator(":scope > summary");
+  await (tap ? name.tap() : name.click());
+  await page.waitForFunction((s) => document.querySelector(`details.fold${s}`)?.open === true, sel, { timeout: 5000 });
+}

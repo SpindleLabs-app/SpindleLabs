@@ -1,22 +1,20 @@
-// Printer fits (P13, Ben 2026-11-05): the dialog, opened from Slice for
-// printing, that measures the printer for fits.ts. Step 1 downloads the test
-// piece's print file (fit-piece.ts, sliced by the engine like any body);
-// step 2 takes the seven caliper numbers, says at once what they mean or
-// why they can't be right, and keeps them in this browser for the nozzle
-// chosen (no account, works offline). Sizes in the design never change:
-// the examples show the size typed, the size it should come out and the
-// size the printer is asked for, side by side.
+// Printer fits: the pop-up, opened from SliceLab's Printer settings, that measures the printer for fits.ts. Step 1
+// downloads the test piece's print file (fit-piece.ts, sliced by the engine like any body); step 2 takes the seven caliper
+// numbers, says at once what they mean or why they can't be right, and keeps them in this browser for the nozzle chosen
+// (no account, works offline). Sizes in the design never change: the examples show the size typed, the size it should come
+// out and the size the printer is asked for, side by side. The pop-up's frame is passed in (@fission/ui's dialogShell), so
+// this package needs no user interface of its own. Styles: src/styles/fit-cal.css.
 
 import { FIT_CELL, FIT_CELLS } from "./fit-piece.ts";
 import { fitSizes, forgetMeasures, keepMeasures, keptMeasures, PIECE, profileFor, profileOf, profileWords, sizesWords, type Fit, type FitMeasures, type FitProfile } from "./fits.ts";
 import type { NozzleType } from "./choices.ts";
 
 export interface FitCalibrationEvents {
-  /** The nozzle the fits are for: Slice for printing's choice. */
+  /** The nozzle the fits are for: SliceLab's choice. */
   nozzle(): NozzleType;
   /** Makes and saves the test piece's print file; saved false when the save box was closed. `alive()` turns false once the dialog is closed. */
   testPiece(alive: () => boolean): Promise<{ saved: boolean; name: string }>;
-  /** Called when the fits kept change (saved or forgotten), so Slice for printing's line can say so. */
+  /** Called when the fits kept change (saved or forgotten), so SliceLab's line can say so. */
   changed?(): void;
   /** Today, for when a piece was measured (the tests' own); left out, new Date(). */
   now?(): Date;
@@ -24,6 +22,17 @@ export interface FitCalibrationEvents {
 
 export interface FitCalibration {
   ask(): void;
+  readonly open: boolean;
+}
+
+/** The pop-up's frame as it is used here (@fission/ui's DialogShell). */
+export interface FitFrame {
+  readonly dialog: HTMLDialogElement;
+  readonly title: HTMLElement;
+  readonly close: HTMLButtonElement;
+  readonly body: HTMLElement;
+  readonly foot: HTMLElement;
+  show(focus?: HTMLElement | null): void;
   readonly open: boolean;
 }
 
@@ -47,7 +56,7 @@ export function typedMm(text: string): number {
   return /^\d+(\.\d+)?$|^\.\d+$/.test(t) ? Number(t) : NaN;
 }
 
-/** The fits line in Slice for printing: measured (and when) or typical, for `nozzle`. */
+/** The fits line in SliceLab's Printer settings: measured (and when) or typical, for `nozzle`. */
 export function fitsLine(storage: Pick<Storage, "getItem"> | null, nozzle: NozzleType): string {
   const kept = keptMeasures(storage, nozzle);
   const which = nozzle === "high-flow" ? "High Flow" : "Standard";
@@ -81,33 +90,38 @@ function pieceDrawing(document: Document): SVGSVGElement {
   return svg;
 }
 
-/**
- * The dialog, in the toolbar slot's page, modal (native <dialog>, over Slice for printing's): Close or Escape close
- * it; keys pressed in it never reach the app's shortcuts.
- */
-export function fitCalibration(slot: HTMLElement, storage: Storage | null, events: FitCalibrationEvents): FitCalibration {
-  const document = slot.ownerDocument;
-  const el = <K extends keyof HTMLElementTagNameMap>(tag: K, id: string, text = "") => {
+/** Fills `frame` and answers its buttons. `ask` opens it; closed, the focus goes back to the button that opened it. */
+export function fitCalibration(frame: FitFrame, storage: Storage | null, events: FitCalibrationEvents): FitCalibration {
+  const { dialog } = frame;
+  const document = dialog.ownerDocument;
+  const el = <K extends keyof HTMLElementTagNameMap>(tag: K, id: string, text = "", className = "") => {
     const e = document.createElement(tag);
     if (id) e.id = id;
     if (text) e.textContent = text;
+    if (className) e.className = className;
     return e;
   };
-  const dialog = el("dialog", "fit-cal-dialog");
-  dialog.className = "fit-cal";
+  const button = (id: string, text: string, main = false) => {
+    const b = el("button", id, text, `dialog-shell-button${main ? " dialog-shell-main" : ""}`);
+    b.type = "button";
+    return b;
+  };
+  frame.title.id = "fit-cal-heading";
   dialog.setAttribute("aria-labelledby", "fit-cal-heading");
-  const heading = el("h2", "fit-cal-heading", "Printer fits");
+  frame.close.id = "fit-cal-close";
   const intro = el(
     "p",
     "fit-cal-intro",
     "Every printer prints holes a little small and outsides a little big. Print this test piece once, measure it, and SpindleLabs knows by how much. The sizes in your design never change; only the size sent to the printer does.",
   );
   // Placeholders never pretend to work: tagging a hole with its fit comes next (P10), so this says so.
-  const soon = el("p", "fit-cal-soon", "Coming next: holes and pegs you tag with + Fit under a circle's Diameter (an M3 bolt, a 6 mm pin) print at the size that fits. For now this measures your printer and shows what those sizes would be.");
+  const soon = el("p", "fit-cal-soon", "Coming next: holes and pegs you tag with + Fit under a circle's Diameter (an M3 bolt, a 6 mm pin) print at the size that fits. For now this measures your printer and shows what those sizes would be.", "dialog-shell-note");
   const step1 = el("h3", "fit-cal-step1", "1. Print the test piece");
-  const step1Words = el("p", "fit-cal-step1-words", "A plate 120 × 20 × 2 mm with three holes and three pegs, 10 to 20 minutes in PLA plus heating up, with the quality and walls chosen in Slice for printing.");
-  const download = el("button", "fit-cal-download", "Download test piece");
-  download.type = "button";
+  const step1Words = el("p", "fit-cal-step1-words", "A plate 120 × 20 × 2 mm with three holes and three pegs, 10 to 20 minutes in PLA plus heating up, with the quality and walls chosen in SliceLab.");
+  const download = button("fit-cal-download", "Download test piece");
+  /** What came of the download, beside its button; what the numbers mean is under theirs. */
+  const piece = el("p", "fit-cal-piece");
+  piece.setAttribute("role", "status");
   const step2 = el("h3", "fit-cal-step2", "2. Measure it with calipers");
   const step2Words = el("p", "fit-cal-step2-words", "Let it cool first. Measure each peg halfway up and each hole across its widest, to 0.01 mm.");
   const boxes = el("div", "fit-cal-boxes");
@@ -115,41 +129,34 @@ export function fitCalibration(slot: HTMLElement, storage: Storage | null, event
   const inputs = FIT_BOXES.map((b) => {
     const wrap = document.createElement("label");
     wrap.className = "fit-cal-box";
-    wrap.append(document.createTextNode(b.label));
+    wrap.append(el("span", "", b.label));
     const input = el("input", b.id);
     input.type = "text";
     input.inputMode = "decimal";
     input.autocomplete = "off";
     input.placeholder = b.size.toFixed(2);
     input.setAttribute("aria-label", `${b.label} in mm, as measured (meant to be ${b.size} mm)`);
-    wrap.append(input);
+    wrap.append(input, el("span", "", "mm"));
     boxes.append(wrap);
     return input;
   });
   const result = el("p", "fit-cal-result");
   result.setAttribute("role", "status");
   const examples = el("ul", "fit-cal-examples");
-  const actions = el("div", "fit-cal-actions");
-  actions.className = "fit-cal-actions";
-  const close = el("button", "fit-cal-close", "Close");
-  close.type = "button";
-  const forget = el("button", "fit-cal-forget", "Use typical");
-  forget.type = "button";
+  const forget = button("fit-cal-forget", "Use typical");
   forget.title = "Forgets the measured test piece for this nozzle, so the typical sizes are used again.";
-  const save = el("button", "fit-cal-save", "Save my fits");
-  save.type = "button";
-  actions.append(close, forget, save);
-  dialog.append(heading, intro, soon, step1, step1Words, pieceDrawing(document), download, step2, step2Words, boxes, result, examples, actions);
-  slot.append(dialog);
+  const save = button("fit-cal-save", "Save my fits", true);
+  frame.body.append(intro, soon, step1, step1Words, pieceDrawing(document), download, piece, step2, step2Words, boxes, result, examples);
+  frame.foot.append(forget, save);
 
   const measures = (): FitMeasures => {
     const m = { length: NaN, pegs: [NaN, NaN, NaN], holes: [NaN, NaN, NaN] };
     FIT_BOXES.forEach((b, i) => b.put(m, typedMm(inputs[i]!.value)));
     return { length: m.length, pegs: m.pegs as [number, number, number], holes: m.holes as [number, number, number] };
   };
-  const say = (text: string, bad: boolean) => {
-    result.textContent = text;
-    result.classList.toggle("fit-cal-bad", bad);
+  const say = (text: string, bad: boolean, at = result) => {
+    at.textContent = text;
+    at.classList.toggle("fit-cal-bad", bad);
   };
   const showExamples = (p: FitProfile | null) => {
     examples.replaceChildren();
@@ -214,33 +221,31 @@ export function fitCalibration(slot: HTMLElement, storage: Storage | null, event
     download.disabled = true;
     const mine = generation;
     const alive = () => mine === generation && dialog.open;
-    say("Slicing the test piece…", false);
+    say("Slicing the test piece…", false, piece);
     try {
       const r = await events.testPiece(alive);
-      if (alive()) say(r.saved ? `Saved ${r.name}. Print it, then type what you measure below.` : "Sliced, but not saved.", false);
+      if (alive()) say(r.saved ? `Saved ${r.name}. Print it, then type what you measure below.` : "Not saved.", false, piece);
     } catch (e) {
-      if (alive()) say(e instanceof Error ? e.message : String(e), true);
+      if (alive()) say(e instanceof Error ? e.message : String(e), true, piece);
     } finally {
       busy = false;
       download.disabled = false;
     }
   });
-  close.addEventListener("click", () => dialog.close());
   dialog.addEventListener("close", () => {
     generation++;
-    document.getElementById("slice-print-fits-open")?.focus();
+    document.getElementById("slice-page-fits-open")?.focus();
   });
-  dialog.addEventListener("keydown", (e) => e.stopPropagation());
   return {
     ask() {
-      if (dialog.open) return;
+      if (frame.open) return;
       fill();
       refresh();
-      dialog.showModal();
-      (inputs.find((i) => i.value === "") ?? download).focus();
+      if (!busy) say("", false, piece);
+      frame.show(download); // the first step; the frame opens at its top
     },
     get open() {
-      return dialog.open;
+      return frame.open;
     },
   };
 }

@@ -408,6 +408,9 @@ export function scaleColour(t: number): [number, number, number] {
   return [a[0] + f * (b[0] - a[0]), a[1] + f * (b[1] - a[1]), a[2] + f * (b[2] - a[2])];
 }
 
+/** The scale as a bar's background, low to high from left to right, from the same stops as the part. */
+export const SCALE_GRADIENT = `linear-gradient(to right, ${SCALE_COLOURS.map((c) => `rgb(${c.map((x) => Math.round(x * 255)).join(", ")})`).join(", ")})`;
+
 /** Each vertex's colour (three a vertex) for `values` per point, from 0 to `top`. */
 export function vertexColours(vertexPoint: readonly number[], values: readonly number[], top: number): number[] {
   const out: number[] = [];

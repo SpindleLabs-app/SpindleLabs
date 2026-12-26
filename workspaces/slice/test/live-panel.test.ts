@@ -5,7 +5,9 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { RepresentationRegistry } from "@fission/core";
-import { DESIGN_CHANGED_WORDS, LIVE_LINE_REFUSED, LIVE_LINE_WORKING, LIVE_WORKING_WORDS, printPanel } from "../src/print-panel.ts";
+import { DESIGN_CHANGED_WORDS, printPanel } from "../src/print-panel.ts";
+import { REFUSED_WORDS, SLICE_WORDS, WORKING_WORDS } from "../src/result-card.ts";
+import { cardOf } from "./card.ts";
 
 const { Window } = await import("happy-dom");
 
@@ -101,8 +103,7 @@ function panelWith(engine: ReturnType<typeof fakeEngine>, extra: Partial<Paramet
   const win = doc.defaultView as unknown as { setTimeout: typeof setTimeout; Event: typeof Event };
   const panel = printPanel(doc, { kernel: engine.kernel(win) as never, registry: registry(), objects: () => list, storage: null, ...extra });
   doc.body.append(panel.element);
-  const words = () => doc.getElementById("slice-page-status")!.textContent!;
-  const cost = () => (doc.getElementById("slice-page-cost") as unknown as HTMLElement).hidden ? null : doc.getElementById("slice-page-cost-words")!.textContent;
+  const card = () => cardOf(doc);
   const set = (id: string, index: number) => {
     const el = doc.getElementById(`slice-page-${id}`) as unknown as HTMLSelectElement;
     el.value = String(index);
@@ -125,20 +126,15 @@ function panelWith(engine: ReturnType<typeof fakeEngine>, extra: Partial<Paramet
       await wait(1);
     }
   };
-  const line = () => {
-    const el = doc.getElementById("slice-page-live") as unknown as HTMLElement;
-    return el.hidden ? null : el.textContent;
-  };
-  return { doc, panel, words, cost, line, set, tick, wait, landed };
+  return { doc, panel, card, set, tick, wait, landed };
 }
 
 test("hand-worked: Quality to Detailed (0.16 mm) slices by itself 400 ms later with 0.16 mm, never before, and says what Slice says", async () => {
   const engine = fakeEngine();
   const p = panelWith(engine);
-  assert.equal(p.line(), null, "no live line before anything changes");
+  assert.deepEqual([p.card().state, p.card().main], ["none", null], "nothing said before anything changes");
   p.set("quality", 1); // QUALITY_OPTIONS: 0 Standard 0.2, 1 Detailed 0.16
-  assert.equal(p.words(), LIVE_WORKING_WORDS, "says it is working the new result out");
-  assert.equal(p.line(), LIVE_LINE_WORKING, "and so does the line kept in sight at the top");
+  assert.deepEqual([p.card().state, p.card().main, p.card().offers], ["working", WORKING_WORDS, null], "says it is working the new result out, with no button to press for it");
   assert.equal(p.doc.querySelector(".slice-page-print")!.getAttribute("aria-busy"), "true");
   await p.wait(300);
   assert.equal(engine.calls.length, 0, "300 ms: not yet, in case another change follows");
@@ -146,12 +142,13 @@ test("hand-worked: Quality to Detailed (0.16 mm) slices by itself 400 ms later w
   assert.equal(engine.calls.length, 1);
   assert.equal(engine.calls[0].name, "print_file_stl", "the P1S's file is the default, so the file's own slice, as Slice does");
   assert.equal(engine.calls[0].args[1], 0.16);
-  const live = { words: p.words(), cost: p.cost() };
-  assert.match(live.words, /^\d+ layers, /);
-  assert.equal(p.line(), live.cost, "the line at the top is the cost line's plastic, money and time");
+  const live = p.card();
+  assert.equal(live.state, "result");
+  assert.match(live.main!, /^\d+ (min|h).* g of PLA$/);
+  assert.ok(live.layers! > 0 && live.cost !== null);
   assert.equal(p.doc.querySelector(".slice-page-print")!.getAttribute("aria-busy"), null);
   await p.panel.slice();
-  assert.deepEqual({ words: p.words(), cost: p.cost() }, live, "pressing Slice says exactly the same");
+  assert.deepEqual(p.card(), live, "pressing Slice says exactly the same");
 });
 
 test("hand-worked: stepping Infill through four values quickly slices once, for the last", async () => {
@@ -174,11 +171,11 @@ test("hand-worked: a refusal for the new settings shows the same words Slice wou
   p.set("walls", 5);
   p.set("infill", infill.options.length - 1);
   await p.landed();
-  const live = p.words();
-  assert.match(live, /tall/);
-  assert.equal(p.line(), LIVE_LINE_REFUSED);
+  const live = p.card();
+  assert.match(live.said, /tall/);
+  assert.deepEqual([live.state, live.main], ["refused", REFUSED_WORDS]);
   await p.panel.slice();
-  assert.equal(p.words(), live);
+  assert.deepEqual(p.card(), live);
 });
 
 test("Preview opens at once on the live result for the settings on screen (no second slice, the same G-code); for changed settings it slices", async () => {
@@ -217,10 +214,14 @@ test("a design change re-slices by itself, saying so meanwhile; a kept result is
   await p.panel.slice();
   assert.equal(engine.calls.length, 1);
   p.panel.designChanged();
-  assert.equal(p.words(), DESIGN_CHANGED_WORDS);
+  assert.deepEqual([p.card().said, p.card().layers], [DESIGN_CHANGED_WORDS, null]);
+  await p.wait(20);
+  assert.equal(engine.calls.length, 1, "nothing is asked for until the page says that the plate is read and on screen");
+  p.panel.opened({ empty: false });
+  assert.deepEqual([p.card().said, p.card().state], [DESIGN_CHANGED_WORDS, "working"]);
   await p.landed();
   assert.equal(engine.calls.length, 2, "sliced again for the changed design");
-  assert.match(p.words(), /^\d+ layers, /);
+  assert.deepEqual([p.card().state, p.card().said], ["result", ""]);
   p.panel.designChanged();
   p.panel.stop();
   await p.panel.preview();
@@ -249,8 +250,35 @@ test("a preset name refused while the live slice runs stays on screen when the r
   assert.match(refused, /^There is already a preset called home P1S/);
   await p.landed();
   assert.equal(said(), refused, "the refusal is still what the presets say");
-  assert.match(p.words(), /^\d+ layers, /, "and the result is in the slice's own words");
+  assert.equal(p.card().state, "result", "and the result is on its own card");
 });
+
+test("a file that fails after its result was shown (the engine gave out) says why, never a silent card with the old numbers", async () => {
+  const engine = fakeEngine();
+  const p = panelWith(engine, { save: async () => ({ status: "saved", name: "x" }), registry: failing() });
+  await p.panel.slice();
+  assert.equal(p.card().state, "result");
+  broken = true;
+  await p.panel.download();
+  broken = false;
+  assert.equal(p.card().state, "refused");
+  assert.match(p.card().said, /could not be turned into a print file/);
+  assert.equal(p.card().layers, null);
+});
+
+test("a preview that can't be drawn says so and leaves the result on the card: the print is as good as it was", async () => {
+  const p = panelWith(fakeEngine(), { openPreview: () => { throw new Error("no 3D here"); } });
+  await p.panel.preview();
+  assert.deepEqual([p.card().state, p.card().said], ["result", "The preview didn't open: no 3D here"]);
+});
+
+/** Bodies whose files can be made until `broken`. */
+let broken = false;
+const failing = () => {
+  const r = new RepresentationRegistry();
+  r.registerProducer("fake.body", "data", () => ({ kind: "data", values: broken ? { format: "obj" } : { format: "stl", bytes: triangleStl() } }));
+  return r;
+};
 
 test("stop() (another workspace shown) during a live slice lets the engine go, and no words or result appear later", async () => {
   const engine = fakeEngine(() => 200);
@@ -259,11 +287,9 @@ test("stop() (another workspace shown) during a live slice lets the engine go, a
   await p.wait(20);
   assert.equal(engine.calls.length, 1, "with the engine");
   p.panel.stop();
-  assert.equal(p.words(), "");
-  assert.equal(p.line(), null, "no working line left behind");
+  assert.deepEqual([p.card().state, p.card().main, p.card().said, p.card().offers], ["none", null, "", SLICE_WORDS], "no working line left behind, and the button to work it out after all");
   await p.wait(400);
-  assert.equal(p.words(), "");
-  assert.equal(p.cost(), null);
+  assert.deepEqual([p.card().state, p.card().said, p.card().cost], ["none", "", null]);
   assert.equal(engine.calls.length, 1);
 });
 
@@ -273,7 +299,8 @@ test("an empty plate asks the engine nothing and says no working words", async (
   p.set("walls", 3);
   await p.wait(20);
   assert.equal(engine.calls.length, 0);
-  assert.equal(p.words(), "");
+  assert.equal((p.doc.getElementById("slice-page-empty") as unknown as HTMLElement).hidden, false);
+  assert.deepEqual([p.card().main, p.card().said, p.doc.querySelector(".slice-page-print")!.getAttribute("aria-busy")], [null, "", null]);
 });
 
 /** mulberry32, so a failure names its seed. */
@@ -302,22 +329,22 @@ test("seeded: 40 random sessions of changes with a slow engine always end showin
         const el = p.doc.getElementById(`slice-page-${id}`) as unknown as HTMLSelectElement;
         if (!el.disabled) p.set(id, Math.floor(r() * el.options.length));
       } else if (x < 0.75) p.tick(r() < 0.5 ? "warm-up" : "grip");
-      else if (x < 0.8) p.panel.designChanged();
+      else if (x < 0.8) p.panel.designChanged(), p.panel.opened({ empty: false });
       await p.wait(Math.floor(r() * 80));
       // While a live result is owed, no old result is on screen.
       if (p.doc.querySelector(".slice-page-print")!.getAttribute("aria-busy") === "true") {
-        assert.equal(p.cost(), null, `seed ${seed}: a cost line beside changed settings`);
-        assert.equal(p.line(), LIVE_LINE_WORKING, `seed ${seed}`);
+        const c = p.card();
+        assert.deepEqual([c.main, c.layers, c.cost, c.supports, c.offers], [WORKING_WORDS, null, null, null, null], `seed ${seed}: numbers beside changed settings`);
       }
     }
     await p.wait(400);
     assert.equal(engine.mostInside(), 1, `seed ${seed}: two slices with the engine at once`);
-    const live = { words: p.words(), cost: p.cost() };
+    const live = p.card();
     if (engine.calls.length === 0) continue; // nothing changed that needs a slice
-    assert.notEqual(live.words, LIVE_WORKING_WORDS, `seed ${seed}: still working`);
+    assert.ok(live.state === "result" || live.state === "refused", `seed ${seed}: ${live.state}`);
     // The model: a fresh press of Slice for the same settings.
     await p.panel.slice();
-    assert.deepEqual({ words: p.words(), cost: p.cost() }, live, `seed ${seed}: the live result differs from Slice's`);
-    assert.equal(p.line(), live.cost ?? (live.words ? LIVE_LINE_REFUSED : null), `seed ${seed}: the top line disagrees with the result`);
+    assert.deepEqual(p.card(), live, `seed ${seed}: the live result differs from Slice's`);
+    if (live.state === "result") assert.ok(live.layers !== null && live.cost !== null, `seed ${seed}: a result with a part missing`);
   }
 });

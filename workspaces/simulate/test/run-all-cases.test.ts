@@ -320,7 +320,7 @@ test("the page: Run all tests each case alone on one lent body, lists them worst
   for (const c of cases) {
     await p.click(`.testlab-case[data-case=${c.id}]`);
     assert.equal(p.factor(), null, c.name);
-    assert.equal(p.q(".testlab-page-state")?.textContent, "Not run yet.");
+    assert.equal(p.q(".testlab-page-state")?.textContent, "Changed since the last run: run it again to see the new result.");
   }
 });
 

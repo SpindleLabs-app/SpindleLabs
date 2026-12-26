@@ -1,9 +1,6 @@
-// The weight and cost badge after a slice (Ben, 2026-11-04): what the print
-// takes in plastic, money and time, in one line under the slice's result,
-// "About 12 g of PLA, A$0.30, 1 h 20 min of printing". The price per kg is
-// the user's to change (a spool's price differs by brand and shop), kept in
-// the browser; A$25 a kg, a common price for a 1 kg spool of PLA, until
-// changed. Pure: slice-print.ts shows it.
+// What a print takes, in words: its plastic in grams, the money that is and the time. SliceLab's result card shows them.
+// The price per kg is the user's to change (a spool's price differs by brand and shop), kept in the browser; A$25 a kg, a
+// common price for a 1 kg spool of PLA, until changed. Pure.
 
 /** A$ a kg until the user types their own. */
 export const DEFAULT_PRICE_PER_KG = 25;
@@ -35,12 +32,9 @@ export function money(dollars: number): string {
   return `A$${(Math.round(dollars * 100) / 100).toFixed(2)}`;
 }
 
-/** The badge's words for a slice's plastic (g) and time (s) at `pricePerKg`; null when the weight is not a number of grams. */
-export function costWords(print: { filamentG: number; printTimeS: number }, pricePerKg: number): string | null {
-  const g = print.filamentG;
-  if (!(g >= 0) || !Number.isFinite(g)) return null;
-  const time = timeWords(print.printTimeS);
-  return [`About ${grams(g)} g of PLA`, money((g / 1000) * pricePerKg), ...(time === null ? [] : [`${time} of printing`])].join(", ");
+/** What `filamentG` grams cost at `pricePerKg`, as money; null when the weight is not a number of grams. */
+export function plasticCost(filamentG: number, pricePerKg: number): string | null {
+  return filamentG >= 0 && Number.isFinite(filamentG) ? money((filamentG / 1000) * pricePerKg) : null;
 }
 
 /** The price box's words as A$ a kg: a number above 0 and at most MAX_PRICE_PER_KG, "A$" or "$" before it allowed; else null. */

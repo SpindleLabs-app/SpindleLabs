@@ -6,10 +6,11 @@
 // it is an estimate. Results are never saved in the file: a Run makes them,
 // and a design edit marks them out of date. Styles: styles/testlab-results.css.
 //
-// The panel leads with a card a person reads at a glance and can screenshot
-// or copy as text: the verdict, the set-up as it was run (the part, what it is
-// made of, where it is pushed and held) and the load at which it would start
-// to break. Every other number is behind "How it was worked out". Past
+// The panel leads with a card a person reads at a glance: the verdict and the
+// safety factor, what that means for the load, the bend, and everything that
+// warns, never folded. The set-up as it was run (the part, what it is made of,
+// where it is pushed and held) and the factor's sum are behind its Details, and
+// in Copy summary; every other number behind "How it was worked out". Past
 // breaking, the linear answer's stress and bend are not what a real part
 // would do, so the card never shows them and the details say so.
 
@@ -17,10 +18,11 @@ import type { AnalysisOverlay, DisplayMesh, Mechanical, StressTest, StressTestRe
 import { weakerWay } from "@fission/core";
 import { mpaWords } from "./materials.ts";
 import { wallsTooThin } from "./heat-mesh.ts";
-import { bends, bentMesh, boxDiagonal, loadSize, drawnScale, ESTIMATE, factorFigure, figure, FROM_CHECK, safetyBand, STALE_SUMMARY, safetyWords, scaleColour, vertexColours, type SafetyBand } from "./run.ts";
+import { bends, bentMesh, boxDiagonal, loadSize, drawnScale, ESTIMATE, factorFigure, figure, FROM_CHECK, safetyBand, STALE_SUMMARY, safetyWords, vertexColours, type SafetyBand } from "./run.ts";
 import { amountWords, directionWords, isPressure, type HeldFace, type Load, type MeshSize, type Study } from "./study.ts";
 import { downloadTestFile, fineRecordOf, testFileOf, type RunRecord } from "./test-file.ts";
 import { atMost, suggestSection } from "./suggest.ts";
+import { foldFor } from "./fold.ts";
 import { meshCheckSection, type MeshCheckUi } from "./mesh-check.ts";
 
 /** What the view's colours show. */
@@ -105,7 +107,7 @@ export function drawnAt(r: Result, at: readonly number[]): [number, number, numb
 }
 
 /**
- * The two dots over the coloured part, each its own overlay so the view's legend has a line for each in its dot's colour
+ * The two dots over the coloured part, each its own overlay so the key by the part (view-scale.ts) has a line for each in its dot's colour
  * (Ben, 19 Nov: one red line for both left the violet dot unexplained): red at the biggest stress, violet at the
  * biggest bend.
  */
@@ -113,6 +115,7 @@ export function resultOverlays(r: Result): AnalysisOverlay[] {
   return [
     {
       id: RESULT_OVERLAY,
+      ownKey: true,
       label: "Red dot: biggest stress",
       detail:
         governingPull(r) === null
@@ -123,12 +126,37 @@ export function resultOverlays(r: Result): AnalysisOverlay[] {
     },
     {
       id: BEND_OVERLAY,
+      ownKey: true,
       label: "Violet dot: biggest bend",
       detail: "The violet dot is where the part moves most under the loads.",
       marks: [],
       places: [{ severity: "info", point: drawnAt(r, r.answer.maxDisplacementAt) }],
     },
   ];
+}
+
+/** At least this share of the strength and the reddest spot is said to be close to it: the verdict's own "Holds, just" (a safety factor under 2). */
+const CLOSE = 0.5;
+
+/**
+ * What red is on a part coloured by stress. The colours run to this part's own biggest stress, whatever its size, so
+ * red is only "the hardest-worked spot"; where that spot itself is close to or past what the material can take, it says
+ * so. The strength is the one the verdict used: a print's across its layers, the weaker way. Where a pull, not this
+ * stress, sets the safety factor (governingPull), red is not what decides, and it says that.
+ */
+export function redWords(r: Result): string {
+  const m = r.material.mechanical;
+  if (r.answer.safetyFactor === null || !(r.answer.maxVonMises > 0)) return "Nothing in the part is stressed.";
+  const strength = weakerWay(m).strength;
+  const across = m.printed ? " across its layers" : "";
+  const mpa = strength / 1e6; // the library is in Pa, the answer in MPa
+  const share = r.answer.maxVonMises / mpa;
+  const limit = `${r.material.name} ${m.strengthKind === "yield" ? "starts to bend for good" : "breaks"}${across} at about ${mpaWords(strength)}`;
+  if (share > 1) return `The reddest spot is past what ${r.material.name} can take${across} (about ${mpaWords(strength)}).`;
+  const pull = governingPull(r);
+  if (pull !== null && pull / mpa > CLOSE) return `Red is this part's biggest stress. The safety factor goes by its biggest pull, ${figure(pull)} MPa: ${limit}.`;
+  if (share > CLOSE) return `The reddest spot is close to what ${r.material.name} can take${across} (about ${mpaWords(strength)}).`;
+  return `Red is only this part's hardest-worked spot. ${limit}.`;
 }
 
 /** "Drawn 2,000 times bigger than the real bend", that it is drawn as it is, or (below 1) that a bend too big to draw truly is drawn smaller. */
@@ -189,6 +217,8 @@ export function methodWords(r: Result): string {
  * read as more than it is. The link opens the guide's TestLab chapter (SCOPE_CHAPTER, packages/viewport's guide) in place.
  */
 export const SCOPE_WORDS = "Linear static estimate: no own weight, buckling, fatigue, contact, big bends or impacts.";
+/** The same limits on the card, in plain words: static is a load that stays still, fatigue cracks from repeated loads, contact parts touching. */
+export const LIMITS_WORDS = "An estimate, not a promise, for a load that stays still. It leaves out the part's own weight, buckling, cracks from repeated loads, parts touching, big bends and knocks.";
 export const SCOPE_LINK = "What it leaves out";
 export const SCOPE_CHAPTER = "testlab";
 
@@ -243,6 +273,42 @@ export function limitWords(r: Result): string | null {
   if (factor > 1000) return `It could take over 1,000 times these loads before it starts to ${verb}.`;
   const at = loads.length === 1 ? `${atMost(loads[0].amount * factor)} ${loads[0].unit}` : `${atMost(factor)} times these loads`;
   return factor < 1 ? `It would start to ${verb} at about ${at}.` : `It could take about ${at} before it starts to ${verb}.`;
+}
+
+/** Shares said by name; one is used when it is at most NAMED_OVER more than the factor, or a tenth less. */
+const SHARES: readonly (readonly [number, string])[] = [[0.1, "a tenth"], [0.2, "a fifth"], [0.25, "a quarter"], [1 / 3, "a third"], [0.5, "half"], [2 / 3, "two thirds"], [0.75, "three quarters"], [0.9, "nine tenths"]];
+const NAMED_OVER = 0.03;
+
+/** The share of the load a part that would break takes, in words before "this load": a named share close by, else a percentage rounded down. */
+export function shareWords(factor: number): string {
+  if (factor >= 0.95) return "just under";
+  if (factor < 0.01) return "less than a hundredth of";
+  const near = SHARES.filter(([s]) => s <= factor * (1 + NAMED_OVER) && s >= factor / 1.1).sort((a, b) => Math.abs(a[0] - factor) - Math.abs(b[0] - factor))[0];
+  return near ? `about ${near[1]} of` : `about ${Math.floor(Number((factor * 100).toPrecision(12)))}% of`;
+}
+
+/** The card's plain line where the load it takes doesn't say enough: only just over 1, and nothing stressed. Else null. */
+export function meansWords(r: Result): string | null {
+  const factor = r.answer.safetyFactor;
+  if (factor === null) return "Nothing in the part is stressed by these loads, so there is no safety factor to give.";
+  const m = r.material.mechanical;
+  return safetyBand(factor) === "close" ? `It holds, but with little to spare: a weaker ${m.printed ? "print" : "piece of the material"} or a bigger load could make it ${brokenVerb(m)}.` : null;
+}
+
+/**
+ * limitWords as the card says it: with what that is of the load tested, which is what the safety factor means. Several
+ * loads are only ever a multiple of them all, so that is said once.
+ */
+export function cardLimitWords(r: Result): string | null {
+  const factor = r.answer.safetyFactor;
+  const words = limitWords(r);
+  if (factor === null || words === null || factor > 1000) return words;
+  const verb = brokenVerb(r.material.mechanical);
+  const one = r.setUp.loads.length === 1;
+  if (factor < 1) return one ? `${words.slice(0, -1)}, ${shareWords(factor)} this load.` : `It would start to ${verb} at ${shareWords(factor)} these loads.`;
+  const times = atMost(factor);
+  if (!one) return times === "1" ? `It could take about these loads, and no more, before it starts to ${verb}.` : words;
+  return `${words.slice(0, -1)}: ${times === "1" ? "about this load and no more" : `about ${factorFigure(factor)} times this load`}.`;
 }
 
 /**
@@ -387,19 +453,23 @@ export function resultSection(doc: Document, r: Result, by: ColourBy, stale: boo
   }
   card.append(head);
   if (wallsTooThin(r.answer)) card.append(el("p", "testlab-rest testlab-thin", THIN_WORDS));
-  card.append(setUp);
-  const limit = limitWords(r);
+  const means = meansWords(r);
+  if (means !== null) card.append(el("p", "testlab-results-means", means));
+  const limit = cardLimitWords(r);
   if (limit !== null) card.append(el("p", "testlab-results-limit", limit));
   if (band !== "fails") card.append(el("p", "testlab-results-bend", `Bends at most ${figure(r.answer.maxDisplacement)} mm.`));
-  const sum = factorSum(r);
-  if (sum !== null) card.append(el("p", "testlab-results-sum", sum));
   if (couldRest(r.setUp)) card.append(el("p", "testlab-rest", REST_WORDS));
-  const scope = el("p", "testlab-results-scope", `${SCOPE_WORDS} `);
+  const scope = el("p", "testlab-results-scope", `${LIMITS_WORDS} `);
   const guide = el("a", undefined, SCOPE_LINK);
   guide.href = `?guide=${SCOPE_CHAPTER}`;
   guide.dataset.guide = SCOPE_CHAPTER;
   scope.append(guide);
   card.append(scope);
+  const details = foldFor(doc, r, "Details", "testlab-results-details");
+  details.append(setUp);
+  const sum = factorSum(r);
+  if (sum !== null) details.append(el("p", "testlab-results-sum", sum));
+  card.append(details);
   const foot = el("div", "testlab-results-foot");
   const copy = el("button", undefined, "Copy summary");
   copy.type = "button";
@@ -410,7 +480,7 @@ export function resultSection(doc: Document, r: Result, by: ColourBy, stale: boo
     if (!clip) return failed();
     clip.writeText(summaryText(r, stale)).then(() => void (copied.textContent = "Copied."), failed);
   });
-  foot.append(el("span", "testlab-results-estimate", "An estimate, not a promise."), copy);
+  foot.append(copy);
   // Export test file (Ben, 19 Nov): the whole run in one file to send for checking: the design, the set-up, the test as
   // sent and the kernel's whole answer (test-file.ts).
   const record = r.record;
@@ -432,10 +502,7 @@ export function resultSection(doc: Document, r: Result, by: ColourBy, stale: boo
   foot.append(copied);
   card.append(foot);
   box.append(card);
-  // T5c6: ways to make it hold more, read from this result (suggest.ts).
-  const help = suggestSection(doc, r);
-  if (help !== null) box.append(help);
-  // The colour scale: what the colours mean, from 0 to the largest.
+  // What the view's colours show; the scale and what red means are over the view, by the part (view-scale.ts).
   const choose = el("div", "testlab-results-by");
   choose.setAttribute("role", "group");
   choose.setAttribute("aria-label", "Colour the part by");
@@ -450,17 +517,16 @@ export function resultSection(doc: Document, r: Result, by: ColourBy, stale: boo
     b.addEventListener("click", () => colourBy(value));
     choose.append(b);
   }
-  const top = by === "stress" ? `${figure(r.answer.maxVonMises)} MPa` : `${figure(r.answer.maxDisplacement)} mm`;
-  const legend = el("div", "testlab-results-legend");
-  const bar = el("span", "testlab-results-bar");
-  bar.style.background = `linear-gradient(to right, ${[0, 0.25, 0.5, 0.75, 1].map((t) => `rgb(${scaleColour(t).map((c) => Math.round(c * 255)).join(", ")})`).join(", ")})`;
-  legend.append(el("span", undefined, by === "stress" ? "0 MPa" : "0 mm"), bar, el("span", undefined, top));
-  box.append(choose, legend);
+  box.append(choose);
+  // On a phone the key by the part keeps only its scale while this sheet is open, so what red means is said here too (hidden on a wide screen: testlab-results.css).
+  if (by === "stress") box.append(el("p", "testlab-results-red", redWords(r)));
+  // T5c6: ways to make it hold more, read from this result (suggest.ts).
+  const help = suggestSection(doc, r);
+  if (help !== null) box.append(help);
   // H4h: Check the mesh, Normal against Fine (mesh-check.ts), when the page can run one.
-  if (check) box.append(meshCheckSection(doc, check));
+  if (check) box.append(meshCheckSection(doc, { ran: r.setUp.mesh ?? "normal", ...check }));
   // Everything else, behind "How it was worked out": past breaking, first that the numbers are not real.
-  const how = el("details", "testlab-results-how");
-  how.append(el("summary", undefined, "How it was worked out"));
+  const how = foldFor(doc, r, "How it was worked out", "testlab-results-how");
   const broken = brokenWords(r);
   if (broken !== null) how.append(el("p", "testlab-results-broken", broken));
   how.append(el("p", "testlab-results-words", safetyWords(r.answer.safetyFactor, r.material.mechanical.strengthKind, governingPull(r) === null ? "stress" : "pull")));

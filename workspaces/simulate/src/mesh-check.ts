@@ -32,7 +32,10 @@
 
 import type { AnalysisOverlay, StressTestResult } from "@fission/core";
 import { heldNear, insideCornerNear } from "./suggest.ts";
+import { foldFor } from "./fold.ts";
+import { choiceName } from "./pro.ts";
 import { factorFigure, figure } from "./run.ts";
+import type { MeshSize } from "./study.ts";
 import { awayPeakOf, stressAt, type AwayPeak } from "./sharp-spots.ts";
 
 /** The biggest stress has settled when Fine's differs from Normal's by at most this share of Normal's. */
@@ -177,12 +180,41 @@ export function meshVerdictWords(c: MeshCheck): string {
   return `Not settled: the ${compared(c)} ${c.stress === "climbs" ? "rose" : "fell"} ${p} from Normal to Fine.`;
 }
 
+/** A safety factor as the card's badge says it. */
+const shownFactor = (f: number) => (f > 1000 ? "over 1,000" : factorFigure(f));
+const crosses = (c: MeshCheck) => c.normal.safetyFactor! < 1 !== c.fine.safetyFactor! < 1;
+
+/**
+ * The answer in one plain sentence, said first: how sure the safety factor is. It names the numbers so that it is true
+ * for the run the check follows (`ran`): after a Normal run Normal's factor is the card's own ("76, not 104"), after a
+ * Coarse or Fine one both meshes are named. Never "Sure" when one of the two holds and the other doesn't.
+ */
+export function meshPlainWords(c: MeshCheck, ran: MeshSize = "normal"): string {
+  if (!c.finer) return meshVerdictWords(c);
+  const [n, f] = [c.normal.safetyFactor, c.fine.safetyFactor];
+  if (n === null || f === null) {
+    if (c.stress === "settled") return "Sure: a finer check finds no stress either.";
+    return `Less sure: the ${compared(c)} ${c.stress === "climbs" ? "rose" : "fell"} ${meshPercentWords(c.stressChange)} on a finer check.`;
+  }
+  const [was, now] = [shownFactor(n), shownFactor(f)];
+  const own = ran === "normal";
+  const both = own ? `a finer check gives a safety factor of ${now}, not ${was}` : `the safety factor is ${now} on Fine and ${was} on Normal`;
+  if (crosses(c)) return `Not sure: ${both}, so don't count on it holding.`;
+  if (n > 1000 && f > 1000)
+    return c.stress === "settled"
+      ? "Sure: the safety factor is over 1,000 on both meshes."
+      : `Less sure: the ${compared(c)} ${c.stress === "climbs" ? "rose" : "fell"} ${meshPercentWords(c.stressChange)} on a finer check, though the safety factor is over 1,000 on both meshes.`;
+  if (c.stress !== "settled") return `Less sure: ${both}.`;
+  if (now === was) return own ? `Sure: a finer check gives the same safety factor, ${now}.` : `Sure: the safety factor is ${now} on both Normal and Fine.`;
+  return own ? `Sure: a finer check gives about the same safety factor: ${now}, not ${was}.` : `Sure: the safety factor is about the same on both meshes: ${now} on Fine and ${was} on Normal.`;
+}
+
 const runWords = (name: string, r: MeshCheckRun) => `${name}: ${figure(r.stress)} MPa, ${r.points.toLocaleString("en")} points about ${figure(r.size)} mm apart.`;
 
 const bothFactors = (c: MeshCheck) => `${factorFigure(c.normal.safetyFactor!)} on Normal, ${factorFigure(c.fine.safetyFactor!)} on Fine`;
 const factorsWords = (c: MeshCheck) => `Safety factor: ${bothFactors(c)}.`;
 /** Said when one mesh says it holds and the other that it doesn't, however close the two are. */
-const crossesWords = (c: MeshCheck): string[] => (c.normal.safetyFactor! < 1 !== c.fine.safetyFactor! < 1 ? ["One of the two is below 1 and the other isn't, so don't count on it holding."] : []);
+const crossesWords = (c: MeshCheck): string[] => (crosses(c) ? ["One of the two is below 1 and the other isn't, so don't count on it holding."] : []);
 
 /** Which run the result above the check shows: the run you made, or (H4j) the check's Fine run. */
 export type MeshShown = "run" | "fine";
@@ -199,24 +231,41 @@ export function shownWords(shown: MeshShown): string {
  * run the result above is (`shown`, H4j).
  */
 export function meshCheckLines(c: MeshCheck, shown: MeshShown = "run"): string[] {
-  const out = [`${runWords("Normal", c.normal)} ${runWords("Fine", c.fine)}`];
+  return checkLines(c, shown).map((l) => l.words);
+}
+
+/** The lines never folded away: why the number may not settle and what to make of it, and which run is shown when it is Fine's. */
+export function meshSeenWords(c: MeshCheck, shown: MeshShown = "run"): string[] {
+  return checkLines(c, shown).filter((l) => l.seen).map((l) => l.words);
+}
+
+function checkLines(c: MeshCheck, shown: MeshShown): { words: string; seen: boolean }[] {
+  const lines: { words: string; seen: boolean }[] = [];
+  const out = { push: (...words: string[]) => void lines.push(...words.map((w) => ({ words: w, seen: false }))) };
+  const seen = (...words: string[]) => void lines.push(...words.map((w) => ({ words: w, seen: true })));
+  const last = () => (shown === "fine" ? seen : out.push)(shownWords(shown));
+  out.push(`${runWords("Normal", c.normal)} ${runWords("Fine", c.fine)}`);
   if (compared(c) === "biggest pull") out.push("These are the biggest pull, the stress pulling the material apart: here it is more than the biggest stress, so the safety factor is measured against it.");
   if (!c.finer) {
-    out.push("Thin walls can do that. Two meshes this alike can't show whether the numbers have settled, and neither one is the more exact.");
-    if (c.normal.safetyFactor !== null && c.fine.safetyFactor !== null) out.push(factorsWords(c), ...crossesWords(c));
-    out.push(`Biggest bend: ${figure(c.normal.bend)} mm on Normal, ${figure(c.fine.bend)} mm on Fine.`, shownWords(shown));
-    return out;
+    seen("Thin walls can do that. Two meshes this alike can't show whether the numbers have settled, and neither one is the more exact.");
+    if (c.normal.safetyFactor !== null && c.fine.safetyFactor !== null) {
+      out.push(factorsWords(c));
+      seen(...crossesWords(c));
+    }
+    out.push(`Biggest bend: ${figure(c.normal.bend)} mm on Normal, ${figure(c.fine.bend)} mm on Fine.`);
+    last();
+    return lines;
   }
   if (c.stress === "settled") out.push("Normal's mesh is fine enough for this number.");
   else if (c.stress === "drops" && c.why.length > 0)
-    out.push(`On Normal it is ${[...(c.why.includes("corner") ? ["at a sharp inside corner"] : []), ...(c.why.includes("held") ? ["where the part is held"] : [])].join(", ")}. The stress this kind of model works out at such a spot has no top, so it depends on the mesh, and neither number is the one true one.`);
-  else if (c.stress === "drops") out.push("Normal's mesh was too coarse to catch it well. Fine's number is the nearer of the two, though it may not have settled either.");
+    seen(`On Normal the ${compared(c)} is ${[...(c.why.includes("corner") ? ["at a sharp inside corner"] : []), ...(c.why.includes("held") ? ["where the part is held"] : [])].join(", ")}. The stress this kind of model works out at such a spot has no top, so it depends on the mesh, and neither number is the one true one.`);
+  else if (c.stress === "drops") seen("Normal's mesh was too coarse to catch it well. Fine's number is the nearer of the two, though it may not have settled either.");
   else {
     if (c.why.includes("corner"))
-      out.push("It is at a sharp inside corner. Where a corner is perfectly sharp, the stress this kind of model works out has no top: every finer mesh reads it higher, so no mesh gives one true number at that spot.");
+      seen(`The ${compared(c)} is at a sharp inside corner. Where a corner is perfectly sharp, the stress this kind of model works out has no top: every finer mesh reads it higher, so no mesh gives one true number at that spot.`);
     if (c.why.includes("held"))
-      out.push("It is where the part is held. TestLab holds a face perfectly still, which no real hold quite does, and at the edge of such a face the stress this kind of model works out has no top: every finer mesh reads it higher.");
-    if (c.why.length === 0) out.push("TestLab found no sharp inside corner or held face there, so the mesh may simply not be fine enough yet. Fine's number is the nearer of the two, and may still be low.");
+      seen(`The ${compared(c)} is where the part is held. TestLab holds a face perfectly still, which no real hold quite does, and at the edge of such a face the stress this kind of model works out has no top: every finer mesh reads it higher.`);
+    if (c.why.length === 0) seen("TestLab found no sharp inside corner or held face there, so the mesh may simply not be fine enough yet. Fine's number is the nearer of the two, and may still be low.");
   }
   if (c.stress !== "settled") out.push(awayWords(c.away));
   if (c.normal.safetyFactor !== null && c.fine.safetyFactor !== null) {
@@ -229,8 +278,8 @@ export function meshCheckLines(c: MeshCheck, shown: MeshShown = "run"): string[]
       ? `The biggest bend settled: ${figure(c.normal.bend)} mm on Normal, ${figure(c.fine.bend)} mm on Fine (${b}).`
       : `The biggest bend didn't settle either: ${figure(c.normal.bend)} mm on Normal, ${figure(c.fine.bend)} mm on Fine (${c.bend === "climbs" ? "up" : "down"} ${b}).`,
   );
-  out.push(shownWords(shown));
-  return out;
+  last();
+  return lines;
 }
 
 const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
@@ -269,6 +318,7 @@ export const AWAY_OVERLAY = "testlab-meshcheck-away";
 export function awayOverlay(point: [number, number, number]): AnalysisOverlay {
   return {
     id: AWAY_OVERLAY,
+    ownKey: true,
     label: "Amber dot: away from sharp spots",
     detail: "The amber dot is the spot Check the mesh reads away from held faces and sharp inside corners.",
     marks: [],
@@ -289,12 +339,14 @@ export interface MeshCheckUi {
    * (absent after a Fine Run, or when the check was refused).
    */
   fine?: { shown: MeshShown; toggle(): void };
+  /** The mesh of the run you made, so the answer's sentence is true of it; absent reads as Normal. */
+  ran?: MeshSize;
   /** H4j: turns the view to the away line's spot (absent where the view can't). */
   showAway?(at: [number, number, number]): void;
 }
 
 /** The words beside Check the mesh before a check. */
-export const MESH_CHECK_ABOUT = "Runs this set-up on the Normal and Fine meshes and says whether the biggest stress settled. Fine usually has about eight times the points, so this takes a while.";
+export const MESH_CHECK_ABOUT = "Runs the test on two meshes, Normal and Fine (bigger and smaller pieces), and says how sure you can be of the safety factor. Fine usually has about eight times the points, so this takes a while.";
 
 /** The Check the mesh section under a stress result. */
 export function meshCheckSection(doc: Document, ui: MeshCheckUi): HTMLElement {
@@ -316,13 +368,20 @@ export function meshCheckSection(doc: Document, ui: MeshCheckUi): HTMLElement {
   } else {
     const settled = o.finer ? o.stress : "unknown";
     box.dataset.settles = settled;
+    const shown = ui.fine?.shown ?? "run";
+    const plain = meshPlainWords(o, ui.ran);
     const head = el("p", "testlab-meshcheck-verdict");
-    head.append(el("strong", undefined, meshVerdictWords(o)));
+    head.append(el("strong", undefined, plain));
     head.dataset.settles = settled;
+    head.dataset.sure = plain.startsWith("Sure") ? "yes" : o.finer ? "less" : "unknown";
+    const seen = meshSeenWords(o, shown);
+    const more = foldFor(doc, o, "Details", "testlab-meshcheck-details");
+    if (plain !== meshVerdictWords(o)) more.append(el("p", "testlab-meshcheck-moved", meshVerdictWords(o)));
     const list = el("ul", "testlab-meshcheck-lines");
     const away = o.finer && o.stress !== "settled" ? awayWords(o.away) : null;
     const spot = awaySpotAt(o);
-    for (const line of meshCheckLines(o, ui.fine?.shown ?? "run")) {
+    for (const line of meshCheckLines(o, shown)) {
+      if (seen.includes(line)) continue; // in sight above, said once
       const li = el("li", undefined, line);
       if (line === away && spot !== null && ui.showAway) {
         li.className = "testlab-meshcheck-away";
@@ -337,9 +396,10 @@ export function meshCheckSection(doc: Document, ui: MeshCheckUi): HTMLElement {
       }
       list.append(li);
     }
-    box.append(head, list);
+    more.append(list);
+    box.append(head, ...seen.map((w) => el("p", "testlab-meshcheck-why", w)), more);
   }
-  const go = el("button", undefined, o !== null && !("refused" in o) ? "Check again" : "Check the mesh");
+  const go = el("button", undefined, choiceName(o !== null && !("refused" in o) ? "Check again" : "Check the mesh", true));
   go.type = "button";
   go.dataset.testlab = "check-mesh";
   go.disabled = ui.busy || ui.stale;

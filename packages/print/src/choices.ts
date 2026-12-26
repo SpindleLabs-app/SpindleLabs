@@ -44,10 +44,10 @@ export const PRINT_DEFAULTS: PrintChoices = { layerHeight: 0.2, walls: 2, infill
 
 /** Each choice's options, as the dialog lists them. */
 export const QUALITY_OPTIONS: readonly { label: string; value: number }[] = [
-  { label: "Fine (0.12 mm layers)", value: 0.12 },
-  { label: "Detailed (0.16 mm layers)", value: 0.16 },
-  { label: "Standard (0.2 mm layers)", value: 0.2 },
-  { label: "Fast (0.28 mm layers)", value: 0.28 },
+  { label: "Fine (0.12 mm)", value: 0.12 },
+  { label: "Detailed (0.16 mm)", value: 0.16 },
+  { label: "Standard (0.2 mm)", value: 0.2 },
+  { label: "Fast (0.28 mm)", value: 0.28 },
 ];
 export const WALL_OPTIONS: readonly number[] = [1, 2, 3, 4, 5, 6];
 export const INFILL_OPTIONS: readonly number[] = [0, 10, 15, 20, 25, 40, 60, 100];
@@ -73,13 +73,12 @@ export interface FileChoices {
 export const FILE_DEFAULTS: FileChoices = { format: "p1s", plate: "textured", nozzle: "standard" };
 
 /**
- * The file kinds, as the dialog lists them. The plain file's start
- * routine primes a line across the P1S plate's front-left corner, which
- * the P1S keeps clear, so it is named as not for the P1S.
+ * The printer the file is for, as the page lists them. The plain file's start routine primes a line across the plate's
+ * front-left corner, which the P1S keeps clear, so it is only offered as another printer's.
  */
 export const FORMAT_OPTIONS: readonly { label: string; value: PrintFormat }[] = [
-  { label: "Bambu Lab P1S (.gcode.3mf)", value: "p1s" },
-  { label: "Plain G-code, not for the P1S (.gcode)", value: "gcode" },
+  { label: "Bambu Lab P1S", value: "p1s" },
+  { label: "Another printer (plain G-code)", value: "gcode" },
 ];
 export const PLATE_OPTIONS: readonly { label: string; value: BuildPlate }[] = [
   { label: "Textured PEI plate", value: "textured" },
@@ -157,8 +156,8 @@ export function rememberedSettingsOpen(storage: Pick<Storage, "getItem"> | null)
 /** The printer settings in one line, for the closed section: "Bambu Lab P1S · Textured PEI plate · 0.4 mm Standard · 0.2 mm layers · 2 walls · 15 % infill". */
 export function settingsLine(s: PresetSettings): string {
   const name = (options: readonly { label: string; value: unknown }[], v: unknown) => options.find((o) => o.value === v)?.label ?? String(v);
-  const file = s.format === "p1s" ? [name(FORMAT_OPTIONS, s.format).replace(/ \(.*\)$/, ""), name(PLATE_OPTIONS, s.plate), name(NOZZLE_OPTIONS, s.nozzle)] : ["Plain G-code"];
-  return [...file, name(QUALITY_OPTIONS, s.layerHeight).replace(/^.*\((.*)\)$/, "$1"), `${s.walls} ${s.walls === 1 ? "wall" : "walls"}`, `${s.infill} % infill`].join(" · ");
+  const file = s.format === "p1s" ? [name(FORMAT_OPTIONS, s.format), name(PLATE_OPTIONS, s.plate), name(NOZZLE_OPTIONS, s.nozzle)] : [name(FORMAT_OPTIONS, s.format)];
+  return [...file, `${name(QUALITY_OPTIONS, s.layerHeight).replace(/^.*\((.*)\)$/, "$1")} layers`, `${s.walls} ${s.walls === 1 ? "wall" : "walls"}`, `${s.infill} % infill`].join(" · ");
 }
 
 /**

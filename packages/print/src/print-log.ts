@@ -1,4 +1,4 @@
-// The print log (account features 5): a line for each print file saved from Slice for printing (the design's name
+// The print log (account features 5): a line for each print file saved from SliceLab (the design's name
 // then, the slicer's choices in words, the weight and time it worked out), and what the person later says about it:
 // printed well, failed (with what went wrong from a short list) or not said yet, and a note. Kept in this browser's
 // storage, so it works with no account and offline. With an account, `@fission/account` print-log.ts keeps the
@@ -178,7 +178,7 @@ export function printsFor(prints: readonly PrintEntry[], person: string | null):
   return { shown, others: prints.length - shown.length };
 }
 
-/** What a saved print file was, as Slice for printing knows it. */
+/** What a saved print file was, as SliceLab knows it. */
 export interface PrintMade {
   name: string;
   settings: string;

@@ -137,7 +137,7 @@ export function heatSetUpSection(doc: Document, s: HeatStudy, ui: HeatPanelUi): 
   if (m) {
     made.append(el("p", "testlab-page-words", `Lets heat through at ${m.conductivity.toLocaleString("en")} W/(m·K).`));
     for (const n of m.notes) made.append(el("p", "testlab-page-words", quotedInUnit(n, unit)));
-    const sources = el("details", "testlab-page-sources");
+    const sources = el("details", "fold testlab-page-sources");
     sources.append(el("summary", undefined, "Where this number comes from"), el("p", undefined, `Conductivity: ${quotedInUnit(m.source, unit)}`));
     made.append(sources);
   }
@@ -194,7 +194,7 @@ export function heatSetUpSection(doc: Document, s: HeatStudy, ui: HeatPanelUi): 
     // How warm is that? (H5c): beside everyday temperatures and the material's own, opening to where each comes from.
     const warm = warmthWords(g.temperature, unit, heatLimitsOf(s.material));
     if (warm !== null) {
-      const size = el("details", "testlab-warm");
+      const size = el("details", "fold testlab-warm");
       size.append(el("summary", undefined, `How warm is that? ${warm}`));
       for (const line of warmthSources(unit, heatLimitsOf(s.material))) size.append(el("p", undefined, line));
       heldBox.insertBefore(size, heldBox.querySelector("[data-testlab=remove-heat]"));
@@ -239,7 +239,7 @@ export function heatSetUpSection(doc: Document, s: HeatStudy, ui: HeatPanelUi): 
     const words = `${coolerWords(g, g.others ? (ui.othersCount ?? undefined) : undefined, unit)}. ${fluidWords(g.fluid, g.fluid === "own" ? g.coefficient : undefined, mayWarm(s, g))}.`;
     const groupBox = box("cooled", g, i, values, words);
     if (preset !== null || at !== null) {
-      const sources = el("details", "testlab-page-sources");
+      const sources = el("details", "fold testlab-page-sources");
       sources.append(el("summary", undefined, "Where these numbers come from"));
       if (preset !== null) sources.append(el("p", undefined, `${preset.name}: ${quotedInUnit(preset.source, unit)}`));
       if (at !== null) sources.append(el("p", undefined, `${at.name}: ${quotedInUnit(at.source, unit)}`));

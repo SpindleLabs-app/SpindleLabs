@@ -400,11 +400,17 @@ test("a design edit: the faces found again by name, one taken away said in words
   assert.equal(c.ctx.properties.querySelector(".testlab-page-state")!.textContent, "Up to date with the design.");
   // A change to the set-up after Run (here what it is made of) means Run checked another set-up.
   chooseMaterial(c, "pla");
-  assert.equal([...c.ctx.properties.querySelectorAll(".testlab-page-state")].at(-1)!.textContent, "Not run yet.");
+  assert.equal([...c.ctx.properties.querySelectorAll(".testlab-page-state")].at(-1)!.textContent, "Changed since the last run: run it again to see the new result.");
+  // Run and that line are at the panel's bottom edge until it has run again, once each, not a screen away from the box changed.
+  const again = () => c.ctx.properties.querySelector(".testlab-page > .testlab-run-again");
+  assert.deepEqual([...again()!.children].map((e) => e.className.split(" ")[0] || (e as HTMLElement).dataset.testlab), ["testlab-page-state", "testlab-page-run"]);
+  assert.equal(again()!.nextElementSibling, null);
+  assert.equal(c.ctx.properties.querySelectorAll("[data-testlab=run]").length, 1);
   c.click("[data-testlab=run]");
   await c.settle();
   await c.settle();
   assert.equal([...c.ctx.properties.querySelectorAll(".testlab-page-state")].at(-1)!.textContent, "Up to date with the design.");
+  assert.equal(again(), null, "run again: Run is back in its own part");
 
   // The edit renumbers the faces and takes the front away: the bottom is found at its new index.
   design.names["body:feature-1"] = ["bottom", "top", "left"];
@@ -846,7 +852,8 @@ test("Check the mesh (H4h): after a Normal Run only Fine is solved, on one lent 
   const box = last<HTMLElement>(c, ".testlab-meshcheck")!;
   assert.equal(box.dataset.settles, "climbs");
   // (13 − 10) / 10 = 30%.
-  assert.equal(box.querySelector(".testlab-meshcheck-verdict")!.textContent, "Not settled: the biggest stress rose 30% from Normal to Fine.");
+  assert.equal(box.querySelector(".testlab-meshcheck-verdict")!.textContent, "Less sure: a finer check gives a safety factor of 2.69, not 3.5."); // 35 / 13
+  assert.equal(box.querySelector(".testlab-meshcheck-details .testlab-meshcheck-moved")!.textContent, "Not settled: the biggest stress rose 30% from Normal to Fine.");
   assert.match(box.textContent!, /Normal: 10 MPa, 10 points about 0\.693 mm apart\. Fine: 13 MPa, 80 points about 0\.346 mm apart\./);
   // The result shown is still the Run's: 35 / 10.
   assert.equal(last(c, ".testlab-results-factor-value")!.textContent, "3.5");
@@ -986,7 +993,8 @@ test("Check the mesh (H4h): after a Coarse Run both Normal and Fine are solved; 
   for (let i = 0; i < 6; i++) await c.settle();
   assert.deepEqual(c.kernel.tests.map((t) => t.test.size), [1.38, 0.693, 0.346], "Coarse's Run, then Normal and Fine");
   assert.equal(last<HTMLElement>(c, ".testlab-meshcheck")!.dataset.settles, "settled", "the stand-in's 10 MPa on both");
-  assert.match(last(c, ".testlab-meshcheck-verdict")!.textContent!, /^Settled: the biggest stress changed by 0% from Normal to Fine, within 5%\.$/);
+  assert.equal(last(c, ".testlab-meshcheck-verdict")!.textContent, "Sure: the safety factor is 3.5 on both Normal and Fine.", "after a Coarse Run the card's own number is neither's: both meshes are named");
+  assert.match(last(c, ".testlab-meshcheck-details .testlab-meshcheck-moved")!.textContent!, /^Settled: the biggest stress changed by 0% from Normal to Fine, within 5%\.$/);
   choose("fine");
   c.click("[data-testlab=run]");
   for (let i = 0; i < 4; i++) await c.settle();
@@ -1488,6 +1496,26 @@ test("a feature added in Design after a Run marks the result out of date; a colo
   assert.match(designState(c)!, /^Out of date: the design changed/);
 });
 
+test("the body tested hidden, or used up in a Combine, after a Run: the result is out of date though the body can't be looked up (bug-reports #65, L7-3)", async () => {
+  const c = context(1);
+  design.names["body:feature-1"] = ["top", "bottom", "front", null];
+  c.ctx.project.workspaces.design = freshDesign();
+  const page = await setUp(c);
+  c.click("[data-testlab=run]");
+  for (let i = 0; i < 4; i++) await c.settle();
+  assert.equal(designState(c), "Up to date with the design.");
+  (c.ctx.project.workspaces.design as ReturnType<typeof freshDesign> & { hidden?: string[] }).hidden = ["body:feature-1"];
+  delete design.names["body:feature-1"]; // Design builds it no more: the look-up is refused
+  page.sleep!();
+  page.wake!();
+  for (let i = 0; i < 4; i++) await c.settle();
+  assert.equal(c.graph.isStale(studyNode("study-1")), true);
+  assert.match(designState(c)!, /^Out of date: the design changed/);
+  assert.equal(last<HTMLElement>(c, ".testlab-results")?.dataset.stale, "true");
+  assert.equal(c.ctx.viewport.element.querySelector(".testlab-scale"), null, "no colours, no key to them");
+  design.names["body:feature-1"] = ["top", "bottom", "front", null];
+});
+
 test("a design edit made while Run works leaves the answer out of date, never up to date (A4-2)", async () => {
   for (const how of ["added", "edited"] as const) {
     const c = context(1);
@@ -1744,5 +1772,5 @@ test("Pick faces then Done picking with nothing changed brings the result back; 
   c.click("[data-testlab=pick-held]");
   for (let i = 0; i < 4; i++) await c.settle();
   assert.equal(factor(), null);
-  assert.equal(last(c, ".testlab-page-state")!.textContent, "Not run yet.");
+  assert.equal(last(c, ".testlab-page-state")!.textContent, "Changed since the last run: run it again to see the new result.");
 });
