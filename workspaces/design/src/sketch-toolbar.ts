@@ -50,6 +50,19 @@ const DRAW_BUTTONS: readonly { kind: ToolKind; word: string; more?: string }[] =
 export const FIRST_ON_PHONE = ["sketch-tool-select", "sketch-tool-line", "sketch-tool-rectangle", "sketch-tool-circle", "sketch-tool-dimension", "sketch-delete"] as const;
 /** Phone width, as sketchbar.css has it. */
 const PHONE = "(max-width: 640px)";
+/** Each bar's `place`, kept as long as its first group is: the page's width listener holds it only weakly. */
+const places = new WeakMap<Element, () => void>();
+/** Calls `place` as `query` changes while `on` lives. Apart from any bar, so the page's listener keeps no closed view alive (closed-views.mjs). */
+function onWidth(query: MediaQueryList | undefined, on: Element, place: () => void): void {
+  places.set(on, place);
+  const held = new WeakRef(place);
+  const heard = () => {
+    const f = held.deref();
+    if (f) f();
+    else query?.removeEventListener("change", heard);
+  };
+  query?.addEventListener("change", heard);
+}
 
 /** The Draw button's tooltip. */
 export const DRAW_TITLE = "Draw: every shape you can draw, with its key";
@@ -369,7 +382,7 @@ export function sketchToolbar(slot: HTMLElement, on: SketchToolbarEvents): Sketc
   snapGroup.append(snap);
 
   slot.prepend(first.element, create, edit.element, rules.element);
-  phone?.addEventListener("change", place);
+  onWidth(phone, first.element, place);
   place();
   slot.append(snapGroup, finishGroup);
 
