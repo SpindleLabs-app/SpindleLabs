@@ -277,3 +277,52 @@ test("finish() stores the tab's last change as the newest project, first in the 
   assert.equal(widthOf(await store.open("p")), 45);
   assert.deepEqual((await store.list()).map((s) => s.id), ["p", "q"]);
 });
+
+test("an entry its own writer's save landed on in the very millisecond goes back over it: it may hold a later change (catches `<` made `<=`)", async () => {
+  const part = (width: number) => ({ ...emptyProject("Box"), workspaces: { design: { version: 1, width } } });
+  const store = projectStore(memoryKeyValue(), [], () => new Date(1000));
+  await store.save("p", part(40), new Date(1000), undefined, false, "tab-a");
+  // The page's 45, made from the state saved at 500 and journalled at 1000 as its save of 40 landed at 1000.
+  const items = new Map([[unsavedKey("p"), journalEntry(projectToJson(part(45)), new Date(1000), false, new Date(500), "tab-a")]]);
+  const journal = {
+    get length() {
+      return items.size;
+    },
+    key: (i: number) => [...items.keys()][i] ?? null,
+    getItem: (k: string) => items.get(k) ?? null,
+    setItem: (k: string, v: string) => void items.set(k, v),
+    removeItem: (k: string) => void items.delete(k),
+  };
+  await recoverUnsaved(store, journal, [], () => "copy");
+  assert.deepEqual((await store.list()).map((x) => x.id), ["p"], "no copy beside it");
+  assert.equal(((await store.open("p")).workspaces.design as { width: number }).width, 45);
+});
+
+test("a save leaves another page's entry as it is, even when neither has a name to tell them by (catches `journalVersion === null` made false)", async () => {
+  // An unnamed page's entry, a change made from the state saved at 500: this tab never saw it, so its own save at 2000
+  // must not make it say it was made from that save, or the next visit would put it over this tab's work.
+  const kv = projectStore(memoryKeyValue(), [], () => new Date(2000));
+  const part = (width: number) => ({ ...emptyProject("Box"), workspaces: { design: { version: 1, width } } });
+  await kv.save("p", part(40), new Date(1000));
+  const entry = journalEntry(projectToJson(part(55)), new Date(900), false, new Date(500));
+  const items = new Map([[unsavedKey("p"), entry]]);
+  const journal = {
+    get length() {
+      return items.size;
+    },
+    key: (i: number) => [...items.keys()][i] ?? null,
+    getItem: (k: string) => items.get(k) ?? null,
+    setItem: (k: string, v: string) => void items.set(k, v),
+    removeItem: (k: string) => void items.delete(k),
+  };
+  let fire: (() => void) | null = null;
+  const states: string[] = [];
+  let width = 40;
+  const saver = startAutosave(kv, "p", () => part(width), (s) => void states.push(s.state), { timers: { setTimeout: (fn: () => void, ms: number) => (ms < 5000 && (fire = fn), 1), clearTimeout: () => {} }, journal, stored: true, storedAt: new Date(1000), now: () => new Date(2000), writer: "" });
+  width = 60;
+  saver.changed();
+  fire!();
+  for (let i = 0; i < 6; i++) await new Promise<void>((r) => setImmediate(r));
+  assert.equal(states.at(-1), "saved");
+  assert.equal(items.get(unsavedKey("p")), entry);
+});

@@ -242,3 +242,29 @@ test("a fixed address is asked for its own file list; a yes to one version isn't
   assert.equal(inBrowserDownloadKey(IN_BROWSER_MODEL), `${IN_BROWSER_MODEL}@${IN_BROWSER_REVISION}`);
   assert.equal(inBrowserDownloadKey("Small"), "Small");
 });
+
+test("the default model's program is checked by the hash of the file at its fixed address", () => {
+  // The file at IN_BROWSER_PROGRAM, downloaded and hashed by hand (openssl dgst -sha256 -binary | base64), 26 Dec 2026.
+  assert.equal(IN_BROWSER_PROGRAM_HASH, "sha256-Q2Rira1AfgkU0jUP1FKlo9mD4AMdd8lAxD6jUcjNMAA=");
+});
+
+test("a model with no program of its own stays without one", () => {
+  const { model_lib: _, ...bare } = small;
+  assert.deepEqual(pinnedModels([bare]), [bare]);
+});
+
+test("a version whose name holds a slash is kept, as the runner reads the address", async () => {
+  // The runner (web-llm's cleanModelUrl) adds resolve/main/ only to an address with nothing after /resolve/.
+  const { fetch, calls } = fakeServer(() => ({ json: { records: [{ nbytes: 5 }] } }));
+  await inBrowserDownloadBytes({ ...small, model: "https://models.test/Small/resolve/refs/pr/1/" }, fetch);
+  await inBrowserDownloadBytes({ ...small, model: "https://models.test/Small/resolve/" }, fetch);
+  assert.deepEqual(calls.map((c) => c.url), ["https://models.test/Small/resolve/refs/pr/1/ndarray-cache.json", "https://models.test/Small/resolve/resolve/main/ndarray-cache.json"]);
+});
+
+test("loading another model leaves the default one's files alone", async () => {
+  const { webllm } = fakeWebLLM([small]);
+  const deleted: string[] = [];
+  const p = createProvider({ kind: "in-browser", model: small.model_id }, { gpu: gpu(2 ** 30), loadWebLLM: async () => ({ ...webllm, hasModelInCache: async () => true, deleteModelAllInfoInCache: async (m) => void deleted.push(m) }) });
+  await p.complete({ system: "S", messages: [{ role: "user", content: "hi" }] });
+  assert.deepEqual(deleted, []);
+});

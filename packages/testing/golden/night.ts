@@ -42,7 +42,7 @@ export interface GoldenNight {
   lines: string[];
   /** Each round's order, for the report. */
   orders: string[][];
-  /** With `steps`: round 1's STEP file of every shown body, a line each for golden_step.py. */
+  /** With `steps`: round 1's STEP file of every shown body (but one its expectation says has none, `noStep`), a line each for golden_step.py. */
   steps: GoldenStepLine[];
 }
 
@@ -93,6 +93,14 @@ export function shuffled<T>(items: readonly T[], next: () => number): T[] {
   return out;
 }
 
+/** What is wrong with a body's STEP file where its expectation says it has none (`noStep`): written after all, or refused in other words; null when as said, or when nothing is said (the oracle judges it then). */
+export function noStepProblem(want: GoldenExpect["bodies"][number], step: GoldenStep): string | null {
+  if (want.noStep === undefined) return null;
+  if (step.step !== null) return `${want.body} (${want.item}): its STEP file is written now: take noStep out of its expectation`;
+  const missing = want.noStep.says.filter((w) => !(step.step_refused ?? "").toLowerCase().includes(w.toLowerCase()));
+  return missing.length === 0 ? null : `${want.body} (${want.item}): its STEP file is refused without saying "${missing.join('", "')}": ${step.step_refused}`;
+}
+
 export async function goldenNight(kernel: KernelCalls, models: readonly GoldenExpect[], seed: bigint, rounds: number, options: { steps?: boolean } = {}): Promise<GoldenNight> {
   const random = seeded(seed);
   const first = new Map<string, Measured | null>();
@@ -118,6 +126,11 @@ export async function goldenNight(kernel: KernelCalls, models: readonly GoldenEx
         if (d !== null) fail(want.model, round, [`rebuilt differently in round ${round} than in round 1: ${d}`]);
       }
       if (steps === undefined) continue;
+      for (const s of steps) {
+        const b = want.bodies.find((x) => x.item === s.item);
+        const p = b ? noStepProblem(b, s) : null;
+        if (p !== null) fail(want.model, round, [p]);
+      }
       const earlier = firstSteps.get(want.model);
       if (!earlier) firstSteps.set(want.model, steps);
       else {
@@ -134,8 +147,9 @@ export async function goldenNight(kernel: KernelCalls, models: readonly GoldenEx
     return `${m.model}: ${ms.length} rebuilds, fastest ${Math.min(...ms).toFixed(1)} ms, slowest ${Math.max(...ms).toFixed(1)} ms, ${ok ? "OK" : "FAILED"}`;
   });
   const stepLines = models.flatMap((m) =>
-    (firstSteps.get(m.model) ?? []).map((s) => {
+    (firstSteps.get(m.model) ?? []).flatMap((s) => {
       const want = m.bodies.find((b) => b.item === s.item);
+      if (want?.noStep !== undefined) return []; // no file, as its expectation says (checked above): nothing for the oracle to read
       return { model: m.model, ...s, volume: want ? evaluate(want.volume.is) : null, area: want ? evaluate(want.area.is) : null, faces: want ? want.topology.faces : null };
     }),
   );

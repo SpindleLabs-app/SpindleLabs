@@ -41,6 +41,7 @@ export const MOST_DIRECTIONS = 24;
 type Vec3 = [number, number, number];
 const dot = (a: readonly number[], b: readonly number[]) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
 const cross = (a: readonly number[], b: readonly number[]): Vec3 => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
+const sub = (a: readonly number[], b: readonly number[]): Vec3 => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
 const norm = (a: readonly number[]) => Math.hypot(a[0], a[1], a[2]);
 const unit = (a: readonly number[]): Vec3 | null => {
   const l = norm(a);
@@ -184,6 +185,72 @@ export function meshSizeOf(choice: HeatMesh, mesh: Pick<DisplayMesh, "positions"
   return downTo3((1 - SINGLE_PRECISION) * (choice === "fine" ? FINE_SHARE * own : Math.min(own / FINE_SHARE, thinnest / KERNEL_THIN_LAYERS)));
 }
 
+/**
+ * A stress test's mesh is never coarser than the cube root of the part's volume over this, so a part much bulkier than
+ * its walls (an L-bracket, a hook) gets elements that see its arms. Half the box's thinnest side alone gave an L-bracket
+ * 60 mm tall and 30 wide with 5 mm legs a 15 mm mesh and a safety factor of 4.26 where a beam sum gives 3.54, the unsafe
+ * side; at 500 it reads 3.42. A plate is finer than this already, so its size does not change.
+ */
+export const MIN_CELLS = 500;
+
+/**
+ * Between about 0.9 and 1.4 times a thin wall's thickness the kernel's mesher has to refine its way to a sound mesh, and
+ * may pass the solver's cap doing it (U and T shapes with 2 to 3 mm walls, kernel 0.34.27: 76,000 points and 50 s, or a
+ * refusal, where the kernel's own size ran). So a size past THIN_BELOW of the usual wall is brought down to it, where
+ * the points stay few; past THIN_UP_TO even that asks for more than about 50,000 points, and the kernel's own is kept.
+ */
+export const THIN_BELOW = 0.85;
+export const THIN_UP_TO = 1.3;
+
+/** The surface (mm²) of a display mesh. */
+export function meshArea({ positions: p, indices }: Pick<DisplayMesh, "positions" | "indices">): number {
+  const at = (i: number): Vec3 => [p[3 * i] - p[0], p[3 * i + 1] - p[1], p[3 * i + 2] - p[2]];
+  let twice = 0;
+  for (let t = 0; t + 2 < indices.length; t += 3) {
+    const [a, b, c] = [at(indices[t]), at(indices[t + 1]), at(indices[t + 2])];
+    twice += Math.hypot(...cross(sub(b, a), sub(c, a)));
+  }
+  return twice / 2;
+}
+
+/** The volume (mm³) a closed display mesh holds, by the divergence theorem from its first point (so a part far from the origin loses no figures); exact for flat faces. */
+export function meshVolume({ positions: p, indices }: Pick<DisplayMesh, "positions" | "indices">): number {
+  const at = (i: number): Vec3 => [p[3 * i] - p[0], p[3 * i + 1] - p[1], p[3 * i + 2] - p[2]];
+  let six = 0;
+  for (let t = 0; t + 2 < indices.length; t += 3) six += dot(at(indices[t]), cross(at(indices[t + 1]), at(indices[t + 2])));
+  return Math.abs(six) / 6;
+}
+
+/**
+ * The mesh size (mm) a stress study asks for: Normal the smaller of the kernel's own size and the size MIN_CELLS cubes
+ * of the volume give (undefined, the kernel's own, where that is the smaller or the walls are too thin for it), Fine FINE_SHARE of that, Coarse its
+ * inverse, capped as meshSizeOf's. Heat keeps meshSizeOf: a temperature settles on far fewer points than a stress.
+ */
+export function stressMeshSizeOf(choice: HeatMesh, mesh: Pick<DisplayMesh, "positions" | "indices" | "triangle_faces">): number | undefined | { refused: string } {
+  const plain = meshSizeOf(choice, mesh);
+  if (typeof plain === "object") return plain;
+  const boxes = partBoxes(mesh);
+  const own = Math.min(...boxes.map((b) => kernelSizeOf(b) ?? Number.NaN));
+  const count = Math.cbrt(meshVolume(mesh) / MIN_CELLS);
+  if (!(count > 0) || !(count < own)) return plain; // also when either can't be measured: the kernel's own
+  // Twice the volume over the surface: the thickness of a wide wall, a little under it where the wall has ends.
+  const wall = (2 * meshVolume(mesh)) / meshArea(mesh);
+  if (count > THIN_UP_TO * wall) return plain;
+  const normal = downTo3(Math.min(count, THIN_BELOW * wall));
+  if (choice === "normal") return normal;
+  return downTo3(choice === "fine" ? FINE_SHARE * normal : Math.min(normal / FINE_SHARE, Math.min(...boxes.flat()) / KERNEL_THIN_LAYERS));
+}
+
+/**
+ * Whether an answer's mesh is coarser than its walls need and couldn't be made finer (stressMeshSizeOf's THIN_UP_TO):
+ * read from the answer's own surface and size, so a Fine run that is still too coarse says so too.
+ */
+export function wallsTooThin(a: { points: readonly number[]; triangles: readonly number[]; size: number }): boolean {
+  const surface = { positions: a.points as number[], indices: a.triangles as number[] };
+  const count = Math.cbrt(meshVolume(surface) / MIN_CELLS);
+  return a.size > count && count > (THIN_UP_TO * 2 * meshVolume(surface)) / meshArea(surface);
+}
+
 /** The panel's words for a mesh choice. */
 export function heatMeshWords(choice: HeatMesh): string {
   if (choice === "fine") return "Fine: half the usual size, about eight times the points. Slower, and the way to check an answer, most of all near where a held face meets a cooled one. A big or thin part may be too much for it.";
@@ -199,7 +266,7 @@ export function heatMeshWords(choice: HeatMesh): string {
 export function stressMeshWords(choice: HeatMesh): string {
   if (choice === "fine") return "Fine: half the usual size, about eight times the points. Slower; the stress at sharp inside corners and held edges reads higher the finer the mesh, so compare with Normal to see whether the biggest stress is one of those spots. A big or thin part may be too much for it.";
   if (choice === "coarse") return "Coarse: about twice the usual size. Quicker, for a first look; the numbers are rougher, and the stress usually reads lower than it is.";
-  return "Normal: the size TestLab picks to suit this part.";
+  return "Normal: sized to suit this part.";
 }
 
 /** Said after the kernel's own words when it refuses a Fine run (most often: too many points for this part). */

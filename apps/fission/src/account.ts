@@ -5,16 +5,17 @@
 // The service is contacted only when the person signs in, returns from
 // signing in, or uses their session; a visit with no account sends nothing.
 
-import { accountData, type AccountData, authClient, type AuthClient, checkConfig, type DataResult, FAILURE_WORDS, PENDING_EMAIL_KEY, type Plan, SESSION_KEY, type SmallStore } from "@fission/account";
+import { accountData, type AccountData, authClient, type AuthClient, checkConfig, type DataResult, FAILURE_WORDS, type FoundingOffer, PENDING_EMAIL_KEY, type Plan, SESSION_KEY, type SmallStore, type SyncReport } from "@fission/account";
 import { type AccountVersions, closeOnBackdrop, withIcon } from "@fission/ui";
 import { displayNameRow } from "./display-name.ts";
 import { hideNotice, showNotice } from "./app-notice.ts";
-import { type Designs, type DesignsHost, SIGNED_OUT_WORDS, startDesigns } from "./my-designs.ts";
+import { type Designs, type DesignsHost, reportWords, SIGNED_OUT_WORDS, startDesigns } from "./my-designs.ts";
 import { pageShareSwitch } from "./share-switch.ts";
 import { startLibrary } from "./library.ts";
 import { pageFriendsSwitch } from "./friends-switch.ts";
 import { type FriendsDialog, friendsDialog } from "./friends.ts";
 import { offersShown, pagePaymentsSwitch } from "./payments-switch.ts";
+import { FOUNDER_AFTER_PRO, FOUNDER_DELETE_WORDS, FOUNDER_WORDS, foundingWords, whyNotSold } from "./founding.ts";
 import { type ShareHost, startShares } from "./share.ts";
 import type { LiveHost } from "./live.ts";
 import { liveStarted, pageLiveSwitch } from "./live-switch.ts";
@@ -24,6 +25,7 @@ import { type PreviewGate, previewGate, PREVIEW_SIGN_IN_WORDS } from "./preview-
 import { wantsAdmin } from "./admin-numbers.ts";
 import { previews } from "@fission/core";
 import "./styles/account.css";
+import "./styles/founding.css";
 
 /** What signing in gives, shown beside the button. Each line must be true in the build that ships it. */
 export const SIGN_IN_GIVES = [
@@ -80,8 +82,8 @@ function browserStore(): SmallStore {
 
 /** What the shell can ask of the account code once it has started (main.ts). */
 export interface AccountHooks {
-  /** A project was just kept in this browser: send it to My designs a few seconds later. */
-  saved(): void;
+  /** A project was just kept in this browser: send it to My designs a few seconds later (a big design less often, unless the person `pressed` Save). */
+  saved(pressed?: boolean): void;
   /** File > My designs…: the list, or Sign in when signed out. */
   showDesigns(): void;
   /** File > Earlier versions…: the account's versions of kept project `localId`, or null when it has none to list. */
@@ -121,7 +123,18 @@ export async function startAccounts(service: { url: string; anonKey: string }, h
   const store = browserStore();
   const data = accountData(client, store);
   // Read by sessionLost above, which is only called from a request, and the first one is made after this line.
-  const designs: Designs | null = host ? startDesigns(client, host, store) : null;
+  const designs: Designs | null = host ? startDesigns(client, host, store, (r) => notKept(r)) : null;
+  /** Changes the account couldn't take are said at the foot of the page too, once until a round takes everything. */
+  let saidNotKept = false;
+  function notKept(r: SyncReport): void {
+    if (r.kind === "done" || r.kind === "off") {
+      saidNotKept = false;
+      hideNotice("not-kept");
+    }
+    if (r.kind !== "full" || saidNotKept) return;
+    saidNotKept = true;
+    showNotice("not-kept", reportWords(r), { label: "My designs", title: "Open the designs kept in your account", press: () => (hideNotice("not-kept"), void designs?.show()) }, { label: "OK", title: "Close this message", press: () => hideNotice("not-kept") });
+  }
   const settings = settingsHost ? startSettings(client, store, settingsHost) : null;
   // The print log kept in the account (account features 5): the log itself works without an account (src/print-log.ts).
   const printLog = startPrintLogSync(client, store, localStorageOrNull());
@@ -171,11 +184,11 @@ export async function startAccounts(service: { url: string; anonKey: string }, h
   if (wantsAdmin(location.href)) void import("./admin.ts").then((m) => m.startAdmin(client));
   // Back from Stripe's checkout page: take the marker out of the address, then say what happened.
   const paid = new URL(location.href).searchParams.get("checkout");
-  if (paid === "done" || paid === "cancelled") {
+  if (paid === "done" || paid === "founding" || paid === "cancelled") {
     const clean = new URL(location.href);
     clean.searchParams.delete("checkout");
     history.replaceState(history.state, "", clean.href);
-    if (client.state().kind === "signed-in") ui.open(paid === "done" ? PAID_WORDS : "Checkout was cancelled. Nothing was charged.", paid === "done");
+    if (client.state().kind === "signed-in") ui.open(paid === "cancelled" ? "Checkout was cancelled. Nothing was charged." : PAID_WORDS, paid === "cancelled" ? null : paid);
   }
   // A yes to emails ticked before signing in is recorded now; a no needs nothing (it is the default).
   let pendingYes = false;
@@ -238,7 +251,7 @@ export async function startAccounts(service: { url: string; anonKey: string }, h
     if (e.key === SESSION_KEY || e.key === null) void live.then((l) => (client.state().kind === "signed-in" ? l?.signedIn() : l?.signedOut()));
   });
   return {
-    saved: () => designs?.saved(),
+    saved: (pressed) => designs?.saved(pressed),
     showDesigns: () => {
       if (client.state().kind === "signed-in" && designs) void designs.show();
       else ui.open("Sign in to keep your designs in your account and open them on any device.");
@@ -526,6 +539,10 @@ function accountUi(client: AuthClient, data: AccountData, store: SmallStore, des
 
   /** Waiting for Stripe's confirmation after a checkout: the plan is read again a few times. */
   let waitForPro = 0;
+  /** Whether what was bought was the founding licence, which someone still on Pro sees beside it rather than instead. */
+  let waitForFounding = false;
+  /** Whether the person was last seen with the founding licence (deleting the account says it goes too). */
+  let founder = false;
   /** The plan: Pro with its badge and Manage, or for someone not paying the offers (test mode says so), or one line while they are kept to testers. */
   function planBox() {
     const box = el("section", "account-plan");
@@ -535,18 +552,45 @@ function accountUi(client: AuthClient, data: AccountData, store: SmallStore, des
       if (!box.isConnected) return;
       if (r.kind !== "ok") return box.replaceChildren(el("p", "account-small", `Your plan couldn't be checked. ${dataWords(r)}`));
       const p = r.value;
-      if (p.plan === "free" && waitForPro > 0) {
+      if ((waitForFounding ? p.plan !== "founding" && !founder : p.plan === "free") && waitForPro > 0) {
         waitForPro--;
         setTimeout(() => void data.plan().then(show), 2000);
       } else waitForPro = 0;
-      button.classList.toggle("account-is-pro", p.plan === "pro");
+      founder = p.plan === "founding";
+      button.classList.toggle("account-is-pro", p.plan === "pro" || p.plan === "founding");
       button.classList.toggle("account-is-supporter", p.plan === "supporter");
-      if (p.plan === "supporter") return box.replaceChildren(...supporterLines(p));
-      if (p.plan === "pro" || p.plan === "team") return box.replaceChildren(...paidLines(p));
-      box.replaceChildren(...(offers ? [supportOffer(), ...upgradeLines()] : [el("p", "account-small", FREE_PLAN_WORDS)]));
+      if (p.plan === "founding") return box.replaceChildren(badgeLine("Founding licence"), ...FOUNDER_WORDS.map((w) => el("p", "account-small", w)));
+      if (p.plan === "supporter") box.replaceChildren(...supporterLines(p));
+      else if (p.plan === "pro" || p.plan === "team") box.replaceChildren(...paidLines(p));
+      else box.replaceChildren(...(offers ? [supportOffer(), ...upgradeLines()] : [el("p", "account-small", FREE_PLAN_WORDS)]));
+      if (p.plan === "pro" || (offers && p.plan !== "team")) void data.foundingOffer().then((o) => o.kind === "ok" && box.isConnected && foundingPart(box, p, o.value));
     };
     void data.plan().then(show);
     return box;
+  }
+
+  /** Under the plan: the founding licence someone on Pro also has, or the offer to buy it. */
+  function foundingPart(box: HTMLElement, p: Plan, o: FoundingOffer) {
+    box.querySelector(".account-founding")?.remove();
+    founder = o.yours;
+    const part = el("div", "account-founding");
+    if (o.yours) part.append(el("p", "account-small", FOUNDER_AFTER_PRO));
+    const words = offers ? foundingWords(o, p.plan, p.cancels, PAYMENTS_TEST_MODE) : null;
+    if (words) {
+      part.append(badgeLine("Founding licence", "account-founding-head"), ...words.lines.map((w, i) => el("p", i === 0 ? undefined : "account-small", w)));
+      if (words.buy !== null) {
+        const go = el("button", "account-plan-action account-founding-go", words.buy);
+        go.type = "button";
+        go.addEventListener("click", async () => {
+          await toStripe(go, () => data.checkout("founding", location.origin + location.pathname), async () => {
+            const now = await data.foundingOffer();
+            return now.kind === "ok" ? whyNotSold(now.value) : null;
+          });
+        });
+        part.append(go);
+      }
+    }
+    if (part.childElementCount > 0) box.append(part);
   }
 
   function badgeLine(word: string, badge = "account-pro-badge") {
@@ -621,12 +665,13 @@ function accountUi(client: AuthClient, data: AccountData, store: SmallStore, des
   }
 
   /** Off to one of Stripe's pages, or a plain sentence when that can't happen. */
-  async function toStripe(b: HTMLButtonElement, page: () => Promise<DataResult<string>>) {
+  async function toStripe(b: HTMLButtonElement, page: () => Promise<DataResult<string>>, why: () => Promise<string | null> = async () => null) {
     b.disabled = true;
     const r = await page();
     if (r.kind === "ok") return location.assign(r.value);
     b.disabled = false;
-    say(r.kind === "failed" && r.reason === "rejected" ? "Payments aren't ready yet. Please try again later." : dataWords(r));
+    const refused = r.kind === "failed" && r.reason === "rejected";
+    say((refused && (await why())) || (refused ? "Payments aren't ready yet. Please try again later." : dataWords(r)));
   }
 
   function say(message: string) {
@@ -660,13 +705,14 @@ function accountUi(client: AuthClient, data: AccountData, store: SmallStore, des
     });
     const row = el("div", "account-yours");
     row.append(no, yes);
-    body.append(el("p", undefined, "This deletes your sign-in, your plan, your email choice, your settings kept in your account and every design kept in your account (My designs) from SpindleLabs' servers, straight away. If you have Pro or are a supporter, that is cancelled at Stripe first, so nothing more is charged. It can't be undone."), el("p", undefined, "Designs and settings on this device are not touched."), row);
+    body.append(el("p", undefined, "This deletes your sign-in, your plan, your email choice, your settings kept in your account and every design kept in your account (My designs) from SpindleLabs' servers, straight away. If you have Pro or are a supporter, that is cancelled at Stripe first, so nothing more is charged. It can't be undone."), ...(founder ? [el("p", undefined, FOUNDER_DELETE_WORDS)] : []), el("p", undefined, "Designs and settings on this device are not touched."), row);
     dialog.replaceChildren(header, body);
   }
 
-  function open(message = "", afterPayment = false) {
+  function open(message = "", bought: "done" | "founding" | null = null) {
     note = message;
-    if (afterPayment) waitForPro = 10;
+    if (bought !== null) waitForPro = 10;
+    waitForFounding = bought === "founding";
     fill();
     if (!dialog.open) dialog.showModal();
   }

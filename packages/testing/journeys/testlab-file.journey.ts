@@ -141,11 +141,15 @@ test("Export test file: the bar's run saved whole, checked by hand", async () =>
   assert.deepEqual(file.sent.loads, [{ faces: [end(1).index], force: [1000, 0, 0] }]);
   assert.ok(Math.abs(file.sent.youngsModulus - 199948) < 1 && Math.abs(file.sent.strength - 248.2) < 0.1, `${file.sent.youngsModulus} ${file.sent.strength}`);
   assert.equal(file.material.id, "steel-a36");
-  // The exact part as STEP text, and the kernel's whole answer: σ = F/A = 1000 / 100 = 10 MPa away from the clamp, a
-  // little more at its edges (testlab-run.journey.ts), so between 10 and 12 at most.
+  // The exact part as STEP text, and the kernel's whole answer: σ = F/A = 1000 / 100 = 10 MPa away from the clamp, more
+  // at its edges, where the stress has no top (testlab-run.journey.ts). Every surface point more than two bar widths from
+  // the clamp reads 10 to 1%.
   assert.match(file.part.step!, /^ISO-10303-21;/);
   assert.equal(file.part.stepRefused, null);
-  assert.ok(file.answer.maxVonMises >= 10 && file.answer.maxVonMises <= 12, `${file.answer.maxVonMises}`);
+  assert.ok(file.answer.maxVonMises >= 10 && file.answer.maxVonMises <= 15, `${file.answer.maxVonMises}`);
+  const clear = file.answer.vonMises.filter((_, i) => file.answer.points[3 * i] > 20);
+  assert.ok(clear.length > 100, `${clear.length} points clear of the clamp`);
+  for (const v of clear) assert.ok(Math.abs(v - 10) <= 0.1, `${v} MPa clear of the clamp`);
   assert.equal(file.answer.vonMises.length, file.answer.points.length / 3);
   // The summary is the card's Copy summary text, the verdict leading.
   assert.match(file.summary, new RegExp(`^TestLab result: ${made.summary} \\(safety factor `));
@@ -198,8 +202,9 @@ test("one thing broken at a time: the re-run fails exactly the checks that catch
   // The load sent 1,001 N, not the study's 1,000: the study no longer turns into it, the new answer differs, and the
   // kernel applied 1,000 of the 1,001 the file says.
   assert.deepEqual(await brokenBy((f) => (f.sent.loads[0].force = [1001, 0, 0])), ["same test sent", "same answer", "file's loads add up"]);
-  // The design's bar 101 long, not 100: a different exact part (its STEP and its sides' areas), so a different answer.
-  assert.deepEqual(await brokenBy((f) => (f.project.workspaces.design.timeline.features[0].intent.parameters.width = 101)), ["same exact part (STEP)", "same faces", "same answer"]);
+  // The design's bar 101 long, not 100: a different exact part (its STEP and its sides' areas), so a different answer, and
+  // a different mesh asked for (sized by the volume, 1% more).
+  assert.deepEqual(await brokenBy((f) => (f.project.workspaces.design.timeline.features[0].intent.parameters.width = 101)), ["same exact part (STEP)", "same faces", "same test sent", "same answer"]);
   // Another kernel's version: said, and nothing else.
   assert.deepEqual(await brokenBy((f) => (f.kernel.version = "0.0.1")), ["same kernel"]);
   // The material's stiffness in the file 1% under this build's (steel's two ways are equal, so it is the weaker way

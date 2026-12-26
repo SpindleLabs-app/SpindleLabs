@@ -11,7 +11,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import type { BodySpec, Motion, ShapeSpec, StressTest } from "@fission/core";
-import { answerProblem, FINE_SHARE, kernelSizeOf, meshSizeOf, partBoxes } from "@fission/simulate";
+import { answerProblem, faceFacts, FINE_SHARE, kernelSizeOf, partBoxes, stressMeshSizeOf } from "@fission/simulate";
 import { nodeKernel } from "../src/node-kernel.ts";
 
 const kernel = nodeKernel();
@@ -53,22 +53,26 @@ async function sizes(spec: BodySpec): Promise<{ kernel: number; heat: number; ap
   const body = await kernel.call("body_build", spec);
   try {
     const view = await kernel.call("body_view", body);
-    const r = await kernel.call("stress_test", body, testOf());
+    const own = await kernel.call("stress_test", body, testOf());
+    // Normal as the app sends it: a size of its own where the part's volume asks for finer than the kernel's.
+    const asked = stressMeshSizeOf("normal", view.mesh) as number | undefined;
+    const r = asked === undefined ? own : await kernel.call("stress_test", body, testOf(asked));
+    assert.ok(r.size <= own.size, `Normal ${r.size} is coarser than the kernel's own ${own.size}`);
     assert.equal(answerProblem(r, 35, testOf().loads), null);
     const heat = await kernel.call("heat_test", body, { conductivity: 0.182, held: [{ faces: [0], temperature: 50 }] });
     const app = Math.min(...partBoxes(view.mesh).map((b) => kernelSizeOf(b)!));
-    const fine = meshSizeOf("fine", view.mesh) as number;
+    const fine = stressMeshSizeOf("fine", view.mesh) as number;
     assert.equal(typeof fine, "number");
     assert.ok(fine <= FINE_SHARE * r.size, `Fine ${fine} is over half the kernel's own ${r.size}`);
     const f = await kernel.call("stress_test", body, testOf(fine));
     assert.equal(f.size, fine);
     assert.equal(answerProblem(f, 35, testOf().loads), null);
     assert.ok(f.nodes > r.nodes, `Fine has more points: ${f.nodes} against ${r.nodes}`);
-    const coarse = meshSizeOf("coarse", view.mesh) as number;
+    const coarse = stressMeshSizeOf("coarse", view.mesh) as number;
     const c = await kernel.call("stress_test", body, testOf(coarse));
     assert.equal(c.size, coarse);
     assert.equal(answerProblem(c, 35, testOf().loads), null);
-    return { kernel: r.size, heat: heat.size, app, points: { coarse: c.nodes, normal: r.nodes }, stress: { coarse: c.maxVonMises, normal: r.maxVonMises, fine: f.maxVonMises } };
+    return { kernel: own.size, heat: heat.size, app, points: { coarse: c.nodes, normal: r.nodes }, stress: { coarse: c.maxVonMises, normal: r.maxVonMises, fine: f.maxVonMises } };
   } finally {
     await kernel.call("body_free", body);
     assert.equal(await kernel.call("body_count"), before, "every body freed");
@@ -105,6 +109,61 @@ test("flat-faced parts upright and turned: the app's stress size is the kernel's
   assert.ok(rel((await sizes({ box: { width: 60, depth: 8, height: 8 } })).kernel, 4) <= 1e-12, "the bar's own size is 4 mm, worked by hand");
   assert.ok(rel((await sizes({ box: { width: 140, depth: 4, height: 4 } })).kernel, Math.sqrt(19632) / 60) <= 1e-12, "the 140 mm rod's: its diagonal over 60");
   assert.ok(rel((await sizes({ box: { width: 200, depth: 4, height: 4 } })).kernel, 4 / 1.5) <= 1e-12, "the 200 mm rod's: the thin-layer cap");
+});
+
+test("a bracket's and a hook's Normal factor is never above the beam sum worked by hand", async () => {
+  // Both flat-drawn parts in PLA, 35 MPa, the whole wall face held, the load spread on the arm's top, so each arm is a
+  // cantilever from the leg's inner face: M = F/L × l²/2 for the l of its L mm past the leg, σ = 6M/(b h²).
+  // Bracket: arm 60 long, 55 past the leg, 5 thick, 30 wide, 49.03 N: M = 1,236 N·mm, σ = 9.89 MPa, factor 3.54.
+  // Hook: arm 25 long past its 5 mm plate, 5 thick, 15 wide, 20 N: M = 20 × 12.5 = 250, σ = 4 MPa, factor 8.75.
+  // The corner only adds to the sum, so a factor above it is on the unsafe side (4.26 and 10.3 at the kernel's own size).
+  const cases: [string, ShapeSpec, number, number, number][] = [
+    ["bracket", prism([0, 0, 5, 0, 5, 55, 60, 55, 60, 60, 0, 60], 30), 60, 49.03, 3.54],
+    ["hook", prism([0, 0, 5, 0, 5, 20, 35, 20, 35, 35, 30, 35, 30, 25, 5, 25, 5, 60, 0, 60], 15), 25, 20, 8.75],
+  ];
+  for (const [name, spec, top, force, byHand] of cases) {
+    const body = await kernel.call("body_build", spec);
+    try {
+      const { mesh } = await kernel.call("body_view", body);
+      const faces = [...new Set(mesh.triangle_faces)];
+      const on = (axis: number, at: number, sign: number) => {
+        const hits = faces.filter((f) => faceFacts(mesh, f).normal[axis] * sign > 0.999 && mesh.triangle_faces.every((g, t) => g !== f || [0, 1, 2].every((k) => Math.abs(mesh.positions[3 * mesh.indices[3 * t + k] + axis] - at) < 1e-6)));
+        assert.equal(hits.length, 1, `${name}: one face at ${at}`);
+        return hits[0];
+      };
+      const size = stressMeshSizeOf("normal", mesh) as number;
+      const test: StressTest = { youngsModulus: 2160, poissonsRatio: 0.35, strength: 35, held: [on(0, 0, -1)], loads: [{ faces: [on(1, top, 1)], force: [0, -force, 0] }], size };
+      const r = await kernel.call("stress_test", body, test);
+      assert.equal(answerProblem(r, 35, test.loads), null);
+      assert.ok(r.safetyFactor! <= byHand, `${name}: factor ${r.safetyFactor} is above ${byHand} by hand`);
+      assert.ok(r.safetyFactor! >= 0.75 * byHand, `${name}: factor ${r.safetyFactor} is far under ${byHand} by hand`);
+    } finally {
+      await kernel.call("body_free", body);
+    }
+  }
+});
+
+test("a thin channel's Normal stays small enough to run, and its factor is not above the beam sum", async () => {
+  // Walls 2.6 thick, 43.9 tall, 33.9 wide, the floor's underside held, 10 N sideways on one wall's top: 41.3 past the
+  // floor, M = 413 N·mm, σ = 6 × 413 / (33.9 × 2.6²) = 10.81 MPa, factor 3.24. The volume rule alone (2.71 mm, about
+  // the wall itself) sent the mesher past 76,000 points and 50 s here, and past the solver's cap on a bigger T.
+  const body = await kernel.call("body_build", prism([0, 0, 30, 0, 30, 43.9, 27.4, 43.9, 27.4, 2.6, 2.6, 2.6, 2.6, 43.9, 0, 43.9], 33.9));
+  try {
+    const { mesh } = await kernel.call("body_view", body);
+    const faces = [...new Set(mesh.triangle_faces)].map((f) => ({ f, ...faceFacts(mesh, f) }));
+    const held = faces.filter((x) => x.normal[1] < -0.999);
+    const tops = faces.filter((x) => x.normal[1] > 0.999 && Math.abs(x.area - 2.6 * 33.9) < 1e-3);
+    assert.deepEqual([held.length, tops.length], [1, 2]);
+    const size = stressMeshSizeOf("normal", mesh) as number;
+    assert.ok(size < 2.6, `finer than the wall: ${size}`);
+    const test: StressTest = { youngsModulus: 2160, poissonsRatio: 0.35, strength: 35, held: [held[0].f], loads: [{ faces: [tops[0].f], force: [-10, 0, 0] }], size };
+    const r = await kernel.call("stress_test", body, test);
+    assert.equal(answerProblem(r, 35, test.loads), null);
+    assert.ok(r.nodes < 50_000, `${r.nodes} points`);
+    assert.ok(r.safetyFactor! <= 3.24 && r.safetyFactor! >= 0.75 * 3.24, `factor ${r.safetyFactor} against 3.24 by hand`);
+  } finally {
+    await kernel.call("body_free", body);
+  }
 });
 
 test("a curved part is refused by this kernel's stress test, so no curved size is claimed yet", async () => {

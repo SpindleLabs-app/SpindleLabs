@@ -147,6 +147,8 @@ const PICTURE_NAME = /^[A-Za-z0-9-]{1,60}\.png$/;
 const PNG_SIGNATURE = [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a];
 /** The widest and tallest picture taken, in pixels (a 3D view on the largest screens). */
 export const MAX_PICTURE_SIDE = 8192;
+/** The most a picture may unpack to, in bytes; the app's own (at most 1600 pixels wide, 8 bits a channel) are well under it. */
+export const MAX_PICTURE_UNPACKED = 64 * 1024 * 1024;
 /**
  * The chunks a picture may hold: the image's own and the colour and size notes browsers write. Never text chunks
  * (tEXt, zTXt, iTXt) or unknown ones, so nothing but the image rides along (security hunt 2026-12-11).
@@ -225,6 +227,7 @@ export async function pngOk(bytes: Uint8Array): Promise<boolean> {
   if (pos !== bytes.length || idat.length === 0 || (colour === 3 && !palette)) return false;
   const rowBytes = Math.ceil((width * PNG_COLOUR[colour].channels * depth) / 8);
   const expected = height * (1 + rowBytes);
+  if (expected > MAX_PICTURE_UNPACKED) return false; // refused on its stated size, before any unpacking
   // Inflate, counting, never keeping the image: stop as soon as it would be longer than the rows.
   try {
     const stream = new Blob(idat).stream().pipeThrough(new DecompressionStream("deflate"));
@@ -346,12 +349,13 @@ export function bugReport(deps: Deps) {
     if (raw === null) return reply(req, 413, { error: "too-big" });
     const r = readReport(raw);
     if ("status" in r) return reply(req, r.status, { error: r.error });
-    if (r.picture && !(await pngOk(r.picture.data))) return reply(req, 400, { error: "picture" });
     deps.log?.(addressHeaders(req.headers));
     const sender = hex(await crypto.subtle.digest("SHA-256", enc.encode(`${env.BUG_REPORT_SALT}|${senderAddress(req.headers)}`)));
     const ok = await allowed(sender, (r.design ? enc.encode(r.design.text).length : 0) + (r.picture?.bytes ?? 0));
     if (ok === undefined) return reply(req, 502, { error: "unavailable" });
     if (!ok) return reply(req, 429, { error: "slow-down" });
+    // The picture is unpacked only for a sender who may send, and one that isn't a picture counts as a report.
+    if (r.picture && !(await pngOk(r.picture.data))) return reply(req, 400, { error: "picture" });
     let designLine = "Design file: none";
     const day = new Date(deps.now()).toISOString().slice(0, 10);
     if (r.design) {

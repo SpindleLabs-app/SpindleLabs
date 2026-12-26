@@ -252,6 +252,7 @@ export const SECONDS = {
   "testlab-heat-limit.mjs": 12,
   "testlab-heat.mjs": 112,
   "testlab-join.mjs": 9,
+  "testlab-new.mjs": 12,
   "testlab-next-face.mjs": 9,
   "testlab-page.mjs": 114,
   "testlab-part-pick.mjs": 25,

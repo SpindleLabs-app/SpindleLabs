@@ -98,9 +98,9 @@ test("the waiting moves: one list of landed steps, each move its own op, drawn a
   // Golden models and session moves read the same list (landed.ts), so a step turns both on at once.
   assert.equal(GOLDEN_LANDED, LANDED);
   // 35e2 landed (Move), then 35 and 36 (Combine, faces on faces: 35f1f, 11-06): the model and Design answer their moves.
-  // A step landing turns its moves on here too.
-  assert.deepEqual([...LANDED], ["35e2", "35", "36"], "a step landed: its waiting moves now need the model (see WAITING_MOVES)");
-  assert.deepEqual(WAITING_MOVES.map((m) => [m.op, m.from]), [["add-move", "35e2"], ["set-move", "35e2"], ["add-duplicate", "35e2"], ["add-combine", "35"], ["set-combine", "35"], ["add-extrude-into", "39"], ["set-extrude-operation", "39"]]);
+  // A step landing turns its moves on here too. 37, 38, 39 and 41b turned on golden models only: Extrude's moves wait for 39b.
+  assert.deepEqual([...LANDED], ["35e2", "35", "36", "37", "38", "39", "41b"], "a step landed: its waiting moves now need the model (see WAITING_MOVES)");
+  assert.deepEqual(WAITING_MOVES.map((m) => [m.op, m.from]), [["add-move", "35e2"], ["set-move", "35e2"], ["add-duplicate", "35e2"], ["add-combine", "35"], ["set-combine", "35"], ["add-extrude-into", "39b"], ["set-extrude-operation", "39b"]]);
   const r = seeded(5n);
   for (const m of WAITING_MOVES) {
     assert.ok(m.weight > 0 && m.does.length > 20 && m.model.length > 20, m.op);
@@ -144,7 +144,7 @@ test("a landed step's moves are drawn as often as their weights say, and only th
   assert.equal(c35["add-extrude-into"], undefined);
   assert.equal(c35["set-extrude-operation"], undefined);
   assert.equal(c35["add-move"], undefined);
-  const both = count(new Set(["35", "39"]));
+  const both = count(new Set(["35", "39b"]));
   for (const m of WAITING_MOVES) assert.equal(both[m.op] > 0, m.from !== "35e2", m.op);
 });
 
@@ -159,8 +159,8 @@ test("a landed move the model doesn't know yet stops the session with words nami
       (e: Error) => e instanceof WaitingMoveError && e.message.includes(`${m.op} waits for step ${m.from}`) && e.message.includes("timeline-model.ts"),
     );
   }
-  // A whole seeded session with 39 landed meets one.
-  const steps = randomSession(1n, 400, new Set(["39"]));
+  // A whole seeded session with 39b landed meets one.
+  const steps = randomSession(1n, 400, new Set(["39b"]));
   assert.ok(steps.some((s) => s.op === "add-extrude-into" || s.op === "set-extrude-operation"));
   await assert.rejects(runSession(modelSubject(), steps), WaitingMoveError);
 });

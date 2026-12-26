@@ -195,18 +195,20 @@ class PreviewPassword(unittest.TestCase):
         self.assertEqual(self.enter(PASSWORD, BO), "in")
         self.assertEqual(self.owner(f"select count(*) from preview_password_tries where user_id = '{BO}';"), "0")
 
-    def test_thirty_people_guessing_wrong_an_hour_closes_it_for_new_people_but_those_already_in(self):
+    def test_three_hundred_people_guessing_wrong_an_hour_closes_it_for_new_people_but_those_already_in(self):
         # Since the security hunt of 2026-12-11 the everyone-limit counts people, not tries (six guessers used to lock
         # everyone out); test_security_1211.py has the edges and deleting accounts.
         self.set_pw(PASSWORD)
+        # 270 other people already guessed wrong this hour: the 30 here reach the everyone-limit of 300.
+        self.owner("insert into preview_password_tries (who) select encode(sha256(g::text::bytea), 'hex') from generate_series(1, 270) g;")
         people = [f"5{i:07d}-5555-4555-8555-555555555555" for i in range(30)]
         for n, uid in enumerate(people):
             self.owner(f"insert into auth.users (id, email) values ('{uid}', 'p{n}@example.com');")
         for uid in people[:29]:
             self.assertEqual(self.enter("wrong-guess", uid), "wrong")
-        # 29 people (0.97x): Ada still gets in.
+        # 299 people: Ada still gets in.
         self.assertEqual(self.enter(PASSWORD, ADA), "in")
-        self.assertEqual(self.enter("wrong-guess-x", people[-1]), "wrong")  # the 30th person
+        self.assertEqual(self.enter("wrong-guess-x", people[-1]), "wrong")  # the 300th person
         self.assertEqual(self.enter(PASSWORD, BO), "busy")
         self.assertEqual(self.sharing_on(BO), "f")
         self.assertEqual(self.enter(PASSWORD, ADA), "already")

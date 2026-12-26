@@ -6,7 +6,7 @@ import assert from "node:assert/strict";
 import { createHmac } from "node:crypto";
 import { repoFile } from "./repo-file.ts";
 
-const { billing, planOf, pricesOf, returnAddress, signatureOk, SIGNATURE_TOLERANCE_S, stripeSignature } = (await import(repoFile("supabase/functions/billing/index.ts").href)) as typeof import("../../../supabase/functions/billing/index.ts");
+const { billing, MAX_EVENT_BYTES, planOf, pricesOf, returnAddress, signatureOk, SIGNATURE_TOLERANCE_S, stripeSignature } = (await import(repoFile("supabase/functions/billing/index.ts").href)) as typeof import("../../../supabase/functions/billing/index.ts");
 
 const ADA = "11111111-1111-4111-8111-111111111111";
 const WHSEC = "whsec_test_secret";
@@ -39,6 +39,10 @@ function world(envOver: Record<string, string | undefined> = {}) {
     storageDown: false,
     storageCalls: [] as string[][],
     logs: [] as string[],
+    /** Customers whose paid plan is long past its renewal date (lapsed_customers; the dates are checked on PostgreSQL). */
+    lapsed: [] as string[],
+    /** Runs before a plan is written, so a test can hold one write back. */
+    beforeWrite: null as null | (() => Promise<void>),
   };
   let n = 0;
   const json = (status: number, body: unknown) => new Response(body === undefined ? null : JSON.stringify(body), { status });
@@ -108,13 +112,17 @@ function world(envOver: Record<string, string | undefined> = {}) {
     }
     if (fn === "forget_billing") {
       s.billing.delete(a.p_user);
+      if (s.plans.has(a.p_user) && s.plans.get(a.p_user)!.plan !== "team") s.plans.set(a.p_user, { plan: "free", renews_at: null, cancels: false });
       return json(204, undefined);
     }
+    if (fn === "lapsed_customers") return json(200, s.lapsed.splice(0, a.p_limit));
     if (fn === "set_paid_plan_from_stripe") {
+      await s.beforeWrite?.();
       // The database refuses any plan but these two (supabase/test checks it on PostgreSQL).
       if (a.p_plan !== "pro" && a.p_plan !== "supporter") return json(400, { message: "plan must be pro or supporter" });
       const who = [...s.billing.entries()].find(([, b]) => b.customer === a.p_customer)?.[0];
       if (!who) return json(200, false);
+      Object.assign(s.billing.get(who)!, { sub: a.p_subscription ?? undefined, status: a.p_status });
       const paid = ["active", "trialing", "past_due"].includes(a.p_status);
       s.plans.set(who, { plan: paid ? a.p_plan : "free", renews_at: paid ? a.p_renews_at : null, cancels: paid && a.p_cancels });
       return json(200, true);
@@ -569,4 +577,92 @@ test("an account with no library files asks Storage nothing", async () => {
   const w = world();
   assert.equal((await w.call("delete-account")).status, 200);
   assert.equal(w.s.storageCalls.length, 0);
+});
+
+// Order of events (22 December 2026)
+
+const about = (sub: { id: string }) => ({ type: "customer.subscription.updated", livemode: false, data: { object: { id: sub.id } } });
+/** Ada, linked to a customer with one active subscription. */
+function ada() {
+  const w = world();
+  w.s.billing.set(ADA, { customer: "cus_a" });
+  return { ...w, sub: w.paid("cus_a") };
+}
+
+test("two events at the same moment: whichever writes last, the plan ends as Stripe has it", async () => {
+  const { s, webhook, sub } = ada();
+  // The first event reads "active" and is held just before writing it.
+  let release!: () => void;
+  let held!: () => void;
+  const reached = new Promise<void>((r) => (held = r));
+  s.beforeWrite = () => {
+    s.beforeWrite = null;
+    held();
+    return new Promise<void>((r) => (release = r));
+  };
+  const first = webhook(about(sub));
+  await reached;
+  // Meanwhile it is cancelled, and that event is handled whole.
+  sub.status = "canceled";
+  assert.equal((await webhook(about(sub))).status, 200);
+  assert.equal(s.plans.get(ADA)!.plan, "free");
+  release();
+  assert.equal((await first).status, 200);
+  assert.equal(s.plans.get(ADA)!.plan, "free", "the late write of an old answer was put right");
+});
+
+test("a subscription that never stops changing asks Stripe to send the event again", async () => {
+  const { s, webhook, sub } = ada();
+  s.beforeWrite = async () => void (sub.current_period_end += 1);
+  assert.equal((await webhook(about(sub))).status, 500);
+});
+
+test("plans long past their renewal are looked up again: Stripe decides, and a failure there changes no answer", async () => {
+  const { s, webhook, paid } = ada();
+  const CY = "33333333-3333-4333-8333-333333333333", DAN = "44444444-4444-4444-8444-444444444444", EVE = "55555555-5555-4555-8555-555555555555";
+  for (const [who, cus] of [[CY, "cus_c"], [DAN, "cus_d"], [EVE, "cus_e"]] as const) {
+    s.billing.set(who, { customer: cus });
+    s.plans.set(who, { plan: "pro", renews_at: "2026-01-01T00:00:00Z", cancels: false });
+  }
+  const ended = paid("cus_c", "canceled");
+  paid("cus_d"); // still paying: its renewal's event never came
+  s.lapsed = ["cus_c", "cus_d", "cus_e"]; // cus_e has no subscription at all
+  assert.equal((await webhook(about([...s.subs.values()][0]!))).status, 200);
+  assert.equal(s.plans.get(CY)!.plan, "free");
+  assert.deepEqual(s.billing.get(CY), { customer: "cus_c", sub: ended.id, status: "canceled" });
+  assert.deepEqual(s.plans.get(DAN), { plan: "pro", renews_at: new Date(1_802_563_200_000).toISOString(), cancels: false });
+  assert.equal(s.plans.get(EVE)!.plan, "free");
+  assert.equal(s.plans.get(ADA)!.plan, "pro");
+});
+
+test("an account whose deletion fails at its last step is left free, not on a plan nobody pays for", async () => {
+  const { s, call } = ada();
+  s.plans.set(ADA, { plan: "pro", renews_at: "2027-03-17T00:00:00Z", cancels: false });
+  s.customers.set("cus_a", { email: "ada@example.com", user: ADA });
+  s.files.set(ADA, ["a.spindle"]);
+  s.storageDown = true;
+  assert.equal((await call("delete-account")).status, 502);
+  assert.equal(s.users.has(ADA), true);
+  assert.equal(s.plans.get(ADA)!.plan, "free");
+});
+
+test("a webhook with no signature is refused unread, and a longer body than any event is not read to its end", async () => {
+  const { handle } = world();
+  const piece = new Uint8Array(64 * 1024);
+  const send = async (headers: Record<string, string>) => {
+    let given = 0;
+    const body = new ReadableStream<Uint8Array>({
+      pull(c) {
+        given += piece.length;
+        if (given > 8 * MAX_EVENT_BYTES) c.close();
+        else c.enqueue(piece);
+      },
+    }, { highWaterMark: 0 });
+    const res = await handle(new Request("https://db.test/functions/v1/billing/webhook", { method: "POST", headers, body, duplex: "half" } as RequestInit));
+    return [res.status, given] as const;
+  };
+  assert.deepEqual(await send({}), [400, 0]);
+  const [status, given] = await send({ "stripe-signature": "t=1,v1=ab" });
+  assert.equal(status, 413);
+  assert.ok(given <= MAX_EVENT_BYTES + 2 * piece.length, `${given} bytes read`);
 });

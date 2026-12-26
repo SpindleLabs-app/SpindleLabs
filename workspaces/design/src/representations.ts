@@ -177,6 +177,14 @@ export async function lendBody<T>(kernel: KernelCalls, project: Project, body: B
     if (b < 0 || built === undefined) throw new Error("the design doesn't build it now");
     const view = scene.bodies[b].view;
     const faces = Array.from({ length: view.faces }, (_, i) => shownReference(scene, b, "face", i) as FaceReference | null);
+    // A face whose name finds a face elsewhere (a later copy of a pattern carries the first copy's names) can't be held: the
+    // hold would land there (bug-reports #79, M6-1).
+    faces.forEach((f, i) => {
+      if (f === null) return;
+      const at = findInScene(f, scene);
+      const hit = at.status === "found" ? sceneHit(scene, "face", at.index) : null;
+      if (hit !== null && (hit.body !== b || hit.index !== i)) faces[i] = null;
+    });
     const labels = faces.map((f, i) => (f === null ? `Face ${i + 1} (no name of its own)` : referenceLabel(f)));
     const found = refs.map((ref): FaceFound => {
       const f = findInScene(ref, scene);
@@ -184,6 +192,9 @@ export async function lendBody<T>(kernel: KernelCalls, project: Project, body: B
       if (f.status === "gone") return { status: "gone", why: "the last edit took it off the body" };
       const hit = sceneHit(scene, "face", f.index);
       if (hit === null || hit.body !== b) return { status: "gone", why: "it is on another body now" };
+      // A hold or load on it would be tested on another area than was picked, so it is said, never followed (bug-reports #79, M6-7).
+      if (f.resized === "split") return { status: "gone", why: "the last edit cut it into pieces" };
+      if (f.resized === "whole") return { status: "gone", why: "it is part of a bigger face, or a different size, after the last edit" };
       return { status: "found", face: hit.index };
     });
     const m = view.mesh;

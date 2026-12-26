@@ -73,8 +73,8 @@ function stressAnswer(t: StressTest): StressTestResult {
     applied,
     reaction: [-applied[0], -applied[1], -applied[2]],
     size: 0.5,
-    // Normal leaves the size to the kernel; Fine asks for one, and gets more than twice the points (mesh-check.ts, FINER).
-    nodes: t.size === undefined ? 10 : 80,
+    // The stand-in part's Normal asks for 0.693 mm; Fine for half, and gets more than twice the points (mesh-check.ts, FINER).
+    nodes: t.size !== undefined && t.size < 0.5 ? 80 : 10,
     elements: 1,
     worstQuality: 0.8,
     method: "direct",

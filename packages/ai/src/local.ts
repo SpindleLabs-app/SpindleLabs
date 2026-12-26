@@ -125,9 +125,9 @@ const mib = (bytes: number) => `${Math.round(bytes / 2 ** 20)} MiB`;
 
 /** The download size of a WebLLM model in bytes: the sum over its weight files, from the model's ndarray-cache.json. */
 export async function inBrowserDownloadBytes(model: WebLLMModel, fetch: Fetch): Promise<number> {
-  // As the runner reads the address: one with no version means the newest.
+  // As the runner reads the address (its cleanModelUrl): one with no version after /resolve/ means the newest.
   const files = model.model.replace(/\/+$/, "");
-  const reply = await requestJson({ fetch, url: `${/\/resolve\/[^/]+$/.test(files) ? files : `${files}/resolve/main`}/ndarray-cache.json`, timeoutMs: CHECK_TIMEOUT_MS * 5, who: "the model's download site" });
+  const reply = await requestJson({ fetch, url: `${/\/resolve\/./.test(files) ? files : `${files}/resolve/main`}/ndarray-cache.json`, timeoutMs: CHECK_TIMEOUT_MS * 5, who: "the model's download site" });
   const records = (reply as { records?: { nbytes?: unknown }[] }).records;
   if (!Array.isArray(records) || records.length === 0) throw new Error("the model's file list is empty");
   let total = 0;

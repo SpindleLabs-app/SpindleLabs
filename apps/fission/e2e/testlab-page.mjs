@@ -18,7 +18,7 @@
 // - Each face the card names is a button: pressed, the view glides square onto that face (the top from above, the front
 //   from the front, against the box worked by hand), framed round it and lit for a moment; a press on the view stops a
 //   glide; at 375 px a tap puts the sheet away first.
-// - Mesh (H4g): Normal says about 10 mm apart (the box's own size by hand), Fine 4.99 mm with more points, Coarse 13.3 mm
+// - Mesh (H4g): Normal says about 3.63 mm apart (the box's volume by hand), Fine 1.81 mm with more points, Coarse 7.26 mm
 //   with fewer, at 1280 and 375 px.
 // - Check the mesh (H4h): after a Normal Run, Fine solved too and the biggest stresses compared, Settled or Not settled
 //   with both runs' numbers, no suggested change of shape, the result unchanged, at 1280 and 375 px. H4j: Show Fine's
@@ -338,7 +338,11 @@ async function exported(page, tap, width) {
   assert.equal(file.sent.loads.length, 1);
   assert.ok(Math.abs(Math.hypot(...file.sent.loads[0].force) - 49.03325) < 1e-9, JSON.stringify(file.sent.loads));
   assert.ok(Math.abs(file.sent.loads[0].force[2] + 49.03325) < 1e-9, "straight down");
-  assert.equal(file.answer.maxVonMises, Math.max(...file.answer.vonMises));
+  // The biggest stress anywhere in the part: the surface's own highest when it was read on the surface, more when inside.
+  const { points, vonMises, maxVonMises, maxVonMisesAt } = file.answer;
+  const onSurface = vonMises.some((_, i) => [0, 1, 2].every((k) => points[3 * i + k] === maxVonMisesAt[k]));
+  if (onSurface) assert.equal(maxVonMises, Math.max(...vonMises));
+  else assert.ok(maxVonMises > Math.max(...vonMises), `${maxVonMises} inside, ${Math.max(...vonMises)} on the surface`);
   assert.match(file.summary, /^TestLab result: Holds \(safety factor [\d.,]+\)\nPart: Body 1\nMade of: PLA, printed\n/);
   assert.deepEqual(Object.keys(file.project.workspaces).sort(), ["design", "simulate"]);
   assert.equal(await page.locator(".testlab-results-copied").textContent(), "Test file saved.");
@@ -541,9 +545,9 @@ try {
     await context.close();
   });
 
-  // Mesh (H4g): the 40 × 30 × 20 box's own size by hand is min(max(20/2, √2900/60 = 0.90), 20/1.5 = 13.3) = 10 mm, so
-  // Normal's answer says about 10 mm apart; Fine sends half, 10 × (1 − 1e-6) / 2 rounded down to 4.99 mm, with more
-  // points; Coarse twice, capped at 13.3. Each answer must still hold (factor near 100) and the page fit the window.
+  // Mesh (H4g): the 40 × 30 × 20 box by hand holds 24,000 mm³, and a 500th of that is a cube of ∛48 = 3.634 mm, finer
+  // than the kernel's own half of 20: Normal's answer says about 3.63 mm apart; Fine sends half, 1.815 rounded down to
+  // 1.81 mm, with more points; Coarse twice, 7.26. Each answer must still hold (factor near 100) and the page fit the window.
   for (const width of [1280, 375]) {
     await check(`${width} px: Mesh Fine and Coarse send the box's own size halved and doubled, said under How it was worked out (H4g)`, async () => {
       const { context, page, tap } = await newPage("?testlab&test-hooks", width);
@@ -560,20 +564,20 @@ try {
         return how();
       };
       const normal = await runIt();
-      assert.match(normal, /^A mesh of [\d,]+ tetrahedra \(ten points each\) with [\d,]+ points, about 10 mm apart/);
+      assert.match(normal, /^A mesh of [\d,]+ tetrahedra \(ten points each\) with [\d,]+ points, about 3\.63 mm apart/);
       if (width === 375) await openPanel(page, "properties", tap);
       await page.selectOption("select[name=mesh]", "fine");
       assert.match(await page.locator(".testlab-page-mesh .testlab-page-words").textContent(), /^Fine: half the usual size/);
       assert.equal(await page.locator(".testlab-results").count(), 0, "the result was for another mesh");
       if (shots) await page.locator(".testlab-page-mesh").screenshot({ path: `${shots}/testlab-mesh-fine-${width}.png` });
       const fine = await runIt();
-      assert.match(fine, /^A fine mesh of [\d,]+ tetrahedra \(ten points each\) with [\d,]+ points, about 4\.99 mm apart/);
+      assert.match(fine, /^A fine mesh of [\d,]+ tetrahedra \(ten points each\) with [\d,]+ points, about 1\.81 mm apart/);
       assert.ok(points(fine) > points(normal), `Fine ${points(fine)} points against Normal's ${points(normal)}`);
       if (shots) await page.screenshot({ path: `${shots}/testlab-mesh-fine-page-${width}.png` });
       if (width === 375) await openPanel(page, "properties", tap);
       await page.selectOption("select[name=mesh]", "coarse");
       const coarse = await runIt();
-      assert.match(coarse, /^A coarse mesh of [\d,]+ tetrahedra \(ten points each\) with [\d,]+ points, about 13\.3 mm apart/);
+      assert.match(coarse, /^A coarse mesh of [\d,]+ tetrahedra \(ten points each\) with [\d,]+ points, about 7\.26 mm apart/);
       assert.ok(points(coarse) < points(normal), `Coarse ${points(coarse)} points against Normal's ${points(normal)}`);
       const wide = await page.evaluate(() => document.documentElement.scrollWidth);
       assert.ok(wide <= width, `the page is ${wide} px wide`);
@@ -581,7 +585,7 @@ try {
     });
   }
 
-  // Check the mesh (H4h): after a Normal Run the box's set-up is solved on Fine too (4.99 mm, as the Mesh choice's) and
+  // Check the mesh (H4h): after a Normal Run the box's set-up is solved on Fine too (1.81 mm, as the Mesh choice's) and
   // the two biggest stresses (or pulls, when a pull sets the safety factor) compared: the panel says Settled or Not settled with both runs' numbers, the result above
   // unchanged, the study's own Mesh still Normal; no word of it suggests a change of shape (Ben's patent rule).
   for (const width of [1280, 375]) {
@@ -603,9 +607,9 @@ try {
       const verdict = await page.locator(".testlab-meshcheck-verdict").textContent();
       assert.match(verdict, /^(Settled: the biggest (stress|pull) changed by [\d.]+% from Normal to Fine, within 5%\.|Not settled: the biggest (stress|pull) (rose|fell) [\d.]+% from Normal to Fine\.)$/);
       const lines = await page.locator(".testlab-meshcheck-lines li").allTextContents();
-      assert.match(lines[0], /^Normal: [\d.,]+ MPa, [\d,]+ points about 10 mm apart\. Fine: [\d.,]+ MPa, [\d,]+ points about 4\.99 mm apart\.$/);
-      // H4i: when it didn't settle, the stress away from held faces and sharp inside corners, at 2 × Normal's 10 mm.
-      if (verdict.startsWith("Not settled")) assert.ok(lines.some((l) => /^(More than 20 mm from any held face or sharp inside corner, the stress (settled|didn't settle either): the biggest there is [\d.,]+ MPa on Fine, and |No point of the surface is more than 20 mm from any held face or sharp inside corner on both meshes)/.test(l)), lines.join("\n"));
+      assert.match(lines[0], /^Normal: [\d.,]+ MPa, [\d,]+ points about 3\.63 mm apart\. Fine: [\d.,]+ MPa, [\d,]+ points about 1\.81 mm apart\.$/);
+      // H4i: when it didn't settle, the stress away from held faces and sharp inside corners, at 2 × Normal's 3.63 mm.
+      if (verdict.startsWith("Not settled")) assert.ok(lines.some((l) => /^(More than 7\.26 mm from any held face or sharp inside corner, the stress (settled|didn't settle either): the biggest there is [\d.,]+ MPa on Fine, and |No point of the surface is more than 7\.26 mm from any held face or sharp inside corner on both meshes)/.test(l)), lines.join("\n"));
       for (const w of [verdict, ...lines]) assert.doesNotMatch(w, /\b(fillets?|round(ed|ing|s)?|chamfers?|radius|thick(er|en)|reshape|add(ing)?|change it|try)\b/i);
       assert.equal(await page.locator(".testlab-meshcheck a").count(), 0, "no link in the check");
       assert.equal(await page.locator(".testlab-results-factor-value").textContent(), factor, "the Run's result stays as it was");

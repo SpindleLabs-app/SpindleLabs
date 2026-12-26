@@ -489,3 +489,16 @@ test("the names of unknown things are cut to plain, short words, and only three 
   assert.deepEqual(read.unknown, [`5 details SpindleLabs doesn't know (a, b???b?, ${"c".repeat(39)}… and 2 more)`]);
   assert.equal(unknownQuestion(["a part SpindleLabs doesn't know (x)"]), "This file also holds a part SpindleLabs doesn't know (x). Save keeps such things, so they go to whoever you give the file to. Leave them out?");
 });
+
+test("a name of exactly 40 characters is shown whole, one of 41 cut; three names leave none to count", async () => {
+  const read = await readProjectFile(await pkg((m, parts) => {
+    drop(m, parts, "a-view.json");
+    for (const key of ["a", "c".repeat(40), "d".repeat(41)]) m[key] = 1;
+  }));
+  assert.deepEqual(read.unknown, [`3 details SpindleLabs doesn't know (a, ${"c".repeat(40)}, ${"d".repeat(39)}…)`]);
+});
+
+test("a plain file is handed back with nothing to say about it", async () => {
+  const bytes = new TextEncoder().encode("{}");
+  assert.deepEqual(await readProjectFile(bytes), { kind: "plain", history: bytes, notKept: [], unknown: [], carry: null, mesh: null, dropped: [] });
+});

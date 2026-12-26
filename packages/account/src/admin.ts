@@ -38,6 +38,8 @@ export interface AdminStats {
   readonly plans: {
     readonly free: number;
     readonly supporter: number;
+    /** People on the founding licence (0 from a service without it): paid once, so no monthly money. */
+    readonly founding: number;
     readonly pro: number;
     readonly team: number;
     readonly ai: number;
@@ -86,7 +88,7 @@ export function adminStatsFrom(body: unknown): AdminStats | null {
     active1: count(u.active_1), active7: count(u.active_7), active30: count(u.active_30),
     vToday: count(v.today), vWeek: count(v.week), vMonth: count(v.month),
     open: count(n.open), liveSessions: count(n.live_sessions), livePeople: count(n.live_people),
-    free: count(p.free), supporter: count(p.supporter), pro: count(p.pro), team: count(p.team), ai: count(p.ai),
+    free: count(p.free), supporter: count(p.supporter), founding: p.founding === undefined ? 0 : count(p.founding), pro: count(p.pro), team: count(p.team), ai: count(p.ai),
     cancelling: count(p.cancelling), pastDue: count(p.past_due), newMonth: count(p.new_month), cancelledMonth: count(p.cancelled_month),
     databaseBytes: count(h.database_bytes), storageBytes: count(h.storage_bytes), feedbackWeek: count(h.feedback_week), reportsWeek: count(h.reports_week),
   };
@@ -106,7 +108,7 @@ export function adminStatsFrom(body: unknown): AdminStats | null {
     users: { total: c.total, today: c.today, week: c.week, month: c.month, active1: c.active1, active7: c.active7, active30: c.active30, activeFrom: u.active_from, days, weeks },
     visits: { today: c.vToday, week: c.vWeek, month: c.vMonth, days: visitDays },
     now: { open: c.open, liveSessions: c.liveSessions, livePeople: c.livePeople },
-    plans: { free: c.free, supporter: c.supporter, pro: c.pro, team: c.team, ai: c.ai, cancelling: c.cancelling, pastDue: c.pastDue, newMonth: c.newMonth, cancelledMonth: c.cancelledMonth, countedSince: (p.counted_since as string | null) },
+    plans: { free: c.free, supporter: c.supporter, founding: c.founding, pro: c.pro, team: c.team, ai: c.ai, cancelling: c.cancelling, pastDue: c.pastDue, newMonth: c.newMonth, cancelledMonth: c.cancelledMonth, countedSince: (p.counted_since as string | null) },
     health: { databaseBytes: c.databaseBytes, storageBytes: c.storageBytes, feedbackWeek: c.feedbackWeek, reportsWeek: c.reportsWeek },
   };
 }

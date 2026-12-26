@@ -33,11 +33,17 @@ The state, mutants/rotation.json on the private test-results branch:
    "cycles": [{"cycle": 2, "started": ..., "finished": ..., "runs": 7}],
    "runs_this_cycle": 2,
    "units": {"<file>#<i>/<n>": {"cycle": 3, "tested": ..., "commit": ...,
-             "caught": 30, "missed": [...], "timeout": 0, "unviable": 4}}}
+             "caught": 30, "missed": [...], "timeout": 0, "unviable": 4}},
+   "parts": {"<file>#<i>/<n>": {"cycle": 3, "caught": [...], "missed": [...],
+             "timeout": [...], "unviable": [...]}}}
 A unit counts as done in a cycle once a run got through it (cargo mutants
 exit 0, 2 or 3) and no more than half the mutants it tested timed out; one
-cut off by the deadline, or one that mostly timed out, is tried again next
-run. Each mutant's lib tests may take TIMEOUT_TIMES the unmutated lib tests
+that mostly timed out is tried again next run. One cut off by the deadline
+keeps the mutants it got through, by name, in "parts", and the next run tests
+the rest of it: thrown away, a unit that no longer fitted in a night was begun
+again every night and the rotation stood still, green (24 to 26 Dec 2026). A
+job that starts a unit and ends with no verdict at all exits 5: red, and filed
+as an issue. Each mutant's lib tests may take TIMEOUT_TIMES the unmutated lib tests
 (timed once a run, after building them), never under TIMEOUT_FLOOR.
 """
 
@@ -61,6 +67,9 @@ TIMEOUT_TIMES = 3
 TIMEOUT_FLOOR = 300
 PARALLEL = 2  # mutants tested at once on a runner: fewer than its cores, so each one's tests have the cores they need
 FINISHED = {0, 2, 3}  # cargo mutants got through its list (some missed / timed out)
+CUT_OFF = {124, 130}  # stopped at the deadline: what it got through so far stands
+STOOD_STILL = 5  # a job's exit code when it began a unit and got no verdict on any mutant
+VERDICTS = ("caught", "missed", "timeout", "unviable")
 
 
 def read(path):
@@ -101,6 +110,15 @@ def units_of(counts, first, size=SIZE):
         n = max(1, math.ceil(counts[path] / size))
         out += [(path, i, n) for i in range(n)]
     return out
+
+
+def names_in(listing, unit):
+    """The unit's mutants by name, from `cargo mutants --list --json`: the slice
+    cargo mutants takes for --shard i/n --sharding slice, ceil(c / n) at a time."""
+    path, i, n = unit
+    names = [m.get("name", "") for m in listing if m["file"] == path]
+    size = math.ceil(len(names) / n)
+    return names[i * size:(i + 1) * size]
 
 
 def unit_id(unit):
@@ -153,10 +171,12 @@ def hashed(uid, salt):
 def done_of(state, salt):
     """What a mutants job needs of the state, and nothing more (security hunt
     H3: the state lives in kernel-results, which the jobs that run the kernel's
-    code hold no key for): the cycle and its done units' hashed ids."""
+    code hold no key for): the cycle, its done units' hashed ids, and the
+    hashed names of the mutants tested in units not done yet."""
     cycle = state.get("cycle", 1)
     ids = sorted(hashed(k, salt) for k, v in state.get("units", {}).items() if done_in(v, cycle))
-    return {"cycle": cycle, "salt": salt, "done": ids}
+    parts = [name for u in state.get("parts", {}).values() if u.get("cycle") == cycle for v in VERDICTS for name in u.get(v, [])]
+    return {"cycle": cycle, "salt": salt, "done": ids, **({"tested": sorted(hashed(name, salt) for name in parts)} if parts else {})}
 
 
 def pending_hashed(units, done):
@@ -216,10 +236,10 @@ def run(args):
     listing = json.loads(subprocess.run(["cargo", "mutants", "--list", "--json"], check=True, capture_output=True, text=True).stdout)
     first = first_prefixes(read(".cargo/mutants-first.txt")) if os.path.exists(".cargo/mutants-first.txt") else []
     units = units_of(counts_of(listing), first)
-    if args.done is not None:
-        cycle, left = pending_hashed(units, load_state(args.done))
-    else:
-        cycle, left = pending(units, load_state(args.state))
+    # Always read as the hand-over, so the two ways in are one.
+    handed = load_state(args.done) if args.done is not None else done_of(load_state(args.state), "")
+    cycle, left = pending_hashed(units, handed)
+    tested = set(handed.get("tested", [])) if cycle == handed.get("cycle", 1) else set()
     mine = share(left, args.job, args.jobs)
     with open(os.path.join(out, "plan.txt"), "w") as f:
         f.write(f"cycle {cycle}\nunits {len(units)}\nmutants {len(listing)}\nleft {len(left)}\n")
@@ -247,6 +267,7 @@ def run(args):
     if code != 0:
         print("the unmutated lib tests failed: no unit tested", flush=True)
         return 4
+    begun = verdicts = 0
     for k, (path, i, n) in enumerate(mine):
         left_s = args.deadline - time.time()
         if left_s < MARGIN:
@@ -256,14 +277,28 @@ def run(args):
         os.makedirs(d)
         with open(os.path.join(d, "unit.txt"), "w") as f:
             f.write(unit_id((path, i, n)) + "\n")
+        # What an earlier run got through of it (a mutant whose line has moved since has another name, and is tested again).
+        names = names_in(listing, (path, i, n)) if tested else []
+        kept = [name for name in names if hashed(name, handed.get("salt", "")) in tested]
+        with open(os.path.join(d, "kept.txt"), "w") as f:
+            f.writelines(name + "\n" for name in kept)
+        which = ["--shard", f"{i}/{n}", "--sharding", "slice"]
+        if kept:
+            rest = [name for name in names if name not in set(kept)]
+            which = ["--re", "^(?:" + "|".join(re.escape(name) for name in rest) + ")$"]
         work = os.path.join(args.scratch, f"unit-{k}")
         os.makedirs(args.scratch, exist_ok=True)  # cargo mutants wants --output's parent to exist
-        code = sh(["cargo", "mutants", "-f", path, "--shard", f"{i}/{n}", "--sharding", "slice", "--baseline", "skip",
-                   "--timeout", str(limit), "-j", str(args.parallel), "--output", work, "--", "--lib"], timeout=left_s)
-        for name in ("caught", "missed", "timeout", "unviable"):
-            src = os.path.join(work, "mutants.out", f"{name}.txt")
+        begun += 1
+        code = 0  # every mutant of it tested already, over earlier runs
+        if not kept or rest:
+            code = sh(["cargo", "mutants", "-f", path, *which, "--baseline", "skip",
+                       "--timeout", str(limit), "-j", str(args.parallel), "--output", work, "--", "--lib"], timeout=left_s)
+        for name in VERDICTS:
+            got = lines_of(os.path.join(work, "mutants.out", f"{name}.txt"))
+            verdicts += len(got)
             with open(os.path.join(d, f"{name}.txt"), "w") as f:
-                f.writelines(line + "\n" for line in lines_of(src))
+                f.writelines(line + "\n" for line in got)
+        verdicts += len(kept) if code in FINISHED else 0
         with open(os.path.join(d, "exit-code.txt"), "w") as f:
             f.write(f"{code}\n")
         with open(os.path.join(d, "cycle.txt"), "w") as f:
@@ -273,6 +308,9 @@ def run(args):
             # unit after would too, so stop here and go red.
             print(f"cargo mutants failed (exit code {code}): stopped", flush=True)
             return 1
+    if begun and not verdicts:
+        print(f"{begun} unit(s) begun and no mutant tested: the rotation stood still", flush=True)
+        return STOOD_STILL
     return 0
 
 
@@ -302,14 +340,17 @@ def results_in(incoming):
             code = (lines_of(os.path.join(d, "exit-code.txt")) or ["124"])[0]
             if not uid:
                 continue
+            got = {v: lines_of(os.path.join(d, f"{v}.txt")) for v in VERDICTS}
             units.append({
                 "id": uid,
                 "cycle": int((lines_of(os.path.join(d, "cycle.txt")) or ["0"])[0]),
                 "exit": int(code) if code.lstrip("-").isdigit() else 124,
-                "caught": len(lines_of(os.path.join(d, "caught.txt"))),
-                "missed": sorted(lines_of(os.path.join(d, "missed.txt"))),
-                "timeout": len(lines_of(os.path.join(d, "timeout.txt"))),
-                "unviable": len(lines_of(os.path.join(d, "unviable.txt"))),
+                "caught": len(got["caught"]),
+                "missed": sorted(got["missed"]),
+                "timeout": len(got["timeout"]),
+                "unviable": len(got["unviable"]),
+                "names": got,
+                "kept": lines_of(os.path.join(d, "kept.txt")),
             })
     return units, baseline_failed, plan
 
@@ -322,6 +363,7 @@ def merge(state, results, plan, when, commit):
     state = json.loads(json.dumps(state)) if state else {}
     state.setdefault("cycle", 1)
     state.setdefault("units", {})
+    state.setdefault("parts", {})
     state.setdefault("cycles", [])
     state.setdefault("cycle_started", when)
     state.setdefault("runs_this_cycle", 0)
@@ -335,18 +377,41 @@ def merge(state, results, plan, when, commit):
     before = {}
     for uid, u in state["units"].items():
         before.setdefault(uid.split("#", 1)[0], set()).update(strip(m) for m in u.get("missed", []))
+    for uid, u in state["parts"].items():  # said when the part was kept, if its file was tested before
+        if uid.split("#", 1)[0] in before:
+            before[uid.split("#", 1)[0]].update(strip(m) for m in u.get("missed", []))
     if plan.get("all"):
         # Units of files gone or cut differently since: their results no longer say anything.
         keep = set(plan["all"])
         state["units"] = {k: v for k, v in state["units"].items() if k in keep}
+        state["parts"] = {k: v for k, v in state["parts"].items() if k in keep}
+    state["parts"] = {k: v for k, v in state["parts"].items() if v.get("cycle") == state["cycle"]}
     new, figures = [], {"done": 0, "tried": len(results), "tested": 0, "caught": 0, "missed": 0, "timeout": 0, "unviable": 0,
-                        "timed_out_units": 0, "timed_out_ran": 0, "timed_out_timeout": 0}
+                        "timed_out_units": 0, "timed_out_ran": 0, "timed_out_timeout": 0, "parts": 0, "parts_tested": 0}
     for r in results:
-        if r["exit"] not in FINISHED:
+        if r["exit"] not in FINISHED | CUT_OFF:
             continue
         path = r["id"].split("#", 1)[0]
         if path in before:
             new += [m for m in r["missed"] if strip(m) not in before[path]]
+        for key in ("caught", "timeout", "unviable"):
+            figures[key] += r[key]
+        figures["missed"] += len(r["missed"])
+        fresh = ran(r) + r["unviable"]
+        figures["tested"] += fresh
+        # The verdicts of earlier runs this one left out (`kept`), and its own.
+        part = state["parts"].pop(r["id"], {})
+        kept = set(r.get("kept", []))
+        names = {v: [m for m in part.get(v, []) if m in kept] + r.get("names", {}).get(v, []) for v in VERDICTS}
+        if r["exit"] in CUT_OFF:
+            if any(names.values()):
+                state["parts"][r["id"]] = {"cycle": r["cycle"], "commit": commit, **names}
+            if fresh:
+                figures["parts"] += 1
+                figures["parts_tested"] += fresh
+            continue
+        if kept:
+            r = {**r, "caught": len(names["caught"]), "missed": sorted(names["missed"]), "timeout": len(names["timeout"]), "unviable": len(names["unviable"])}
         state["units"][r["id"]] = {"cycle": r["cycle"], "tested": when, "commit": commit, "caught": r["caught"],
                                    "missed": r["missed"], "timeout": r["timeout"], "unviable": r["unviable"]}
         if mostly_timed_out(r):
@@ -356,10 +421,6 @@ def merge(state, results, plan, when, commit):
             figures["timed_out_timeout"] += r["timeout"]
         else:
             figures["done"] += 1
-        for key in ("caught", "timeout", "unviable"):
-            figures[key] += r[key]
-        figures["missed"] += len(r["missed"])
-        figures["tested"] += r["caught"] + len(r["missed"]) + r["timeout"] + r["unviable"]
     if figures["done"]:
         state["last_done"] = when
     if plan.get("units"):
@@ -392,7 +453,7 @@ def record(args):
     with open(path, "w") as f:
         json.dump(state, f, indent=1, sort_keys=True)
         f.write("\n")
-    missed = sorted({m for u in state["units"].values() for m in u.get("missed", [])})
+    missed = sorted({m for u in [*state["units"].values(), *state["parts"].values()] for m in u.get("missed", [])})
     with open(os.path.join(mdir, "missed.txt"), "w") as f:
         f.writelines(m + "\n" for m in missed)
     log = os.path.join(mdir, "rotation-log.csv")
@@ -409,6 +470,10 @@ def record(args):
         f.write(f"  {cycle_line(state)}\n")
         f.write(f"  this run: {fig['done']} unit(s) done of {fig['tried']} started, {fig['tested']} mutants: caught {fig['caught']}, "
                 f"missed {fig['missed']}, timed out {fig['timeout']}, unviable {fig['unviable']}; new survivors {len(new)}\n")
+        if fig["parts"]:
+            f.write(f"  {fig['parts_tested']} of them in {fig['parts']} unit(s) cut off at the deadline: kept, the rest of each comes first next run\n")
+        if fig["tried"] and not fig["tested"]:
+            f.write("  FAILED: units were begun and no mutant was tested: the rotation stood still\n")
         if fig["timed_out_units"]:
             f.write(f"  FAILED: timed out {fig['timed_out_timeout']} of {fig['timed_out_ran']} mutants run in {fig['timed_out_units']} unit(s), "
                     "more than half of each: not tested, so not done; they come round again next run\n")

@@ -15,12 +15,15 @@ import unittest
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 
-# Seconds each class took on CI: the median of six runs of 24 Dec 2026 (532 tests, 550 to 854 s in all). A class not
-# listed counts as UNKNOWN. Only the balance depends on them: a wrong or missing entry makes one part slower, never
-# skips a test.
+# Seconds each class took on CI: the median of six runs of 24 Dec 2026 (532 tests, 550 to 854 s in all);
+# test_design_space's are from one run in a container. A class not listed counts as UNKNOWN. Only the balance depends
+# on them: a wrong or missing entry makes one part slower, never skips a test.
 SECONDS = {
     "test_admin_dashboard.AdminDashboard": 16,
     "test_database.AccountsDatabase": 11,
+    "test_design_space.Breaks": 80,
+    "test_design_space.Model": 12,
+    "test_design_space.Versions": 12,
     "test_design_versions.DesignVersionsDatabase": 10,
     "test_designs.DesignsDatabase": 13,
     "test_friends.FriendsDatabase": 75,

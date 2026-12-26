@@ -11,8 +11,11 @@ export const SOURCES = ["design", "render", "simulate", "manufacture", "laser", 
 export type Source = (typeof SOURCES)[number];
 export const isSource = (s: unknown): s is Source => typeof s === "string" && (SOURCES as readonly string[]).includes(s);
 
-/** The limits, as the database keeps them (design_limits()). Checked there; here only to say them in words. */
-export const LIMITS = { maxDesigns: 200, maxBytes: 20 * 1024 * 1024, maxDesignBytes: 5 * 1024 * 1024, maxPictureBytes: 32 * 1024, versionsKept: 20, versionGapMinutes: 10 } as const;
+/**
+ * Free's limits, as the database starts with them (design_space_settings). Checked there, and a person's own come with
+ * space(); here only to say them in words.
+ */
+export const LIMITS = { maxDesigns: 200, maxBytes: 20 * 1024 * 1024, maxDesignBytes: 5 * 1024 * 1024, maxPictureBytes: 32 * 1024, versionsKept: 20, versionGapMinutes: 10, versionDays: 30 } as const;
 /** The most one design's answer can hold, for its time limit: its text at the limit with JSON's escaping (allowing 1.2×) and a picture. */
 const ANSWER_UP_TO = Math.ceil(LIMITS.maxDesignBytes * 1.2) + 2 * LIMITS.maxPictureBytes;
 
@@ -56,11 +59,18 @@ export interface SaveDesign {
 export type SaveAnswer =
   | { readonly status: "saved"; readonly id: string; readonly revision: number }
   | { readonly status: "changed"; readonly revision: number }
-  | { readonly status: "gone" | "too-big" | "full" | "off" };
+  | { readonly status: "gone" | "too-big" | "off" }
+  /** Not kept: the person's own space, or (`why`) everyone's together, or what one person may send in an hour or a day, with when it fits. */
+  | { readonly status: "full"; readonly why?: "service" | "rate"; readonly retryAt?: Date };
 
 export interface Space {
   readonly designs: number;
   readonly bytes: number;
+  /** What the person's plan gives. */
+  readonly maxDesigns: number;
+  readonly maxBytes: number;
+  /** The designs alone are past those (a paid plan ended, say): all stay, and none can be added or grow. */
+  readonly over: boolean;
 }
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
@@ -90,7 +100,11 @@ export function saveAnswerFrom(v: unknown): SaveAnswer | null {
   const r = v as Record<string, unknown>;
   if (r.status === "saved") return isId(r.id) && isRevision(r.revision) ? { status: "saved", id: r.id, revision: r.revision } : null;
   if (r.status === "changed") return isRevision(r.revision) ? { status: "changed", revision: r.revision } : null;
-  if (r.status === "gone" || r.status === "too-big" || r.status === "full" || r.status === "off") return { status: r.status };
+  if (r.status === "gone" || r.status === "too-big" || r.status === "off") return { status: r.status };
+  if (r.status === "full") {
+    const retryAt = time(r.retry_at);
+    return { status: "full", ...(r.why === "service" || r.why === "rate" ? { why: r.why } : {}), ...(r.why === "rate" && retryAt ? { retryAt } : {}) };
+  }
   return null;
 }
 
@@ -197,7 +211,8 @@ export function designsApi(client: AuthClient) {
       const r = await client.asPerson("POST", "rpc/my_design_space");
       if (r.kind !== "ok") return r;
       const b = r.body as Record<string, unknown> | null;
-      return b && isCount(b.designs) && isCount(b.bytes) ? { kind: "ok", value: { designs: b.designs, bytes: b.bytes } } : malformed;
+      if (!b || !isCount(b.designs) || !isCount(b.bytes) || !isCount(b.max_designs) || !isCount(b.max_bytes)) return malformed;
+      return { kind: "ok", value: { designs: b.designs, bytes: b.bytes, maxDesigns: b.max_designs, maxBytes: b.max_bytes, over: b.over === true } };
     },
 
     /** Whether keeping designs in the account is on (it is unless the person turned it off, on any device). */

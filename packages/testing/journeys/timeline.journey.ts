@@ -51,7 +51,7 @@ import {
   type DesignDocument,
 } from "@fission/design";
 import { applyOp, createModel, edgeKey, faceKey, rebuild, shoelace, type ConcreteOp, type ModelBody, type ModelShape, type PresetKind } from "../src/timeline-model.ts";
-import { close, randomSession, randomShape, runSession, failureOf, TimelineFailure, type SessionCounts } from "../src/timeline-session.ts";
+import { close, randomSession, randomShape, runSession, sketchMovedAlone, failureOf, TimelineFailure, type SessionCounts } from "../src/timeline-session.ts";
 import { DESIGN_FAULTS, designSubject, EDGE_SLACK, edgeGeometry, edgeMatches as meshEdgeMatches, type DesignFault } from "../src/timeline-design.ts";
 
 /** Whether a mesh-measured edge (`size` its length) matches the model's within EDGE_SLACK. */
@@ -709,6 +709,85 @@ test("planted in Design: bodies never freed (\"leak-bodies\", a new cache each r
   // Leave the kernel as found for the tests after this one: free the leaked handles (numbers from 1, never reused).
   for (let h = 1, freed = 0; freed < left && h < 1e6; h++) await kernel.call("body_free", h).then(() => freed++, () => undefined);
   assert.equal(await kernel.call("body_count"), start);
+});
+
+test("on the real kernel, hand-worked: a sketch whose face a Cut put in before it turns into a cavity's roof looks down with it, is carried by a Move, looks up again with the Cut suppressed, and is held as it was with everything on when its face goes (bug-reports #75, #21)", async () => {
+  // A 40 × 30 × 20 box, a 2 × 47 × 29 bar from the same corner, a sketch on the box's top (z = 20). Put in before the
+  // sketch: the bar cut by the box (used up). What is left of the bar has a roof at z = 20 over x 0..2, y 0..30, the
+  // bar above it to z = 29, so it looks down. A Move of the bar by (5, 0, 7) takes the sketch to x 5, z 27.
+  const s = designSubject(nodeKernel());
+  try {
+    const apply = async (op: ConcreteOp): Promise<string> => {
+      const r = await s.apply(op);
+      assert.equal(r.kind, "done", JSON.stringify(op));
+      return (r as { ids: string[] }).ids[0];
+    };
+    const box = await apply({ op: "add-preset", kind: "box", sizes: [40, 30, 20] });
+    const bar = await apply({ op: "add-preset", kind: "box", sizes: [2, 47, 29] });
+    const sketch = await apply({ op: "add-face-sketch", shape: { kind: "circle", centre: [1, 10], radius: 1 }, face: { feature: box, role: "top" } });
+    const lies = async () => (await s.rebuild()).results[sketch];
+    assert.deepEqual(await lies(), { status: "built", lift: 20 });
+    await apply({ op: "marker", at: bar });
+    const cut = await apply({ op: "add-combine", target: bar, tool: box, operation: "cut", keep: false });
+    await apply({ op: "marker", at: null });
+    assert.deepEqual(await lies(), { status: "built", lift: 20, down: true });
+    await apply({ op: "marker", at: cut });
+    await apply({ op: "add-move", bodies: [bar], shift: [5, 0, 7], turnZ: 0, pivot: [0, 0, 0] });
+    await apply({ op: "marker", at: null });
+    const carried = { status: "built", lift: 27, down: true, turn: { x: [1, 0], at: [5, 0] } };
+    assert.deepEqual(await lies(), carried);
+    await apply({ op: "suppress", item: cut, on: true });
+    assert.deepEqual(await lies(), { status: "built", lift: 20 });
+    await apply({ op: "delete-item", item: box });
+    assert.deepEqual(await lies(), { ...carried, plane: "plane-lost" });
+  } finally {
+    await s.dispose();
+  }
+});
+
+test("on the real kernel, hand-worked: a sketch held off a cavity's roof keeps the side it is held on while the Cuts are suppressed, and one whose Cut becomes an Intersect looks up again, checked by the model and by its face alone (bug-reports #21)", async () => {
+  const s = designSubject(nodeKernel());
+  try {
+    const apply = async (op: ConcreteOp): Promise<string> => {
+      const r = await s.apply(op);
+      assert.equal(r.kind, "done", JSON.stringify(op));
+      return (r as { ids: string[] }).ids[0];
+    };
+    // As above: a sketch on the 40 × 30 × 20 box's top, the 2 × 47 × 29 bar cut by the box before it: on the roof at z = 20, looking down.
+    const box = await apply({ op: "add-preset", kind: "box", sizes: [40, 30, 20] });
+    const bar = await apply({ op: "add-preset", kind: "box", sizes: [2, 47, 29] });
+    const taller = await apply({ op: "add-preset", kind: "box", sizes: [40, 40, 25] });
+    const face = { feature: box, role: "top" } as const;
+    const sketch = await apply({ op: "add-face-sketch", shape: { kind: "circle", centre: [1, 10], radius: 1 }, face });
+    const lies = async () => (await s.rebuild()).results[sketch];
+    await apply({ op: "marker", at: taller });
+    const cut = await apply({ op: "add-combine", target: bar, tool: box, operation: "cut", keep: false });
+    await apply({ op: "marker", at: null });
+    const down = { status: "built", lift: 20, down: true };
+    assert.deepEqual(await lies(), down);
+    // The same two as an Intersect: the 2 × 30 × 20 both hold, its top the box's, the same 60 mm² at z = 20 with the same
+    // edges, and the material under it: the sketch looks up, and the check of a sketch by its face alone lets it turn.
+    const before = await s.rebuild();
+    await apply({ op: "set-combine", item: cut, operation: "intersect" });
+    const after = await s.rebuild();
+    assert.deepEqual(after.results[sketch], { status: "built", lift: 20 });
+    assert.equal(sketchMovedAlone(before, after, [{ id: sketch, face }], meshEdgeMatches), 0);
+    await apply({ op: "undo" });
+    // The roof cut away too, up to z = 25: the sketch holds where it was, looking down.
+    await apply({ op: "marker", at: cut });
+    const second = await apply({ op: "add-combine", target: bar, tool: taller, operation: "cut", keep: false });
+    await apply({ op: "marker", at: null });
+    assert.deepEqual(await lies(), { ...down, plane: "plane-lost" });
+    // Both Cuts suppressed it is on the box's own top, looking up; both back, held as it was.
+    await apply({ op: "suppress", item: second, on: true });
+    await apply({ op: "suppress", item: cut, on: true });
+    assert.deepEqual(await lies(), { status: "built", lift: 20 });
+    await apply({ op: "suppress", item: second, on: false });
+    await apply({ op: "suppress", item: cut, on: false });
+    assert.deepEqual(await lies(), { ...down, plane: "plane-lost" });
+  } finally {
+    await s.dispose();
+  }
 });
 
 test("Design's timeline edits on the real kernel, hand-worked (24e2): suppress, reorder, the marker and delete, each one undo step by name; a refused reorder records none; undo across a reorder and a delete", async () => {

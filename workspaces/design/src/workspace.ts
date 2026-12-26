@@ -8098,7 +8098,14 @@ function mount(ctx: WorkspaceContext): MountedWorkspace {
    * 2026-11-12, #622: within 0.2 s of the click in a browser). Not called off when it records nothing: a line's first
    * point is no step, and Undo after it does what it does when waited for.
    */
-  const inTurn = (turn: () => Promise<void>) => void presses.press(() => void (clicks = ctx.history.hold(clicks.then(presses.within(turn)), true)));
+  const inTurn = (turn: () => Promise<void>) =>
+    void presses.press(() => {
+      const done = clicks.then(presses.within(turn));
+      // One that throws is told of by the line (the press gives it back), and the clicks after it are still taken: chained
+      // on it, every later click of the sketch was dropped without a word (private bug-reports #97).
+      clicks = ctx.history.hold(done.then(() => {}, () => {}), true);
+      return done;
+    });
   /** What a click on the sketch is made with, read as it is pressed: the sizes typed, Ctrl or Cmd held, and the moves before it (`moves`). */
   type ClickWith = { took: Locks; held: boolean; movedAt: number };
   const onSketchPointer = (pointer: SketchPointer) => {

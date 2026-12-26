@@ -4,7 +4,8 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { materialLibrary, type StableId, type StressTestResult } from "@fission/core";
 import { FROM_CHECK } from "../src/run.ts";
-import { BEND_OVERLAY, cardLines, fineResultOf, limitWords, pushedWords, RESULT_OVERLAY, resultOf, resultOverlays, resultSection, summaryText, verdictWords, type RunSetUp } from "../src/results.ts";
+import { BEND_OVERLAY, cardLines, fineResultOf, limitWords, pushedWords, RESULT_OVERLAY, resultOf, resultOverlays, resultSection, summaryText, THIN_WORDS, verdictWords, type RunSetUp } from "../src/results.ts";
+import { SUGGESTS } from "./shape-words.ts";
 import { loadWords, type Load } from "../src/study.ts";
 import type { RunRecord } from "../src/test-file.ts";
 
@@ -251,4 +252,19 @@ test("a load aimed by the face the part is held at reads as the guide asked it: 
   // The card itself knows what is held.
   const lines = cardLines(resultOf(answer(2, 17.5, 1), pla, { body: "Body 1", held: [foot], loads: [pull] }));
   assert.equal(lines.find((l) => l.label === "Pushed")!.words, "50 N straight away from Foot face on Bar face");
+});
+
+test("walls too thin for the mesh: said right after the safety factor on the card and in the copied text, only then, and never as a change to make", () => {
+  // A 300 × 300 × 2 sheet: 180,000 mm³ asks for ∛360 = 7.11 mm, far past 1.3 of its 2 mm; read at 25 mm it is said, at 5 not.
+  const [x, y, z] = [300, 300, 2];
+  const points = [0, 0, 0, x, 0, 0, x, y, 0, 0, y, 0, 0, 0, z, x, 0, z, x, y, z, 0, y, z];
+  const triangles = [0, 2, 1, 0, 3, 2, 4, 5, 6, 4, 6, 7, 0, 1, 5, 0, 5, 4, 1, 2, 6, 1, 6, 5, 2, 3, 7, 2, 7, 6, 3, 0, 4, 3, 4, 7];
+  const sheet = (size: number) => resultOf({ ...answer(3, 11, 1), points, triangles, displacement: points.map(() => 0), vonMises: points.slice(0, 8).map(() => 11), triangleFaces: triangles.slice(0, 12).map(() => 0), size }, pla, bens);
+  const doc = new Window().document as unknown as Document;
+  const card = resultSection(doc, sheet(25), "stress", false, () => {}).querySelector(".testlab-results-card")!;
+  assert.equal(card.querySelector(".testlab-results-head")!.nextElementSibling!.textContent, THIN_WORDS);
+  assert.ok(summaryText(sheet(25)).split("\n").includes(THIN_WORDS));
+  assert.equal(resultSection(doc, sheet(5), "stress", false, () => {}).querySelector(".testlab-thin"), null);
+  assert.ok(!summaryText(sheet(5)).includes(THIN_WORDS));
+  assert.doesNotMatch(THIN_WORDS, SUGGESTS);
 });

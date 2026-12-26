@@ -122,9 +122,19 @@ export function accountData(client: AuthClient, store?: SmallStore) {
       return { kind: "ok", value: { plan: row.plan, renewsAt: row.renews_at, cancels: row.cancels_at_period_end } };
     },
 
-    /** The address of Stripe's checkout page for Pro (monthly or yearly) or Supporter, returning to `returnTo` afterwards. */
-    checkout(which: "monthly" | "yearly" | "supporter", returnTo: string): Promise<DataResult<string>> {
+    /** The address of Stripe's checkout page for Pro (monthly or yearly), Supporter or the founding licence, returning to `returnTo` afterwards. */
+    checkout(which: "monthly" | "yearly" | "supporter" | "founding", returnTo: string): Promise<DataResult<string>> {
       return stripePage("billing/checkout", { plan: which, returnTo }, "https://checkout.stripe.com/");
+    },
+
+    /** Whether the founding licence is for sale, how many are left, its price in words, and whether the person has one. A service without it answers not for sale. */
+    async foundingOffer(): Promise<DataResult<FoundingOffer>> {
+      const r = await client.asPerson("POST", "rpc/founding_offer_now");
+      if (r.kind === "failed" && r.reason === "rejected") return { kind: "ok", value: { open: false, left: 0, price: "", yours: false } };
+      if (r.kind !== "ok") return r;
+      const b = r.body as Partial<Record<keyof FoundingOffer, unknown>> | null | undefined;
+      if (typeof b?.open !== "boolean" || typeof b.yours !== "boolean" || typeof b.price !== "string" || !Number.isInteger(b.left) || (b.left as number) < 0) return { kind: "failed", reason: "malformed" };
+      return { kind: "ok", value: { open: b.open, left: b.left as number, price: b.price, yours: b.yours } };
     },
 
     /** The address of Stripe's page to change or cancel Pro or Supporter. */
@@ -142,7 +152,8 @@ export function accountData(client: AuthClient, store?: SmallStore) {
   }
 }
 
-const PLANS = ["free", "supporter", "pro", "team"] as const;
+const PLANS = ["free", "supporter", "founding", "pro", "team"] as const;
+export type FoundingOffer = { readonly open: boolean; readonly left: number; readonly price: string; readonly yours: boolean };
 export type Plan = { readonly plan: (typeof PLANS)[number]; readonly renewsAt: string | null; readonly cancels: boolean };
 
 export type AccountData = ReturnType<typeof accountData>;

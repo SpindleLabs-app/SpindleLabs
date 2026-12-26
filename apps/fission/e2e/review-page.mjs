@@ -5,6 +5,7 @@
 //   * text from a report (a reason that is HTML with a script) is shown as text, and never runs;
 //   * a decision without a note is refused on the page before anything is sent;
 //   * an account the function says is not a moderator sees only that, and no list;
+//   * after a claim is decided, it says whether the link is up or down;
 //   * all of that both from serve.mjs (its policy a header) and as the plain files build.mjs writes for the mirror's
 //     /review/ (no headers at all, as GitHub Pages serves them: the policy in the page), and there the page refuses
 //     to run inside a frame.
@@ -77,6 +78,8 @@ try {
     listenErrors(page, errors);
     await page.addInitScript(() => sessionStorage.setItem("review.token", "test-token"));
     const asked = [];
+    let claims = [];
+    let removedAt = null;
     await page.route(functionUrl, async (route) => {
       const ask = JSON.parse(route.request().postData() ?? "{}");
       asked.push({ ask, auth: route.request().headers().authorization });
@@ -85,12 +88,13 @@ try {
         me: { moderator: "Ben" },
         queue: { queue: [{ share_id: LINK, name: "Bracket", owner: OWNER, open_reports: 3, kinds: ["copyright", "rude"], first_report: "2026-11-11T02:00:00Z", removed_at: null, off_at: null }] },
         link: {
-          link: { id: LINK, name: "Bracket", user_id: OWNER, created_at: "2026-11-10T02:00:00Z", off_at: null, removed_at: null, bytes: 1234, picture: null },
+          link: { id: LINK, name: "Bracket", user_id: OWNER, created_at: "2026-11-10T02:00:00Z", off_at: null, removed_at: removedAt, bytes: 1234, picture: null },
           reports: [{ id: 1, kind: "rude", reason: EVIL, reporter: null, created_at: "2026-11-11T02:00:00Z", reviewed_at: null }],
-          claims: [],
+          claims,
           record: [],
         },
         decide: { done: true },
+        "decide-claim": { done: true },
       };
       return route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify(answers[ask.do] ?? {}) });
     });
@@ -127,6 +131,19 @@ try {
     // Only what the moderator chose: the moderator's name is never sent (the function takes it from its list).
     assert.deepEqual(decide.ask, { do: "decide", share: LINK, decision: "take-down", note: "Rude words in the name" });
     if (shots) await page.screenshot({ path: `${shots}/review-link-${host === "serve.mjs" ? "local" : "hosted"}-1280.png`, fullPage: true });
+    // Deciding a copyright claim says whether the link is up or down after it, as the database left it.
+    claims = [{ id: 7, share_id: LINK, received_at: "2026-11-11T03:00:00Z", claimant: "Bo", contact: "bo@example.com", work: "A bracket", outcome: "open", decided_at: null }];
+    for (const [at, words] of [["2026-11-11T04:00:00Z", "down"], [null, "up"]]) {
+      removedAt = at;
+      await page.reload();
+      await page.click("tr.pick");
+      const claim = page.locator(".form", { hasText: "Claim 7" }).last();
+      await page.locator("textarea").last().fill("The claim was false");
+      assert.match(await claim.textContent(), /Reject \(link back if only claims took it down\)/);
+      await page.click("text=Reject (link back");
+      await page.locator("#status", { hasText: `Reject: done. The link is ${words} now.` }).waitFor();
+      assert.deepEqual(asked.findLast((a) => a.ask.do === "decide-claim").ask, { do: "decide-claim", claim: 7, outcome: "rejected", note: "The claim was false" });
+    }
     assert.deepEqual(errors, []);
     console.log(`PASS (${host}) the review page lists, opens and takes down, shows report text as text, and needs a note`);
     await context.close();

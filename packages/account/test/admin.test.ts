@@ -47,7 +47,7 @@ test("hand-worked: the sample answer read field by field, in the app's names", (
   assert.deepEqual(s.visits, { today: 10, week: 80, month: 300, days: s.visits.days });
   assert.equal(s.visits.days[13]!.count, 23);
   assert.deepEqual(s.now, { open: 3, liveSessions: 1, livePeople: 2 });
-  assert.deepEqual(s.plans, { free: 36, supporter: 2, pro: 3, team: 1, ai: 2, cancelling: 1, pastDue: 0, newMonth: 4, cancelledMonth: 1, countedSince: "2026-12-12" });
+  assert.deepEqual(s.plans, { free: 36, supporter: 2, founding: 0, pro: 3, team: 1, ai: 2, cancelling: 1, pastDue: 0, newMonth: 4, cancelledMonth: 1, countedSince: "2026-12-12" });
   assert.deepEqual(s.health, { databaseBytes: 12_345_678, storageBytes: 1_000, feedbackWeek: 3, reportsWeek: 5 });
   // Before any plan change was counted the date is null, and sign-ins alone is a promised answer too.
   const early = sampleAnswer();
