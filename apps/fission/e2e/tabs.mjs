@@ -326,8 +326,16 @@ if (!WITH_TABS) {
     await until(page, (k) => document.body.dataset.projectId === k && document.querySelector(".design-tabs-tab[data-active=true]")?.dataset.key === k, key, "the tab's project on screen", 30000);
     await settled(page);
   }
-  /** Deletes kept project `id` in File > Projects in this browser. */
+  /** Deletes kept project `id` in File > Projects in this browser (the home screen, in a build that has it). */
   async function projectsDelete(page, id) {
+    if ((await page.$("#home")) !== null) {
+      await chooseFile(page, "file-home");
+      await page.locator(`.home-row[data-id="${id}"] .home-delete`).click();
+      await page.locator(`.home-row[data-id="${id}"] .home-delete-sure`).click();
+      await until(page, (i) => !document.querySelector(`.home-row[data-id="${i}"]`), id, "the row gone");
+      await page.click("#home-close");
+      return;
+    }
     await chooseFile(page, "file-projects");
     await page.locator(`.project-row[data-id="${id}"] .project-delete`).click();
     await page.locator(`.project-row[data-id="${id}"] .project-delete-sure`).click();
@@ -662,8 +670,9 @@ if (!WITH_TABS) {
     await volume(page, "1,800 mm³");
     await saved(page);
     assert.equal((await strip(page)).includes(a), false, "the box's tab was pushed off");
-    await chooseFile(page, "file-projects");
-    await page.locator(`.project-row[data-id="${a}"] .project-open`).click();
+    const home = (await page.$("#home")) !== null;
+    await chooseFile(page, home ? "file-home" : "file-projects");
+    await page.locator(home ? `.home-row[data-id="${a}"] .home-open` : `.project-row[data-id="${a}"] .project-open`).click();
     await volume(page, "24,000 mm³");
     await page.waitForTimeout(1500);
     const back = await camera(page);

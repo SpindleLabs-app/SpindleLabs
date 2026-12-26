@@ -163,7 +163,7 @@ try {
   });
   // App bug hunt 2026-11-18, E-3: the home screen's New project (behind ?all) did not wait, as Open did.
   for (const held of [0, 1500]) {
-    await check(`R3 (${held ? `kernel held ${held} ms` : "control: the OK landed first"}): Combine's OK, then File > Home… > New project: the Combine is in the project left behind`, async ({ page }) => {
+    await check(`R3 (${held ? `kernel held ${held} ms` : "control: the OK landed first"}): Combine's OK, then File > Projects in this browser (the home screen) > New project: the Combine is in the project left behind`, async ({ page }) => {
       await openFile(page, FILE("Left behind"), 5);
       await calm(page);
       const first = await projectId(page);

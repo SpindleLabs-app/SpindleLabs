@@ -164,7 +164,7 @@ try {
   for (const [width, tap] of [[1280, false], [375, true]]) {
     const at = `${width} px${tap ? ", taps" : ""}`;
 
-    await check(`${at}: File ▾ lists New, Open…, Save, Save As…, Save as plain JSON…, Export STL, Slice for printing with icons; on an empty design New, Export STL and Slice for printing are off, saying why; Open… opens the picker; Save downloads the project`, async () => {
+    await check(`${at}: File ▾ lists its groups in order, each entry with its own icon and the rare ones closed away under More; on an empty design New, Export STL and Slice for printing are off, saying why; Open… opens the picker; Save downloads the project`, async () => {
       const page = await fresh(width, tap);
       try {
         await press(page, "#file-menu", tap);
@@ -172,24 +172,37 @@ try {
           ["start-fresh", "new", true],
           ["open", "open", false],
           ["file-projects", "folder", false],
-          ["file-versions", "undo", false],
-          ["file-print-log", "print-check", false],
-          ["file-my-designs", "account", false],
+          ["file-my-designs", "cloud", false],
+          ["file-versions", "versions", false],
+        ];
+        const save = [
           ["file-save", "save", false],
-          ["file-save-as", "save", false],
-          ["file-save-plain", "save", false],
+          ["file-save-as", "save-as", false],
+        ];
+        const more = [
+          ["file-more", "more", false],
+          ["file-print-log", "log", false],
+          ["file-save-plain", "code", false],
         ];
         const exports = [
-          ["file-export-stl", "export", true],
-          ["file-export-mesh", "export", true],
-          ["file-save-picture", "export", false],
-          ["file-slice-print", "export", true],
+          ["file-export-stl", "mesh", true],
+          ["file-export-mesh", "package", true],
+          ["file-save-picture", "picture", false],
+          ["file-slice-print", "layers", true],
         ];
         // On a phone the exports come first, above the sheet's fold (SL #648, phone-file-exports.mjs).
-        assert.deepEqual(await menuRows(page), tap ? [...exports, ...project] : [...project, ...exports]);
-        const projectWords = ["New", "Open…Ctrl+O", "Projects in this browser…", "Earlier versions…", "Print log…", "My designs…", "SaveCtrl+S", "Save As…Ctrl+Shift+S", "Save as plain JSON…"];
+        assert.deepEqual(await menuRows(page), tap ? [...exports, ...project.slice(0, 2), ...save, ...project.slice(2), ...more] : [...project, ...save, ...exports, ...more]);
+        assert.deepEqual(await page.$$eval("#file-menu-menu > [role=group]", (gs) => gs.map((g) => g.getAttribute("aria-label") ?? g.querySelector(".menu-button-fold").textContent)), tap ? ["Export", "Open and save", "Your projects", "More"] : ["Open", "Save", "Export", "More"], "the groups");
+        const rare = () => page.$$eval("#file-print-log, #file-save-plain", (bs) => bs.map((b) => b.getClientRects().length > 0));
+        assert.deepEqual(await rare(), [false, false], "More starts closed");
+        await press(page, "#file-more", tap);
+        assert.deepEqual(await rare(), [true, true], "and opens in place");
+        assert.equal(await page.getAttribute("#file-menu", "aria-expanded"), "true", "the menu stays open");
+        const projectWords = ["New", "Open…Ctrl+O", "Projects in this browser…", "My designs in my account…", "Earlier versions…"];
+        const saveWords = ["SaveCtrl+S", "Save As…Ctrl+Shift+S"];
+        const moreWords = ["More", "Print log…", "Save as plain JSON…"];
         const exportWords = ["Export STL", "Export 3MF or OBJ…", "Save picture (PNG)", "Slice for printing"];
-        assert.deepEqual(await page.$$eval("#file-menu-menu [role=menuitem]", (bs) => bs.map((b) => b.textContent)), tap ? [...exportWords, ...projectWords] : [...projectWords, ...exportWords]);
+        assert.deepEqual(await page.$$eval("#file-menu-menu [role=menuitem]", (bs) => bs.map((b) => b.textContent)), tap ? [...exportWords, ...projectWords.slice(0, 2), ...saveWords, ...projectWords.slice(2), ...moreWords] : [...projectWords, ...saveWords, ...exportWords, ...moreWords]);
         assert.equal(await page.getAttribute("#start-fresh", "title"), ALREADY);
         assert.equal(await page.getAttribute("#file-export-stl", "title"), NO_BODY);
         assert.equal(await page.getAttribute("#file-slice-print", "title"), NO_BODY);
@@ -364,11 +377,9 @@ try {
       await page.keyboard.press("ArrowDown");
       assert.equal(await page.evaluate(() => document.activeElement?.id), "file-projects", "Projects in this browser… next (U6a)");
       await page.keyboard.press("ArrowDown");
+      assert.equal(await page.evaluate(() => document.activeElement?.id), "file-my-designs", "then My designs in my account… (account features 1)");
+      await page.keyboard.press("ArrowDown");
       assert.equal(await page.evaluate(() => document.activeElement?.id), "file-versions", "then Earlier versions… (3b)");
-      await page.keyboard.press("ArrowDown");
-      assert.equal(await page.evaluate(() => document.activeElement?.id), "file-print-log", "then Print log… (account features 5)");
-      await page.keyboard.press("ArrowDown");
-      assert.equal(await page.evaluate(() => document.activeElement?.id), "file-my-designs", "then My designs… (account features 1)");
       await page.keyboard.press("ArrowDown");
       assert.equal(await page.evaluate(() => document.activeElement?.id), "file-save");
       const [download] = await Promise.all([page.waitForEvent("download"), page.keyboard.press("Enter")]);
@@ -378,6 +389,20 @@ try {
       await page.keyboard.press("Escape");
       assert.equal(await page.getAttribute("#file-menu", "aria-expanded"), "false");
       assert.equal(await page.evaluate(() => document.activeElement?.id), "file-menu");
+      // More by keys alone: End is its row, Enter opens it, ArrowDown goes in, ArrowLeft comes back out and closes it.
+      await page.keyboard.press("ArrowDown");
+      await page.keyboard.press("End");
+      assert.equal(await page.evaluate(() => document.activeElement?.id), "file-more");
+      await page.keyboard.press("Enter");
+      assert.equal(await page.getAttribute("#file-more", "aria-expanded"), "true");
+      await page.keyboard.press("ArrowDown");
+      assert.equal(await page.evaluate(() => document.activeElement?.id), "file-print-log");
+      await page.keyboard.press("ArrowLeft");
+      assert.deepEqual(await page.evaluate(() => [document.activeElement?.id, document.getElementById("file-more").getAttribute("aria-expanded")]), ["file-more", "false"]);
+      await page.keyboard.press("ArrowRight");
+      await page.keyboard.press("Enter");
+      await page.waitForSelector("#print-log[open]");
+      await page.keyboard.press("Escape");
     } finally {
       await page.context().close();
     }

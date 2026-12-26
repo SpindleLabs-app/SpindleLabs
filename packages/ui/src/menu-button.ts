@@ -11,7 +11,10 @@
 // is placed under the button with fixed positioning, so a toolbar that
 // scrolls sideways (phones) never clips it, and kept on the screen.
 // An item may carry an icon before its name, and the button one before its
-// words (U0f, icons.ts). Styles: src/styles/menu-button.css.
+// words (U0f, icons.ts). A section may be a fold: its seldom-used items are
+// behind one row ("More") that opens them in place, by a click or tap, Enter
+// or ArrowRight, and closes them again with ArrowLeft; it starts closed each
+// time the menu opens. Styles: src/styles/menu-button.css.
 
 import { iconSvg, withIcon, type IconName } from "./icons.ts";
 
@@ -43,6 +46,10 @@ export interface MenuItem {
 
 export interface MenuSection {
   heading?: string;
+  /** The group's name for a screen reader, where no heading shows it. */
+  label?: string;
+  /** Set for seldom-used items: they are behind this one row, closed each time the menu opens. */
+  fold?: { id: string; label: string; title?: string; icon?: IconName };
   items: MenuItem[];
 }
 
@@ -73,6 +80,8 @@ export interface MenuButtonOptions {
 
 /** The gap between the button and its menu, and the least room kept to the window's edges, in px. */
 export const MENU_GAP = 4;
+/** The least height worth scrolling a tall menu in, in px (about six rows). */
+const MENU_ROOM = 220;
 
 /** Where the menu goes: under the button's left edge, moved left or above when it would leave the window. Pure, so it is tested by hand. */
 export function menuPlace(button: { left: number; bottom: number; top: number }, menu: { width: number; height: number }, window: { width: number; height: number }): { left: number; top: number } {
@@ -109,7 +118,7 @@ export function menuButton(doc: Document, options: MenuButtonOptions): MenuButto
   element.append(button, menu);
 
   const items = () => [...menu.querySelectorAll<HTMLButtonElement>("[role=menuitem]")];
-  const usable = () => items().filter((b) => b.getAttribute("aria-disabled") !== "true");
+  const usable = () => items().filter((b) => b.getAttribute("aria-disabled") !== "true" && !b.closest("[hidden]"));
 
   /** The item whose preview is on (one at a time), and how to put it away. */
   let previewing: { item: MenuItem; b: HTMLButtonElement } | null = null;
@@ -126,9 +135,46 @@ export function menuButton(doc: Document, options: MenuButtonOptions): MenuButto
     item.preview?.(true);
   };
 
+  /** The row that opens a fold, and the box of items under it. */
+  function foldRow(fold: NonNullable<MenuSection["fold"]>): { row: HTMLButtonElement; box: HTMLElement } {
+    const row = doc.createElement("button");
+    row.type = "button";
+    row.id = fold.id;
+    row.className = "menu-button-item menu-button-fold";
+    row.setAttribute("role", "menuitem");
+    row.setAttribute("aria-expanded", "false");
+    row.tabIndex = -1;
+    if (fold.title) row.title = fold.title;
+    const name = doc.createElement("span");
+    name.className = "menu-button-name";
+    if (fold.icon) name.append(iconSvg(doc, fold.icon, 16));
+    name.append(fold.label);
+    row.append(name, iconSvg(doc, "chevron", 16));
+    const box = doc.createElement("div");
+    box.className = "menu-button-folded";
+    box.id = `${fold.id}-items`;
+    box.setAttribute("role", "group");
+    box.setAttribute("aria-label", fold.label);
+    box.hidden = true;
+    row.setAttribute("aria-controls", box.id);
+    row.addEventListener("click", () => setFold(row, box, box.hidden === true));
+    return { row, box };
+  }
+  /** Opens or closes a fold where it is: the menu keeps its place, and scrolls when it has no room to grow. */
+  function setFold(row: HTMLElement, box: HTMLElement, on: boolean) {
+    box.hidden = !on;
+    row.setAttribute("aria-expanded", String(on));
+    if (!on) return;
+    const height = doc.defaultView?.innerHeight ?? 0;
+    const at = menu.getBoundingClientRect();
+    if (at.bottom > height) menu.style.maxHeight = `${height - at.top - MENU_GAP}px`;
+    box.lastElementChild?.scrollIntoView?.({ block: "nearest" });
+  }
+
   function fill() {
     previewOff();
     menu.replaceChildren();
+    menu.style.maxHeight = "";
     for (const section of options.sections()) {
       if (section.items.length === 0) continue;
       const group = doc.createElement("div");
@@ -141,6 +187,12 @@ export function menuButton(doc: Document, options: MenuButtonOptions): MenuButto
         heading.id = `${menu.id}-${section.heading.toLowerCase().replace(/[^a-z0-9]+/g, "-")}`;
         group.setAttribute("aria-labelledby", heading.id);
         group.append(heading);
+      } else if (section.label) group.setAttribute("aria-label", section.label);
+      let into: HTMLElement = group;
+      if (section.fold) {
+        const { row, box } = foldRow(section.fold);
+        group.append(row, box);
+        into = box;
       }
       for (const item of section.items) {
         const b = doc.createElement("button");
@@ -185,7 +237,7 @@ export function menuButton(doc: Document, options: MenuButtonOptions): MenuButto
           close(true);
           item.run();
         });
-        group.append(b);
+        into.append(b);
       }
       menu.append(group);
     }
@@ -194,8 +246,16 @@ export function menuButton(doc: Document, options: MenuButtonOptions): MenuButto
   function place() {
     const view = doc.defaultView;
     const r = button.getBoundingClientRect();
-    const m = menu.getBoundingClientRect();
-    const at = menuPlace({ left: r.left, bottom: r.bottom, top: r.top }, { width: m.width, height: m.height }, { width: view?.innerWidth ?? 0, height: view?.innerHeight ?? 0 });
+    menu.style.maxHeight = "";
+    const { width, height: whole } = menu.getBoundingClientRect();
+    let height = whole;
+    // Too tall for the room under the button or over it: kept under the button and scrolled, never over the bar it opened from.
+    const room = (view?.innerHeight ?? 0) - r.bottom - 2 * MENU_GAP;
+    if (whole > room && whole > r.top - 2 * MENU_GAP && room >= MENU_ROOM) {
+      menu.style.maxHeight = `${room}px`;
+      height = room;
+    }
+    const at = menuPlace({ left: r.left, bottom: r.bottom, top: r.top }, { width, height }, { width: view?.innerWidth ?? 0, height: view?.innerHeight ?? 0 });
     menu.style.left = `${at.left}px`;
     menu.style.top = `${at.top}px`;
   }
@@ -205,6 +265,7 @@ export function menuButton(doc: Document, options: MenuButtonOptions): MenuButto
     if (isOpen) return;
     fill();
     menu.hidden = false;
+    menu.scrollTop = 0;
     isOpen = true;
     button.setAttribute("aria-expanded", "true");
     place();
@@ -233,8 +294,15 @@ export function menuButton(doc: Document, options: MenuButtonOptions): MenuButto
     const list = usable();
     const at = list.indexOf(doc.activeElement as HTMLButtonElement);
     const focus = (i: number) => list[(i + list.length) % list.length]?.focus();
+    const here = isOpen ? (doc.activeElement as HTMLElement | null) : null;
+    const folded = here?.closest<HTMLElement>(".menu-button-folded") ?? null;
+    /** The fold's row, with the focus on it or on one of its items. */
+    const row = folded ? (folded.previousElementSibling as HTMLElement | null) : here?.matches(".menu-button-fold") ? here : null;
     let handled = true;
     if (e.key === "Escape" && isOpen) close(true);
+    else if (row && e.key === "ArrowRight") {
+      if (!folded) setFold(row, row.nextElementSibling as HTMLElement, true), usable()[list.indexOf(row as HTMLButtonElement) + 1]?.focus();
+    } else if (row && e.key === "ArrowLeft") setFold(row, row.nextElementSibling as HTMLElement, false), row.focus();
     else if (e.key === "ArrowDown") isOpen ? focus(at + 1) : open(true);
     else if (e.key === "ArrowUp" && isOpen) focus(at < 0 ? list.length - 1 : at - 1);
     else if (e.key === "Home" && isOpen) focus(0);

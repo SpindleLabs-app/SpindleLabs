@@ -121,7 +121,7 @@ export function startShares(client: AuthClient, host: ShareHost, signInWords: (w
   }
 
   return {
-    /** File > Share…: the dialog, or Sign in when signed out. */
+    /** File > Share a link…: the dialog, or Sign in when signed out. */
     show(): void {
       openedFor = person();
       if (openedFor !== null) void dialogFor().show();

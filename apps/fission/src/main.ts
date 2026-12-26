@@ -1157,10 +1157,10 @@ const fileKey = (keys: string) => chordLabel(parseChord(keys), /Mac|iPhone|iPad/
 const printLog = startPrintLog(document);
 const fileParts: FileMenuParts = {
   open: { id: "open", label: "Open…", title: OPEN_TITLE, key: fileKey("Mod+O"), run: () => $("open-file").click() },
-  ...(HOME_SCREEN ? { home: { id: "file-home", label: "Home…", title: "Home: carry on with the last project, start a new one, or find another", run: () => void home?.show() } } : {}),
+  ...(HOME_SCREEN ? { home: { id: "file-home", label: "Projects in this browser…", title: "Projects in this browser: carry on with the last one, or find, rename or delete another", run: () => void home?.show() } } : {}),
   projects: { id: "file-projects", label: "Projects in this browser…", title: "Projects in this browser: every project kept here, to open again or delete", run: () => void projects.show() },
-  ...(__ACCOUNTS__ ? { myDesigns: { id: "file-my-designs", label: "My designs…", title: "My designs: the designs kept in your account, to open on any device you sign in on", run: () => void accountHooks?.showDesigns() } } : {}),
-  ...(__ACCOUNTS__ && pageShareSwitch().on ? { share: { id: "file-share", label: "Share…", title: "Share: make a link to a frozen copy of this design that anyone can open (this feature is still being checked)", run: () => void accountHooks?.share() } } : {}),
+  ...(__ACCOUNTS__ ? { myDesigns: { id: "file-my-designs", label: "My designs in my account…", title: "My designs in my account: the designs kept in your account, to open on any device you sign in on", run: () => void accountHooks?.showDesigns() } } : {}),
+  ...(__ACCOUNTS__ && pageShareSwitch().on ? { share: { id: "file-share", label: "Share a link…", title: "Share a link: make a link to a frozen copy of this design that anyone can open (this feature is still being checked)", run: () => void accountHooks?.share() } } : {}),
   ...(__ACCOUNTS__ && pageShareSwitch().on ? { publish: { id: "file-publish", label: "Publish to the library…", title: "Publish to the library: put a copy of this design in the public library, with a licence, for anyone to find (this feature is still being checked)", run: () => void accountHooks?.publish() } } : {}),
   ...(__ACCOUNTS__ && pageLiveSwitch().on ? { live: { id: "file-live", label: "Design live with others…", title: "Design live with others: start a live session and send its link; everyone in it sees each change as it's made (still being tested)", run: () => void accountHooks?.live() } } : {}),
   versions: { id: "file-versions", label: "Earlier versions…", title: "Earlier versions: how this project was earlier, kept in this browser as you work, to restore (Undo takes it back)", run: () => void versions.show() },
