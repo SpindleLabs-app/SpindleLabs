@@ -50,18 +50,22 @@ const DRAW_BUTTONS: readonly { kind: ToolKind; word: string; more?: string }[] =
 export const FIRST_ON_PHONE = ["sketch-tool-select", "sketch-tool-line", "sketch-tool-rectangle", "sketch-tool-circle", "sketch-tool-dimension", "sketch-delete"] as const;
 /** Phone width, as sketchbar.css has it. */
 const PHONE = "(max-width: 640px)";
-/** Each bar's `place`, kept as long as its first group is: the page's width listener holds it only weakly. */
+/** Each bar's `place`, kept as long as its first group is: `widths` holds it only weakly, so a closed view goes (closed-views.mjs). */
 const places = new WeakMap<Element, () => void>();
-/** Calls `place` as `query` changes while `on` lives. Apart from any bar, so the page's listener keeps no closed view alive (closed-views.mjs). */
-function onWidth(query: MediaQueryList | undefined, on: Element, place: () => void): void {
+/** The bars of each page, told as its width crosses PHONE's: one listener a page, however many bars came and went. */
+const widths = new WeakMap<Document, Set<WeakRef<() => void>>>();
+function onWidth(doc: Document, query: MediaQueryList | undefined, on: Element, place: () => void): void {
   places.set(on, place);
-  const held = new WeakRef(place);
-  const heard = () => {
-    const f = held.deref();
-    if (f) f();
-    else query?.removeEventListener("change", heard);
-  };
-  query?.addEventListener("change", heard);
+  let all = widths.get(doc);
+  if (all === undefined) {
+    const mine = new Set<WeakRef<() => void>>();
+    widths.set(doc, (all = mine));
+    query?.addEventListener("change", () => {
+      for (const f of mine) f.deref()?.();
+    });
+  }
+  for (const f of all) if (f.deref() === undefined) all.delete(f);
+  all.add(new WeakRef(place));
 }
 
 /** The Draw button's tooltip. */
@@ -382,7 +386,7 @@ export function sketchToolbar(slot: HTMLElement, on: SketchToolbarEvents): Sketc
   snapGroup.append(snap);
 
   slot.prepend(first.element, create, edit.element, rules.element);
-  onWidth(phone, first.element, place);
+  onWidth(document, phone, first.element, place);
   place();
   slot.append(snapGroup, finishGroup);
 
