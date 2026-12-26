@@ -7,7 +7,7 @@
 
 import { DIRECTION_WORDS, DIRECTIONS, addHeatGroup, addLoad, amountRefusal, anyStudyOf, editHeatStudy, setLoad, setMaterial, toggleHeld, togglePushed, unitKind, type Direction, type LoadUnit, type TestLabData, type TestStudy } from "./study.ts";
 import { heatRefusal, setCooler, setHeatMaterial, setHeater, setHeldTemperature, temperatureRefusal, toggleHeatFace, FLUIDS, type Fluid } from "./heat-study.ts";
-import { toggled, without, type HeldFace } from "./picks.ts";
+import { samePick, toggled, without, type HeldFace } from "./picks.ts";
 import type { Aim } from "./aim.ts";
 import type { TemperatureUnit } from "@fission/core";
 
@@ -249,13 +249,13 @@ const APART: Readonly<Record<Role, readonly Role[]>> = { held: ["pushed"], pushe
  * share (`taken`, so the page can say so), as a hand set-up's tap does.
  */
 export function tapFace(a: Answers, role: Role, face: HeldFace): { answers: Answers; taken: Role[] } {
-  const on = !a.faces[role].some((f) => f.ref.id === face.ref.id);
+  const on = !a.faces[role].some((f) => samePick(f, face));
   const faces = { ...a.faces, [role]: toggled(a.faces[role], face) };
   const taken: Role[] = [];
   if (on)
     for (const r of APART[role])
-      if (faces[r].some((f) => f.ref.id === face.ref.id)) {
-        faces[r] = without(faces[r], face.ref.id);
+      if (faces[r].some((f) => samePick(f, face))) {
+        faces[r] = without(faces[r], face);
         taken.push(r);
       }
   return { answers: { ...a, faces }, taken };

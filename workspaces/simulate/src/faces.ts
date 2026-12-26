@@ -4,23 +4,33 @@
 // out here. Each hold or load whose face the last edit took away or split
 // says so in words; nothing is dropped or moved to a guess.
 
-import type { BodyFaces, FaceFound, Project, RepresentationRegistry } from "@fission/core";
+import type { BodyFaces, BodyReference, FaceFound, Project, RepresentationRegistry } from "@fission/core";
 import { aimFaces } from "./aim.ts";
-import { isObject, isRef } from "./picks.ts";
+import { isObject, isRef, offItsBody, pickKey, type PickKey } from "./picks.ts";
 import { sentence } from "./sentence.ts";
 import { heatGroups } from "./heat-study.ts";
-import { studyFaces, type HeldFace, type TestStudy } from "./study.ts";
+import { mapFaces, studyFaces, type HeldFace, type TestStudy } from "./study.ts";
 
 /** Who owns the geometry a study points at. */
 export const GEOMETRY_OWNER = "design";
 
-/** A study on the design now: the body's faces, each held face's place (by its stable id), and the words for every face that can't be followed. */
+/** A study on the design now: the body's faces, each held face's place (by its `pickKey`), and the words for every face that can't be followed. */
 export interface StudyNow {
   faces: BodyFaces;
-  /** Stable id → where it is now. */
-  found: ReadonlyMap<string, FaceFound>;
+  /** Each pick (`pickKey`) → where it is now. */
+  found: ReadonlyMap<PickKey, FaceFound>;
   /** One sentence per hold or load face that can't be followed, in the study's order (holds, then loads). */
   lost: string[];
+  /** The body a face shown is on, by its index: what a pick keeps. Absent on a part joined for a Run, where nothing is picked. */
+  bodyAt?: (face: number) => BodyReference;
+}
+
+/** The study with every pick found now keeping its body: an older file's picks on joined bodies get theirs at the next edit. */
+export function withBodies<S extends TestStudy>(study: S, now: StudyNow): S {
+  return mapFaces(study, (f) => {
+    const at = f.body === undefined ? now.found.get(pickKey(f)) : undefined;
+    return at?.status === "found" && now.bodyAt ? { ...f, body: now.bodyAt(at.face) } : f;
+  });
 }
 
 /**
@@ -34,7 +44,7 @@ export function namedAsNow<S extends TestStudy>(study: S, now: Pick<StudyNow, "f
     if (Array.isArray(x)) return x.map(walk);
     if (!isObject(x)) return x;
     if (isRef(x.ref, "face") && typeof x.label === "string") {
-      const at = now.found.get((x.ref as { id: string }).id);
+      const at = now.found.get(pickKey(x as unknown as HeldFace));
       return at?.status === "found" ? { ...x, label: now.faces.labels[at.face] ?? x.label } : x;
     }
     return Object.fromEntries(Object.entries(x).map(([k, v]) => [k, walk(v)]));
@@ -50,11 +60,11 @@ export function lostWords(owner: string, face: HeldFace, found: FaceFound): stri
 }
 
 /** The words for every lost or shared face of the study, holds first ("Held here"), then each load ("Load 2"); a heat study's by its groups' names ("Hold 1", "Heat 1", "Cooling 1"). */
-export function studyLost(study: TestStudy, found: ReadonlyMap<string, FaceFound>): string[] {
+export function studyLost(study: TestStudy, found: ReadonlyMap<PickKey, FaceFound>): string[] {
   const out: string[] = [];
   const say = (owner: string, faces: readonly HeldFace[]) => {
     for (const f of faces) {
-      const where = found.get(f.ref.id);
+      const where = found.get(pickKey(f));
       const w = where === undefined ? `${owner} lost its face ${f.label}: it was not looked up.` : lostWords(owner, f, where);
       if (w !== null) out.push(w);
     }
@@ -67,7 +77,7 @@ export function studyLost(study: TestStudy, found: ReadonlyMap<string, FaceFound
   for (const [i, l] of study.loads.entries()) say(`Load ${i + 1}`, l.faces);
   for (const [i, l] of study.loads.entries())
     for (const f of aimFaces(l.direction)) {
-      const w = aimLostWords(`Load ${i + 1}`, f, found.get(f.ref.id));
+      const w = aimLostWords(`Load ${i + 1}`, f, found.get(pickKey(f)));
       if (w !== null) out.push(w);
     }
   return out;
@@ -99,9 +109,25 @@ export async function studyNow(registry: RepresentationRegistry, project: Projec
   return studyOn(study, faces);
 }
 
-/** The study on a body's faces as its owner gave them for `studyFaces(study)` (in that order): each face's place by its stable id, and the words for every one lost. */
+/**
+ * The study on its own body's faces as their owner gave them for `studyFaces(study)` (in that order): each face's place
+ * by its `pickKey`, and the words for every one lost, a face now on this body but picked on another among them. A pick with no body
+ * kept is an older file's on joined bodies, so its words name the body it was on (study.ts `placedPicks`).
+ */
 export function studyOn(study: TestStudy, faces: BodyFaces): StudyNow {
-  const held = studyFaces(study);
-  const found = new Map(held.map((h, i) => [h.ref.id, faces.found[i]] as const));
+  const body = study.body;
+  if (body === null) return placed(study, faces);
+  const found = studyFaces(study).map((h, i): FaceFound => {
+    const at = faces.found[i];
+    if (at?.status !== "found" || (h.body === undefined && !h.label.includes(" of "))) return at;
+    const why = offItsBody(h, body, [body.label]);
+    return why === null ? at : { status: "gone", why };
+  });
+  return { ...placed(study, { ...faces, found }), bodyAt: () => body.ref };
+}
+
+/** The study with its picks where `faces.found` says, taken as they are (in `studyFaces(study)`'s order). */
+export function placed(study: TestStudy, faces: BodyFaces): StudyNow {
+  const found = new Map(studyFaces(study).map((h, i) => [pickKey(h), faces.found[i]] as const));
   return { faces, found, lost: studyLost(study, found) };
 }

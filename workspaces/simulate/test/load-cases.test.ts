@@ -27,6 +27,7 @@ import {
   type HeldFace,
   type Study,
   type TestLabData,
+  mapFaces,
 } from "../src/study.ts";
 import { byHand } from "./by-hand.ts";
 
@@ -138,7 +139,8 @@ test("the reader: load cases read back as written; version 6 reads unchanged; ea
   assert.deepEqual(readTestLab(good()), r.data);
   // Version 6 data (no cases) reads unchanged as version 7.
   const v6 = { ...JSON.parse(JSON.stringify(data)), version: 6 };
-  assert.deepEqual(readTestLab(v6), data);
+  // (Its picks are given the one body it tests, which version 9 keeps.)
+  assert.deepEqual(readTestLab(v6), { ...data, studies: data.studies.map((s) => mapFaces(s, (f) => ({ ...f, body: s.body!.ref }))) });
   const broken = (edit: (d: { studies: { cases?: unknown; loads: Record<string, unknown>[] }[]; version: number }) => void, words: RegExp) => {
     const d = good();
     edit(d);

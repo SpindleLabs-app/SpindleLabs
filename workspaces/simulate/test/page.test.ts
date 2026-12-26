@@ -1215,7 +1215,7 @@ test("H5c: a load in lbf aimed along an edge tapped, flipped, then at an angle t
   c.viewport.onPick!({ face: null, edge: 7, shift: false });
   await c.settle();
   await c.settle();
-  assert.deepEqual(load().direction, { kind: "edge", faces: [{ ref: ref("body:feature-1/top"), label: "Top face" }, { ref: ref("body:feature-1/bottom"), label: "Bottom face" }], reversed: false });
+  assert.deepEqual(load().direction, { kind: "edge", faces: [{ ref: ref("body:feature-1/top"), label: "Top face", body: { kind: "body", id: "body:feature-1" } }, { ref: ref("body:feature-1/bottom"), label: "Bottom face", body: { kind: "body", id: "body:feature-1" } }], reversed: false });
   assert.equal(c.steps.at(-1), "Aim Load 1 along the edge between Top face and Bottom face");
   assert.equal(c.viewport.pickWants?.(), "faces", "picking ended");
   // The arrow on face 0: along n0 × n1 = (−0.6, −0.8, 0), lying in the face (it neither pushes onto nor pulls off it).
@@ -1308,7 +1308,7 @@ test("H5c: square to a face tapped; the face lost in an edit is said in words an
     c.viewport.onPick!({ face: 1, shift: false });
     await c.settle();
     await c.settle();
-    assert.deepEqual((c.data().studies[0] as import("../src/study.ts").Study).loads[0].direction, { kind: "face", face: { ref: ref("body:feature-1/bottom"), label: "Bottom face" }, reversed: false });
+    assert.deepEqual((c.data().studies[0] as import("../src/study.ts").Study).loads[0].direction, { kind: "face", face: { ref: ref("body:feature-1/bottom"), label: "Bottom face", body: { kind: "body", id: "body:feature-1" } }, reversed: false });
     assert.match(c.ctx.properties.textContent!, /Pushes square into Bottom face\./);
     c.click("[data-testlab=run]");
     await c.settle();

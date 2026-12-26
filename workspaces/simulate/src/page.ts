@@ -23,7 +23,8 @@ import type { AimArrow, AimPointer, AnalysisOverlay, FaceReference, HeatTest, He
 import { KernelError, KERNEL_TEST_STOPPED, materialLibrary, NO_HIGHLIGHT, onPlanGate, paidOpen, workLanded } from "@fission/core";
 import { choiceName, extrasNote, lockedIn, type Extra } from "./pro.ts";
 import { announcer, currentTemperatureUnit, progressBar, TEMPERATURE_EVENT } from "@fission/ui";
-import { GEOMETRY_OWNER, namedAsNow, studyNow, studyOn, type StudyNow } from "./faces.ts";
+import { GEOMETRY_OWNER, namedAsNow, studyNow, studyOn, withBodies, type StudyNow } from "./faces.ts";
+import { pickKey, samePick, type PickKey } from "./picks.ts";
 import { quietLends } from "./quiet-lend.ts";
 import { heatShown } from "./flag.ts";
 import { HEAT_MESHES, stressMeshWords } from "./heat-mesh.ts";
@@ -124,7 +125,7 @@ export const PRESS_HOLD_MS = 1000;
  */
 export function faceWhyNot(now: StudyNow | null, face: HeldFace): string | null {
   if (now === null) return `${face.label} can't be shown: the part isn't shown now.`;
-  const at = now.found.get(face.ref.id);
+  const at = now.found.get(pickKey(face));
   if (at === undefined) return `${face.label} isn't in the set-up now: run again to show it.`;
   if (at.status === "shared") return `${face.label} matches ${at.count} faces after the last edit, so it isn't shown on any of them.`;
   if (at.status !== "found") return `${face.label} isn't on the part after the last edit: ${at.why}.`;
@@ -163,12 +164,12 @@ export const DOWN_OVERLAY = "testlab.down";
 export function studyOverlays(study: Study, now: StudyNow): AnalysisOverlay[] {
   const marks = (faces: readonly HeldFace[], severity: OverlaySeverity) =>
     faces.flatMap((f) => {
-      const at = now.found.get(f.ref.id);
+      const at = now.found.get(pickKey(f));
       return at?.status === "found" ? [{ target: { face: at.face }, severity }] : [];
     });
   const held: AnalysisOverlay = { id: HELD_OVERLAY, label: "Held here", detail: "These faces are held fixed in place.", marks: study.fixtures.flatMap((f) => marks(f.faces, "info")) };
   const found = (faces: readonly HeldFace[]) => faces.flatMap((f) => {
-    const at = now.found.get(f.ref.id);
+    const at = now.found.get(pickKey(f));
     return at?.status === "found" ? [at.face] : [];
   });
   // H5c: each load's arrow at each of its faces, the way it pushes.
@@ -190,7 +191,7 @@ export function pickedFace(now: StudyNow, index: number | null): HeldFace | { re
   const ref: FaceReference | null | undefined = now.faces.faces[index];
   if (ref === undefined) return { refused: "That is not a face of this body." };
   if (ref === null) return { refused: `${now.faces.labels[index]}: it has no name of its own after the last edit, so a load on it could not follow the design. Pick another face.` };
-  return { ref, label: now.faces.labels[index] };
+  return { ref, label: now.faces.labels[index], ...(now.bodyAt ? { body: now.bodyAt(index) } : {}) };
 }
 
 /**
@@ -382,8 +383,6 @@ export function mountTestLabPage(ctx: WorkspaceContext): MountedWorkspace {
   };
   /** The bodies the study tests now (join.ts), from the last look-up; its body alone when it joins nothing. */
   let group: JoinGroup = { bodies: [], missing: [] };
-  /** The body each face of the view is on (by place in `group`), when bodies are joined. */
-  let owners: number[] | null = null;
   /** The Join chooser while open: whether All is ticked and the bodies ticked (by stable id). */
   let choosing: { all: boolean; ids: Set<string> } | null = null;
   /** The last check that the joined bodies make one part, for the design, bodies and faces it was made with (`key`). */
@@ -527,7 +526,7 @@ export function mountTestLabPage(ctx: WorkspaceContext): MountedWorkspace {
   const faceList = (faces: readonly HeldFace[], remove: (f: HeldFace) => void) => {
     const ul = el("ul", "testlab-page-faces");
     for (const f of faces) {
-      const where = now?.found.get(f.ref.id);
+      const where = now?.found.get(pickKey(f));
       const li = el("li", where?.status === "found" ? undefined : "testlab-page-lost");
       li.append(el("span", undefined, where?.status === "found" ? f.label : `${f.label} (${where?.status === "shared" ? "matches more than one face" : "lost"})`));
       const x = button("✕", "unpick", () => remove(f));
@@ -599,7 +598,7 @@ export function mountTestLabPage(ctx: WorkspaceContext): MountedWorkspace {
   const faceButtons: FaceButtons = {
     whyNot: (f) => faceWhyNot(now, f),
     show: (f) => {
-      const at = now?.found.get(f.ref.id);
+      const at = now?.found.get(pickKey(f));
       if (at?.status === "found") showFace(at.face);
     },
   };
@@ -617,7 +616,7 @@ export function mountTestLabPage(ctx: WorkspaceContext): MountedWorkspace {
       return "refused" in r ? r.refused : null;
     };
     return faceListSection(doc, {
-      choices: faceChoices(n.faces, picked, whyNot),
+      choices: faceChoices(n.faces, picked.filter((f) => n.found.get(pickKey(f))?.status === "found"), whyNot),
       open: faceListOpen,
       toggle: (open) => void (faceListOpen = open),
       tap: (face) => onPick({ face, shift: false }),
@@ -1031,7 +1030,7 @@ export function mountTestLabPage(ctx: WorkspaceContext): MountedWorkspace {
             draw();
           },
           faceStatus: (f) => {
-            const at = now?.found.get(f.ref.id);
+            const at = now?.found.get(pickKey(f));
             return at?.status === "found" ? "found" : at?.status === "shared" ? "shared" : "lost";
           },
           // Side by side, before a join, the count would be the bodies' and not the joined part's: not said then.
@@ -1252,7 +1251,7 @@ export function mountTestLabPage(ctx: WorkspaceContext): MountedWorkspace {
   };
   /** Says which faces a guide's answer took on or let go: only the panel's list showed it (bug-reports #52). */
   const sayFaces = (before: readonly HeldFace[], after: readonly HeldFace[]) => {
-    const not = (from: readonly HeldFace[], other: readonly HeldFace[]) => from.filter((f) => !other.some((o) => o.ref.id === f.ref.id)).map((f) => f.label);
+    const not = (from: readonly HeldFace[], other: readonly HeldFace[]) => from.filter((f) => !other.some((o) => samePick(o, f))).map((f) => f.label);
     const [on, off] = [not(after, before), not(before, after)];
     announce([on.length > 0 ? `${listWords(on)} picked.` : "", off.length > 0 ? `${listWords(off)} let go.` : ""].filter((x) => x !== "").join(" "));
   };
@@ -1263,7 +1262,7 @@ export function mountTestLabPage(ctx: WorkspaceContext): MountedWorkspace {
     if (g === null || step?.kind !== "pick" || now === null || pick.double) return;
     // H5g2 "Next face here": a tap on the same spot swaps the role's last-tapped face for the next under the finger.
     const key = tapKey();
-    const swap = stepOn(pick, key, (id) => g.answers.faces[step.role].some((f) => f.ref.id === id));
+    const swap = stepOn(pick, key, (h) => g.answers.faces[step.role].some((f) => samePick(f, h)));
     lastTap = { key, face: swap === null ? pick.face : swap.face, words: swap?.words ?? null };
     const face = swap === null ? pickedFace(now, pick.face) : (swap.next ?? swap.prev);
     if ("refused" in face) {
@@ -1305,7 +1304,7 @@ export function mountTestLabPage(ctx: WorkspaceContext): MountedWorkspace {
         temperature: temperatureUnit(),
         faceList: faceListFor,
         faceStatus: (f) => {
-          const at = now?.found.get(f.ref.id);
+          const at = now?.found.get(pickKey(f));
           return at?.status === "found" ? "found" : at?.status === "shared" ? "shared" : "lost";
         },
         set: (a) => {
@@ -1700,20 +1699,26 @@ export function mountTestLabPage(ctx: WorkspaceContext): MountedWorkspace {
   };
 
   let listed: ListedObject[] = [];
+  /** The data with the study shown keeping the body of each pick found now (faces.ts `withBodies`): what an edit of its picks starts from. */
+  const placedData = (): TestLabData => {
+    const d = data();
+    const at = now;
+    const shown = current()?.id;
+    return at === null ? d : { ...d, studies: d.studies.map((x) => (x.id === shown ? withBodies(x, at) : x)) };
+  };
   /** The bodies Design shows now that a study can test (each with its stable reference). */
   const testable = (): JoinedBody[] => listed.flatMap((o) => (o.ref ? [{ ref: o.ref, label: o.label }] : []));
 
-  /** Stable ids of the study's picked faces found on a body outside `keep` now (taken off when the join changes). */
-  const facesOff = (s: TestStudy, keep: ReadonlySet<string>): { ids: Set<string>; words: string[] } => {
-    const ids = new Set<string>();
+  /** The study's picked faces on a body outside `keep` (taken off when the join changes): the body each keeps, or an older one's as found. */
+  const facesOff = (s: TestStudy, keep: ReadonlySet<string>): { ids: Set<PickKey>; words: string[] } => {
+    const ids = new Set<PickKey>();
     const words: string[] = [];
     if (now === null) return { ids, words };
     for (const f of studyFaces(s)) {
-      const at = now.found.get(f.ref.id);
-      if (at?.status !== "found") continue;
-      const body = owners === null ? s.body : group.bodies[owners[at.face]];
-      if (body && !keep.has(body.ref.id)) {
-        ids.add(f.ref.id);
+      const at = now.found.get(pickKey(f));
+      const body = f.body ?? (at?.status === "found" ? now.bodyAt?.(at.face) : undefined);
+      if (body && !keep.has(body.id)) {
+        ids.add(pickKey(f));
         words.push(f.label);
       }
     }
@@ -1730,11 +1735,12 @@ export function mountTestLabPage(ctx: WorkspaceContext): MountedWorkspace {
     const own = ticked.findIndex((b) => b.ref.id === s.body!.ref.id);
     const bodies = own > 0 ? [ticked[own], ...ticked.slice(0, own), ...ticked.slice(own + 1)] : ticked;
     if (!all && bodies.length < 2) return; // the button is off then
-    const off = facesOff(s, new Set(bodies.map((b) => b.ref.id)));
+    const placed = placedData();
+    const off = facesOff(anyStudyOf(placed, s.id), new Set(bodies.map((b) => b.ref.id)));
     choosing = null;
     picking = null;
     note = offWords(off.words);
-    store(joinBodies(data(), s.id, bodies, all, off.ids), all ? "Join all bodies for the test" : `Join ${listWords(bodies.map((b) => b.label))} for the test`);
+    store(joinBodies(placed, s.id, bodies, all, off.ids), all ? "Join all bodies for the test" : `Join ${listWords(bodies.map((b) => b.label))} for the test`);
     void show(true);
   };
 
@@ -1742,11 +1748,12 @@ export function mountTestLabPage(ctx: WorkspaceContext): MountedWorkspace {
   const finishUnjoin = (keep: JoinedBody) => {
     const s = current();
     if (s === null) return;
-    const off = facesOff(s, new Set([keep.ref.id]));
+    const placed = placedData();
+    const off = facesOff(anyStudyOf(placed, s.id), new Set([keep.ref.id]));
     choosing = null;
     picking = null;
     note = offWords(off.words);
-    store(unjoin(data(), s.id, keep, off.ids), `Test ${keep.label} alone`);
+    store(unjoin(placed, s.id, keep, off.ids), `Test ${keep.label} alone`);
     void show(true);
   };
 
@@ -1896,7 +1903,7 @@ export function mountTestLabPage(ctx: WorkspaceContext): MountedWorkspace {
     }
     const down = asksDown && guide!.sit.steps[guide!.step].kind === "down" ? wayDirection(guide!.answers.way, guide!.answers.faces.held, guide!.answers.faces.pushed) : null;
     if (down !== null && down !== "into") {
-      const at = guide!.answers.faces.pushed.flatMap((f) => { const r = now!.found.get(f.ref.id); return r?.status === "found" ? [r.face] : []; });
+      const at = guide!.answers.faces.pushed.flatMap((f) => { const r = now!.found.get(pickKey(f)); return r?.status === "found" ? [r.face] : []; });
       const places = downArrow(down, at, { mesh: now.faces.mesh, found: now.found });
       if (places.length > 0) {
         ctx.viewport.setOverlay({ id: DOWN_OVERLAY, label: "Down in use", detail: "The way the weight pulls when the part is in use.", marks: [], places });
@@ -1969,7 +1976,7 @@ export function mountTestLabPage(ctx: WorkspaceContext): MountedWorkspace {
     return JSON.stringify([ctx.project.workspaces.design ?? null, group.bodies.map((b) => b.ref.id), ...(isStress(s) ? [s.fixtures, s.loads] : [s.held, s.heated, s.cooled])]);
   };
   /** What the last join check found wrong for the study as it is now (bodies apart, a face swallowed by the join), else nothing. */
-  const joinProblems = (s: TestStudy): string[] => (group.bodies.length > 1 && joinCheck !== null && joinCheck.done && joinCheck.key === joinKey(s) ? joinCheck.problems : []);
+  const joinProblems = (s: TestStudy): string[] => (group.bodies.length > 1 && joinCheck !== null && joinCheck.done && joinCheck.key === joinKey(s) ? joinCheck.problems.filter((p) => !now?.lost.includes(p)) : []); // a pick lost before the join is said once
   /**
    * Checks once per design, bodies and picks that the joined bodies make one part and where each picked face goes on
    * it (join.ts `withJoined`, nothing tested), so "they don't touch" or a face lost inside the join is said while
@@ -2024,15 +2031,15 @@ export function mountTestLabPage(ctx: WorkspaceContext): MountedWorkspace {
    * id) still has, the swap: that face off and the next under the finger the group can take on (null: none left, it is
    * only let go), with the words to show; null when the tap is a plain one.
    */
-  const stepOn = (pick: ViewportPick, key: unknown, has: (id: string) => boolean): { prev: HeldFace; next: HeldFace | null; face: number | null; words: string } | null => {
+  const stepOn = (pick: ViewportPick, key: unknown, has: (face: HeldFace) => boolean): { prev: HeldFace; next: HeldFace | null; face: number | null; words: string } | null => {
     const last = lastTap;
     const at = now;
     if (pick.under === undefined || at === null || last === null || last.key !== key || last.face === null) return null;
     const prev = pickedFace(at, last.face);
-    if ("refused" in prev || !has(prev.ref.id)) return null;
+    if ("refused" in prev || !has(prev)) return null;
     const usable = (f: number) => {
       const h = pickedFace(at, f);
-      return !("refused" in h) && !has(h.ref.id);
+      return !("refused" in h) && !has(h);
     };
     const face = nextFaceHere(last.face, pick.under, usable);
     if (face === undefined) return null;
@@ -2047,9 +2054,11 @@ export function mountTestLabPage(ctx: WorkspaceContext): MountedWorkspace {
   const onPick = (pick: ViewportPick) => {
     if (guide !== null) return guideTap(pick);
     if (choosingPart()) return partsShown ? parts.click(pick.face) : undefined;
-    const s = current();
     if (!picking) return tapProbe(pick);
-    if (s === null || now === null) return;
+    const shown = current();
+    if (shown === null || now === null) return;
+    const d = placedData();
+    const s = anyStudyOf(d, shown.id);
     if (picking.kind === "aim") {
       if (s.kind !== "static") return;
       const loadId = picking.load;
@@ -2061,7 +2070,7 @@ export function mountTestLabPage(ctx: WorkspaceContext): MountedWorkspace {
         draw();
         return;
       }
-      const r = setLoad(data(), s.id, loadId, { direction: aim });
+      const r = setLoad(d, s.id, loadId, { direction: aim });
       if ("refused" in r) {
         note = r.refused;
         draw();
@@ -2072,7 +2081,6 @@ export function mountTestLabPage(ctx: WorkspaceContext): MountedWorkspace {
       store(r.data, `Aim Load ${i + 1} ${aimWords(aim, s.fixtures.flatMap((f) => f.faces))}`);
       return void show(false);
     }
-    const d = data();
     // H5g2 "Next face here": a tap on the same spot swaps the last tap's face for the next under the finger, one undo step.
     const key = tapKey();
     const groupFaces = (st: TestStudy): readonly HeldFace[] =>
@@ -2087,7 +2095,7 @@ export function mountTestLabPage(ctx: WorkspaceContext): MountedWorkspace {
             : picking.kind === "held"
               ? (st.fixtures.find((f) => f.id === (picking as { fixture: string }).fixture)?.faces ?? [])
               : (st.loads.find((l) => l.id === (picking as { load: string }).load)?.faces ?? []);
-    const swap = stepOn(pick, key, (id) => groupFaces(s).some((f) => f.ref.id === id));
+    const swap = stepOn(pick, key, (h) => groupFaces(s).some((f) => samePick(f, h)));
     lastTap = { key, face: swap === null ? pick.face : swap.face, words: swap?.words ?? null };
     const face = swap === null ? pickedFace(now, pick.face) : (swap.next ?? swap.prev);
     if ("refused" in face) {
@@ -2101,7 +2109,7 @@ export function mountTestLabPage(ctx: WorkspaceContext): MountedWorkspace {
       const groupId = picking.group;
       const g = heatGroupOf(s, groupId);
       if (g === null) return;
-      const holders = (st: HeatStudy) => [...st.held, ...st.heated, ...st.cooled].filter((x) => x.faces.some((f) => f.ref.id === face.ref.id)).map((x) => x.id);
+      const holders = (st: HeatStudy) => [...st.held, ...st.heated, ...st.cooled].filter((x) => x.faces.some((f) => samePick(f, face))).map((x) => x.id);
       const before = holders(s);
       const on = swap === null ? !before.includes(groupId) : swap.next !== null;
       const r = editHeatStudy(d, s.id, (st) => (swap === null ? toggleHeatFace(st, groupId, face) : swap.next === null ? toggleHeatFace(st, groupId, swap.prev) : toggleHeatFace(toggleHeatFace(st, groupId, swap.prev), groupId, swap.next)));
@@ -2117,13 +2125,13 @@ export function mountTestLabPage(ctx: WorkspaceContext): MountedWorkspace {
     if (s.kind !== "static") return;
     if (picking.kind === "held") {
       const fixture = s.fixtures.find((f) => f.id === (picking as { fixture: string }).fixture);
-      const holding = fixture?.faces.some((f) => f.ref.id === face.ref.id) ?? false;
+      const holding = fixture?.faces.some((f) => samePick(f, face)) ?? false;
       const fx = picking.fixture;
       if (swap !== null && swap.next !== null) store(toggleHeld(toggleHeld(d, s.id, fx, swap.prev), s.id, fx, swap.next), `Hold ${swap.next.label} in place of ${swap.prev.label}`);
       else store(toggleHeld(d, s.id, fx, face), holding ? `Let go of ${face.label}` : `Hold ${face.label}`);
     } else {
       const i = s.loads.findIndex((l) => l.id === (picking as { load: string }).load);
-      const pushing = s.loads[i]?.faces.some((f) => f.ref.id === face.ref.id) ?? false;
+      const pushing = s.loads[i]?.faces.some((f) => samePick(f, face)) ?? false;
       const ld = picking.load;
       if (swap !== null && swap.next !== null) store(togglePushed(togglePushed(d, s.id, ld, swap.prev), s.id, ld, swap.next), `Push ${swap.next.label} with Load ${i + 1} in place of ${swap.prev.label}`);
       else store(togglePushed(d, s.id, ld, face), pushing ? `Take ${face.label} off Load ${i + 1}` : `Push ${face.label} with Load ${i + 1}`);
@@ -2208,7 +2216,6 @@ export function mountTestLabPage(ctx: WorkspaceContext): MountedWorkspace {
     const got = g.bodies.length > 1 ? await joinedNow(lends, ctx.project, s, g.bodies) : await studyNow(lends, ctx.project, s);
     if (!live || mine !== reading) return;
     group = g;
-    owners = g.bodies.length > 1 && !("refused" in got) && "owner" in got ? (got.owner as number[]) : null;
     if ("refused" in got) {
       now = null;
       refused = got.refused;
