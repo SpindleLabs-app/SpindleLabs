@@ -52,9 +52,19 @@ export function sizeWords(bytes: number): string {
   return `${(Math.floor((bytes / (1024 * 1024)) * 10) / 10).toFixed(1)} MB`;
 }
 
-/** "3 of 200 designs · 1.2 MB of 20 MB used". */
-export function spaceWords(used: { designs: number; bytes: number }, limits: { maxDesigns: number; maxBytes: number }): string {
-  return `${used.designs} of ${limits.maxDesigns} designs · ${sizeWords(used.bytes)} of ${sizeWords(limits.maxBytes)} used`;
+/** The account's space: what is used, what the person's plan gives, and whether the designs alone are past that. */
+export interface DesignSpace {
+  readonly designs: number;
+  readonly bytes: number;
+  readonly maxDesigns: number;
+  readonly maxBytes: number;
+  readonly over: boolean;
+}
+export const OVER_SPACE = "That's more than your account has room for now, but nothing here will be deleted. You can open every design, and save it as long as it doesn't get bigger. To add designs, delete some you don't need.";
+
+/** "3 of 200 designs · 1.2 MB of 20 MB used", and what being past it means. */
+export function spaceWords(s: DesignSpace): string {
+  return `${s.designs} of ${s.maxDesigns} designs · ${sizeWords(s.bytes)} of ${sizeWords(s.maxBytes)} used${s.over ? `. ${OVER_SPACE}` : ""}`;
 }
 
 export const MY_DESIGNS_TITLE = "My designs";
@@ -89,8 +99,7 @@ export interface MyDesignsParts {
   /** Deletes design `id` from the account. */
   remove(id: string): Promise<void>;
   /** Space used, or null when it can't be read (the line is then left out). */
-  space(): Promise<{ designs: number; bytes: number } | null>;
-  limits: { maxDesigns: number; maxBytes: number };
+  space(): Promise<DesignSpace | null>;
   /** Whether keeping designs in the account is on; null when it can't be read. */
   keeping(): Promise<boolean | null>;
   /** Turns keeping designs on or off for this account, on every device; a refusal is said in the dialog. */
@@ -159,7 +168,7 @@ export function myDesigns(doc: Document, parts: MyDesignsParts): MyDesigns {
     if (ticket !== filling) return;
     keep.disabled = on === null;
     keep.checked = on === true;
-    space.textContent = used ? spaceWords(used, parts.limits) : "";
+    space.textContent = used ? spaceWords(used) : "";
     fillOthers(on !== false);
     fillGone(on !== false);
     if (!listed.ok) {

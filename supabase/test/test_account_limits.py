@@ -493,15 +493,10 @@ class DeliberateBreaks(unittest.TestCase):
         ("hour not checked", "p_bytes > p_limit\n", "p_bytes > p_limit + 1\n", SavingDesigns, "test_the_hour_at_its_edge"),
         ("window kept a slot too long", "u.slot > now() - p_window", "u.slot > now() - p_window - interval '5 minutes'", SavingDesigns, "test_when_to_try_again"),
         ("the wait to the newest, not the oldest", "select min(s.slot + p_window)", "select max(s.slot + p_window)", SavingDesigns, "test_the_wait_matches_a_simple_model"),
-        ("day not checked", "'nearlyFullDayBytes' else 'dayBytes' end))::bigint)", "'nearlyFullDayBytes' else 'dayBytes' end))::bigint * 2)", SavingDesigns, "test_the_day_at_its_edge"),
-        ("refused saves counted", "  if answer->>'status' = 'saved' then\n    perform public.save_count(who_key", "  if true then\n    perform public.save_count(who_key", SavingDesigns, "test_only_saves_that_are_kept_count"),
-        ("counted before the lock", "  select keep_designs into keep from public.profiles where id = me for update;", "  select keep_designs into keep from public.profiles where id = me;", SavingDesigns, "test_two_saves_at_once_cannot_both_have_the_last_room"),
         ("counts never dropped", "x.slot <= now() - interval '1 day'", "false", SavingDesigns, "test_day_old_counts_go_and_the_person_sees_their_own"),
-        ("own room not checked", "if new_bytes > old_bytes and", "if false and", NearlyFull, "test_each_person_has_a_small_room_of_their_own"),
-        ("kept picture forgotten", "case when p_picture is null then coalesce", "case when false then coalesce", NearlyFull, "test_a_design_over_the_room_can_be_saved_smaller_or_the_same_never_larger"),
-        ("any save over the room refused", "new_bytes > old_bytes and ", "", NearlyFull, "test_a_design_over_the_room_can_be_saved_smaller_or_the_same_never_larger"),
         ("prints not counted", "answer->>'status' = 'done'", "false", SettingsAndPrints, "test_both_share_an_hour_and_a_day_apart_from_designs"),
-        # Those of forget_billing and lapsed_customers are planted in test_founding.py: a later migration replaced both.
+        # Those of forget_billing and lapsed_customers are planted in test_founding.py, and those of save_design in
+        # test_design_space.py: later migrations replaced all three.
         ("deleting the account out of order", PROFILE + "  delete from auth.users", "  delete from auth.users", ProfileFirst, "test_deleting_the_account"),
         ("the print log out of order", PROFILE + "  delete from public.print_log", "  delete from public.print_log", ProfileFirst, "test_deleting_the_print_log"),
         ("friends off out of order", MINE + "  if p_on", "  if p_on", ProfileFirst, "test_turning_friends_off"),

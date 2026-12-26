@@ -15,7 +15,8 @@
 //   - the question closed unanswered holds back only the projects it asked about, and a newer copy from another device is
 //     offered for the open design, Open newer (bug-reports #63);
 //   - a change the account can't take now is said at the foot of the page, once, in words that fit why; it stays saved in
-//     this browser, isn't sent over and over, and goes after the person makes room (desktop).
+//     this browser, isn't sent over and over, and goes after the person makes room (desktop);
+//   - the space said is the one the person's plan gives, and past it, that nothing is deleted.
 // Run with `npm run e2e` (it builds its own copy with accounts pointed at the fake). SHOTS=dir saves screenshots.
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
@@ -56,7 +57,7 @@ const browser = await launch();
 
 /** The account service: sign-in as in e2e/account.mjs, and the designs' requests as the database answers them. */
 function fakeService() {
-  const svc = { calls: [], saves: [], codes: new Map(), live: new Set(), tokens: new Set(), n: 0, rows: [], keep: true, ids: 0, versions: new Map() };
+  const svc = { calls: [], saves: [], codes: new Map(), live: new Set(), tokens: new Set(), n: 0, rows: [], keep: true, space: {}, ids: 0, versions: new Map() };
   const cors = { "access-control-allow-origin": "*", "access-control-allow-headers": "apikey, authorization, content-type, prefer", "access-control-allow-methods": "POST, GET, PATCH, OPTIONS" };
   const json = (route, status, body) => route.fulfill({ status, headers: { ...cors, "content-type": "application/json" }, body: JSON.stringify(body) });
   svc.handle = async (route) => {
@@ -85,7 +86,7 @@ function fakeService() {
       }
       if (req.method() === "POST" && what === "rpc/my_designs")
         return json(route, 200, [...svc.rows].reverse().map((r) => ({ id: r.id, name: r.name, source: r.source, picture: r.picture, bytes: bytes(r), saved_at: r.saved_at, updated_at: r.updated_at, revision: r.revision })));
-      if (req.method() === "POST" && what === "rpc/my_design_space") return json(route, 200, { designs: svc.rows.length, bytes: svc.rows.reduce((s, r) => s + bytes(r), 0), max_designs: 200, max_bytes: 20971520 });
+      if (req.method() === "POST" && what === "rpc/my_design_space") return json(route, 200, { designs: svc.rows.length, bytes: svc.rows.reduce((s, r) => s + bytes(r), 0), max_designs: 200, max_bytes: 20971520, over: false, ...svc.space });
       if (req.method() === "POST" && what === "rpc/get_design") {
         const r = svc.rows.find((x) => x.id === body.p_id);
         return json(route, 200, r ? { id: r.id, name: r.name, source: r.source, body: r.body, saved_at: r.saved_at, updated_at: r.updated_at, revision: r.revision } : null);
@@ -335,6 +336,27 @@ try {
     if (shots) await p.page.screenshot({ path: `${shots}/my-designs-375.png` });
     await p.context.close();
   });
+
+  for (const [width, max, phone] of [[1280, 50, false], [375, 20, true]]) {
+    await check(`past the account's space (a paid plan ended): the space the plan gives, and that nothing is deleted (${width} px)`, async () => {
+      const p = await device(svc, width, phone);
+      svc.space = { designs: 6, bytes: 45 * 1048576, max_bytes: max * 1048576, max_designs: max === 50 ? 500 : 200, over: max === 20 };
+      try {
+        await startWithBox(p.page, phone);
+        await until(p.page, () => document.getElementById("save-status")?.dataset.state === "saved", undefined, "saved");
+        await signIn(p.page, phone);
+        await until(p.page, () => document.getElementById("my-designs")?.open, undefined, "asks");
+        const words = max === 50 ? /^6 of 500 designs · 45\.0 MB of 50\.0 MB used$/ : /^6 of 200 designs · 45\.0 MB of 20\.0 MB used\. That's more than your account has room for now, but nothing here will be deleted\./;
+        await until(p.page, (w) => new RegExp(w).test(document.getElementById("my-designs-space")?.textContent ?? ""), words.source, "the space");
+        const r = await p.page.locator("#my-designs-space").boundingBox();
+        assert.ok(r.x >= 0 && r.x + r.width <= width + 0.5, "inside the screen");
+        if (shots) await p.page.screenshot({ path: `${shots}/my-designs-space-${width}.png` });
+      } finally {
+        svc.space = {};
+        await p.context.close();
+      }
+    });
+  }
 
   await check("signed out on a shared computer: a project made meanwhile is asked about at the next sign-in, Not now sends nothing (issue #628 item 5)", async () => {
     const svc2 = fakeService();

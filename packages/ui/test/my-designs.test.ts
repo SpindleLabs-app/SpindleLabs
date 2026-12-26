@@ -3,14 +3,14 @@
 // refused, a list that can't be read says why. The real app in Chromium: apps/fission/e2e/my-designs.mjs.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { designRows, goneWords, KEEP_GONE, KEEPING_OFF_NOTE, myDesigns, NO_DESIGNS, othersWords, removeQuestion, sizeWords, spaceWords, tagOf, type AccountDesign, type MyDesignsParts } from "../src/my-designs.ts";
+import { designRows, goneWords, KEEP_GONE, KEEPING_OFF_NOTE, myDesigns, NO_DESIGNS, othersWords, OVER_SPACE, removeQuestion, sizeWords, spaceWords, tagOf, type AccountDesign, type MyDesignsParts } from "../src/my-designs.ts";
 
 const { Window } = await import("happy-dom");
 
 const NOW = new Date(Date.UTC(2026, 10, 5, 12, 0, 0));
 const MIN = 60_000;
 const day = (d: Date) => `day ${d.toISOString().slice(0, 10)}`;
-const LIMITS = { maxDesigns: 200, maxBytes: 20 * 1024 * 1024 };
+const LIMITS = { maxDesigns: 200, maxBytes: 20 * 1024 * 1024, over: false };
 
 test("hand-worked: sizes and space in plain words", () => {
   assert.equal(sizeWords(0), "0 kB");
@@ -25,7 +25,8 @@ test("hand-worked: sizes and space in plain words", () => {
   assert.equal(sizeWords(1.25 * 1024 * 1024), "1.2 MB");
   // The limit itself: 20,971,520 bytes = 20 MB.
   assert.equal(sizeWords(20 * 1024 * 1024), "20.0 MB");
-  assert.equal(spaceWords({ designs: 3, bytes: 1.25 * 1024 * 1024 }, LIMITS), "3 of 200 designs · 1.2 MB of 20.0 MB used");
+  assert.equal(spaceWords({ designs: 3, bytes: 1.25 * 1024 * 1024, ...LIMITS }), "3 of 200 designs · 1.2 MB of 20.0 MB used");
+  assert.equal(spaceWords({ designs: 6, bytes: 45 * 1024 * 1024, ...LIMITS, over: true }), `6 of 200 designs · 45.0 MB of 20.0 MB used. ${OVER_SPACE}`);
 });
 
 test("tags are the workspaces' names", () => {
@@ -66,8 +67,7 @@ function page(over: Partial<MyDesignsParts> = {}) {
       calls.push(`remove ${id}`);
       list = list.filter((d) => d.id !== id);
     },
-    space: async () => ({ designs: list.length, bytes: 2048 }),
-    limits: LIMITS,
+    space: async () => ({ designs: list.length, bytes: 2048, ...LIMITS }),
     keeping: async () => keeping,
     setKeeping: async (yes) => {
       calls.push(`keep ${yes}`);
