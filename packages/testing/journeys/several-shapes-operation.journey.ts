@@ -9,7 +9,7 @@ import { EXTRUDE_TINT_WORDS } from "../../../workspaces/design/src/preview-tint.
 import { NEW_BODY_WORDS, OPERATION_WORDS } from "../../../workspaces/design/src/edit-preview.ts";
 import { extrudeSeveral, fresh, offerAt, reopen, type, type App } from "./several-hunt-a-lib.ts";
 import { r6, typeIn } from "./several-hunt-d-lib.ts";
-import { app } from "./design-app.ts";
+import { app, pickEnd } from "./design-app.ts";
 setCombineShown(true);
 
 type XY = [number, number];
@@ -42,13 +42,13 @@ test("four screw holes through a plate: one Cut, one item, one Undo", async () =
   const a = await app(plate());
   await pickAll(a, HOLES, "10", "cut");
   assert.equal(text(a, "#extrude-profile"), "4 selected");
-  assert.equal(text(a, "#extrude-status"), "4 profiles picked: OK extrudes them as one item.");
+  assert.deepEqual([text(a, "#extrude-status"), a.$("#extrude-panel")!.dataset.closed], ["", "true"], "all is well, so only what the cut does is said");
   assert.deepEqual(listed(a), ["Body 1"]);
   assert.ok(text(a, "#extrude-panel").includes(`The extrude is cut from Body 1. ${EXTRUDE_TINT_WORDS.cut}`), text(a, "#extrude-panel"));
   near(Number(a.$("#extrude-panel")!.dataset.previewVolume), 4 * HOLE * 10, "the preview");
   // New body says again that shapes that touch become one body; Cut leaves it out.
   await choose(a, "new");
-  assert.match(text(a, "#extrude-status"), /Profiles that touch become one body\.$/);
+  assert.match(text(a, "#extrude-status"), /^4 shapes picked\. Shapes that touch become one body\.$/);
   await choose(a, "cut");
   await press(a, "#extrude-ok");
   assert.equal(a.extrudeShown(), null, text(a, "#extrude-error"));
@@ -157,7 +157,7 @@ test("Through all: each shape goes right through from its own sketch's plane, in
     await a.extrudePointer({ kind: "pick", profile: offerAt(a, [14, 5], t.id).id, add: true } as never);
     await type(a, flip ? "-5" : "5");
     await choose(a, "cut");
-    (a.$("#extrude-through") as HTMLElement).click();
+    assert.ok(pickEnd(a, "#extrude-ends", "through"));
     await a.settle();
     const ok = a.$("#extrude-ok") as HTMLButtonElement;
     const error = text(a, "#extrude-error");

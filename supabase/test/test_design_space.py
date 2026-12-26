@@ -238,7 +238,7 @@ class ComingDown(Space):
 
 class Model(Space):
     def test_a_seeded_run_against_a_plain_model(self):
-        rng = random.Random(20261226)
+        rng = random.Random(20261226)  # picks from the designs in the order made: their ids are random, so sorted by id no two runs were the same
         unit = MIB // 2
         self.owner("update design_space_settings set hour_bytes = 10737418240 where true;")
         self.owner("create or replace function public.save_limits() returns jsonb language sql immutable set search_path = '' as $$ select jsonb_build_object('hourBytes', 10737418240, 'dayBytes', 10737418240, 'nearlyFullBytes', 10737418240, 'nearlyFullHourBytes', 1, 'nearlyFullDayBytes', 1, 'nearlyFullOwnBytes', 1) $$;")
@@ -262,7 +262,7 @@ class Model(Space):
                 self.setting(which, max_bytes=limits[which][1] * unit, versions_kept=limits[which][2])
                 continue
             if do < 0.2 and designs:
-                gone = rng.choice(sorted(designs))
+                gone = rng.choice(list(designs))
                 self.assertEqual(self.value(f"select delete_design('{gone}');", ADA), "t")
                 del designs[gone]
                 continue
@@ -273,7 +273,7 @@ class Model(Space):
                 for v in d[1].values():
                     v[1] += minutes
                     v[3] = None if v[3] is None else v[3] - minutes
-            pick = rng.choice(sorted(designs)) if designs and rng.random() < 0.7 else None
+            pick = rng.choice(list(designs)) if designs and rng.random() < 0.7 else None
             size = rng.randrange(1, 9)
             answer = self.put(size * unit, pick)
             old = designs[pick][0] if pick else 0

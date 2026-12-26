@@ -49,3 +49,18 @@ export function insertSections(onInsert: (kind: ShapeKind) => void, onExample: (
     { heading: "From Community", items: [{ id: "insert-community", label: "Community models", icon: "community", off: COMMUNITY_OFF, run: () => {} }] },
   ];
 }
+
+/** The gap (mm) left between a new shape and what is already there. */
+export const INSERT_GAP = 10;
+type Box = readonly [readonly number[], readonly number[]];
+/**
+ * How far along X a new shape's Move starts, so it never lands inside
+ * another body: 0 when `fresh` (its box where it is put in) is clear of
+ * every one of `others` by the gap, else just past the last of them with
+ * the gap between, to a hundredth of a mm.
+ */
+export function besideX(fresh: Box, others: readonly Box[]): number {
+  const clear = (b: Box) => [0, 1, 2].some((k) => fresh[0][k] >= b[1][k] + INSERT_GAP || fresh[1][k] <= b[0][k] - INSERT_GAP);
+  if (others.every(clear)) return 0;
+  return Math.round((Math.max(...others.map((b) => b[1][0])) + INSERT_GAP - fresh[0][0]) * 100) / 100;
+}

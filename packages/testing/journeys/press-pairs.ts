@@ -20,7 +20,7 @@ import { insertPattern } from "../../../workspaces/design/src/pattern.ts";
 import { setChamferShown } from "../../../workspaces/design/src/chamfer-flag.ts";
 import { setShellShown } from "../../../workspaces/design/src/shell-flag.ts";
 import { setPatternShown } from "../../../workspaces/design/src/pattern-flag.ts";
-import { app } from "./design-app.ts";
+import { app, pickEnd } from "./design-app.ts";
 import { shellPresses, type ShellPresses } from "../../../apps/fission/src/shell-presses.ts";
 
 /** The tools behind switches too (Combine, Chamfer, Shell, Pattern): PRESS_PREVIEW=1. */
@@ -95,11 +95,13 @@ const over = (a: App, el: Element) => { const d = a.doc$.querySelector("dialog[o
 const there = (a: App, sel: string): HTMLElement | null => { const e = a.$(sel); return !e || e.closest("[hidden],[inert]") || (e as HTMLButtonElement).disabled || over(a, e) || ((e.closest("dialog") as HTMLDialogElement | null)?.open ?? true) === false ? null : e; };
 const btn = (sel: string): Press => (a) => { const e = there(a, sel); e?.click(); return e !== null; };
 const type = (sel: string, v: string, ev = "input"): Press => (a) => { const e = there(a, sel) as HTMLInputElement | null; if (!e) return false; if (e.type === "checkbox") e.checked = v === "on"; else e.value = v; e.dispatchEvent(new (a.window as any).Event(ev, { bubbles: true })); return true; };
+/** An end chosen in a panel's Ends list. */
+const ends = (list: string, how: string): Press => (a) => there(a, list) !== null && pickEnd(a, list, how);
 const enter = (sel: string): Press => (a) => { const e = there(a, sel); if (!e) return false; e.dispatchEvent(new (a.window as any).KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true })); return true; };
 /** `press` in the panel that is for item `id` (its title says so): a person reads whose panel is open before typing in it. */
 const panelOf = (title: string, id: string, press: Press): Press => (a) => { const name = a.doc().timeline.features.find((f) => f.id === id)?.provenance.self.label; const t = a.$(title); return t !== null && !t.closest("[hidden]") && t.textContent === `Edit ${name}` && press(a); };
 /** `press` in a new Move of Body 1. */
-const newMove = (press: Press): Press => (a) => { const t = a.$("#move-title"), name = a.doc().timeline.features.find((f) => f.id === B1)?.provenance.self.label; return t !== null && !t.closest("[hidden]") && t.textContent === "Move" && a.$("#move-bodies")?.textContent === `Body: ${name}` && press(a); };
+const newMove = (press: Press): Press => (a) => { const t = a.$("#move-title"); return t !== null && !t.closest("[hidden]") && t.textContent === "Move" && a.$("#move-bodies")?.textContent === "Body 1" && press(a); };
 /** An offered outline or face clicked in the view, the first `which` takes. */
 const offer = (which: (id: string) => boolean): Press => (a) => { const p = a.extrudeShown()?.profiles.find((x) => which(x.id)); if (!p) return false; (a.ctx.viewport as any).onExtrudePointer?.({ kind: "pick", profile: p.id }); return true; };
 /** Body 1's top face, by name. */
@@ -195,8 +197,8 @@ export function actions(): Record<string, Action> {
     "move-cancel": { press: [select(1), key("move-tool"), newMove(type("#move-y", "-61")), newMove(btn("#move-cancel"))] },
     "extrude-ok": { press: [btn("#extrude"), (a) => { const p = a.extrudeShown()?.profiles.find((x) => x.id.startsWith(S2)); if (!p) return false; (a.ctx.viewport as any).onExtrudePointer?.({ kind: "pick", profile: p.id }); return true; }, type("#extrude-distance", "6"), btn("#extrude-ok")] },
     // Up to a face: the flat face to stop at picked in the view, in Extrude and in Edit feature.
-    "extrude-to-ok": { press: [btn("#extrude"), offer((id) => id.startsWith(S2)), btn("#extrude-to"), offer((id) => id === TOP1), btn("#extrude-ok")] },
-    "edit-to-ok": { press: [menu(EX, "edit"), panelOf("#feature-edit-title", EX, btn("#edit-to")), panelOf("#feature-edit-title", EX, offer((id) => id === TOP1)), panelOf("#feature-edit-title", EX, btn("#feature-edit-ok"))] },
+    "extrude-to-ok": { press: [btn("#extrude"), offer((id) => id.startsWith(S2)), ends("#extrude-ends", "to"), offer((id) => id === TOP1), btn("#extrude-ok")] },
+    "edit-to-ok": { press: [menu(EX, "edit"), panelOf("#feature-edit-title", EX, ends("#edit-ends", "to")), panelOf("#feature-edit-title", EX, offer((id) => id === TOP1)), panelOf("#feature-edit-title", EX, btn("#feature-edit-ok"))] },
     "extrude-cancel": { press: [btn("#extrude"), btn("#extrude-cancel")] },
     // Sketching.
     "new-sketch": { press: [btn("#create-sketch"), btn("#sketch-plane-XZ")] },

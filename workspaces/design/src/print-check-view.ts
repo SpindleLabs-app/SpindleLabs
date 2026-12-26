@@ -70,7 +70,7 @@ const aboutWords = (unit: Unit) => (x: number) => (x < 100 ? areaWords(unit)(x) 
 
 /**
  * The overlays for a check's findings (only those found), each with its number in its legend line and what to do
- * about it in its detail; one calm line when nothing was found, and one saying so when the part was too big to check.
+ * about it in its detail; one good line when nothing was found, and one saying so when the part was too big to check.
  */
 export function printCheckOverlays(found: PrintCheck, rules: PrintRules, unit: Unit = "mm"): AnalysisOverlay[] {
   const mm = lengthWords(unit);
@@ -113,8 +113,9 @@ export function printCheckOverlays(found: PrintCheck, rules: PrintRules, unit: U
   if (out.length === 0)
     out.push({
       id: PRINT_CHECK_IDS.clear,
-      label: `Print check: nothing to fix (P1S, ${mm(rules.layerHeight, 2)} layers)`,
-      detail: `No overhangs past ${rules.overhangAngle}°, no walls under ${mm(leastWall(rules), 2)}, no bridges over ${mm(rules.bridgeLimit, 0)} and no narrow necks.`,
+      label: `Ready to print on a P1S at ${mm(rules.layerHeight, 2)}`,
+      good: true,
+      detail: `The print check found nothing to fix: no overhangs past ${rules.overhangAngle}°, no walls under ${mm(leastWall(rules), 2)}, no bridges over ${mm(rules.bridgeLimit, 0)} and no narrow necks.`,
       marks: [{ target: { triangles: [] }, severity: "info" }],
     });
   return out;

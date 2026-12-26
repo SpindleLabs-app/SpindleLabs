@@ -13,7 +13,7 @@ import { mkdirSync } from "node:fs";
 import { launch } from "./browser.mjs";
 import { preview } from "vite";
 import { pinProperties } from "./properties.mjs";
-import { closePanels, openPanel, pickPlane, sheetsClearFor } from "./start.mjs";
+import { closePanels, openPanel, pickPlane, sheetsClearFor, PROFILE_READY } from "./start.mjs";
 
 const server = await preview({ preview: { port: 4293, strictPort: true }, logLevel: "error" });
 const url = "http://localhost:4293/?test-hooks";
@@ -164,7 +164,7 @@ async function plateAndHole(page, tap) {
 async function extrudeIt(page, tap) {
   await press(page, "#sketch-extrude", tap);
   await until(page, () => !document.querySelector("#extrude-panel")?.hidden, null, "the Extrude panel");
-  await statusSays(page, /^Sketch 1 has 2 regions: click or tap the one to extrude\.$/, "asks which region");
+  await statusSays(page, /^Click or tap the part of Sketch 1 to use\.$/, "asks which region");
   assert.equal(await page.isDisabled("#extrude-ok"), true, "OK waits for a region");
   const offered = (await data(page, "extrudeProfiles")).split(" ");
   const sketch = await panel(page, "chosen");
@@ -231,7 +231,7 @@ try {
     await shot(page, "regions-offered-1280");
     // (5, 5): inside the rectangle, 15.8 mm from the circle's centre, so outside the hole: the plate.
     await at(page, [5, 5]);
-    await statusSays(page, /^Sketch 1: region chosen\.$/, "the plate chosen");
+    await until(page, PROFILE_READY, null, "the plate chosen");
     await previewIs(page, PLATE, "the plate's preview");
     const plate = await panel(page, "region");
     assert.equal(await data(page, "extrudeChosen"), plate, "the plate drawn chosen");
@@ -255,7 +255,7 @@ try {
     await extrudeIt(page, true);
     await shot(page, "regions-offered-375");
     await at(page, [5, 5], { tap: true });
-    await statusSays(page, /^Sketch 1: region chosen\.$/, "the plate chosen");
+    await until(page, PROFILE_READY, null, "the plate chosen");
     await previewIs(page, PLATE, "the plate's preview");
     await shot(page, "regions-plate-375");
     await press(page, "#extrude-ok", true);
@@ -312,12 +312,12 @@ try {
       await until(page, () => document.getElementById("feature-edit")?.hidden === false && (document.getElementById("feature-edit").dataset.regions ?? "").split(" ").length === 2, null, "Edit feature with both regions shaded").catch(async (e) => assert.fail(`${e.message} (regions "${await page.evaluate(() => document.getElementById("feature-edit")?.dataset.regions)}")`));
       const chosen = await page.evaluate(() => document.getElementById("feature-edit").dataset.regionChosen);
       assert.equal(await data(page, "extrudeChosen"), chosen, "the plate drawn chosen");
-      assert.equal(await page.textContent("#edit-region"), "Sketch 1 has 2 regions: the one extruded is chosen; click or tap another to extrude it instead.");
+      assert.equal(await page.textContent("#edit-region"), "Click or tap another part of Sketch 1 to use it instead.");
       await shot(page, `edit-region-${width}`);
       // (21, 16): in the hole, the disc. On a phone the sheet shuts first, so the view is clear to tap (closePanels in `at`).
       await at(page, [21, 16], { tap });
       await until(page, (was) => (document.getElementById("feature-edit").dataset.regionChosen ?? was) !== was, chosen, "the disc chosen");
-      assert.equal(await page.textContent("#edit-region"), "Another region of Sketch 1 chosen: OK extrudes it.");
+      assert.equal(await page.textContent("#edit-region"), "Another part of Sketch 1 picked: OK uses it.");
       if (tap) await openPanel(page, "properties", true);
       await press(page, "#feature-edit-ok", tap);
       await until(page, () => document.getElementById("feature-edit").hidden && document.querySelector("#viewport").dataset.rebuilding !== "true", null, "the edit made");
@@ -333,8 +333,8 @@ try {
       await press(page, "#extrude", tap);
       if (tap) await closePanels(page, true);
       await until(page, () => /^sketch-2#0 sketch-2#1 face:feature-1\//.test(document.querySelector("#viewport").dataset.extrudeProfiles ?? ""), null, "both regions offered, then the box's faces").catch(async (e) => assert.fail(`${e.message} (offered "${await data(page, "extrudeProfiles")}")`));
-      await statusSays(page, /^Sketch 1 has 2 regions: click or tap the one to extrude\.$/, "asks which region");
-      const words = /^This region of Sketch 1 can't be extruded: line 1 and circle 1 come closer than 0\.001 mm without meeting; move them apart or join them$/;
+      await statusSays(page, /^Click or tap the part of Sketch 1 to use\.$/, "asks which region");
+      const words = /^This part of Sketch 1 can't be extruded: line 1 and circle 1 come closer than 0\.001 mm without meeting; move them apart or join them$/;
       // (−58, 2): inside the rectangle, 22.4 mm from the circle's centre: the plate, the refused one.
       const corner = toScreen(await camera(page), await canvasBox(page), [-58, 2, 0]);
       if (!tap) {
@@ -373,7 +373,7 @@ try {
       await shot(page, `refused-${width}`);
       // The disc round (−40, 15) still extrudes: π × 14.9995² × 10 = 7068.11 mm³.
       await at(page, [-40, 15], { tap });
-      await statusSays(page, /^Sketch 1: region chosen\.$/, "the disc chosen");
+      await until(page, PROFILE_READY, null, "the disc chosen");
       await page.fill("#extrude-distance", "10");
       await previewIs(page, Math.PI * CLOSE.r ** 2 * 10, "the disc's preview");
       // On the phone the panel leaves the regions in view: the plate's corner and the disc's centre are still on the canvas.

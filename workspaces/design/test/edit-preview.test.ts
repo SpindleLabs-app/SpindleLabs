@@ -74,7 +74,7 @@ test("app hunt A2-4: a body not drawn never claims an exact preview", () => {
   assert.deepEqual(editPreviewPlan("new", false, { drawn: true }), { way: "in-place", words: EXACT_WORDS });
   // A2-4: a suppressed, hidden or rolled-back item's body is not on screen: nothing drawn in place, and the words say so.
   assert.deepEqual(editPreviewPlan(null, false, { drawn: false }), { way: "see-through", words: NOT_DRAWN_WORDS });
-  assert.match(NOT_DRAWN_WORDS, /suppressed, hidden or after the marker/);
+  assert.match(NOT_DRAWN_WORDS, /turned off, hidden or a later step/);
   // Only some of an extrude's bodies on screen: drawn in place, the hidden ones would be missing without a word.
   assert.deepEqual(editPreviewPlan("new", false, { drawn: true, all: false }), { way: "see-through", words: SOME_HIDDEN_WORDS });
   assert.deepEqual(editPreviewPlan("new", false, { drawn: true, all: true }), { way: "in-place", words: EXACT_WORDS });

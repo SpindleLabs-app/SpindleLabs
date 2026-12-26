@@ -59,7 +59,7 @@ export const OPERATION_WORDS: Record<Exclude<ExtrudeOperation, "new">, string> =
   intersect: "Preview: OK keeps only where the see-through shape overlaps the bodies ticked.",
 };
 /** The edited item's body is not drawn (suppressed, hidden or past the marker): its shape at the new sizes is drawn see-through. */
-export const NOT_DRAWN_WORDS = "Preview: the see-through shape is this item at the new sizes. It is suppressed, hidden or after the marker, so its body isn't drawn.";
+export const NOT_DRAWN_WORDS = "Preview: the see-through shape is this item at the new sizes. It is turned off, hidden or a later step, so its body isn't drawn.";
 /** A Join, Cut or Intersect made a new body: there is no body of its own on screen to draw it in place of. */
 export const NEW_BODY_WORDS = "Preview: the see-through shape is the new body OK makes.";
 /** An extrude of several bodies with some of them hidden: every one at the new sizes is drawn see-through, so none is left out. */

@@ -5,7 +5,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { partDocument, partFeature, type DesignDocument } from "../src/document.ts";
 import { SHAPES } from "../src/commands.ts";
-import { COMMUNITY_OFF, INSERT_SIZES, inserted, insertSections, insertStep } from "../src/insert.ts";
+import { besideX, COMMUNITY_OFF, INSERT_SIZES, inserted, insertSections, insertStep } from "../src/insert.ts";
 import { freshDesign } from "../src/start-fresh.ts";
 
 test("hand-worked: a box inserted into an empty design, then a cylinder beside it, each its own body", () => {
@@ -80,4 +80,16 @@ test("the menu: every shape under Presets in the command's order, then the examp
   assert.equal(community.items.length, 1);
   assert.equal(community.items[0].off, COMMUNITY_OFF, "a placeholder never pretends to work");
   assert.equal(insertStep("l-bracket"), "Insert L-bracket");
+});
+
+test("besideX by hand: a new shape starts 10 mm past what is there when it would land in it, else where it is put in", () => {
+  const box = (x0: number, x1: number, y0 = 0, y1 = 30, z0 = 0, z1 = 20): [number[], number[]] => [[x0, y0, z0], [x1, y1, z1]];
+  assert.equal(besideX(box(0, 40), []), 0, "the first shape stays at the origin");
+  assert.equal(besideX(box(0, 40), [box(0, 40)]), 50, "40 + 10 − 0");
+  assert.equal(besideX(box(-20, 20), [box(0, 40)]), 70, "a shape round the origin: 40 + 10 − (−20)");
+  assert.equal(besideX(box(0, 40), [box(0, 40), box(50, 90)]), 100, "past the last of them: 90 + 10");
+  assert.equal(besideX(box(0, 40), [box(-100, -10)]), 0, "exactly 10 mm clear already");
+  assert.equal(besideX(box(0, 40), [box(-100, -9)]), 1, "9 mm is too near: −9 + 10");
+  assert.equal(besideX(box(0, 40), [box(0, 40, 0, 30, 30, 40)]), 0, "10 mm above it is clear");
+  assert.equal(besideX(box(0, 40), [box(0, 33.33333)]), 43.33, "to a hundredth of a mm");
 });

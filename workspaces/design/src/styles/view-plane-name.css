@@ -1,0 +1,4 @@
+/* A plane's name on the plane while one is picked for a sketch (the viewport's showPlanes): it lets every press through
+   to the plane under it. */
+.view-plane-name { position: absolute; transform: translate(-50%, -50%); padding: 2px 8px; font-size: 13px; font-weight: 600; color: var(--text); background: var(--look-float-raised); border: 1px solid var(--look-edge); border-radius: var(--look-radius-pill); pointer-events: none; }
+.view-plane-name[hidden] { display: none; }

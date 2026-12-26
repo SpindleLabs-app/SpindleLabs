@@ -8,7 +8,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { preview } from "vite";
 import { assertNoErrors, launch, watchErrors } from "./browser.mjs";
-import { closePanels, openPanel, startWithBox } from "./start.mjs";
+import { closePanels, openPanel, startWithBox, PROFILE_READY } from "./start.mjs";
 
 const server = await preview({ preview: { port: 4511, strictPort: true }, logLevel: "error" });
 const url = "http://localhost:4511/";
@@ -67,7 +67,7 @@ try {
     await check(`Extrude's refusal is an alert, and the box says it is wrong and by which words (${width} px)`, async () => {
       await closePanels(page, tap);
       await press(page, "#extrude");
-      await page.waitForFunction(() => /Sketch 1/.test(document.getElementById("extrude-status")?.textContent ?? ""));
+      await page.waitForFunction(PROFILE_READY);
       if (tap) await openPanel(page, "properties", true);
       await page.fill("#extrude-distance", "abc");
       await page.press("#extrude-distance", "Enter");

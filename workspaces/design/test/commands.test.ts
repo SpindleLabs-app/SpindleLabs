@@ -144,7 +144,7 @@ test("which sketch an extrude means: the one named, else the open one, else the 
   // A box, then a sketch, with the marker back on the box: the sketch is after the marker, so an extrude put in there can't use it.
   const behind = moveMarker(addSketch(documentFor({ op: "set_part", shape: "box", width: 40, depth: 30, height: 20 })).doc, "feature-1");
   assert.deepEqual(extrudable(behind), []);
-  assert.throws(() => extrudeTarget(behind, { op: EXTRUDE_OP, distance: 5 }), /each comes after the rollback marker or is suppressed/);
+  assert.throws(() => extrudeTarget(behind, { op: EXTRUDE_OP, distance: 5 }), /each comes after the rollback marker or is turned off/);
   assert.throws(() => documentFor({ op: EXTRUDE_OP, distance: 5 }), /no sketch to extrude/);
   assert.throws(() => extrudeTarget(documentFor({ op: "set_part", shape: "box", width: 40, depth: 30, height: 20 }), { op: EXTRUDE_OP, distance: 5 }), /There is no sketch to extrude yet/);
 });

@@ -28,7 +28,7 @@ function setup() {
 }
 
 test("on a touch screen (pointer: coarse) the empty fields say Tap, with a mouse Click (#583 item 4)", () => {
-  for (const [coarse, target, tools] of [[true, "Tap the body to change", "Tap the bodies to use as tools"], [false, TARGET_EMPTY, TOOLS_EMPTY]] as const) {
+  for (const [coarse, target, tools] of [[true, "Tap the body to change", "Tap the bodies to use on it"], [false, TARGET_EMPTY, TOOLS_EMPTY]] as const) {
     const { window, panel, $ } = setup();
     // happy-dom's matchMedia is a stub; answer only the pointer query, as a phone or a desktop would.
     (window as unknown as { matchMedia: (q: string) => { matches: boolean } }).matchMedia = (q) => ({ matches: coarse && q === "(pointer: coarse)" });
@@ -37,7 +37,7 @@ test("on a touch screen (pointer: coarse) the empty fields say Tap, with a mouse
     assert.equal($("combine-tools-names").textContent, tools);
   }
   assert.equal(TARGET_EMPTY_TOUCH, "Tap the body to change");
-  assert.equal(TOOLS_EMPTY_TOUCH, "Tap the bodies to use as tools");
+  assert.equal(TOOLS_EMPTY_TOUCH, "Tap the bodies to use on it");
 });
 
 test("hand-worked: a new Combine picks its target, then its tools, and OK is on only with both", () => {
@@ -57,8 +57,8 @@ test("hand-worked: a new Combine picks its target, then its tools, and OK is on 
   // The target picked: still no tool, so OK stays off.
   panel.setBodies("Body 1", []);
   assert.equal($("combine-target-names").textContent, "Body 1");
-  assert.ok(!$("combine-target-names").classList.contains("combine-panel-empty"));
-  assert.ok($("combine-tools-names").classList.contains("combine-panel-empty"));
+  assert.ok(!$("combine-target-names").classList.contains("tool-empty"));
+  assert.ok($("combine-tools-names").classList.contains("tool-empty"));
   assert.equal(panel.ready, false);
   // Two tools, in the order picked: OK on.
   panel.setField("tools");

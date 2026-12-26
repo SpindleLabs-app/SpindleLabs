@@ -116,7 +116,7 @@ test("insertDuplicates refuses a plane that can't be mirrored across, in words, 
   assert.throws(() => insertDuplicates(d0, ["body:feature-1"], "construct:feature-9"), { message: `"construct:feature-9" is not a construction plane in the design` });
   assert.throws(() => insertDuplicates(d0, ["body:feature-1"], "top" as never), { message: `top is not an origin plane (XY, XZ or YZ) or a construction plane` });
   const off = suppressItem(d0, plane, true);
-  assert.throws(() => insertDuplicates(off, ["body:feature-1"], `construct:${plane}`), { message: "Plane 1 is suppressed: turn it back on to mirror across it" });
+  assert.throws(() => insertDuplicates(off, ["body:feature-1"], `construct:${plane}`), { message: "Plane 1 is turned off: turn it on to mirror across it" });
   const rolled = { ...d0, timeline: { ...d0.timeline, marker: "feature-1" } };
   assert.throws(() => insertDuplicates(rolled, ["body:feature-1"], `construct:${plane}`), { message: "Plane 1 comes after the rollback marker, so a Mirror put in at the marker can't use it" });
   // An origin plane's Mirror is as before: one input, the old words.
@@ -217,7 +217,8 @@ test("a sketch on a construction plane: greyed with it; with it deleted it stays
   assert.deepEqual(status(offBuild, ex.id), { status: "greyed", by: plane });
   assert.equal(greyedBy(off, off.timeline.features.find((f) => f.id === ex.id)!), plane);
   const words = deleteWords(ex.doc, deleteItem(ex.doc, plane), plane);
-  assert.ok(words !== null && /Sketch 1 is drawn on Plane 1/.test(words.words) && /stays where it is and shows its plane is lost/.test(words.words), JSON.stringify(words));
+  assert.equal(words?.words, "Sketch 1 and Extrude 1 are built on Plane 1.");
+  assert.deepEqual(words.each, ["Sketch 1 stays where it is, but loses its plane", "Extrude 1 stays where it is, with a warning"]);
   const gone = deleteItem(ex.doc, plane);
   const { build, box } = await boxes(gone);
   const r = status(build, s.id) as Extract<FeatureResult, { status: "built" }>;
@@ -236,7 +237,7 @@ test("addConstructSketch refuses anything but an on construction plane before th
   assert.throws(() => addConstructSketch(axis.doc, axis.id), { message: "Axis 1 is an axis, not a plane: pick a plane or a face to sketch on." });
   assert.throws(() => addConstructSketch(d0, "feature-9"), { message: "That construction is no longer in the design: pick another plane or a face." });
   assert.throws(() => addConstructSketch(d0, "feature-1"), { message: "That construction is no longer in the design: pick another plane or a face." });
-  assert.throws(() => addConstructSketch(suppressItem(d0, plane, true), plane), { message: "Plane 1 is suppressed: turn it back on to sketch on it." });
+  assert.throws(() => addConstructSketch(suppressItem(d0, plane, true), plane), { message: "Plane 1 is turned off: turn it on to sketch on it." });
   assert.throws(() => addConstructSketch({ ...d0, timeline: { ...d0.timeline, marker: "feature-1" } }, plane), { message: "Plane 1 comes after the rollback marker, so a sketch put in at the marker can't be on it" });
 });
 

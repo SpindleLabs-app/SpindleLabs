@@ -2,7 +2,7 @@
    folder's title (laid over it, not in it: browser-fold.css's
    .browser-folder), in the title's own colour; a finger's 44 px on a touch
    screen, as the row eyes are (browser-fold.css). */
-.select-all-bodies:not(#none) { position: absolute; z-index: 1; right: 8px; top: -1px; margin: 0; padding: 0 6px; font-size: 11px; line-height: 18px; text-transform: none; letter-spacing: 0; background: none; border: 1px solid var(--line-strong); border-radius: var(--look-radius-s); color: var(--text-b5bbc4); cursor: pointer; pointer-events: auto; }
+.select-all-bodies:not(#none) { position: absolute; z-index: 1; right: 8px; top: 3px; margin: 0; padding: 0 6px; font-size: 13px; line-height: 20px; text-transform: none; letter-spacing: 0; background: none; border: 1px solid var(--line-strong); border-radius: var(--look-radius-s); color: var(--text-b5bbc4); cursor: pointer; pointer-events: auto; }
 .select-all-bodies:not(#none):hover, .select-all-bodies:not(#none):focus-visible { border-color: var(--look-accent); color: var(--text); }
 @media (max-width: 640px), ((pointer: coarse) and (max-width: 1199px)) {
   .select-all-bodies:not(#none) { min-height: 44px; min-width: 44px; right: 2px; top: 1px; }

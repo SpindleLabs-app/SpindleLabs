@@ -12,7 +12,7 @@ import assert from "node:assert/strict";
 import { launch } from "./browser.mjs";
 import { preview } from "vite";
 import { TOP, clickPlane, screenPoint } from "./sketch-screen.mjs";
-import { gridSnapOn, startWithBox, pickPlane } from "./start.mjs";
+import { gridSnapOn, PROFILE_READY, startWithBox, pickPlane, sketchTool, sketchToolOn } from "./start.mjs";
 
 const server = await preview({ preview: { port: 4196, strictPort: true }, logLevel: "error" });
 const url = "http://localhost:4196/";
@@ -102,7 +102,7 @@ await check("the Arc row: hover opens the three arcs beside it, another row clos
     await page.keyboard.press("ArrowDown");
     await page.keyboard.press("ArrowDown");
     await page.keyboard.press("Enter");
-    assert.equal(await page.getAttribute("#sketch-tool-tangent", "aria-pressed"), "true", "Enter chose Tangent arc");
+    assert.equal(await sketchToolOn(page, "tangent"), true, "Enter chose Tangent arc");
     assert.equal(await page.isVisible("#sketch-create-menu"), false);
   } finally {
     await page.context().close();
@@ -116,7 +116,7 @@ await check("a centre arc swept counter-clockwise past half a turn: three quarte
     await page.click("#sketch-create");
     await page.hover("#sketch-menu-group-arc");
     await page.click("#sketch-menu-centre");
-    assert.equal(await page.getAttribute("#sketch-tool-centre", "aria-pressed"), "true");
+    assert.equal(await sketchToolOn(page, "centre"), true);
     assert.match(await page.textContent("#sketch-help"), /^Click the centre, then the start, then where the arc ends/);
     // A start on the centre says why nothing happens.
     await clickPlane(page, [20, 10]);
@@ -146,7 +146,7 @@ await check("a centre arc swept counter-clockwise past half a turn: three quarte
     await until(page, () => document.querySelector("#sketch-status").textContent === "2 lines and 1 arc, a closed outline.", null, "closed");
     // Three quarters of a disc of radius 10: ¾·π·10² = 75π mm², × 10 mm = 750π = 2356.19449… mm³.
     await page.click("#sketch-extrude");
-    await until(page, () => document.querySelector("#extrude-ok")?.disabled === false, null, "Extrude's OK on");
+    await until(page, PROFILE_READY, null, "Extrude has its profile");
     await page.fill("#extrude-distance", "10");
     await page.click("#extrude-ok");
     await until(page, () => Math.abs(parseFloat(document.querySelector("#volume-full").textContent.replace(/,/g, "")) - 750 * Math.PI) < 1e-4, null, "750π mm³");
@@ -160,7 +160,7 @@ await check("Escape drops the centre and start", async () => {
   const page = await fresh();
   try {
     await startSketch(page);
-    await page.click("#sketch-tool-centre");
+    await sketchTool(page, "centre", false);
     await clickPlane(page, [20, 10]);
     await clickPlane(page, [30, 10]);
     await points(page, "20,10 30,10");
@@ -175,7 +175,7 @@ await check("an end clicked back on the start, and an arc drawn again on top of 
   const page = await fresh();
   try {
     await startSketch(page);
-    await page.click("#sketch-tool-centre");
+    await sketchTool(page, "centre", false);
     // Centre (20, 10), start (30, 10), then round and back onto (30, 10): no turn (sketch hunt arc-1).
     await clickPlane(page, [20, 10]);
     await clickPlane(page, [30, 10]);
@@ -200,18 +200,19 @@ await check("at 375 px with taps: the Arc menu on screen with 44 px rows, and a 
   const page = await fresh(375, true);
   try {
     await startSketch(page, true);
-    for (const id of ["arc", "centre", "tangent"]) {
-      const b = await rect(page, `#sketch-tool-${id}`);
-      assert.ok(b.height >= 44 && b.left >= 0 && b.right <= 375, `#sketch-tool-${id} on screen and 44 px: ${JSON.stringify(b)}`);
-    }
     await page.tap("#sketch-create");
+    // Draw ▾ and the Arc button beside it, both brought into sight by the swipe to Draw ▾, 44 px to tap.
+    for (const id of ["sketch-create", "sketch-tool-arc"]) {
+      const b = await rect(page, `#${id}`);
+      assert.ok(b.height >= 44 && b.left >= 0 && b.right <= 375, `#${id} on screen and 44 px: ${JSON.stringify(b)}`);
+    }
     await page.tap("#sketch-menu-group-arc");
     const menu = await rect(page, "#sketch-arc-menu");
     assert.ok(menu.left >= 0 && menu.right <= 375 && menu.bottom <= 800, `the arcs on screen: ${JSON.stringify(menu)}`);
     for (const id of ["arc", "centre", "tangent"]) assert.ok((await rect(page, `#sketch-menu-${id}`)).height >= 44, `the ${id} row is 44 px tall`);
     if (shots) await page.screenshot({ path: `${shots}/arc-menu-375.png` });
     await page.tap("#sketch-menu-centre");
-    assert.equal(await page.getAttribute("#sketch-tool-centre", "aria-pressed"), "true");
+    assert.equal(await sketchToolOn(page, "centre"), true);
     // (20, 0) is a quarter clockwise from (30, 10) round (20, 10): the arc is kept counter-clockwise from (20, 0) to (30, 10).
     // At phone width the typed boxes sit under the last tap, their left edge pinned at 175 px (200 px in from the
     // right), so they cover (20, 0) whatever was tapped: after the centre, the radius and angle rows reach down to

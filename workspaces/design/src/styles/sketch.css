@@ -1,31 +1,15 @@
-/* The sketch tool's panel (step 21c, sketch-panel.ts): at the top of the
-   properties while you pick a plane or draw, set off by an accent edge so
-   it reads as the mode you are in; buttons and the grid box are 44 px
-   tall at phone width, so they can be tapped. */
-.sketch { border-left: 3px solid var(--line-6cc4ff); padding: 4px 0 8px 10px; margin-bottom: 12px; }
-/* A word with no place to break (a refused grid size quoted in full: 1e308 is 309 digits) wraps anywhere, so the panel never scrolls sideways (monkey seed 202610290). */
-.sketch h2 { margin-top: 0; overflow-wrap: anywhere; }
-.sketch p { margin: 6px 0; overflow-wrap: anywhere; }
-.sketch .sketch-planes { display: flex; flex-wrap: wrap; gap: 6px; margin: 8px 0; }
-.sketch button:disabled { opacity: 0.45; cursor: default; }
-.sketch .sketch-grid input { width: 6em; }
-.sketch .sketch-status { color: var(--text-soft); }
-.sketch .sketch-buttons { display: flex; flex-wrap: wrap; gap: 6px; }
-.sketch .sketch-finish { margin-top: 4px; }
-@media (max-width: 700px) {
-  .sketch button, .sketch .sketch-grid input { min-height: 44px; }
-}
-/* Snap to grid (sketch feel SF1): a tickbox on its own line under the grid size. */
-.sketch .sketch-grid-snap { display: flex; align-items: center; gap: 6px; margin: 6px 0; }
-/* The box at the line's start beside its words, not stretched across the line by the base "label input" rule (UI review 2026-12-10: it sat mid-panel, its words far right). */
-.sketch .sketch-grid-snap input:not(#none) { flex: none; }
-@media (max-width: 700px) {
-  .sketch .sketch-grid-snap { min-height: 44px; }
-  .sketch .sketch-grid-snap input { width: 24px; height: 24px; }
-}
-/* UI review 2026-12-10: how points snap, folded under one line (sketch-panel.ts snapMore), so the boxes sit near the top. */
-.sketch .sketch-snap-more { margin: 6px 0; }
-.sketch .sketch-snap-more > summary { cursor: pointer; color: var(--text-soft); font-size: 13px; }
-@media (max-width: 700px) {
-  .sketch .sketch-snap-more > summary { padding: 12px 0; } /* 44 px to tap, still a list item so its ▸ shows */
+/* The sketch tool's panel (step 21c, sketch-panel.ts): what is only its own; the rest is tool-panel.css. */
+.sketch .sketch-planes { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; }
+.sketch .sketch-planes button:not(#none) { min-height: 40px; overflow-wrap: anywhere; }
+/* One block for everything points stick to. */
+.sketch .sketch-snapping { display: flex; flex-direction: column; padding: 4px 0 8px; border-block: 1px solid var(--line); }
+.sketch .sketch-snapping h3 { margin: 6px 0 0; font-size: 13px; font-weight: 600; color: var(--text-dim); }
+.sketch .sketch-snapping .tool-tick { min-height: 32px; }
+/* The longer words, folded under one line. */
+.sketch .sketch-more > summary { cursor: pointer; padding: 6px 0; color: var(--text-soft); font-size: 13px; }
+.sketch .sketch-buttons { display: flex; }
+.sketch .sketch-buttons button:not(#none) { flex: 1; min-height: 40px; }
+@media (max-width: 700px), ((pointer: coarse) and (max-width: 1199px)) {
+  .sketch :is(.sketch-planes, .sketch-buttons) button:not(#none), .sketch .sketch-snapping .tool-tick { min-height: var(--look-target-touch); }
+  .sketch .sketch-more > summary { padding: 12px 0; } /* 44 px to tap, still a list item so its ▸ shows */
 }

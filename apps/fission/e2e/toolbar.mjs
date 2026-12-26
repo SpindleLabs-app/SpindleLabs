@@ -1,14 +1,16 @@
 // Browser checks of the Fusion-style toolbar (U0f1, the owner's ask): every
 // toolbar button shows its icon (drawn, on the 24 grid, crisp at 24 px),
 // keeps its words as its accessible name and starts its tooltip with them,
-// and the words never show or leak; each group's name is under its icons
-// (beside them, first, at phone width); Create ▾ and Inspect ▾ list their
+// its words under its picture where there is room (1260 px and wider, and on
+// a phone, whose bar scrolls) and out of sight between, never leaking or cut;
+// each group's name, 13 px or more, is under its icons (beside them, first,
+// at phone width); Create ▾ and Inspect ▾ list their
 // tools with icons and run the same thing as the icons, by mouse, keyboard
 // and taps; Body facts is off with nothing built and opens the folded
 // properties at the numbers once a body is; the tools still to come (Ben,
 // 2026-10-26) are greyed in Create ▾, Modify ▾, Construct ▾ and Inspect ▾,
-// say what each will do, and do nothing when chosen; the sketch's tools are icons
-// over its Create ▾ with Finish Sketch's tick the finish icon. Each at
+// say what each will do, and do nothing when chosen; the sketch's tools stand
+// in Draw ▾, Edit, and Sizes and rules with Finish Sketch's tick the finish icon. Each at
 // 1280 px with the mouse and 375 px with taps, with deliberate breaks that
 // fail. Run with `npm run e2e` (after `npm run build`).
 import assert from "node:assert/strict";
@@ -45,13 +47,18 @@ async function fresh(width, touch, query = "") {
  * page: every button but a group's name (its menu's button) has an icon
  * that is drawn (a path, a box on the 2-22 part of the 24 grid, and at
  * least 20 px on screen), its words are its accessible name, its tooltip
- * starts with them, and its words don't show (the row's buttons) or show
- * inside it (a solo group's and Finish Sketch). Empty when all is well.
+ * starts with them, and its words show inside it, 13 px or more (the row's
+ * buttons too at 1260 px and wider and at phone width; between, theirs don't show). Empty when all is well.
  */
 const toolbarProblems = (page) =>
   page.evaluate(() => {
     const out = [];
     const shown = (el) => el.checkVisibility();
+    const worded = innerWidth >= 1260 || innerWidth <= 640;
+    for (const n of document.querySelectorAll("#toolbar .toolbar-group-name")) {
+      const size = parseFloat(getComputedStyle(n.querySelector("button, span") ?? n).fontSize);
+      if (shown(n) && size < 13) out.push(`${n.textContent.trim()}: a name ${size} px`);
+    }
     for (const b of document.querySelectorAll("#toolbar button")) {
       if (!shown(b) || b.closest("[role=menu], dialog, .toolbar-group-name")) continue;
       const who = b.id || b.textContent;
@@ -77,7 +84,13 @@ const toolbarProblems = (page) =>
       const w = word?.getBoundingClientRect();
       const box = b.getBoundingClientRect();
       if (w && (w.left < box.left - 0.5 || w.right > box.right + 0.5 || w.top < box.top - 0.5 || w.bottom > box.bottom + 0.5)) out.push(`${who}: its words leak out of it`);
-      if (b.classList.contains("toolbar-group-tool") && w && w.width > 1) out.push(`${who}: its words show (${w.width} px wide)`);
+      const tool = b.classList.contains("toolbar-group-tool");
+      if (tool && !worded && w && w.width > 1) out.push(`${who}: its words show (${w.width} px wide)`);
+      if (word && (worded || !tool)) {
+        const size = parseFloat(getComputedStyle(word).fontSize);
+        if (w.width < 10 || w.height < 10 || word.scrollWidth > Math.ceil(w.width) + 1) out.push(`${who}: its words don't show`);
+        else if (size < 13) out.push(`${who}: words ${size} px`);
+      }
     }
     return out;
   });
@@ -102,10 +115,13 @@ const groupNames = (page) =>
     gs
       .filter((g) => g.checkVisibility())
       .map((g) => {
-        const name = g.querySelector(".toolbar-group-name, .toolbar-group-solo .menu-button-toggle");
+        // A group of one tool (Search, Export STL) reads as its button's word; a name out of sight reads as nothing.
+        const name = [...g.querySelectorAll(".toolbar-group-name, .toolbar-group-solo .menu-button-toggle, .toolbar-group-single .tool-word")].find((n) => n.checkVisibility());
+        if (!name) return null;
         const visibleText = [...name.querySelectorAll("button, span")].filter((e) => e.checkVisibility() && !e.querySelector("button, span")).map((e) => e.textContent.trim());
         return visibleText.join(" ") || name.textContent.trim();
-      }),
+      })
+      .filter((n) => n !== null),
   );
 
 let failed = 0;
@@ -123,11 +139,11 @@ try {
   for (const [width, tap] of [[1280, false], [375, true]]) {
     const at = `${width} px${tap ? ", taps" : ""}`;
 
-    await check(`${at}: every toolbar button an icon drawn on the grid, its words its name and tooltip; the groups in Fusion's order, Search, Create ▾, Modify ▾, Construct ▾, Inspect ▾, Insert ▾, Export`, async () => {
+    await check(`${at}: every toolbar button an icon drawn on the grid, its words its name and tooltip; the groups in order, Search, Create ▾, Insert ▾, Modify ▾, Construct ▾, Inspect ▾, Export STL`, async () => {
       const page = await fresh(width, tap);
       try {
         assert.deepEqual(await toolbarProblems(page), []);
-        assert.deepEqual(await groupNames(page), ["Search", "Create ▾", "Modify ▾", "Construct ▾", "Inspect ▾", "Insert ▾", "Export"]);
+        assert.deepEqual(await groupNames(page), ["Search", "Create ▾", "Insert ▾", "Modify ▾", "Construct ▾", "Inspect ▾", "Export STL"]);
         // Hand-worked, from icons.ts: the sketch icon's line runs M4 20 V15 L15 4 20 9 9 20 Z, so x and y both from 4 to 20:
         // a 16 × 16 box at (4, 4); the export icon's (M4 15 V20 H20 V15, M12 14 V3, the arrow head) x 4 to 20, y 3 to 20.
         const box = (sel) => page.$eval(`${sel} > svg.icon path:last-child`, (p) => {
@@ -149,6 +165,10 @@ try {
         } else {
           const name = await rect(page, "#create-menu");
           assert.ok(name.top >= tool.bottom - 1, `Create ▾ under its icons: ${name.top} vs ${tool.bottom}`);
+          assert.ok(name.height >= 24, `Create ▾ ${name.height} px tall to press, at least 24`);
+          // One row, and no taller than it needs: 24 + 15 for a picture and its word, 24 for the name, and at most 8 px of air.
+          const bar = await rect(page, "#toolbar");
+          assert.ok(bar.height <= 71, `the toolbar ${bar.height} px tall`);
         }
         if (shots) await page.screenshot({ path: `${shots}/toolbar-${width}.png`, clip: { x: 0, y: 0, width, height: 140 } });
         // Deliberate breaks: each is caught, by name.
@@ -160,9 +180,14 @@ try {
           b.title = "Draw on a plane";
         });
         assert.deepEqual(await toolbarProblems(page), ['create-sketch: named "Sketch", its words "Create sketch"', 'create-sketch: tooltip "Draw on a plane" doesn\'t start with "Create sketch"', "extrude: no icon"]);
-        // The STL button's words shown, as a lost style rule would show them.
-        await page.evaluate(() => (document.querySelector("[data-op=export_stl] .tool-word").style.cssText = "position: static; width: auto; height: auto; clip-path: none"));
-        assert.ok((await toolbarProblems(page)).some((p) => /^tool-export_stl: its words (show|leak)/.test(p)), "the words shown are caught");
+        // Words and a name lost or shrunk, as a lost style rule would leave them.
+        await page.evaluate(() => {
+          document.querySelector("[data-op=export_stl] .tool-word").style.cssText = "position: absolute; width: 1px; height: 1px; overflow: hidden";
+          document.querySelector("#move .tool-word").style.fontSize = "10px";
+          document.getElementById("modify-menu").style.fontSize = "10px";
+        });
+        const lost = await toolbarProblems(page);
+        for (const want of ["tool-export_stl: its words don't show", "move: words 10 px", "Modify ▾: a name 10 px"]) assert.ok(lost.includes(want), `caught: ${want} (${lost})`);
         await page.evaluate(() => document.querySelector("#inspect-facts svg.icon path:last-child").setAttribute("d", "M1 12H20"));
         assert.ok((await toolbarProblems(page)).some((p) => p.startsWith("inspect-facts: icon marks at 1,")), "a mark off the grid is caught");
       } finally {
@@ -251,7 +276,7 @@ try {
         }
         assert.deepEqual(lists, {
           "create-menu": ["revolve", "hole", "pattern", "sweep", "loft"],
-          "modify-menu": ["combine", "chamfer", "fillet", "shell", "draft"], // Duplicate (duplicate.mjs), Scale and Mirror body (mirror-scale.mjs) are real now
+          "modify-menu": ["combine", "chamfer", "fillet", "shell", "draft"], // Duplicate (duplicate.mjs), Scale and Mirror (mirror-scale.mjs) are real now
           "construct-menu": ["plane", "axis", "point"],
           "inspect-menu": ["section"],
         });
@@ -364,7 +389,7 @@ try {
       }
     });
 
-    await check(`${at}: the sketch's tools are icons over its Create ▾, Extrude over the name Solid, Finish Sketch with the finish icon`, async () => {
+    await check(`${at}: the sketch's tools in three named groups, Draw ▾, Edit, and Sizes and rules, Extrude over the name Solid, Finish Sketch with the finish icon`, async () => {
       const page = await fresh(width, tap);
       try {
         await press(page, "#create-sketch", tap);
@@ -372,30 +397,29 @@ try {
         await pickPlane(page, "XY", tap);
         await page.waitForSelector("#finish-sketch", { state: "visible" });
         assert.deepEqual(await toolbarProblems(page), []);
-        const icons = await page.$$eval("#toolbar .sketchbar-create .toolbar-group-tool", (bs) => bs.map((b) => [b.id, b.querySelector("svg.icon").dataset.icon]));
+        const icons = await page.$$eval("#toolbar .sketchbar .toolbar-group-tool", (bs) => bs.map((b) => [b.id, b.querySelector("svg.icon").dataset.icon]));
         assert.deepEqual(icons, [
+          // At phone width the six used most come first; wider, each stands in the group it is named for.
+          ...(tap ? [["sketch-tool-select", "select"]] : []),
           ["sketch-tool-line", "line"],
           ["sketch-tool-rectangle", "rectangle"],
           ["sketch-tool-circle", "circle"],
+          ...(tap ? [["sketch-tool-dimension", "dimension"], ["sketch-delete", "delete"]] : []),
           ["sketch-tool-arc", "arc"],
-          ["sketch-tool-centre", "centre-arc"],
-          ["sketch-tool-tangent", "tangent-arc"],
-          ["sketch-tool-project", "project"],
-          // Select and Delete end the row (missing basics, 2026-11-04).
-          ["sketch-tool-select", "select"],
-          ["sketch-delete", "delete"],
+          // Edit: Select and Delete (missing basics, 2026-11-04).
+          ...(tap ? [] : [["sketch-tool-select", "select"], ["sketch-delete", "delete"]]),
           // Construction (step 47f) turns the picked curves.
           ["sketch-construction", "construction"],
           // Separate takes a line off a corner on purpose.
           ["sketch-separate", "separate"],
-          // Then the constraint tools (step 47d2), and Dimension (47e).
+          // Sizes and rules: Dimension (47e), then the constraint tools (step 47d2).
+          ...(tap ? [] : [["sketch-tool-dimension", "dimension"]]),
           ["sketch-tool-horizontal", "horizontal"],
           ["sketch-tool-vertical", "vertical"],
           ["sketch-tool-coincident", "coincident"],
           ["sketch-tool-fix", "fix"],
-          ["sketch-tool-dimension", "dimension"],
         ]);
-        assert.deepEqual(await groupNames(page), ["Create ▾", "Solid"], "the modelling Create ▾ steps aside; Extrude stays, named Solid");
+        assert.deepEqual(await groupNames(page), tap ? ["Draw ▾", "Solid"] : ["Draw ▾", "Edit", "Sizes and rules", "Solid"], "the modelling groups step aside; Extrude stays, named Solid");
         assert.equal(await page.$eval("#finish-sketch", (b) => b.querySelector("svg.icon")?.dataset.icon), "finish");
         // A tool chosen by its icon is pressed, and the menu's rows carry the same icons.
         await press(page, "#sketch-tool-circle", tap);
@@ -407,12 +431,35 @@ try {
         await page.keyboard.press("Escape");
         await press(page, "#finish-sketch", tap);
         await until(page, () => document.getElementById("create-sketch").checkVisibility(), null, "back to modelling");
-        assert.deepEqual(await groupNames(page), ["Search", "Create ▾", "Modify ▾", "Construct ▾", "Inspect ▾", "Insert ▾", "Export"], "the modelling groups back");
+        assert.deepEqual(await groupNames(page), ["Search", "Create ▾", "Insert ▾", "Modify ▾", "Construct ▾", "Inspect ▾", "Export STL"], "the modelling groups back");
       } finally {
         await page.context().close();
       }
     });
   }
+
+  await check("1366 × 768 and 1280 px: every tool on the bar and one row, words and all; 1024 px: pictures alone, still one row, and words showing there are caught", async () => {
+    for (const [width, worded] of [[1366, true], [1280, true], [1260, true], [1024, false]]) {
+      const page = await fresh(width, false, "?combine&chamfer&pattern&shell&construct");
+      try {
+        const bar = async (what) => {
+          assert.deepEqual(await toolbarProblems(page), [], `${width} px, ${what}`);
+          const [height, over] = await page.$eval("#toolbar", (b) => [b.getBoundingClientRect().height, b.scrollWidth - b.clientWidth]);
+          assert.ok(height <= 71 && over <= 0, `${width} px, ${what}: one row, all of it in sight (${height} px tall, ${over} px past the edge)`);
+        };
+        await bar("modelling");
+        await page.click("#create-sketch");
+        await pickPlane(page, "XY", false);
+        await page.waitForSelector("#finish-sketch", { state: "visible" });
+        await bar("sketching");
+        if (worded) continue;
+        await page.evaluate(() => (document.querySelector("#sketch-tool-line .tool-word").style.cssText = "position: static; width: auto; height: auto; clip-path: none"));
+        assert.ok((await toolbarProblems(page)).some((p) => /^sketch-tool-line: its words (show|leak)/.test(p)), "the words shown are caught");
+      } finally {
+        await page.context().close();
+      }
+    }
+  });
 
   await check("no errors in the browser console", async () => assert.deepEqual(errors, []));
 } finally {

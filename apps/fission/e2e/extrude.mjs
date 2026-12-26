@@ -24,7 +24,7 @@ import { projectText } from "./saved-project.mjs";
 import { extent, launch } from "./browser.mjs";
 import { preview } from "vite";
 import { pinProperties } from "./properties.mjs";
-import { closePanels, gridSnapOn, insertPreset, openPanel, startWithBox, pickPlane } from "./start.mjs";
+import { closePanels, gridSnapOn, insertPreset, openPanel, startWithBox, pickPlane, PROFILE_READY } from "./start.mjs";
 
 const server = await preview({ preview: { port: 4184, strictPort: true }, logLevel: "error" });
 const url = "http://localhost:4184/";
@@ -147,16 +147,20 @@ try {
     // UX1b: no dropdown; the sketch just drawn is the profile chosen, its outline lit in the view.
     assert.equal(await page.textContent("#extrude-profile"), "Sketch 1");
     assert.equal(await page.getAttribute("#extrude-panel", "data-chosen"), "sketch-2");
-    // Extrude starts at 0 mm (Ben, 2026-10-28: "instead of defaulting to 10mm just start at extrude of 0"); OK is on and says what to do.
+    // Extrude starts at 0 mm (Ben, 2026-10-28: "instead of defaulting to 10mm just start at extrude of 0"); OK is off, saying why beside it.
     assert.equal(await page.inputValue("#extrude-distance"), "0");
-    await extrudeStatus(page, "Sketch 1 makes a closed outline.");
-    assert.equal(await page.isEnabled("#extrude-ok"), true);
+    await until(page, PROFILE_READY, null, "Sketch 1 closed");
+    const waits = async () => assert.deepEqual([await page.isDisabled("#extrude-ok"), await page.isVisible("#extrude-wait"), await page.textContent("#extrude-wait")], [true, true, "Drag the arrow or type a distance."]);
+    await waits();
     if (shots) await page.screenshot({ path: `${shots}/extrude-panel-1280.png` });
-    // 0 mm is no solid (UX1b: a negative distance goes the other way, so only 0 is refused before the kernel): the panel says why, nothing is recorded.
+    // 0 mm typed is no solid either (UX1b: a negative distance goes the other way): the same, and Enter records nothing.
+    await page.fill("#extrude-distance", "5");
+    assert.equal(await page.isEnabled("#extrude-ok"), true);
     await page.fill("#extrude-distance", "0");
-    await page.click("#extrude-ok");
-    await until(page, () => !document.querySelector("#extrude-error").hidden, null, "a refused distance");
-    assert.equal(await page.textContent("#extrude-error"), "Drag the arrow or type a distance first: at 0 mm there is nothing to make. A negative distance goes the other way.");
+    await waits();
+    await page.keyboard.press("Enter");
+    assert.equal(await page.isVisible("#extrude-panel"), true);
+    assert.equal(await undoTitle(page), "Undo Draw line (Ctrl+Z)");
     // 2 km is past the modeller's 1 km: refused up front in the box's own words (backlog 10-29: before, the kernel was asked),
     // the panel stays, nothing is recorded.
     await page.fill("#extrude-distance", "2000000");
@@ -228,15 +232,14 @@ try {
     await extrudeStatus(page, "Click a closed sketch or a flat face in the view, or a sketch's row in the browser, to extrude it.");
     await page.waitForFunction(() => document.querySelector("#extrude-panel").dataset.faces?.split(" ").length === 6);
     assert.equal(await page.isDisabled("#extrude-ok"), true);
-    assert.equal(await page.textContent("#extrude-profile"), "Click a closed sketch or a flat face in the view");
+    assert.equal(await page.textContent("#extrude-profile"), "Click a closed sketch or a flat face.");
     assert.equal(await page.isVisible("#extrude-clear"), false, "nothing to clear");
     await page.click("#extrude-cancel");
     assert.equal(await page.isVisible("#extrude-panel"), false);
     await drawn(page, [[0, 0], [40, 0], [40, 30]]);
     await statusStarts(page, "2 lines, not closed: ");
     await page.click("#extrude"); // the toolbar's, while drawing: offers the sketch being drawn
-    await extrudeStatus(page, "Sketch 1 can't be extruded: it doesn't make one closed outline (");
-    assert.match(await page.textContent("#extrude-status"), /not joined to another line/);
+    await extrudeStatus(page, "Sketch 1 can't be extruded: the outline has a gap.");
     assert.equal(await page.isDisabled("#extrude-ok"), true);
     await page.keyboard.press("Escape");
     assert.equal(await page.isVisible("#extrude-panel"), false);
@@ -250,28 +253,28 @@ try {
     await drawn(page, [[0, 0], [30, 0], [30, 20], [0, 0]], true);
     await status(page, "3 lines, a closed outline.");
     await page.tap("#extrude");
-    // On a phone Extrude leaves the Properties sheet shut, the view clear (Ben's rule, 10-28): Finish Extrude and Cancel are on the bar over the view.
+    // On a phone the sheet opens low with the distance at its top, most of the view still clear (Ben's rule, 10-28): Finish Extrude and Cancel are on the bar over the view.
     await until(page, () => document.getElementById("float-finish")?.textContent === "Finish Extrude", null, "Finish Extrude on the bar over the view");
-    assert.equal(await page.getAttribute("#properties-toggle", "aria-expanded"), "false", "Extrude leaves the sheet shut");
-    // Finish Extrude tapped on the bar at 0 mm (where Extrude starts), the sheet still shut (35e2g's phone check): the
-    // bar itself says what to do, since the panel's words are in the shut sheet; nothing is made, Extrude stays open.
-    await page.tap("#float-finish");
-    await until(page, () => /^Drag the arrow or type a distance first/.test(document.getElementById("float-why")?.textContent ?? ""), null, "Finish Extrude at 0 says what to do on the bar");
+    await until(page, () => document.getElementById("properties-toggle").getAttribute("aria-expanded") === "true", null, "the sheet opens once the shape is picked");
+    await page.waitForTimeout(300);
+    const [sheet, view, typeHere] = await Promise.all(["#properties", "#viewport", "#extrude-distance"].map((s) => page.locator(s).boundingBox()));
+    const covered = Math.max(0, Math.min(sheet.y + sheet.height, view.y + view.height) - Math.max(sheet.y, view.y)) / view.height;
+    assert.ok(covered <= 0.4, `the sheet covers ${(covered * 100).toFixed(0)}% of the view`);
+    assert.ok(typeHere.y >= sheet.y && typeHere.y + typeHere.height <= sheet.y + 100, "the distance is at the sheet's top");
+    assert.notEqual(await page.evaluate(() => document.activeElement?.id), "extrude-distance", "no keyboard until it is tapped");
+    // At 0 mm (where Extrude starts) Finish Extrude is off and the bar says what to do.
+    await until(page, () => document.getElementById("float-finish").disabled && /^Drag the arrow or type a distance\.$/.test(document.getElementById("float-why")?.textContent ?? ""), null, "Finish Extrude is off at 0, the bar saying what to do");
     assert.ok(await page.isVisible("#float-why"), "the words are on screen");
-    assert.equal(await page.getAttribute("#properties-toggle", "aria-expanded"), "false", "the sheet stays shut");
     assert.equal(await page.textContent("#volume"), "24,000 mm³", "nothing made at 0");
     assert.equal(await page.textContent("#float-finish"), "Finish Extrude", "Extrude still open");
-    await openPanel(page, "properties", true); // the panel's own boxes, opened by hand
-    await extrudeStatus(page, "Sketch 1 makes a closed outline.");
-    for (const id of ["#extrude-ok", "#extrude-cancel", "#extrude-distance", "#extrude-flip", "#extrude-clear"]) {
+    await until(page, PROFILE_READY, null, "Sketch 1 closed");
+    for (const id of ["#extrude-ok", "#extrude-cancel"]) assert.equal(await page.isVisible(id), false, `${id}: one set of finishing buttons, the bar's`);
+    for (const id of ["#float-finish", "#float-cancel", "#extrude-distance", "#extrude-ends", "#extrude-flip", "#extrude-clear"]) {
       const box = await page.locator(id).boundingBox();
       assert.ok(box.height >= 44, `${id} is ${box.height} px tall, at least 44 to tap`);
     }
     assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= 375), "no sideways scrolling");
     if (shots) await page.screenshot({ path: `${shots}/extrude-panel-375.png`, fullPage: true });
-    // At 0 mm (where Extrude starts) OK says what to do, in the panel and the bar's words; nothing is made.
-    await page.tap("#extrude-ok");
-    await until(page, () => /Drag the arrow or type a distance first/.test(document.getElementById("extrude-error")?.textContent ?? ""), null, "OK at 0 says what to do");
     assert.equal(await page.textContent("#volume"), "24,000 mm³", "nothing made at 0: the box is still the part");
     // ½ · 30 · 20 = 300 mm², by 10 mm typed: 3,000 mm³.
     await page.fill("#extrude-distance", "10");
@@ -417,7 +420,7 @@ try {
       };
       await ask();
       assert.equal(await page.textContent("#delete-ask-heading"), "Delete Sketch 1?");
-      assert.equal(await page.textContent("#delete-ask-words"), "Extrude 1 is built from Sketch 1. If you delete it, Extrude 1 keeps its last shape and shows a warning. Undo brings Sketch 1 back.");
+      assert.equal(await page.$$eval("#delete-ask p, #delete-ask li", (es) => es.map((e) => e.textContent).join("|")), "Extrude 1 is built from Sketch 1.|Extrude 1 keeps its last shape, with a warning|Undo brings it all back.");
       assert.equal(await page.evaluate(() => document.activeElement?.id), "delete-ask-cancel", "Cancel has the focus");
       const box = await page.locator("#delete-ask").boundingBox();
       assert.ok(box.x >= 0 && box.x + box.width <= width, `the box fits the screen: ${box.x} to ${box.x + box.width} of ${width}`);
@@ -563,7 +566,7 @@ try {
       await status(page, "4 lines, a closed outline.");
       await openPanel(page, "properties", tap); // the sketch's Extrude button is in the Properties sheet on a phone (U5)
       await press("#sketch-extrude");
-      await extrudeStatus(page, "Sketch 1 makes a closed outline");
+      await until(page, PROFILE_READY, null, "Sketch 1 closed");
       assert.equal(await page.inputValue("#extrude-distance"), "0", "it starts at 0 mm");
       await page.fill("#extrude-distance", "10");
       // UX1b: Flip turns the distance's sign (a 44 px button at phone width); the preview goes down at once.
@@ -594,7 +597,7 @@ try {
       await until(page, () => document.getElementById("feature-edit")?.hidden === false, null, "the Edit feature panel");
       await openPanel(page, "properties", tap); // phone: the Edit feature panel is in the Properties sheet (U5)
       assert.equal(await page.isChecked("#edit-flip"), true, "Edit feature opens with Flip ticked");
-      await press(".feature-edit-flip");
+      await press("#feature-edit .extrude-flip");
       await press("#feature-edit-ok");
       await until(page, (w) => document.querySelector("#intent")?.textContent === w, "Extrude Sketch 1 by 10 mm", "unflipped");
       assert.equal(await undoTitle(page), "Undo Edit Extrude 1 (Ctrl+Z)");
@@ -674,7 +677,7 @@ try {
     await drawn(page, [[0, 0], [40, 0], [40, 30], [0, 30], [0, 0]]);
     await points(page, "0,0 40,0 40,30 0,30");
     await page.click("#sketch-extrude");
-    await extrudeStatus(page, "Sketch 1 makes a closed outline");
+    await until(page, PROFILE_READY, null, "Sketch 1 closed");
     await until(page, () => !!document.querySelector("#viewport").dataset.arrow, null, "the arrow at 0 mm");
     await page.evaluate(() => (window.holdOp = "body_build"));
     await page.fill("#extrude-distance", "25");

@@ -197,69 +197,76 @@ const page = () => {
   return { win, slot };
 };
 
-test("the Extrude panel: Through all is off until Cut or Intersect, takes the box's place, greys Symmetric, lets go for a Join", async () => {
+/** The ends a panel's list offers now, and one chosen in it as a person does. */
+const offered = (list: HTMLSelectElement) => [...list.options].map((o) => o.value);
+const choose = (win: { Event: unknown }, list: HTMLSelectElement, end: string) => {
+  assert.ok(offered(list).includes(end), `${end} offered`);
+  list.value = end;
+  list.dispatchEvent(new (win.Event as typeof Event)("change"));
+};
+const ONE_WAY = ["distance", "symmetric", "to"];
+
+test("the Extrude panel: Through everything is offered for Cut away and Intersect alone, takes the box's place and keeps Flip, and lets go for a Join", async () => {
   const { extrudePanel } = await import("../src/extrude-panel.ts");
   const { win, slot } = page();
   const said: [boolean, string][] = [];
   const ops: string[] = [];
   const p = extrudePanel(slot, { distance: () => {}, flip: () => {}, clear: () => {}, ok: () => {}, cancel: () => {}, through: (on, typed) => said.push([on, typed]), operation: (op) => ops.push(op) });
   p.show("Sketch 1", "0", true);
-  const through = slot.querySelector<HTMLButtonElement>("#extrude-through")!;
-  const both = slot.querySelector<HTMLButtonElement>("#extrude-symmetric")!;
+  const ends = slot.querySelector<HTMLSelectElement>("#extrude-ends")!;
+  const flip = slot.querySelector<HTMLButtonElement>("#extrude-flip")!;
   const input = slot.querySelector<HTMLInputElement>("#extrude-distance")!;
-  const words = slot.querySelector<HTMLElement>("#extrude-through-words")!;
-  const choose = (op: string) => slot.querySelector<HTMLInputElement>(`#extrude-operation input[value="${op}"]`)!.click();
-  assert.deepEqual([through.hidden, through.disabled, through.title], [false, true, THROUGH_ONLY_CUT], "New body: off, saying why");
-  choose("join");
-  assert.equal(through.disabled, true, "Join: off");
-  choose("cut");
-  assert.equal(through.disabled, false, "Cut: on");
-  through.click();
+  const operation = (op: string) => slot.querySelector<HTMLInputElement>(`#extrude-operation input[value="${op}"]`)!.click();
+  assert.deepEqual(offered(ends), ONE_WAY, "a separate piece: nothing to go through, so not offered");
+  operation("join");
+  assert.deepEqual(offered(ends), ONE_WAY, "Join: the same");
+  operation("cut");
+  assert.deepEqual(offered(ends), [...ONE_WAY, "through", "wall"], "Cut");
+  choose(win, ends, "through");
   // At 0 mm (where Extrude starts) the box becomes 1, so Flip has a sign to turn.
   assert.deepEqual(said, [[true, "1"]]);
-  assert.deepEqual([p.through, input.hidden, words.hidden, both.disabled], [true, true, false, true]);
+  assert.deepEqual([p.through, input.hidden, flip.hidden, p.symmetric], [true, true, false, false]);
   // Flip still turns it round.
-  slot.querySelector<HTMLButtonElement>("#extrude-flip")!.click();
+  flip.click();
   assert.equal(p.typed, "-1");
-  choose("intersect");
-  assert.equal(p.through, true, "Intersect keeps it");
-  // A Join has nothing to go through: it lets go, the box and Symmetric are back, and the workspace is told.
-  choose("join");
-  assert.deepEqual([p.through, input.hidden, words.hidden, both.disabled, through.disabled], [false, false, true, false, true]);
+  operation("intersect");
+  assert.deepEqual([p.through, offered(ends)], [true, [...ONE_WAY, "through"]], "Intersect keeps it, and has no one wall to go through");
+  // A Join has nothing to go through: it lets go, the box is back, and the workspace is told.
+  operation("join");
+  assert.deepEqual([p.through, ends.value, input.hidden, offered(ends)], [false, "distance", false, ONE_WAY]);
   assert.deepEqual(said.at(-1), [false, "-1"]);
   assert.deepEqual(ops, ["join", "cut", "intersect", "join"]);
-  // Without the Operation row (Combine hidden) it is not there to press.
+  // Without the Operation row (Combine hidden) it is not there to choose.
   p.show("Sketch 1", "5");
-  assert.equal(slot.querySelector<HTMLButtonElement>("#extrude-through")!.hidden, true);
-  // Symmetric pressed first greys it.
+  assert.deepEqual(offered(ends.isConnected ? ends : slot.querySelector<HTMLSelectElement>("#extrude-ends")!), ONE_WAY);
+  // One or the other: Half each way chosen after it lets it go.
   p.show("Sketch 1", "5", true);
-  choose("cut");
-  slot.querySelector<HTMLButtonElement>("#extrude-symmetric")!.click();
-  assert.equal(slot.querySelector<HTMLButtonElement>("#extrude-through")!.disabled, true);
+  operation("cut");
+  choose(win, slot.querySelector<HTMLSelectElement>("#extrude-ends")!, "through");
+  choose(win, slot.querySelector<HTMLSelectElement>("#extrude-ends")!, "symmetric");
+  assert.deepEqual([p.through, p.symmetric, said.at(-1)], [false, true, [false, "5"]]);
   p.hide();
   assert.equal(p.through, false, "closed: off");
 });
 
-test("the Edit feature panel: Through all ticked for a Cut greys the distance and Symmetric; a Join unticks it; read by OK", async () => {
+test("the Edit feature panel: Through everything takes the box's place; another end or a Join lets it go; read by OK", async () => {
   const { featureEditPanel } = await import("../src/feature-edit-panel.ts");
   const { win, slot } = page();
   const p = featureEditPanel(slot, { ok: () => {}, cancel: () => {} });
   p.show({ id: "feature-3", name: "Extrude 1", shape: "sketch-extrude", sizes: { height: 5 }, keys: ["height"], flip: false, symmetric: false, through: true });
-  const through = () => slot.querySelector<HTMLInputElement>("#edit-through")!;
-  // Before the Operation row is filled in (Combine hidden): kept as saved, not to be changed.
-  assert.deepEqual([through().checked, through().disabled, p.through], [true, true, true]);
-  p.showOperation("cut");
+  const ends = slot.querySelector<HTMLSelectElement>("#edit-ends")!;
   const distance = slot.querySelector<HTMLInputElement>("#edit-height")!;
-  const both = slot.querySelector<HTMLInputElement>("#edit-symmetric")!;
-  assert.deepEqual([through().checked, through().disabled, distance.disabled, both.disabled], [true, false, true, true]);
-  through().checked = false;
-  through().dispatchEvent(new win.Event("change"));
-  assert.deepEqual([p.through, distance.disabled, both.disabled], [false, false, false]);
-  through().checked = true;
-  through().dispatchEvent(new win.Event("change"));
+  // Before the Operation row is filled in (Combine hidden): shown and kept as saved.
+  assert.deepEqual([ends.value, p.through, distance.hidden], ["through", true, true]);
+  p.showOperation("cut");
+  assert.deepEqual([ends.value, p.through, distance.hidden], ["through", true, true]);
+  choose(win, ends, "distance");
+  assert.deepEqual([p.through, distance.hidden], [false, false]);
+  choose(win, ends, "through");
+  assert.deepEqual([p.through, distance.hidden], [true, true]);
   slot.querySelector<HTMLInputElement>('#edit-operation input[value="join"]')!.click();
-  assert.deepEqual([p.through, through().disabled, distance.disabled], [false, true, false], "a Join lets go");
-  // A preset has no such box.
+  assert.deepEqual([p.through, ends.value, offered(ends), distance.hidden], [false, "distance", ONE_WAY, false], "a Join lets go");
+  // A preset has no such list.
   p.show({ id: "feature-1", name: "Box 1", shape: "box", sizes: { width: 1, depth: 1, height: 1 }, keys: ["width", "depth", "height"] });
-  assert.equal(p.through, null);
+  assert.deepEqual([p.through, slot.querySelector("#edit-ends")], [null, null]);
 });

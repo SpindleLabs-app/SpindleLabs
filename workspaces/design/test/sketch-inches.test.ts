@@ -68,7 +68,7 @@ function panel(unit?: string) {
   doc.body.append(slot);
   const grids: string[] = [];
   const noop = () => {};
-  const p = sketchPanel(slot, { pickPlane: noop, pickConstruct: noop, cancel: noop, grid: (t) => grids.push(t), gridSnap: noop, extrude: noop, lookAt: noop });
+  const p = sketchPanel(slot, { pickPlane: noop, pickConstruct: noop, cancel: noop, grid: (t) => grids.push(t), gridSnap: noop, shapeSnap: noop, extrude: noop });
   p.showEditing("Sketch 1", "10", false, "line");
   const box = () => doc.getElementById("sketch-grid") as HTMLInputElement;
   const type = (text: string) => {
@@ -79,7 +79,7 @@ function panel(unit?: string) {
     doc.documentElement.dataset.unit = u;
     doc.dispatchEvent(new window.CustomEvent("unitchange", { detail: u }) as unknown as Event);
   };
-  const label = () => (doc.querySelector(".sketch-grid") as HTMLElement).textContent!.trim();
+  const label = () => (box().closest(".tool-row") as HTMLElement).textContent!.trim();
   const error = () => doc.getElementById("sketch-grid-error")!.textContent;
   return { p, box, type, choose, label, error, grids };
 }

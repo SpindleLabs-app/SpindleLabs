@@ -36,7 +36,7 @@ test("hand-worked: the disc previews 785.40 mm³ and the plate 11214.60 mm³ by 
   a.$("#extrude")!.click();
   await a.settle();
   assert.equal(regionsOf(a).length, 2);
-  assert.equal(a.$("#extrude-status")!.textContent, "Sketch 1 has 2 regions: click or tap the one to extrude.");
+  assert.equal(a.$("#extrude-status")!.textContent, "Click or tap the part of Sketch 1 to use.");
   assert.ok(okOff(a), "OK waits for a region");
   await a.extrudePointer({ kind: "pick", profile: discOf(a).id });
   await type(a, "10");

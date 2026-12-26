@@ -352,10 +352,10 @@ test("the panel: a box per size its shape uses with its value, Enter or OK repor
   assert.equal($("feature-edit-title").textContent, "Edit Cylinder 1");
   // A cylinder: Diameter and Height, filled with ⌀20 and 30; no depth box.
   assert.deepEqual(
-    [...doc.querySelectorAll(".feature-edit-row")].map((r) => [r.textContent!.trim(), (r.querySelector("input") as HTMLInputElement).id, (r.querySelector("input") as HTMLInputElement).value]),
+    [...doc.querySelectorAll("#feature-edit .tool-row")].map((r) => [r.textContent!.trim(), (r.querySelector("input") as HTMLInputElement).id, (r.querySelector("input") as HTMLInputElement).value]),
     [
-      ["Diameter  mm", "edit-width", "20"],
-      ["Height  mm", "edit-height", "30"],
+      ["Diametermm", "edit-width", "20"],
+      ["Heightmm", "edit-height", "30"],
     ],
   );
   assert.equal($("edit-depth"), null);
@@ -381,12 +381,13 @@ test("the panel: a box per size its shape uses with its value, Enter or OK repor
   // A preset has no Flip to report.
   assert.deepEqual(log.flips, [undefined, undefined]);
   assert.equal($("edit-flip"), null);
-  // An extrude: one Distance box, Flip (26c) ticked as it is now, and Symmetric (53a1) off as it is now; Through all
-  // (version 23) only with the Operation row, which this panel has not had (Combine hidden), so not shown.
+  // An extrude: one Distance box with Flip (26c) ticked as it is now, and Ends at a distance as it is now; Through everything
+  // (version 23) only with the Operation row, which this panel has not had (Combine hidden), so not offered.
   panel.show(edit.editableFeature(d, "feature-11"));
-  assert.deepEqual([...doc.querySelectorAll(".feature-edit-row:not([hidden])")].map((r) => r.textContent!.trim()), ["Distance  mm", "Flip", "Symmetric", "Up to a face"]);
-  assert.equal($("edit-through").checked, false);
-  assert.equal($("edit-symmetric").checked, false);
+  assert.deepEqual([...doc.querySelectorAll("#feature-edit .tool-name")].map((r) => r.textContent!.trim()), ["Distance", "Ends"]);
+  const ends = $("edit-ends") as unknown as HTMLSelectElement;
+  assert.deepEqual([...ends.options].map((o) => o.textContent), ["At a distance", "Half each way", "At a face"]);
+  assert.equal(ends.value, "distance");
   assert.equal($("edit-height").value, "10");
   assert.equal($("edit-flip").checked, false);
   $("edit-flip").checked = true;
@@ -398,5 +399,5 @@ test("the panel: a box per size its shape uses with its value, Enter or OK repor
   panel.hide();
   assert.equal(panel.editing, null);
   assert.equal($("feature-edit").hidden, true);
-  assert.equal(doc.querySelectorAll(".feature-edit-row").length, 0);
+  assert.equal($("feature-edit").childElementCount, 0);
 });

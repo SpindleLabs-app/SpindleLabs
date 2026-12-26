@@ -5,6 +5,7 @@
 // until the gap is over 100 px wide, and the sketch panel offers the same. With nothing selected the panel names the
 // body its numbers are for. No message has a number of more than three decimals. 1280 px with a mouse and 375 px with
 // taps. Screenshots go to E2E_SHOTS when set. Run with `npm run e2e` (after `npm run build`).
+import { closePanels, openPanel } from "./start.mjs";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { launch } from "./browser.mjs";
@@ -60,8 +61,10 @@ for (const [width, height, tap] of [[1280, 800, false], [375, 667, true]]) {
     await page.waitForTimeout(300);
     if (shots) await page.screenshot({ path: `${shots}/sketch-gap-${width}-2-gap.png` });
     // Look at goes back to the whole sketch; the panel's own button zooms in again.
-    await press("#sketch-look-at");
+    await closePanels(page, tap);
+    await press('[data-view="look-at"]');
     await page.waitForFunction(() => { const c = window.fissionTest.camera(); return Math.hypot(...c.position.map((x, i) => x - c.target[i])) > 20; });
+    await openPanel(page, "properties", tap);
     await press("#sketch-gap");
     await page.waitForFunction(() => { const c = window.fissionTest.camera(); return Math.hypot(...c.position.map((x, i) => x - c.target[i])) < 5; });
     console.log(`ok - ${width} px: a warning about an open outline goes to its gap`);

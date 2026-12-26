@@ -31,7 +31,7 @@ import { type FileFormat, ActionRegistry, CLIPBOARD_CHORDS, chordLabel, chordOf,
 import { ProjectGone, shellTabs, Stayed, type ShellTabs } from "./design-tabs.ts";
 import type { LiveShell } from "@fission/live";
 import { keepTyping } from "./keep-typing.ts";
-import { showAppVersion, startKeyFocus, closeOnBackdrop, sendBugReport, historyPanel, baseNameOf, startDesignDefaults, readGridSize, readGridSnap, readBuildTimes, bugReportDialog, bugReportEndpoint, feedbackDialog, shrinkPicture, startCounts, startPresence, countUsage, firstBodyMade, COUNTS_KEY, changeNote, fileMenu, fileSections, shellCommands, type FileMenuParts, holdSkeleton, type HeldSkeleton, keepTypingVisible, PLAIN_PROJECT_KIND, PROJECT_KIND, repeatGuard, saveFile, type FileHandle, iconSvg, openElsewhere, shortcutList, parseWhatsNew, whatsNewList, whatsNewNote, defaultSplit, showPlaceholder, workspaceEta, SPLIT_MIN_WIDTH_PX, splitChoices, WarmPool, fillSettings, SETTINGS_KEY, SettingsStore, startTheme, startUnits, readUnitChoice, startTemperatures, readTemperatureChoice, startMouse, readMouseChoice, startTooltips, readThemeChoice, applyCustom, readCustom, withIcon, workspaceSwitcher, homeScreen, projectNameBox, HOME_MOTION_KEY, motionChoiceOf, type MotionChoice } from "@fission/ui";
+import { showAppVersion, startKeyFocus, closeOnBackdrop, sendBugReport, historyPanel, baseNameOf, startDesignDefaults, readGridSize, readGridSnap, readBuildTimes, bugReportDialog, bugReportEndpoint, feedbackDialog, shrinkPicture, startCounts, startPresence, countUsage, firstBodyMade, COUNTS_KEY, changeNote, fileMenu, fileSections, shellCommands, NEW_ID, type FileMenuParts, holdSkeleton, type HeldSkeleton, keepTypingVisible, PLAIN_PROJECT_KIND, PROJECT_KIND, repeatGuard, saveFile, type FileHandle, iconSvg, openElsewhere, shortcutList, parseWhatsNew, whatsNewList, whatsNewNote, defaultSplit, showPlaceholder, workspaceEta, SPLIT_MIN_WIDTH_PX, splitChoices, WarmPool, fillSettings, SETTINGS_KEY, SettingsStore, startTheme, startUnits, readUnitChoice, startTemperatures, readTemperatureChoice, startMouse, readMouseChoice, startTooltips, readThemeChoice, applyCustom, readCustom, withIcon, workspaceSwitcher, homeScreen, projectNameBox, HOME_MOTION_KEY, motionChoiceOf, type MotionChoice } from "@fission/ui";
 import { paneViewports, Viewer, type ViewportView } from "@fission/viewport";
 import { communityPage } from "@fission/community";
 import { bringForward, forget, listWithHeld, openAsStored, MAX_PROJECT_NAME, ProjectChangedError, rename as renameKept, keepStorage, keptEntry, localStore, OPENING_KEY, recoverUnsaved, reopenGuard, startAutosave, STORAGE_ANSWER_MS, storedCopyOf, type Autosave, type ProjectSummary, type AutosaveStatus, type OpeningChannel } from "@fission/storage";
@@ -270,6 +270,7 @@ const ctx: WorkspaceContext = {
     fileOwner++;
   },
   toolChanged: () => refreshUndoRedo(),
+  undo: () => undoRedo("undo"),
   kept: new Map(),
   fileName: () => (projectFile === null ? null : baseNameOf(projectFile, PROJECT_KIND.extension)),
 };
@@ -422,6 +423,8 @@ if (__TEST_HOOKS__ && new URLSearchParams(location.search).has("test-hooks"))
       clip: () => viewer.main.clipRange(),
       restoreCamera: (pose: Parameters<typeof viewer.main.restorePose>[0]) => viewer.main.restorePose(pose),
       splitView: () => split?.view ?? null,
+      // What the view really shows, whoever drew it (e2e/back-to-design.mjs): the body's corners and the sketches.
+      drawn: () => ({ corners: [...(viewer.bodyShown()?.positions ?? [])], sketches: viewer.sketchesShown }),
       bodyCount: () => kernel.call("body_count"),
       // Body stores of their own still at work (an STL export's rebuild, a check of an edit): their bodies are the kernel's
       // until each is closed, so the monkey waits for them before it counts a leak (bug-reports #23).
@@ -619,6 +622,7 @@ function paneCtx(pane: PaneId, slots: Slots): WorkspaceContext {
     openFile: ctx.openFile,
     startedFresh: ctx.startedFresh,
     toolChanged: ctx.toolChanged,
+    undo: ctx.undo,
     fileName: ctx.fileName,
     kept: ctx.kept,
   };
@@ -716,6 +720,7 @@ function closeSplit() {
   soon.replaceChildren();
   document.body.dataset.split = "";
   $("split-toggle").setAttribute("aria-pressed", "false");
+  if (pool.showing("main") === "design") pool.awake("main")?.view.wake?.(); // the closed one may have drawn over its body
   showNotes();
 }
 // Split only with every workspace listed (?all-workspaces): the public app lists no second workspace to show beside Design.
@@ -1192,11 +1197,13 @@ const file = fileMenu(document, fileParts);
 $("file-bar").prepend(file.element);
 // The command search box (S) lists the shell's own commands after the workspace's (issue #523): Undo and Redo, File ▾'s
 // entries as File ▾ has them now (Export STL off with File ▾'s reason on an empty design) and Settings.
+/** Other words the search box finds File ▾'s entries by. */
+const SHELL_WORDS: Record<string, { words: string }[]> = { "file-export-stl": [{ words: "print 3d printer download" }], "file-save": [{ words: "keep download" }], [NEW_ID]: [{ words: "start blank empty clear" }] };
 shellCommands(document, () => [
-  { id: "shell-undo", label: "Undo", key: fileKey("Mod+Z"), off: ctx.history.undoLabel() === null ? "Nothing to undo" : undefined, run: () => undoRedo("undo") },
-  { id: "shell-redo", label: "Redo", key: fileKey("Mod+Shift+Z"), off: ctx.history.redoLabel() === null ? "Nothing to redo" : undefined, run: () => undoRedo("redo") },
-  ...fileSections(fileParts).flatMap((sec) => sec.items).map((i) => ({ id: `shell-${i.id}`, label: i.label, key: i.key, off: i.off, run: i.run })),
-  { id: "shell-settings", label: "Settings", run: () => $("settings-open").click() },
+  { id: "shell-undo", label: "Undo", icon: "undo", key: fileKey("Mod+Z"), off: ctx.history.undoLabel() === null ? "Nothing to undo" : undefined, run: () => undoRedo("undo") },
+  { id: "shell-redo", label: "Redo", icon: "redo", key: fileKey("Mod+Shift+Z"), off: ctx.history.redoLabel() === null ? "Nothing to redo" : undefined, run: () => undoRedo("redo") },
+  ...fileSections(fileParts).flatMap((sec) => sec.items).map((i) => ({ id: `shell-${i.id}`, label: i.label, key: i.key, off: i.off, icon: i.icon, also: SHELL_WORDS[i.id], run: i.run })),
+  { id: "shell-settings", label: "Settings", icon: "settings", also: [{ words: "options preferences units inches theme dark light mouse" }], run: () => $("settings-open").click() },
 ]);
 /** What Open says when the last project's changes, refused because another tab saved, were kept as project `name`. */
 const keptApartWords = (name: string) => `Your changes in this tab couldn't be saved, because the project was changed in another tab meanwhile. Nothing is lost: they're kept in this browser as a separate project, “${name}” (File > Projects in this browser opens it).`;
@@ -2268,8 +2275,8 @@ phone.addEventListener("change", () => {
   if (lastSheet !== "assistant") setAssistant(false);
 });
 // At phone width what a tool asks for lives in the Properties sheet, so the sheet opens when it appears
-// (Edit feature, Move's boxes once a body is picked, Combine's once its bodies are: without the sheet open they are out of reach; not the plane prompt or
-// Extrude's box: the bar over the view, phone-float.ts, holds the planes, Finish and Cancel) and closes again, if it opened it, when
+// (Edit feature, Move's boxes once a body is picked, Combine's once its bodies are: without the sheet open they are out of reach; Extrude's once its shape is picked; not the plane prompt:
+// the bar over the view, phone-float.ts, holds the planes, Finish and Cancel) and closes again, if it opened it, when
 // that is done, leaving the view clear to draw in; as the folded panel opens for a tool's box on a wide screen.
 {
   const toggle = $("properties-toggle");
@@ -2289,6 +2296,10 @@ phone.addEventListener("change", () => {
       (props.querySelector("#shell-panel:not([hidden])") !== null && document.querySelector("#shell-hint[hidden]") !== null) ||
       // Pattern's boxes and OK once a body is picked (or an edited Pattern's), its hint over the view gone (61c).
       (props.querySelector("#pattern-panel:not([hidden])") !== null && document.querySelector("#pattern-hint[hidden]") !== null) ||
+      // Extrude's distance once the shape picked can be extruded.
+      props.querySelector("#extrude-panel:not([hidden])[data-closed='true']") !== null ||
+      // Mirror's planes and OK once a body is picked, its hint over the view gone.
+      (props.querySelector("#copy-panel:not([hidden])") !== null && document.querySelector("#copy-hint[hidden]") !== null) ||
       // Construct's rows, lists and number (step 59a2): the sheet opens with it, a tap on the view puts it away to pick.
       props.querySelector("#construct-panel:not([hidden])") !== null;
     const again = (props.querySelector<HTMLElement>("#combine-panel:not([hidden])") ?? props.querySelector<HTMLElement>("#pattern-panel:not([hidden])") ?? props.querySelector<HTMLElement>("#construct-panel:not([hidden])"))?.dataset.shows ?? "";
@@ -2313,7 +2324,7 @@ phone.addEventListener("change", () => {
     } else if (!now) opened = false;
   };
   phone.addEventListener("change", () => phone.matches && update(true));
-  new MutationObserver(() => update(false)).observe($("workspace"), { subtree: true, childList: true, attributes: true, attributeFilter: ["hidden", "data-shows"] });
+  new MutationObserver(() => update(false)).observe($("workspace"), { subtree: true, childList: true, attributes: true, attributeFilter: ["hidden", "data-shows", "data-closed"] });
 }
 // At phone width the bar over the view (phone-float.ts) ends the tool in use; a tool ending puts the Properties sheet away.
 startPhoneFloat($("workspace"), $("viewport"), () => {

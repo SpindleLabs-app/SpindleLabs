@@ -15,7 +15,7 @@
 /* The keyboard's item is ringed in the accent, unlike the mouse's hover (the shade alone is too faint, and two items lit
    at once could not be told apart). */
 .menu-button .menu-button-item:not(#none):focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
-.menu-button .menu-button-item[aria-disabled="true"]:not(#none) { color: var(--text-dim); cursor: default; background: none; }
+.menu-button .menu-button-item[aria-disabled="true"]:not(#none) { opacity: 1; color: var(--text-dim); cursor: default; background: none; }
 .menu-button .menu-button-name { display: inline-flex; align-items: center; gap: 10px; }
 .menu-button .menu-button-name > .icon { flex-shrink: 0; }
 .menu-button .menu-button-key { font-family: inherit; font-size: 12px; font-variant-numeric: tabular-nums; color: var(--text-dim); }

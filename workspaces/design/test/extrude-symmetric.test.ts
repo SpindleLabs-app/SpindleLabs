@@ -303,7 +303,14 @@ test("buildSpec frees the body it built even when the kernel fails the first fre
 
 const { Window } = await import("happy-dom");
 
-test("the panel: Symmetric makes a negative distance positive, greys Flip and says so; pressed again, Flip is back", () => {
+/** An end chosen in a panel's Ends list, as a person does. */
+const choose = (win: InstanceType<typeof Window>, list: HTMLSelectElement, end: string) => {
+  assert.ok([...list.options].some((o) => o.value === end), `${end} offered`);
+  list.value = end;
+  list.dispatchEvent(new win.Event("change") as unknown as Event);
+};
+
+test("the panel: Half each way makes a negative distance positive and takes Flip away; back to a distance, Flip is back", () => {
   const win = new Window();
   const doc = win.document as unknown as Document;
   const slot = doc.createElement("aside");
@@ -311,20 +318,20 @@ test("the panel: Symmetric makes a negative distance positive, greys Flip and sa
   const said: [boolean, string][] = [];
   const p = extrudePanel(slot, { distance: () => {}, flip: () => {}, clear: () => {}, ok: () => {}, cancel: () => {}, symmetric: (on, typed) => said.push([on, typed]) });
   p.show("Sketch 1", "-12");
-  const both = slot.querySelector<HTMLButtonElement>("#extrude-symmetric")!;
+  const ends = slot.querySelector<HTMLSelectElement>("#extrude-ends")!;
   const flip = slot.querySelector<HTMLButtonElement>("#extrude-flip")!;
-  assert.equal(p.symmetric, false);
-  both.click();
+  assert.deepEqual([p.symmetric, ends.value, flip.hidden], [false, "distance", false]);
+  choose(win, ends, "symmetric");
   assert.deepEqual(said, [[true, "12"]]);
-  assert.deepEqual([p.symmetric, flip.disabled, both.getAttribute("aria-pressed")], [true, true, "true"]);
-  both.click();
+  assert.deepEqual([p.symmetric, flip.hidden, ends.selectedOptions[0].textContent], [true, true, "Half each way"]);
+  choose(win, ends, "distance");
   assert.deepEqual(said[1], [false, "12"]);
-  assert.deepEqual([p.symmetric, flip.disabled], [false, false]);
+  assert.deepEqual([p.symmetric, flip.hidden], [false, false]);
   p.hide();
   assert.equal(p.symmetric, false, "closed: off");
 });
 
-test("the Edit feature panel: Symmetric ticked greys Flip and is sent with the sizes and with OK", async () => {
+test("the Edit feature panel: Half each way takes Flip away and is sent with the sizes and with OK", async () => {
   const { featureEditPanel } = await import("../src/feature-edit-panel.ts");
   const win = new Window();
   const doc = win.document as unknown as Document;
@@ -334,19 +341,20 @@ test("the Edit feature panel: Symmetric ticked greys Flip and is sent with the s
   const oks: unknown[][] = [];
   const p = featureEditPanel(slot, { ok: (...a) => oks.push(a), cancel: () => {}, sizes: (...a) => sizes.push(a) });
   p.show({ id: "feature-3", name: "Extrude 1", shape: "sketch-extrude", sizes: { height: 5 }, keys: ["height"], flip: true, symmetric: false });
-  const both = slot.querySelector<HTMLInputElement>("#edit-symmetric")!;
+  const ends = slot.querySelector<HTMLSelectElement>("#edit-ends")!;
   const flip = slot.querySelector<HTMLInputElement>("#edit-flip")!;
-  assert.deepEqual([both.checked, flip.disabled], [false, false]);
-  both.checked = true;
-  both.dispatchEvent(new win.Event("change"));
-  assert.equal(flip.disabled, true, "Flip greyed while symmetric");
+  const turn = flip.closest("label") as HTMLElement;
+  assert.deepEqual([ends.value, flip.disabled, turn.hidden], ["distance", false, false]);
+  choose(win, ends, "symmetric");
+  assert.deepEqual([flip.disabled, turn.hidden], [true, true], "no side to turn to while half goes each way");
   assert.deepEqual(sizes.at(-1), [{ height: "5" }, true, true]);
   slot.querySelector<HTMLButtonElement>("#feature-edit-ok")!.click();
   assert.deepEqual(oks.at(-1), [{ height: "5" }, true, true]);
-  // A preset has neither box.
+  // A preset has no ends to choose.
   p.show({ id: "feature-1", name: "Box 1", shape: "box", sizes: { width: 1, depth: 1, height: 1 }, keys: ["width", "depth", "height"] });
-  assert.equal(slot.querySelector("#edit-symmetric"), null);
-  // An extrude opened symmetric: ticked, Flip greyed from the start.
+  assert.equal(slot.querySelector("#edit-ends"), null);
+  assert.equal(slot.querySelector("#edit-flip"), null);
+  // An extrude opened symmetric: Half each way chosen, no Flip from the start.
   p.show({ id: "feature-3", name: "Extrude 1", shape: "sketch-extrude", sizes: { height: 5 }, keys: ["height"], flip: false, symmetric: true });
-  assert.deepEqual([slot.querySelector<HTMLInputElement>("#edit-symmetric")!.checked, slot.querySelector<HTMLInputElement>("#edit-flip")!.disabled], [true, true]);
+  assert.deepEqual([slot.querySelector<HTMLSelectElement>("#edit-ends")!.value, slot.querySelector<HTMLInputElement>("#edit-flip")!.disabled], ["symmetric", true]);
 });

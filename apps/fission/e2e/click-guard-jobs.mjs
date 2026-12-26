@@ -76,11 +76,12 @@ async function snapTo(w, mm) {
 async function extrude(w, mm, region) {
   await w.press("#start-path-quick", "#start-path-extrude", "#float-extrude", "#extrude");
   if (region) await w.at(region);
-  if (w.tap) await w.press("#properties-toggle");
+  // The sheet opens by itself; a tap on the view for the region put it away.
+  if (w.tap && (await w.page.getAttribute("#properties-toggle", "aria-expanded")) !== "true") await w.press("#properties-toggle");
   await w.press("#extrude-distance");
   await w.type(mm);
   await w.extrudeReady();
-  await w.press("#extrude-ok");
+  await w.press("#extrude-ok", "#float-finish");
 }
 const save = (w) => w.saves(() => w.press("#start-path-quick", "#start-path-export", "#tool-export_stl"));
 

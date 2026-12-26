@@ -52,7 +52,8 @@ test("a used sketch with a closed outline: asked first, then the extrude keeps t
   const plan = await planDelete(kernel, doc, sketch);
   assert.deepEqual(plan.ask, {
     heading: "Delete Sketch 1?",
-    words: "Extrude 1 is built from Sketch 1. If you delete it, Extrude 1 keeps its last shape and shows a warning. Undo brings Sketch 1 back.",
+    words: "Extrude 1 is built from Sketch 1.",
+    each: ["Extrude 1 keeps its last shape, with a warning"],
     goes: [sketch], // drawn red while it asks (live previews batch 3): the sketch alone, as Extrude 1 keeps its shape
   });
   // What is recorded: deleteItem's document with Sketch 1's points and curves kept for Extrude 1, nothing else.
@@ -72,7 +73,7 @@ test("a used sketch already open and kept (a side deleted after extruding): stil
   const doc = await settleKept(kernel, whole, deleteCurve(whole, sketch, lines[1]));
   assert.ok(doc.kept?.[extrude], "kept before the delete");
   const plan = await planDelete(kernel, doc, sketch);
-  assert.match(plan.ask!.words, /Extrude 1 keeps its last shape and shows a warning\./);
+  assert.deepEqual(plan.ask!.each, ["Extrude 1 keeps its last shape, with a warning"]);
   assert.deepEqual(plan.next.kept, doc.kept, "the same kept shape, not the open sketch");
   const after = await rebuilt(plan.next);
   assert.ok(close(volumeOf(after[extrude]), 12000));
@@ -87,7 +88,7 @@ test("a used sketch that never closed (extruded open, nothing kept): the box say
   const before = await rebuilt(doc);
   assert.equal((before[extrude] as { failed: string }).failed, "open-outline", "failing already, with nothing kept");
   const plan = await planDelete(kernel, doc, sketch);
-  assert.equal(plan.ask!.words, "Extrude 1 is built from Sketch 1. If you delete it, Extrude 1 has no shape to keep and fails. Undo brings Sketch 1 back.");
+  assert.deepEqual([plan.ask!.words, ...plan.ask!.each], ["Extrude 1 is built from Sketch 1.", "Extrude 1 stops working"]);
   assert.equal(plan.next.kept, undefined);
   const after = await rebuilt(plan.next);
   assert.deepEqual(after[extrude], { failed: "deleted-input", message: "Sketch 1 was deleted" });
@@ -107,7 +108,7 @@ test("two extrudes of one closed sketch: both keep the rectangle, 12000 and 6000
   const { doc: one, sketch, extrude } = part();
   const two = extrudeSketch(one, sketch, 5);
   const plan = await planDelete(kernel, two.doc, sketch);
-  assert.match(plan.ask!.words, /^Extrude 1 and Extrude 2 are built from Sketch 1\. If you delete it, Extrude 1 and Extrude 2 keep their last shapes and show a warning\./);
+  assert.deepEqual([plan.ask!.words, ...plan.ask!.each], ["Extrude 1 and Extrude 2 are built from Sketch 1.", "Extrude 1 keeps its last shape, with a warning", "Extrude 2 keeps its last shape, with a warning"]);
   const after = await rebuilt(plan.next);
   // 40 · 30 · 10 = 12000 and 40 · 30 · 5 = 6000.
   assert.ok(close(volumeOf(after[extrude]), 12000) && close(volumeOf(after[two.id]), 6000));
@@ -136,7 +137,7 @@ test("each planted bug in the plan is caught: the box's promise and the rebuild 
   const honest = async (plan: DeletePlan) => {
     if (plan.ask === null) return "not asked";
     const after = (await rebuilt(plan.next))[extrude];
-    const keeps = plan.ask.words.includes("Extrude 1 keeps its last shape");
+    const keeps = plan.ask.each.includes("Extrude 1 keeps its last shape, with a warning");
     const built = typeof after === "object" && after !== null && "volume" in after;
     return keeps === built ? "ok" : `the box says ${keeps ? "kept" : "fails"}, the rebuild ${built ? "built it" : "failed it"}`;
   };

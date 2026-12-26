@@ -17,7 +17,7 @@
 .testlab-page > .testlab-page-quiet[data-testlab="situation-open"]:not(#none) { margin: 0 0 var(--look-space-2) -8px; }
 /* Run, the one primary button; off, it keeps its place and the line under it says what is missing. */
 .testlab-page .testlab-page-run:not(#none) { display: block; width: 100%; min-height: 40px; margin: var(--look-space-1) 0 0; background: var(--look-primary-fill); border-color: transparent; color: var(--look-on-accent); font-weight: 600; box-shadow: var(--look-primary-glow); }
-.testlab-page .testlab-page-run[aria-disabled="true"]:not(#none) { background: var(--surface-raised); border-color: var(--look-edge); color: var(--text-dim); box-shadow: none; cursor: not-allowed; }
+.testlab-page .testlab-page-run[aria-disabled="true"]:not(#none) { opacity: 1; background: var(--surface-raised); border-color: var(--look-edge); color: var(--text-dim); box-shadow: none; cursor: not-allowed; }
 .testlab-page .testlab-page-run-off { margin: var(--look-space-2) 0 0; font-size: 13px; }
 .testlab-page .testlab-page-status[data-calm="true"] { margin: 0; }
 .testlab-page .testlab-page-load { margin: var(--look-space-2) 0; padding: var(--look-space-2); border: 1px solid var(--look-edge); border-radius: var(--look-radius-s); }

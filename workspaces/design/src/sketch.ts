@@ -194,7 +194,7 @@ export function addConstructSketch(doc: DesignDocument, item: string): { doc: De
   const label = on.provenance.self.label;
   const drawn = constructDrawn(on);
   if (at >= insertAt(doc)) throw new Error(`${label} comes after the rollback marker, so a sketch put in at the marker can't be on it`);
-  if (on.suppressed) throw new Error(`${label} is suppressed: turn it back on to sketch on it.`);
+  if (on.suppressed) throw new Error(`${label} is turned off: turn it on to sketch on it.`);
   return newSketch(doc, (n) => `Sketch ${n} on ${label}`, { plane: `${CONSTRUCT_REF}${item}` }, [item], [{ workspace: "design", id: item, label }], undefined, drawn);
 }
 

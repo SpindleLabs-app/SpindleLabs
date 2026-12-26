@@ -58,7 +58,7 @@ test("the Dimension tool's picks: a line's length, an arc's radius, a circle's d
   assert.equal(line.add, null, "nothing is added until the value is typed");
   assert.deepEqual(line.tool.pending, { kind: "distance", a: "point-3", b: "point-4", value: Math.sqrt(20) });
   assert.deepEqual(typedFields(line.tool), ["length"]);
-  assert.equal(constraintHint(line.tool), "Type the size and press Enter, or click a body's edge to measure to it instead, or Escape to leave it");
+  assert.equal(constraintHint(line.tool), "Type the size, then Enter");
   assert.equal(dimensionWord(s, line.tool.pending!), "Length");
   // The arc: centre to start, 4.
   const r = clickConstraint(tool, s, { curve: a.id });

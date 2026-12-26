@@ -26,7 +26,7 @@ import { clickPlane, EMPTY_TOP } from "./sketch-screen.mjs";
 import { preview } from "vite";
 import { MAGIC_JOURNEYS, baselineLine, compareToBaseline, judge, parseBaselines, reportLine } from "../../../packages/testing/src/magic.ts";
 import { pinProperties } from "./properties.mjs";
-import { chooseFile, fileItem, gridSnapOn, startWithBox, pickPlane } from "./start.mjs";
+import { chooseFile, fileItem, gridSnapOn, startWithBox, pickPlane, PROFILE_READY } from "./start.mjs";
 
 /** Walks per journey; the slowest one is judged, so a limit holds every time. */
 const WALKS = 5;
@@ -146,6 +146,9 @@ async function designShapeToStl(page, { extraClick = false } = {}) {
   await page.click("#insert"); // add a preset
   await page.click("#insert-box");
   await page.waitForFunction(() => document.querySelector("#viewport").dataset.shape === "box");
+  // The box comes in Move, whose panel is the only one on show; Escape leaves it where it is, picked, with its sizes.
+  await page.waitForFunction(() => document.getElementById("move-panel")?.hidden === false);
+  await page.keyboard.press("Escape");
   if (extraClick) await page.click("#width");
   await page.click("#width"); // change a size (the panel shows the inserted box's sizes)
   await page.keyboard.press("ControlOrMeta+A");
@@ -185,7 +188,7 @@ async function designSketchToStl(on) {
     for (const corner of [[0, 0], [40, 30]]) await clickPlane(page, corner, EMPTY_TOP); // the design is empty, so the sketch is framed round the origin
     await page.waitForFunction(() => document.querySelector("#sketch-status")?.textContent === "4 lines, a closed outline.");
     await page.click("#sketch-extrude"); // extrude it
-    await page.waitForFunction(() => document.querySelector("#extrude-status")?.textContent.startsWith("Sketch 1 makes a closed outline."));
+    await page.waitForFunction(PROFILE_READY);
     await page.fill("#extrude-distance", "10"); // Extrude starts at 0 mm
     await page.click("#extrude-ok");
     await volume(page, "12,000 mm³"); // 40 × 30 × 10

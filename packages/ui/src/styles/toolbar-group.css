@@ -1,12 +1,14 @@
-/* A group of the Fusion-style toolbar (tool-group.ts, U0f): a row of icon
-   buttons over the group's name, small and in capitals, the name a menu's
-   button ("CREATE ▾") when the group has one. The row's buttons show their
-   icons only; their words stay for screen readers (clipped, not removed).
-   A solo group (Insert ▾) is one button, its icon over its name. Icons
-   take the text colour (icons.ts), so they follow the theme. ":not(#none)"
-   lifts a rule over the base layout's "#workspace button" while every
-   selector still starts with .toolbar-group. */
-.toolbar-group:not(#none) { flex-direction: column; flex-wrap: nowrap; align-items: center; justify-content: center; gap: 1px; }
+/* A group of the toolbar (tool-group.ts, U0f): a row of buttons over the
+   group's name, the name a menu's button ("Create ▾") when the group has
+   one. Each button is its picture over its word where the bar has room
+   (1260 px and wider, or a phone's, which scrolls); between them it is the
+   picture alone, its word kept for screen readers (clipped, not removed). A solo group (Insert ▾) is one
+   button, its icon over its name, and so is a group of one tool (Search,
+   Export) once its word shows. Icons take the text colour (icons.ts), so
+   they follow the theme. ":not(#none)" lifts a rule over the base layout's
+   "#workspace button" while every selector still starts with
+   .toolbar-group. */
+.toolbar-group:not(#none) { flex-direction: column; flex-wrap: nowrap; align-items: center; justify-content: center; gap: 0; margin-block: -3px -5px; }
 .toolbar-group .toolbar-group-row { display: flex; align-items: center; gap: 2px; }
 .toolbar-group .toolbar-group-tool:not(#none) { position: relative; display: inline-flex; align-items: center; justify-content: center; width: 36px; height: 36px; padding: 0; background: none; border-color: transparent; color: var(--text-d4d9e0); }
 .toolbar-group .toolbar-group-tool:not(#none) { border-radius: var(--look-radius-s); }
@@ -14,13 +16,20 @@
 .toolbar-group .toolbar-group-tool[aria-pressed="true"]:not(#none) { background: var(--fill-23384f); border-color: var(--accent); color: var(--text); }
 /* Clipped inside its own button (position: relative above), so a word never leaks past a toolbar that scrolls sideways. */
 .toolbar-group .toolbar-group-tool .tool-word { position: absolute; left: 0; top: 0; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
-.toolbar-group .toolbar-group-name:not(#none) { margin: 0; font-size: 10px; line-height: 14px; }
-.toolbar-group .toolbar-group-name .menu-button-toggle:not(#none) { padding: 0 4px; background: none; border-color: transparent; font-size: 10px; line-height: 14px; text-transform: uppercase; letter-spacing: 0.06em; color: var(--text-dim); }
+/* The names: 13 px in plain case, a menu's name 24 px tall to press. */
+.toolbar-group .toolbar-group-name:not(#none) { display: flex; align-items: center; min-height: 24px; margin: 0; font-size: 13px; line-height: 16px; text-transform: none; letter-spacing: 0; color: var(--text-dim); }
+.toolbar-group .toolbar-group-name .menu-button-toggle:not(#none) { min-height: 24px; padding: 0 6px; background: none; border-color: transparent; font-size: 13px; line-height: 16px; color: var(--text-dim); }
 .toolbar-group .toolbar-group-name .menu-button-toggle:not(#none):hover { color: var(--text); border-color: var(--line-strong); }
-.toolbar-group.toolbar-group-solo .menu-button-toggle:not(#none) { display: inline-flex; flex-direction: column; align-items: center; gap: 1px; padding: 2px 6px 0; background: none; border-color: transparent; color: var(--text-d4d9e0); }
+.toolbar-group.toolbar-group-solo .menu-button-toggle:not(#none) { display: inline-flex; flex-direction: column; align-items: center; gap: 2px; padding: 5px 8px; background: none; border-color: transparent; color: var(--text-d4d9e0); }
 .toolbar-group.toolbar-group-solo .menu-button-toggle:not(#none):hover { background: var(--fill-263142); border-color: var(--line-strong); }
-.toolbar-group.toolbar-group-solo .menu-button-toggle .icon { margin: 5px 0 4px; }
-.toolbar-group.toolbar-group-solo .menu-button-toggle .tool-word { font-size: 10px; line-height: 14px; text-transform: uppercase; letter-spacing: 0.06em; color: var(--text-dim); }
+.toolbar-group.toolbar-group-solo .menu-button-toggle .tool-word { font-size: 13px; line-height: 16px; }
+/* Room for words: a picture over its word. Not in split view, whose panes are half as wide. */
+@media (min-width: 1260px) and (min-height: 501px) {
+  .toolbar-group:not(#workspace[data-split="on"] *) .toolbar-group-tool:not(#none) { flex-direction: column; gap: 0; width: auto; min-width: 44px; height: auto; padding: 0 5px; }
+  .toolbar-group:not(#workspace[data-split="on"] *) .toolbar-group-tool .tool-word { position: static; width: auto; height: auto; overflow: visible; clip-path: none; font-size: 13px; line-height: 15px; }
+  .toolbar-group.toolbar-group-single:not(#workspace[data-split="on"] *) .toolbar-group-tool:not(#none) { gap: 2px; padding: 5px 8px; }
+  .toolbar-group.toolbar-group-single:not(#workspace[data-split="on"] *) .toolbar-group-name:not(#none) { display: none; }
+}
 /* Split view (two panes, each about 640 px): each group in one line, its
    name first, every button 32 px, so a pane's toolbar stays one row of
    32 + 2 × 6 padding + 1 border = 45 px, under the 48 px the split's
@@ -31,16 +40,18 @@
 .toolbar-group:is(#workspace[data-split="on"] *) .toolbar-group-name .menu-button-toggle:not(#none) { height: 32px; padding: 0 6px; }
 .toolbar-group.toolbar-group-solo:is(#workspace[data-split="on"] *) .menu-button-toggle:not(#none) { flex-direction: row; gap: 6px; height: 32px; padding: 0 6px; }
 .toolbar-group.toolbar-group-solo:is(#workspace[data-split="on"] *) .menu-button-toggle .icon { margin: 0; }
-/* Phone width: every button 44 px to tap, and each group back in one line,
-   its name (the menu's button) first, so the toolbar stays one row tall;
-   it scrolls sideways (theme.css). */
+/* Phone width: every button 44 px to tap, its picture over its word, and
+   each group in one line, its name (the menu's button) first, so the
+   toolbar stays one row tall; it scrolls sideways (theme.css). */
 @media (max-width: 640px) {
-  .toolbar-group:not(#none) { flex-direction: row; gap: 4px; }
+  .toolbar-group:not(#none) { flex-direction: row; gap: 4px; margin-block: -4px; }
   .toolbar-group .toolbar-group-name { order: -1; }
-  .toolbar-group .toolbar-group-tool:not(#none) { width: 44px; height: 44px; }
+  .toolbar-group .toolbar-group-tool:not(#none) { flex-direction: column; width: auto; min-width: 44px; height: 46px; padding: 0 6px; }
+  .toolbar-group .toolbar-group-tool .tool-word { position: static; width: auto; height: auto; overflow: visible; clip-path: none; font-size: 13px; line-height: 15px; }
+  .toolbar-group.toolbar-group-single .toolbar-group-name:not(#none) { display: none; }
   .toolbar-group .toolbar-group-name .menu-button-toggle:not(#none) { min-height: 44px; padding: 0 8px; }
-  .toolbar-group.toolbar-group-solo .menu-button-toggle:not(#none) { flex-direction: row; gap: 6px; min-height: 44px; padding: 0 8px; }
-  .toolbar-group.toolbar-group-solo .menu-button-toggle .icon { margin: 0; }
+  .toolbar-group.toolbar-group-solo .menu-button-toggle:not(#none) { gap: 0; height: 46px; padding: 0 6px; }
+  .toolbar-group.toolbar-group-solo .menu-button-toggle .tool-word { line-height: 15px; }
 }
 
 /* A touch screen of any width (a tablet; a phone held sideways keeps its own 45 px row, phone-short.css) gets the phone's finger-sized targets (44 px, Apple's 44 pt; Ben's OK 2026-11-11): at 768 px 54 of 56 targets were mouse-sized. */

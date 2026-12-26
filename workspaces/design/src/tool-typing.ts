@@ -9,7 +9,7 @@
 // pressed Through all again), and so does a press on the view. Reached with Tab, a control keeps the keys as ever.
 
 /** The panels of the tools with an OK, by id. */
-export const TOOL_PANELS: readonly string[] = ["extrude-panel", "feature-edit", "move-panel", "combine-panel", "chamfer-panel", "shell-panel", "pattern-panel", "construct-panel"];
+export const TOOL_PANELS: readonly string[] = ["extrude-panel", "feature-edit", "move-panel", "combine-panel", "chamfer-panel", "shell-panel", "pattern-panel", "copy-panel", "construct-panel"];
 /** The number boxes: every one asks a phone for the number keys. */
 export const NUMBER_BOX = 'input[inputmode="decimal"], input[inputmode="numeric"], input[type="number"]';
 
@@ -25,6 +25,15 @@ export function firstPressSelects(root: HTMLElement, signal: AbortSignal): void 
   root.addEventListener("focusin", (e) => void (fresh = numberBox(e.target)), { signal });
   root.addEventListener("focusout", () => void (fresh = null), { signal });
   root.addEventListener("input", () => void (fresh = null), { signal });
+  // A tool opens with its number selected: Chromium drops that selection only after the click, so it is let go first.
+  root.addEventListener(
+    "pointerdown",
+    (e) => {
+      const box = numberBox(e.target);
+      if (box !== null && box === fresh && box.selectionStart !== box.selectionEnd) box.setSelectionRange(0, 0);
+    },
+    { signal },
+  );
   root.addEventListener(
     "click",
     (e) => {

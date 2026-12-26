@@ -819,7 +819,7 @@ test("Design's timeline edits on the real kernel, hand-worked (24e2): suppress, 
   const order = () => doc.timeline.features.map((f) => f.id);
   assert.ok(close(await volume("feature-1"), 24000) && close(await volume("feature-11"), 12000));
 
-  // Suppress Sketch 1: its extrude is greyed by it (26e, Q3), the box still builds.
+  // Turn off Sketch 1: its extrude is greyed by it (26e, Q3), the box still builds.
   await record(TIMELINE_STEPS.suppress("Sketch 1"), suppressItem(doc, "sketch-2", true));
   assert.deepEqual((await results())["feature-11"], { status: "greyed", by: "sketch-2" });
   assert.deepEqual((await results())["sketch-2"], { status: "suppressed" });
@@ -828,7 +828,7 @@ test("Design's timeline edits on the real kernel, hand-worked (24e2): suppress, 
   assert.ok(close(await volume("feature-11"), 12000));
   // Unsuppressing again changes nothing: no step.
   await record(TIMELINE_STEPS.unsuppress("Sketch 1"), suppressItem(doc, "sketch-2", false));
-  assert.deepEqual(steps.map((x) => x.name), ["Suppress Sketch 1", "Unsuppress Sketch 1"]);
+  assert.deepEqual(steps.map((x) => x.name), ["Turn off Sketch 1", "Turn on Sketch 1"]);
 
   // Extrude 1 before its sketch: refused with its message, nothing recorded.
   assert.deepEqual(reorderItem(doc, "feature-11", 1), { refused: "before-dependency", message: "Extrude 1 can't go before Sketch 1: it is built from Sketch 1" });
@@ -859,12 +859,12 @@ test("Design's timeline edits on the real kernel, hand-worked (24e2): suppress, 
   assert.deepEqual([kept.warning.cause, kept.warning.sketch], ["deleted-input", "sketch-2"]);
   assert.ok(close(await volume("feature-11"), 12000));
   assert.deepEqual(steps.map((x) => x.name), [
-    "Suppress Sketch 1",
-    "Unsuppress Sketch 1",
+    "Turn off Sketch 1",
+    "Turn on Sketch 1",
     "Move Box 1 in the timeline",
-    "Move the rollback marker",
-    "Move the rollback marker",
-    "Move the rollback marker",
+    "Go to another step",
+    "Go to another step",
+    "Go to another step",
     "Delete Sketch 1",
   ]);
 

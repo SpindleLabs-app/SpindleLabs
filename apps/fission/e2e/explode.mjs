@@ -52,6 +52,13 @@ const spanOf = (box) => {
   return v[3] - v[0] + (v[4] - v[1]) + (v[5] - v[2]);
 };
 
+/** The radius of the ball Exploded view framed when it opened, and the half diagonal of a drawn box, in mm. */
+const framedRadius = (page) => page.evaluate(() => Number(document.querySelector("#viewport").dataset.explodeFramed));
+const reachOf = (box) => {
+  const v = box.split(" ").map(Number);
+  return Math.hypot(v[3] - v[0], v[4] - v[1], v[5] - v[2]) / 2;
+};
+
 /** Adds a cylinder by Insert ▾ and waits for its Body 2 row. */
 async function addCylinder(page, tap = false) {
   await insertPreset(page, "cylinder", tap);
@@ -121,12 +128,17 @@ try {
     assert.equal(await page.inputValue("#explode-spread"), "50");
     const apart = await drawnBox(page);
     assert.ok(spanOf(apart) > spanOf(together), `exploded, the bodies are drawn no further apart: ${apart} against ${together}`);
+    const framed = await framedRadius(page);
     await shot(page, "explode-1280");
     // The slider to 100: further apart still.
     await page.locator("#explode-spread").fill("100");
     await until(page, () => document.querySelector("#viewport").dataset.exploded === "1", null, "spread 1");
     const further = await drawnBox(page);
     assert.ok(spanOf(further) > spanOf(apart), `Spread 100 draws them no further apart than 50: ${further} against ${apart}`);
+    // Framed once, as it opened, with room for the whole slider: the ball framed holds the box drawn at 100 (its half diagonal, to 1 %).
+    assert.ok(framed > 0.99 * reachOf(further), `framed ${framed} mm for bodies reaching ${reachOf(further)} mm at 100`);
+    assert.ok(framed > 1.2 * reachOf(together), `framed ${framed} mm, no more than the bodies together need (${reachOf(together)} mm)`);
+    assert.equal(await framedRadius(page), framed, "the slider moved the camera");
     assert.equal(await page.getAttribute("#undo", "title"), undoBefore, "Exploded view went on Undo");
     // Issue #470: the knob reaches both ends of the slider.
     await knobReachesEnds(page);
