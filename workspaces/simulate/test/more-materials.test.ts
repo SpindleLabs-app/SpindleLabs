@@ -26,7 +26,7 @@ function heatFile(id: string, version: number): Record<string, unknown> {
 }
 
 test("data version 8: a common material is a study's from version 8; in an older file it is refused in words", () => {
-  assert.equal(TESTLAB_VERSION, 8);
+  assert.equal(TESTLAB_VERSION, 9);
   // The materials version 7 could hold are exactly the five starters (T2).
   assert.deepEqual(VERSION_7_MATERIALS, ["pla", "petg", "abs", "aluminium-6061", "steel-a36"]);
   for (const m of MORE_MATERIALS) {

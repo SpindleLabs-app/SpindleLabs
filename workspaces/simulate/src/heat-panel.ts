@@ -14,7 +14,7 @@ import { choiceName } from "./pro.ts";
 import { HEAT_MESHES, heatMeshWords } from "./heat-mesh.ts";
 import { othersIndices } from "./heat-run.ts";
 import { coolerWords, FLUID_CHOICES, FLUIDS, fluidWords, groupName, hasOthers, HEAT_UNITS, heaterWords, heldWords, heatMaterialRefusal, mayWarm, OTHERS_WORDS, ROOMS, roomOf, setCooler, setHeater, setHeatMesh, setHeldTemperature, toggleHeatFace, type Cooler, type Fluid, type HeatMesh, type HeatStudy, type HeatUnit, type Heater, type HeldAt } from "./heat-study.ts";
-import type { HeldFace } from "./picks.ts";
+import { pickKey, type HeldFace } from "./picks.ts";
 import { groupedOptions } from "./materials.ts";
 import { numberBox } from "./number-box.ts";
 import { quotedInUnit, setTemperatureWords, temperatureBoxValue } from "./temperatures.ts";
@@ -40,7 +40,7 @@ export function heatGroupOf(study: HeatStudy, groupId: string): { kind: "held" |
 export function heatStudyOverlays(study: HeatStudy, now: StudyNow, unit: TemperatureUnit): AnalysisOverlay[] {
   const marks = (faces: readonly HeldFace[], severity: OverlaySeverity) =>
     faces.flatMap((f) => {
-      const at = now.found.get(f.ref.id);
+      const at = now.found.get(pickKey(f));
       return at?.status === "found" ? [{ target: { face: at.face }, severity }] : [];
     });
   const coolMarks = (g: Cooler) => (g.others ? othersIndices(study, now).map((face) => ({ target: { face }, severity: "warning" as OverlaySeverity })) : marks(g.faces, "warning"));

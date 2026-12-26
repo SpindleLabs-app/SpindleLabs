@@ -33,6 +33,7 @@ import { mountTestLabPage } from "../src/index.ts";
 import { apartWords, joinedNow, withJoined } from "../src/join.ts";
 import { setHeatMaterial, setHeldTemperature, toggleHeatFace } from "../src/heat-study.ts";
 import { readTestFile } from "../src/test-file.ts";
+import { pickKey } from "../src/picks.ts";
 import { addCase, addHeatGroup, addHeatStudy, addLoad, addStudy, editHeatStudy, emptyTestLab, joinBodies, readTestLab, setLoad, setMaterial, studyOf, toggleHeld, togglePushed, type HeldFace, type Study, type TestLabData } from "../src/study.ts";
 
 const { Window } = await import("happy-dom");
@@ -40,7 +41,7 @@ const { Window } = await import("happy-dom");
 const FACES = ["left", "right", "top"] as const;
 type Name = (typeof FACES)[number];
 const body = (n: number) => ({ ref: { kind: "body" as const, id: `body:feature-${n}` as StableId }, label: `Body ${n}` });
-const face = (n: number, name: Name): HeldFace => ({ ref: { kind: "face", id: `body:feature-${n}/${name}` as StableId }, label: `${name} ${n}` });
+const face = (n: number, name: Name): HeldFace => ({ ref: { kind: "face", id: `body:feature-${n}/${name}` as StableId }, label: `${name} ${n}`, body: body(n).ref });
 
 /** One triangle for each listed face of Body n: its corner at the cube's own x, so a mesh says which bodies it is of. */
 function meshOf(faces: readonly { n: number; name: Name }[]): DisplayMesh {
@@ -219,8 +220,8 @@ test("withJoined: every body borrowed as itself, all of them in the union, the t
     //   0 ← 1 left, 1 ← 1 top, 2 ← 2 top, 3 ← 3 right, 4 ← 3 top.
     assert.equal(w.partOf(lent.handle), "1+2+3");
     assert.deepEqual(lent.faces.labels, ["Left face of Body 1", "Top face of Body 1", "Top face of Body 2", "Right face of Body 3", "Top face of Body 3"]);
-    assert.deepEqual(on.pieces.get("body:feature-1/left"), [0]);
-    assert.deepEqual(on.pieces.get("body:feature-3/top"), [4]);
+    assert.deepEqual(on.pieces.get(pickKey(face(1, "left"))), [0]);
+    assert.deepEqual(on.pieces.get(pickKey(face(3, "top"))), [4]);
     assert.equal(w.lent.out, 3, "every body still lent while the joined one is used");
     return "tested";
   });
@@ -262,8 +263,8 @@ test("joinedNow: each body's own faces side by side, each face's body, each pick
   assert.ok(!("refused" in on));
   // Three faces of Body 1 (0 to 2), then three of Body 2 (3 to 5): Body 2's top is 3 + 2 = 5.
   assert.deepEqual(on.owner, [0, 0, 0, 1, 1, 1]);
-  assert.deepEqual(on.found.get("body:feature-1/left"), { status: "found", face: 0 });
-  assert.deepEqual(on.found.get("body:feature-2/top"), { status: "found", face: 5 });
+  assert.deepEqual(on.found.get(pickKey(face(1, "left"))), { status: "found", face: 0 });
+  assert.deepEqual(on.found.get(pickKey(face(2, "top"))), { status: "found", face: 5 });
   assert.deepEqual(on.lost, []);
   assert.deepEqual(on.faces.labels.slice(2, 4), ["Top face of Body 1", "Left face of Body 2"]);
   // Body 2 is drawn at its own place: its left face is at x = 10 (face 3, points 9 to 11).

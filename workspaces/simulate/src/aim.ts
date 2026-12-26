@@ -13,7 +13,7 @@
 //   refuse, and the whole-degree angles a person types or the arrow snaps to (H5c3) stay exact.
 
 import type { DisplayMesh } from "@fission/core";
-import { isObject, readFaces, type HeldFace } from "./picks.ts";
+import { isObject, readFaces, samePick, type HeldFace } from "./picks.ts";
 
 /** A load aimed along the edge where two flat faces meet (by their stable names, in the order kept). */
 export interface EdgeAim {
@@ -138,7 +138,7 @@ export function angleWords(around: number, up: number): string {
  */
 export function aimWords(aim: Aim, held: readonly HeldFace[] = []): string {
   if (aim.kind === "edge") return `along the edge between ${aim.faces[0].label} and ${aim.faces[1].label}${aim.reversed ? ", the other way" : ""}`;
-  if (aim.kind === "face" && held.some((f) => f.ref.id === aim.face.ref.id)) return `${aim.reversed ? "straight towards" : "straight away from"} ${aim.face.label}`;
+  if (aim.kind === "face" && held.some((f) => samePick(f, aim.face))) return `${aim.reversed ? "straight towards" : "straight away from"} ${aim.face.label}`;
   if (aim.kind === "face") return `${aim.reversed ? "square out of" : "square into"} ${aim.face.label}`;
   return angleWords(aim.around, aim.up);
 }
@@ -146,21 +146,28 @@ export function aimWords(aim: Aim, held: readonly HeldFace[] = []): string {
 /** The faces an aim follows on the design (looked up with the study's own faces), each once. */
 export function aimFaces(direction: unknown): HeldFace[] {
   if (!isAim(direction)) return [];
-  if (direction.kind === "edge") return direction.faces[0].ref.id === direction.faces[1].ref.id ? [direction.faces[0]] : [...direction.faces];
+  if (direction.kind === "edge") return samePick(direction.faces[0], direction.faces[1]) ? [direction.faces[0]] : [...direction.faces];
   return direction.kind === "face" ? [direction.face] : [];
 }
 
-/** An aim as a file keeps it, checked (`where` names the load); refused in words for anything else. */
-export function readAim(x: Record<string, unknown>, where: string): Aim {
+/** The direction with each face it follows changed by `to`. */
+export function mapAimFaces<D>(direction: D, to: (f: HeldFace) => HeldFace): D {
+  if (!isAim(direction)) return direction;
+  if (direction.kind === "edge") return { ...direction, faces: [to(direction.faces[0]), to(direction.faces[1])] };
+  return direction.kind === "face" ? { ...direction, face: to(direction.face) } : direction;
+}
+
+/** An aim as a file of data `version` keeps it, checked (`where` names the load); refused in words for anything else. */
+export function readAim(x: Record<string, unknown>, where: string, version: number): Aim {
   if (x.kind === "edge") {
     if (!Array.isArray(x.faces) || x.faces.length !== 2) throw new Error(`${where} is aimed along an edge that is not two faces`);
-    const [a, b] = readFaces(x.faces, where);
+    const [a, b] = readFaces(x.faces, where, version);
     if (a.ref.id === b.ref.id) throw new Error(`${where} is aimed along an edge between ${a.label} and itself`);
     if (typeof x.reversed !== "boolean") throw new Error(`${where}'s edge aim doesn't say which way along it`);
     return { kind: "edge", faces: [a, b], reversed: x.reversed };
   }
   if (x.kind === "face") {
-    const [face] = readFaces([x.face], where);
+    const [face] = readFaces([x.face], where, version);
     if (typeof x.reversed !== "boolean") throw new Error(`${where}'s face aim doesn't say into or out of it`);
     return { kind: "face", face, reversed: x.reversed };
   }

@@ -22,7 +22,8 @@
 // never apart (no gap, glue or contact resistance): the page says so.
 
 import type { BodyFaces, BodyReference, BodyView, BooleanResult, FaceFound, FaceReference, KernelCalls, LentBody, ListedObject, Project, RepresentationRegistry } from "@fission/core";
-import { GEOMETRY_OWNER, studyOn, type StudyNow } from "./faces.ts";
+import { GEOMETRY_OWNER, placed, type StudyNow } from "./faces.ts";
+import { offItsBody, pickKey, type PickKey } from "./picks.ts";
 import { sentence } from "./sentence.ts";
 import { groupName, type HeatStudy } from "./heat-study.ts";
 import { isStress, studyFaces, type HeldFace, type JoinedBody, type TestStudy } from "./study.ts";
@@ -84,9 +85,10 @@ export interface SideBySide {
  * Several bodies' faces as one answer, in the bodies' order, each body's faces numbered after the previous ones' and
  * named with the body ("Top face of Body 2"); every reference found where one body found it. Each body's `found` must
  * answer the same references in the same order (the page asks each body for all of the study's faces). A reference
- * no body has is gone with the first reason that isn't "on another body"; one two bodies claim is shared. Pure.
+ * no body has is gone with the first reason that isn't "on another body"; one two bodies claim is shared; one found on
+ * another body than it was picked on (`held`, in the references' order) is gone, never followed there. Pure.
  */
-export function joinedFaces(parts: readonly { label: string; faces: BodyFaces }[]): SideBySide {
+export function joinedFaces(parts: readonly (JoinedBody & { faces: BodyFaces })[], held: readonly HeldFace[]): SideBySide {
   const mesh = { positions: [] as number[], normals: [] as number[], indices: [] as number[], triangle_faces: [] as number[], edge_lines: [] as number[], edge_line_edges: [] as number[] };
   const faces: (FaceReference | null)[] = [];
   const labels: string[] = [];
@@ -112,13 +114,14 @@ export function joinedFaces(parts: readonly { label: string; faces: BodyFaces }[
     for (const i of p.faces.inputs) inputs.add(i);
   }
   const asked = parts[0]?.faces.found.length ?? 0;
+  const names = parts.map((p) => p.label);
   const found: FaceFound[] = [];
   for (let r = 0; r < asked; r++) {
     const hits = parts.flatMap((p, k) => {
       const f = p.faces.found[r];
-      return f?.status === "found" ? [offsets[k] + f.face] : [];
+      return f?.status === "found" ? [{ face: offsets[k] + f.face, why: offItsBody(held[r], p, names) }] : [];
     });
-    if (hits.length === 1) found.push({ status: "found", face: hits[0] });
+    if (hits.length === 1) found.push(hits[0].why === null ? { status: "found", face: hits[0].face } : { status: "gone", why: hits[0].why });
     else if (hits.length > 1) found.push({ status: "shared", count: hits.length });
     else {
       const shared = parts.map((p) => p.faces.found[r]).find((f) => f?.status === "shared");
@@ -135,15 +138,14 @@ export function joinedFaces(parts: readonly { label: string; faces: BodyFaces }[
 
 /** A study on its joined part: as `StudyNow`, with each picked face's pieces on the part (a face the join cut holds on every piece). */
 export interface JoinedNow extends StudyNow {
-  /** Stable id → the joined part's faces it became (one or more); a face the join swallowed has none and is in `lost`. */
-  pieces: ReadonlyMap<string, number[]>;
+  /** Each pick (`pickKey`) → the joined part's faces it became (one or more); a face the join swallowed has none and is in `lost`. */
+  pieces: ReadonlyMap<PickKey, number[]>;
   /** Faces of a hold or load that became one with a face it didn't pick (lying level), in words. */
   notes: string[];
 }
 
 /** A body of the join as lent: its name, its kernel handle and its faces as its owner gave them. */
-export interface JoinPart {
-  label: string;
+export interface JoinPart extends JoinedBody {
   handle: number;
   faces: BodyFaces;
 }
@@ -184,22 +186,27 @@ export function unionStudy(study: TestStudy, parts: readonly JoinPart[], result:
     return `${parts[k].faces.labels[f]} of ${parts[k].label}`;
   };
   const held = studyFaces(study);
-  const where = new Map<string, string>(); // stable id → "k:face" on the bodies
+  const where = new Map<PickKey, string>(); // each pick → "k:face" on the bodies
+  const off = new Map<PickKey, string>(); // each pick found on another body than its own → why it isn't followed
+  const names = parts.map((p) => p.label);
   held.forEach((hf, r) => {
     for (const [k, p] of parts.entries()) {
       const f = p.faces.found[r];
-      if (f?.status === "found") where.set(hf.ref.id, key(k, f.face));
+      if (f?.status !== "found") continue;
+      const why = offItsBody(hf, p, names);
+      if (why === null) where.set(pickKey(hf), key(k, f.face));
+      else off.set(pickKey(hf), why);
     }
   });
-  const pieces = new Map<string, number[]>();
+  const pieces = new Map<PickKey, number[]>();
   const found: FaceFound[] = held.map((hf) => {
-    const at = where.get(hf.ref.id);
+    const at = where.get(pickKey(hf));
     if (at === undefined) {
       const f = parts.map((p) => p.faces.found[held.indexOf(hf)]).find((x) => x?.status === "shared");
-      return f ?? { status: "gone", why: "it is on a body not joined for this test" };
+      return f ?? { status: "gone", why: off.get(pickKey(hf)) ?? "it is on a body not joined for this test" };
     }
     const js = byInput.get(at) ?? [];
-    pieces.set(hf.ref.id, js);
+    pieces.set(pickKey(hf), js);
     return js.length > 0 ? { status: "found", face: js[0] } : { status: "gone", why: "it is where the bodies join, so none of it is left on the outside of the joined part" };
   });
   const faces: BodyFaces = {
@@ -213,18 +220,18 @@ export function unionStudy(study: TestStudy, parts: readonly JoinPart[], result:
     found,
     inputs: [...new Set(parts.flatMap((p) => p.faces.inputs))],
   };
-  const now = studyOn(study, faces);
+  const now = placed(study, faces);
   // A group's face that became one with a face it didn't pick takes in the whole joined face: said, never silent.
   const notes: string[] = [];
   const say = (owner: string, verb: string, picked: readonly HeldFace[]) => {
-    const mine = new Set(picked.flatMap((f) => (where.has(f.ref.id) ? [where.get(f.ref.id)!] : [])));
+    const mine = new Set(picked.flatMap((f) => (where.has(pickKey(f)) ? [where.get(pickKey(f))!] : [])));
     const extra = new Set<string>();
-    for (const f of picked) for (const j of pieces.get(f.ref.id) ?? []) for (const o of origins[j]) if (!mine.has(o)) extra.add(o);
+    for (const f of picked) for (const j of pieces.get(pickKey(f)) ?? []) for (const o of origins[j]) if (!mine.has(o)) extra.add(o);
     if (extra.size === 0) return;
     const others = [...extra].map(nameOf);
     notes.push(`${owner}: joining makes ${listWords(others)} one face with a face it picked, so it ${verb} ${others.length === 1 ? "that" : "those"} too.`);
   };
-  const onePiece = (picked: readonly HeldFace[]) => new Set(picked.flatMap((f) => pieces.get(f.ref.id) ?? []));
+  const onePiece = (picked: readonly HeldFace[]) => new Set(picked.flatMap((f) => pieces.get(pickKey(f)) ?? []));
   const clashWords = (j: number, how: string) => `once joined, ${listWords(origins[j].map(nameOf))} are one face, ${how} at once: pick faces that stay apart.`;
   if (isStress(study)) {
     for (const f of study.fixtures) say("Held here", "holds", f.faces);
@@ -295,7 +302,7 @@ export async function withJoined<T>(
   const borrow = async (k: number): Promise<T | { refused: string }> => {
     if (k < group.length)
       return registry.withBody(GEOMETRY_OWNER, project, group[k].ref, refs, async (lent) => {
-        parts.push({ label: group[k].label, handle: lent.handle, faces: lent.faces });
+        parts.push({ ...group[k], handle: lent.handle, faces: lent.faces });
         return borrow(k + 1);
       });
     let joined: BooleanResult;
@@ -319,15 +326,16 @@ export async function withJoined<T>(
 
 /** The study's bodies' faces side by side as Design shows them now (for picking), each body asked for all of the study's faces. Refused in words for a body Design can't give. */
 export async function joinedNow(registry: RepresentationRegistry, project: Project, study: TestStudy, group: readonly JoinedBody[]): Promise<(StudyNow & { owner: number[] }) | { refused: string }> {
-  const refs = studyFaces(study).map((f) => f.ref);
-  const parts: { label: string; faces: BodyFaces }[] = [];
+  const held = studyFaces(study);
+  const refs = held.map((f) => f.ref);
+  const parts: (JoinedBody & { faces: BodyFaces })[] = [];
   for (const b of group) {
     try {
-      parts.push({ label: b.label, faces: await registry.facesOf(GEOMETRY_OWNER, project, b.ref, refs) });
+      parts.push({ ...b, faces: await registry.facesOf(GEOMETRY_OWNER, project, b.ref, refs) });
     } catch (e) {
       return { refused: `${b.label} can't be tested now: ${sentence(e instanceof Error ? e.message : String(e))}` };
     }
   }
-  const side = joinedFaces(parts);
-  return { ...studyOn(study, side.faces), owner: side.owner };
+  const side = joinedFaces(parts, held);
+  return { ...placed(study, side.faces), owner: side.owner, bodyAt: (face) => group[side.owner[face]].ref };
 }

@@ -6,6 +6,7 @@
 import type { AimArrow, DisplayMesh, OverlayPlace } from "@fission/core";
 import { angleVector, isAim, meshSize } from "./aim.ts";
 import { directionOf, faceFacts, type AimNow } from "./run.ts";
+import { pickKey } from "./picks.ts";
 import { isPressure, type Load } from "./study.ts";
 
 /** An arrow's length as a share of the part's size (its display mesh's box diagonal). */
@@ -108,7 +109,7 @@ export function aimArrows(loads: readonly Load[], now: AimNow): AimArrow[] {
   return loads.flatMap((l) => {
     if (!isAim(l.direction) || l.direction.kind !== "angle" || isPressure(l.unit)) return [];
     for (const f of l.faces) {
-      const at = now.found.get(f.ref.id);
+      const at = now.found.get(pickKey(f));
       if (at?.status !== "found") continue;
       const foot = pointOnFace(now.mesh, at.face);
       if (foot !== null) return [{ id: l.id, foot, direction: angleVector(l.direction.around, l.direction.up) }];
