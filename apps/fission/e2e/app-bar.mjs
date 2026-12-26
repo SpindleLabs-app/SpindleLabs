@@ -310,20 +310,28 @@ try {
   }
 
   for (const [width, tap] of [[1280, false], [375, true]]) {
-    // With every workspace listed (?all-workspaces, src/listed-workspaces.ts): eleven items, as the menu must still hold; the public app's two are in e2e/workspace-list.mjs.
+    // With every workspace listed (?all-workspaces, src/listed-workspaces.ts): the ones that work first, in one column, the rest behind Coming later: eleven in all, as the menu must still hold; the public app's two are in e2e/workspace-list.mjs.
     await check(`${width} px${tap ? ", taps" : ""}: DESIGN ▾ names the page on screen; choosing an item shows that workspace, marks it and renames the button; Escape and a press outside close it`, async () => {
       const page = await fresh(width, tap, "?all-workspaces");
       try {
         const label = () => page.textContent("#workspace-menu");
         assert.equal(await label(), "DesignLab ▾");
         await press(page, "#workspace-menu", tap);
+        // The ones that work, then the closed row; every one says what it is for.
+        const listed = await page.$$eval("#workspace-menu-menu [role=menuitem]", (bs) => bs.filter((b) => b.checkVisibility()).map((b) => ["soon" in b.dataset, b.id === "workspace-later", b.querySelector(".menu-button-detail") !== null]));
+        assert.ok(listed.length >= 3 && listed.length < 11, JSON.stringify(listed));
+        assert.deepEqual(listed.at(-1), [false, true, false], "Coming later is last");
+        for (const row of listed.slice(0, -1)) assert.deepEqual(row, [false, false, true]);
+        await press(page, "#workspace-later", tap);
         // At phone width the list is a bottom sheet that scrolls inside itself (U5): a person scrolls an item into view before reading or tapping it.
-        const items = await page.$$eval("#workspace-menu-menu [role=menuitem]", (bs) => bs.map((b) => { b.scrollIntoView({ block: "center" }); return b.getBoundingClientRect().toJSON(); }));
+        const items = await page.$$eval("#workspace-menu-menu [data-workspace]", (bs) => bs.map((b) => { b.scrollIntoView({ block: "center" }); return b.getBoundingClientRect().toJSON(); }));
         assert.equal(items.length, 11);
         for (const r of items) {
           assert.ok(r.left >= 0 && r.right <= width && r.bottom <= (width > 640 ? 800 : 667), `on screen: ${JSON.stringify(r)}`);
-          if (tap) assert.ok(r.height >= 44, `44 px to tap: ${r.height}`);
+          assert.ok(r.height >= (tap ? 48 : 40), `tall enough to press: ${r.height}`);
+          assert.equal(r.left, items[0].left, "one column");
         }
+        assert.equal(await page.$eval("#workspace-menu-menu", (m) => m.scrollWidth > m.clientWidth), false, "no sideways scroll");
         if (shots) await page.screenshot({ path: `${shots}/workspace-menu-${width}.png` });
         await press(page, '#workspace-menu-menu [data-workspace="image"]', tap);
         await until(page, () => document.body.dataset.activeWorkspace === "image", null, "Image");
@@ -346,8 +354,13 @@ try {
           await page.keyboard.press("ArrowDown");
           assert.equal(await page.evaluate(() => document.activeElement?.dataset.workspace), "design");
           await page.keyboard.press("End");
+          assert.equal(await page.evaluate(() => document.activeElement?.id), "workspace-later");
+          await page.keyboard.press("ArrowRight");
+          assert.equal(await page.evaluate(() => "soon" in document.activeElement.dataset), true, "opened, on its first");
+          await page.keyboard.press("End");
           assert.equal(await page.evaluate(() => document.activeElement?.dataset.workspace), "video");
-          await page.keyboard.press("ArrowUp");
+          await page.keyboard.press("ArrowLeft");
+          assert.equal(await page.evaluate(() => document.activeElement?.id), "workspace-later", "closed again, on its row");
           await page.keyboard.press("ArrowUp");
           await page.keyboard.press("Enter");
           await until(page, () => document.body.dataset.activeWorkspace === "image", null, "Image by keys");
