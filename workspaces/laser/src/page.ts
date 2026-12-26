@@ -10,11 +10,15 @@
 // project keeps only Laser's own choices (`LaserData`: the bed, the gap,
 // the parts turned off, where parts were put by hand).
 //
+// The panel is about one thing: the part picked (its name for a title, what
+// the laser does to it, its place), or, with none picked, the bed. What to
+// check before cutting, the file's type and Save stay in sight at its bottom.
+//
 // Parts start in rows. Once the person moves or turns one (a drag on the
-// bed, the arrows, the Turn button, or numbers typed under "Part"), every
+// bed, the arrows, the Turn button, or numbers typed under its name), every
 // part on the bed keeps the place it has (`LaserData.placed`, by the part's
 // id in Design), so nothing else shifts; parts drawn later find room in rows
-// round them, and "Arrange in rows" forgets every place. A part may be put
+// round them, and "Tidy up all parts" forgets every place. A part may be put
 // anywhere, so one reaching past the bed's edge is said so in words and
 // marked on the bed, never moved back silently. So are two parts that
 // overlap: for each pair whose boxes overlap the kernel is asked whether the
@@ -25,11 +29,12 @@ import { commaWords, NewerFormatError, readDecimalText, workLanded, type Geometr
 import { announcer, saveFile, signKey, type SaveKind } from "@fission/ui";
 import { planeSeenAs } from "@fission/viewport";
 import { sheetDxf } from "./dxf.ts";
+import { FILE_SAYS, keepFileType, rememberedFileType, type FileType } from "./file-type.ts";
 import { createFlatView, type FlatScene } from "./flat-view.ts";
 import { OP_LOOK, opOf, overlapMatters, readOps, withOp, type LaserOp } from "./ops.ts";
 import { BOX_MARGIN, partsRelation, type PartsRelation } from "./overlap.ts";
 import { cleanMm, flippedOnTheSpot, layOutPlaced, mirrorOutline, normalAngle, offBedWords, overlapCandidates, placementRefusal, readPlacements, turnedOnTheSpot, type LaidLayout, type LaidPart, type Placement } from "./place.ts";
-import { bedRefusal, DEFAULT_BED, DEFAULT_GAP, DEFAULT_THICKNESS, thicknessRefusal, NO_ROOM, outlineBox, outlinePath, sheetSvg, type Bed, type Layout, type SheetPart } from "./sheet.ts";
+import { bedRefusal, DEFAULT_BED, DEFAULT_GAP, DEFAULT_THICKNESS, listMm, mmWords, thicknessRefusal, NO_ROOM, outlineBox, outlinePath, sheetSvg, type Bed, type Layout, type SheetPart } from "./sheet.ts";
 
 /** Design's lister for flat shapes (Design's representations.ts DESIGN_OUTLINES). */
 export const OUTLINES_LISTER = "design:outlines";
@@ -153,9 +158,6 @@ export function pairWords(aLabel: string, bLabel: string, r: PartsRelation): { w
   return { words: `Couldn't check whether ${aLabel} and ${bLabel} overlap: ${r.why ?? "no answer came back"}.`, mark: false };
 }
 
-/** A part's size in the parts list: to 0.01 mm, enough to tell parts apart (the words that refuse a size keep mmWords' 0.0001 mm, where 0.001 mm decides). */
-export const listMm = (v: number) => `${Number(v.toFixed(2))}`;
-
 /**
  * The number typed in a box (NaN when it is empty), or in words why it can't be read. Text boxes read by core's
  * `readDecimalText`, as Design's and TestLab's are: a browser's own number box dropped a decimal comma, so 50,5 became
@@ -171,14 +173,32 @@ export function readBox(text: string): number | string {
 /** A place or an angle as its box shows it: to 12 significant digits, so the last bit of a sum is not read as a size (33.3, not 33.30000000000001). */
 export const boxNumber = (v: number): string => String(Number(v.toPrecision(12)));
 
-/** The words under the bed: how many parts are on it, each one left off with why, and (given the bed) each one reaching past its edge and each pair that overlaps or touches. */
-export function layoutWords(layout: Layout, offered: number, bed?: Bed, pairs: readonly PairRelation[] = []): string {
+/** The words over Save: how many parts are on the bed, and each one left off with why. What to check before cutting is said beside them (bedWarnings). */
+export function layoutWords(layout: Layout, offered: number): string {
   if (offered === 0) return "Nothing to cut yet: draw a closed sketch in DesignLab and it appears here.";
   const n = layout.placed.length;
   const on = n === 0 ? "No parts on the bed." : `${n} ${n === 1 ? "part" : "parts"} on the bed.`;
-  const off = bed ? layout.placed.flatMap((p) => offBedWords(p, bed) ?? []) : [];
-  const meet = pairs.flatMap((p) => pairWords(layout.placed[p.a]?.label ?? "?", layout.placed[p.b]?.label ?? "?", p.relation)?.words ?? []);
-  return [on, ...leftWords(layout.left), ...off, ...meet].join(" ");
+  return [on, ...leftWords(layout.left)].join(" ");
+}
+
+/** Something to check before cutting, in words, and the parts it is about, by id (Show picks the first of them that isn't picked). */
+export interface BedWarning {
+  words: string;
+  parts: string[];
+}
+
+/** Everything to check before cutting: each part reaching past the bed's edge, then each pair that overlaps, touches or couldn't be checked. */
+export function bedWarnings(layout: Layout, bed: Bed, pairs: readonly PairRelation[] = []): BedWarning[] {
+  const off = layout.placed.flatMap((p): BedWarning[] => {
+    const words = offBedWords(p, bed);
+    return words === null ? [] : [{ words, parts: [p.id] }];
+  });
+  const meet = pairs.flatMap((pair): BedWarning[] => {
+    const [a, b] = [layout.placed[pair.a], layout.placed[pair.b]];
+    const said = a && b ? pairWords(a.label, b.label, pair.relation) : null;
+    return said === null ? [] : [{ words: said.words, parts: [a.id, b.id] }];
+  });
+  return [...off, ...meet];
 }
 
 /** Up to this many parts left off, each gets its own sentence with why; more are grouped by why (leftWords). */
@@ -206,10 +226,14 @@ export function leftWords(left: Layout["left"]): string[] {
   ];
 }
 
-/** Words for the middle of a bed with nothing on it, a line each; none when a part is on it. */
-export function emptyBedNote(layout: Layout, offered: number): string[] {
-  if (layout.placed.length > 0) return [];
-  return offered === 0 ? ["Nothing to cut yet.", "Closed sketches from DesignLab appear here."] : ["No parts on the bed."];
+/** On the bed while Design has no closed shape at all: what is missing, what to do, and the button that goes there. */
+export const NOTHING_YET = { title: "Nothing to cut yet", says: "Draw a closed shape in a DesignLab sketch and it appears here", go: "Go to DesignLab" };
+
+/** Words for the middle of a bed with no part on it though Design offers some, a line each (`usable`: how many of them can be cut); none when a part is on it, or when nothing is offered (NOTHING_YET says that). */
+export function emptyBedNote(layout: Layout, offered: number, usable = offered): string[] {
+  if (layout.placed.length > 0 || offered === 0) return [];
+  if (usable === 0) return ["No parts on the bed", "The parts list says why"];
+  return layout.left.length > 0 ? ["No parts on the bed", "None of them fits"] : ["No parts on the bed", "Tick one in the parts list"];
 }
 
 /**
@@ -217,7 +241,7 @@ export function emptyBedNote(layout: Layout, offered: number): string[] {
  * the saved SVG file gets (sheet.ts `outlinePath`, core's writer), so the
  * screen and the file can't differ, and no arc is worked out here.
  */
-export function flatScene(layout: Layout, bed: Bed, offered: number, picked: string | null = null, pairs: readonly PairRelation[] = [], ops: Readonly<Record<string, LaserOp>> = {}): FlatScene {
+export function flatScene(layout: Layout, bed: Bed, offered: number, picked: string | null = null, pairs: readonly PairRelation[] = [], ops: Readonly<Record<string, LaserOp>> = {}, usable = offered): FlatScene {
   return {
     bed,
     parts: layout.placed.map((p, i) => {
@@ -231,7 +255,8 @@ export function flatScene(layout: Layout, bed: Bed, offered: number, picked: str
       }
       return { id: p.id, label: p.label, op: opOf(ops, p.id), d: outlinePath(p.outline).d, box: { minX: p.x, minY: p.y, maxX: p.x + p.width, maxY: p.y + p.height }, ...(warns.length > 0 && { warn: warns.join("; ") }) };
     }),
-    note: emptyBedNote(layout, offered),
+    note: emptyBedNote(layout, offered, usable),
+    ...(offered === 0 && { start: NOTHING_YET }),
     picked,
   };
 }
@@ -252,6 +277,16 @@ export type Relate = (a: Outline, b: Outline) => Promise<PartsRelation>;
 
 /** The most answers about pairs of parts kept at once (each a pair of outlines as text and a word): past it the oldest go, never one for the bed as it is now. */
 const ANSWERS_KEPT = 400;
+
+/** Past this many new warnings at once a screen reader is told the first ones and how many more there are. */
+const WARNINGS_READ = 3;
+
+/** What the laser does to a part, in a few words under its choice. */
+const OP_SAYS: Readonly<Record<LaserOp, string>> = {
+  cut: "Cuts right through.",
+  score: "Marks a thin line.",
+  engrave: "Darkens the inside.",
+};
 
 /** Said while an OK pressed in Design is still being checked by the kernel: the parts are read once it lands. */
 export const WAITING_WORDS = "Waiting for the last step in DesignLab to finish…";
@@ -315,51 +350,112 @@ export function mountLaserPage(ctx: WorkspaceContext, save?: SaveText, relate?: 
     // Over what the project holds, so anything there beside the fields this page knows stays in the project.
     const held = ctx.project.workspaces.laser;
     ctx.project.workspaces.laser = typeof held === "object" && held !== null && !Array.isArray(held) ? { ...held, ...next } : next;
+    done = null; // what was said of the last file is about the sheet before this
     ctx.projectChanged(label, mergeKey);
   };
 
-  // The parts, in the browser.
+  // The parts, in the browser: in the page only while Design offers one, so an empty bed has no empty card beside it.
   const list = doc.createElement("section");
-  list.className = "laser-page";
+  list.className = "laser-page lab-panel";
   list.setAttribute("aria-label", "Parts");
   list.innerHTML = `<h2>Parts</h2>`;
   const items = doc.createElement("ul");
-  items.className = "laser-page-parts";
+  items.className = "laser-page-parts lab-panel-list";
   list.append(items);
-  ctx.browser.append(list);
 
-  // The bed and the files, in the properties.
+  // The part picked or the bed, and the file, in the properties.
+  const box = (name: string, label: string, unit = "mm") => `<label class="lab-panel-row"><span>${label}</span><input name="${name}" type="text" inputmode="decimal" autocomplete="off"><span class="lab-panel-unit">${unit}</span></label>`;
   const panel = doc.createElement("section");
-  panel.className = "laser-page";
-  panel.setAttribute("aria-label", "Laser bed");
-  panel.innerHTML = `<h2>Laser bed</h2>
-<label class="laser-page-field">Width <input name="width" type="text" inputmode="decimal" autocomplete="off"> mm</label>
-<label class="laser-page-field">Height <input name="height" type="text" inputmode="decimal" autocomplete="off"> mm</label>
-<label class="laser-page-field">Gap between parts <input name="gap" type="text" inputmode="decimal" autocomplete="off"> mm</label>
-<p class="laser-page-words" role="status"></p>
-<button type="button" class="laser-page-arrange" data-arrange>Arrange in rows</button>
-<fieldset class="laser-page-part" hidden>
-<legend></legend>
-<label class="laser-page-field">X <input name="x" type="text" inputmode="decimal" autocomplete="off"> mm</label>
-<label class="laser-page-field">Y <input name="y" type="text" inputmode="decimal" autocomplete="off"> mm</label>
-<label class="laser-page-field">Angle <input name="angle" type="text" inputmode="decimal" autocomplete="off"> °</label>
-<p class="laser-page-part-words"></p>
-<div class="laser-page-turns"><button type="button" data-turn="90">Turn left</button><button type="button" data-turn="-90">Turn right</button><button type="button" data-flip>Flip</button><button type="button" data-rows>Back in the rows</button></div>
-</fieldset>
-<div class="laser-page-files"><button type="button" data-save="svg" disabled>Save SVG</button><button type="button" data-save="dxf" disabled>Save DXF</button></div>
-<details class="laser-page-note"><summary>How parts and files work</summary><p>Drag a part on the bed to move it; X and Y are its lower-left corner from the bed's. Sizes are exact, in mm, with arcs kept as arcs. Each part is cut, scored or engraved: in the files cut is red, score blue and engrave black, done in the order engrave, score, cut. A DXF can't hold a filled shape, so an engraving is its outline on the ENGRAVE layer: set that layer to fill in your laser program. Kerf, power and speed are set in your laser program for now.</p></details>`;
+  panel.className = "laser-page lab-panel";
+  panel.dataset.overView = "";
+  panel.innerHTML = `<div class="laser-page-head"><h2 tabindex="-1">Laser bed</h2><p class="laser-page-size lab-panel-says" hidden></p></div>
+<div class="laser-page-part" hidden>
+<label class="lab-panel-row"><span>Laser</span><span class="laser-page-layer"><span class="laser-page-swatch" aria-hidden="true"></span><select name="op" class="laser-page-does" aria-describedby="laser-page-does-says"></select></span></label>
+<p class="laser-page-does-says lab-panel-says" id="laser-page-does-says"></p>
+${box("x", "X")}
+${box("y", "Y")}
+${box("angle", "Angle", "°")}
+<p class="laser-page-part-words lab-panel-bad" hidden></p>
+<div class="laser-page-turns lab-panel-buttons"><button type="button" data-turn="90">Turn left</button><button type="button" data-turn="-90">Turn right</button><button type="button" data-flip>Flip</button></div>
+<button type="button" data-rows>Tidy up this part</button>
+</div>
+<details class="laser-page-bed fold" open><summary><span>Laser bed</span><span class="fold-says"></span></summary><div class="laser-page-bed-boxes">
+${box("width", "Width")}
+${box("height", "Height")}
+${box("gap", "Part gap")}
+<button type="button" data-arrange>Tidy up all parts</button>
+</div></details>
+<details class="laser-page-note fold" hidden><summary><span>How parts and files work</span></summary>
+<p>Drag a part on the bed to move it. X and Y are its lower-left corner, measured from the bed's.</p>
+<p>SVG suits most laser programs, DXF the CAD-style ones. Sizes in the file are exact, in mm, and arcs stay arcs.</p>
+<p>The laser engraves first, then scores, then cuts, so nothing drops out before it is finished.</p>
+<p>Kerf (the width the beam burns away), power and speed are set in your laser program for now.</p></details>
+<div class="laser-page-save lab-panel-actions" hidden>
+<div class="laser-page-check"><p class="laser-page-words" role="status"></p><ul class="laser-page-warnings" aria-label="Check before cutting"></ul></div>
+<div class="laser-page-type lab-panel-row" role="radiogroup" aria-label="File type"><span>File type</span><span class="laser-page-types"><label title="${FILE_SAYS.svg.who}"><input type="radio" name="file" value="svg"><span>SVG</span></label><label title="${FILE_SAYS.dxf.who}"><input type="radio" name="file" value="dxf"><span>DXF</span></label></span></div>
+<p class="laser-page-type-says lab-panel-says"><span></span> <span></span></p>
+<button type="button" class="lab-panel-main" data-save="svg" disabled>Save cut file</button>
+</div>`;
   ctx.properties.append(panel);
-  const input = (name: string) => panel.querySelector<HTMLInputElement>(`input[name="${name}"]`)!;
-  const words = panel.querySelector<HTMLElement>(".laser-page-words")!;
-  const buttons = [...panel.querySelectorAll<HTMLButtonElement>("button[data-save]")];
-  const arrange = panel.querySelector<HTMLButtonElement>("button[data-arrange]")!;
-  const partBox = panel.querySelector<HTMLFieldSetElement>(".laser-page-part")!;
-  const partWords = panel.querySelector<HTMLElement>(".laser-page-part-words")!;
-  // The part's own line is no live region: a part off the bed is said by the bed's status already, and was said twice
-  // (bug-reports #52). What only this line says (a number refused) is said by `refusePart`.
+  const find = <E extends HTMLElement = HTMLElement>(selector: string) => panel.querySelector<E>(selector)!;
+  const input = (name: string) => find<HTMLInputElement>(`input[name="${name}"]`);
+  const title = find("h2");
+  const partBox = find(".laser-page-part");
+  const does = find<HTMLSelectElement>("select[name=op]");
+  const partWords = find(".laser-page-part-words");
+  const tidyOne = find<HTMLButtonElement>("button[data-rows]");
+  const bedFold = find<HTMLDetailsElement>(".laser-page-bed");
+  const arrange = find<HTMLButtonElement>("button[data-arrange]");
+  const saveBox = find(".laser-page-save");
+  const words = find(".laser-page-words");
+  const warnings = find(".laser-page-warnings");
+  const saveButton = find<HTMLButtonElement>("button[data-save]");
+  /** What an empty bed has no use for: hidden until Design offers a part. */
+  const forParts = [find(".laser-page-note"), find(".laser-page-type"), find(".laser-page-type-says"), saveButton];
+
+  /** The swatch before a part's choice of layer: the key's on the bed. */
+  const swatchLook = (swatch: Element, op: LaserOp) => void (swatch.className = `laser-page-swatch laser-page-swatch-${op}`);
+  /** Fills a list with the three layers and shows `op`. */
+  const fillOps = (choice: HTMLSelectElement, op: LaserOp) => {
+    if (choice.options.length === 0)
+      for (const o of ["cut", "score", "engrave"] as const) {
+        const option = choice.appendChild(doc.createElement("option"));
+        option.value = o;
+        option.textContent = OP_LOOK[o].name;
+      }
+    choice.value = op;
+  };
+
+  // The file's type: remembered in this browser, never in the project (file-type.ts).
+  let storage: Storage | null = null;
+  try {
+    storage = doc.defaultView?.localStorage ?? null;
+  } catch {
+    storage = null; // storage off: SVG each time
+  }
+  let fileType: FileType = rememberedFileType(storage);
+  const showFileType = () => {
+    for (const i of panel.querySelectorAll<HTMLInputElement>("input[name=file]")) i.checked = i.value === fileType;
+    const [who, holds] = find(".laser-page-type-says").children;
+    who.textContent = FILE_SAYS[fileType].who;
+    holds.textContent = FILE_SAYS[fileType].holds;
+    saveButton.dataset.save = fileType;
+  };
+  showFileType();
+  for (const i of panel.querySelectorAll<HTMLInputElement>("input[name=file]"))
+    i.addEventListener("change", () => {
+      if (!i.checked) return;
+      fileType = i.value === "dxf" ? "dxf" : "svg";
+      keepFileType(storage, fileType);
+      showFileType();
+    });
+
+  // Neither the part's own line nor the warnings are live regions: a warning is said once, when it is new, whatever is
+  // drawn again (`hear`; bug-reports #52), and a number refused is said by `refusePart`.
   const say = announcer(doc);
   const refusePart = (why: string) => {
     partWords.textContent = why;
+    partWords.hidden = false;
     say(why);
   };
 
@@ -373,9 +469,86 @@ export function mountLaserPage(ctx: WorkspaceContext, save?: SaveText, relate?: 
     input("gap").value = String(d.gap);
   };
 
+  /** The bed's fold while a part is picked: shut unless the person opens it (with none picked the panel is about the bed). */
+  let bedOpened = false;
+  bedFold.addEventListener("toggle", () => {
+    if (picked !== null) bedOpened = bedFold.open;
+  });
+  /** The file saved last, by name, or why none was; said until the sheet changes. */
+  let done: { saved: string } | { why: string; bad: boolean } | null = null;
+  /** The page waits for an OK still being checked in Design. */
+  let waiting = false;
+  /** The warnings a screen reader has been told of that still hold. */
+  let heard = new Set<string>();
+  /**
+   * Says each warning that is new, once; one that went and came back is new again. While the kernel still has pairs to
+   * answer about, only parts off the bed are said: the pairs' answers come one by one, and are said together after the
+   * last. Nothing is said while another workspace is on screen.
+   */
+  const hear = (found: readonly BedWarning[]) => {
+    if (!awake) return;
+    const asked = [...needed].some((key) => asking.has(key));
+    const now = found.filter((w) => !asked || w.parts.length === 1).map((w) => w.words);
+    const fresh = now.filter((w) => !heard.has(w));
+    heard = new Set([...found.map((w) => w.words).filter((w) => heard.has(w)), ...now]);
+    if (fresh.length > 0) say([...fresh.slice(0, WARNINGS_READ), ...(fresh.length > WARNINGS_READ ? [`And ${fresh.length - WARNINGS_READ} more to check before cutting.`] : [])].join(" "));
+  };
+  /** The words over Save (what the file will hold, or what stops it) and the warnings, a row each. */
+  const drawWords = () => {
+    const empty = offered.length === 0;
+    const found = bedWarnings(layout, data().bed, pairs);
+    const saved = !waiting && bedRefused === null && done !== null && "saved" in done ? done.saved : null;
+    const bad = !waiting && (bedRefused !== null || (done !== null && "bad" in done && done.bad));
+    const line = waiting ? WAITING_WORDS : (bedRefused ?? (saved !== null ? [`Saved ${saved}.`, ...leftWords(layout.left), ...(found.length > 0 ? ["Check before cutting:"] : [])].join(" ") : done !== null && "why" in done ? done.why : layoutWords(layout, offered.length)));
+    // Said of a file just saved, the warnings are part of what a screen reader hears; on screen they are the rows below.
+    const also = saved !== null && found.length > 0 ? ` ${found.map((w) => w.words).join(" ")}` : "";
+    if (words.textContent !== line + also) {
+      // The same words put in again would be read again.
+      const more = doc.createElement("span");
+      more.className = "laser-page-heard";
+      more.textContent = also;
+      words.replaceChildren(line, ...(also ? [more] : []));
+    }
+    words.classList.toggle("lab-panel-bad", bad);
+    words.classList.toggle("laser-page-saved", saved !== null);
+    // Only the count: with a part picked a phone's short sheet leaves it out, as the bed above it shows the parts.
+    words.classList.toggle("laser-page-count", !waiting && bedRefused === null && done === null && layout.placed.length > 0 && layout.left.length === 0);
+    // Drawn again only when they change, so Show keeps the keyboard's place.
+    const key = JSON.stringify(found);
+    if (warnings.dataset.for !== key) {
+      warnings.dataset.for = key;
+      warnings.replaceChildren(
+        ...found.map((w) => {
+          const row = doc.createElement("li");
+          row.className = "lab-panel-warn";
+          const said = row.appendChild(doc.createElement("span"));
+          said.textContent = w.words;
+          const show = row.appendChild(doc.createElement("button"));
+          show.type = "button";
+          show.textContent = "Show";
+          show.setAttribute("aria-label", `Show: ${w.words}`);
+          show.addEventListener("click", () => {
+            const id = w.parts.find((p) => p !== picked) ?? w.parts[0]; // of two parts, first one and then the other
+            select(id);
+            draw(false);
+            flat.reveal(id);
+          });
+          return row;
+        }),
+      );
+      warnings.hidden = found.length === 0;
+    }
+    hear(found);
+    for (const e of forParts) e.hidden = empty;
+    saveBox.hidden = empty && !waiting && bedRefused === null; // with nothing to cut, the bed says so
+    saveButton.disabled = bedRefused !== null || layout.placed.length === 0;
+  };
+
   // The view: flat, over the shared viewport's empty 2D view (the body, the 3D grid and the view cube are away meanwhile).
   const flat = createFlatView(doc, {
-    cards: () => [ctx.browser, ctx.properties],
+    // Undo and Redo too: on a phone they lie over the view's corner, or along the top of an open sheet.
+    cards: () => [ctx.browser, ctx.properties, ...(doc.getElementById("undo-redo") ? [doc.getElementById("undo-redo")!] : [])],
+    columns: () => [ctx.properties],
     onPick: (id) => {
       select(id);
       draw(false);
@@ -386,12 +559,23 @@ export function mountLaserPage(ctx: WorkspaceContext, save?: SaveText, relate?: 
     },
     onTurn: (id, degrees) => turn(id, degrees),
     onFlip: (id) => flip(id),
+    // On a phone the part's numbers are in the Properties sheet: opened by its own button, as a tap on it would.
+    onEdit: () => doc.getElementById("properties-toggle")?.click(),
+    onStart: () => {
+      const w = doc.defaultView;
+      if (w) w.location.hash = "#design"; // as the app's own links to a lab do
+    },
   });
+  const slots = [ctx.browser, ctx.properties];
   const showView = () => {
     ctx.viewport.showImage(null);
     flat.attach(ctx.viewport.element);
+    // On a phone the bed fits itself above an open sheet, so the sheet stays while parts are tapped and dragged there
+    // (main.ts reads this mark): shut by the press, the bed would jump from under the finger.
+    for (const slot of slots) slot.dataset.sheetStays = "true";
   };
   const hideView = () => {
+    for (const slot of slots) delete slot.dataset.sheetStays;
     flat.detach();
     ctx.viewport.clearImage(); // the body and the 3D camera come back as they were
   };
@@ -474,6 +658,8 @@ export function mountLaserPage(ctx: WorkspaceContext, save?: SaveText, relate?: 
           });
       }
     }
+    if (offered.length === 0) list.remove();
+    else if (list.parentNode !== ctx.browser) ctx.browser.append(list);
     items.replaceChildren(
       ...offered.map((p) => {
         const li = doc.createElement("li");
@@ -482,58 +668,87 @@ export function mountLaserPage(ctx: WorkspaceContext, save?: SaveText, relate?: 
           li.textContent = `${p.label}: can't be cut: ${p.refused}`;
           return li;
         }
+        const on = !d.off.includes(p.id);
         const label = doc.createElement("label");
-        const box = doc.createElement("input");
-        box.type = "checkbox";
-        box.checked = !d.off.includes(p.id);
-        box.dataset.part = p.id;
-        box.addEventListener("change", () => {
-          if (!box.checked && picked === p.id) select(null); // taken off the bed, it is let go
+        const tick = doc.createElement("input");
+        tick.type = "checkbox";
+        tick.checked = on;
+        tick.dataset.part = p.id;
+        tick.title = "Laid on the bed and saved in the file";
+        tick.addEventListener("change", () => {
+          if (!tick.checked && picked === p.id) select(null); // taken off the bed, it is let go
           const now = data();
-          store({ ...now, off: box.checked ? now.off.filter((x) => x !== p.id) : [...now.off, p.id] }, box.checked ? `Put ${p.label} on the laser bed` : `Take ${p.label} off the laser bed`);
+          store({ ...now, off: tick.checked ? now.off.filter((x) => x !== p.id) : [...now.off, p.id] }, tick.checked ? `Put ${p.label} on the laser bed` : `Take ${p.label} off the laser bed`);
           draw(false);
         });
         const b = outlineBox(p.outline);
-        label.append(box, ` ${p.label}, ${listMm(b.maxX - b.minX)} × ${listMm(b.maxY - b.minY)} mm`);
+        const said = doc.createElement("span");
+        said.className = "laser-page-name";
+        const name = said.appendChild(doc.createElement("b"));
+        name.textContent = p.label;
+        said.append(`, ${listMm(b.maxX - b.minX)} × ${listMm(b.maxY - b.minY)} mm`);
+        label.append(tick, said);
+        if (layout.placed.some((q) => q.id === p.id)) {
+          // Its name picks a part that is on the bed, as a press on the part does; the box beside it takes it off.
+          li.className = "laser-page-pick";
+          said.title = `Pick ${p.label}`;
+          said.addEventListener("click", (e) => {
+            e.preventDefault();
+            select(p.id);
+            draw(false);
+            flat.reveal(p.id);
+          });
+        }
+        if (p.id === picked) li.setAttribute("aria-current", "true");
         // What the beam does to it (L1c): cut unless said.
-        const op = doc.createElement("select");
-        op.className = "laser-page-op dark-select";
+        const layer = doc.createElement("span");
+        layer.className = "laser-page-layer";
+        const swatch = layer.appendChild(doc.createElement("span"));
+        swatch.setAttribute("aria-hidden", "true");
+        swatchLook(swatch, opOf(d.ops, p.id));
+        const op = layer.appendChild(doc.createElement("select"));
+        op.className = "laser-page-op";
         op.dataset.op = p.id;
         op.setAttribute("aria-label", `What the laser does to ${p.label}`);
-        for (const o of ["cut", "score", "engrave"] as const) {
-          const choice = op.appendChild(doc.createElement("option"));
-          choice.value = o;
-          choice.textContent = OP_LOOK[o].name;
-        }
-        op.value = opOf(d.ops, p.id);
-        op.addEventListener("change", () => {
-          const now = data();
-          const next = op.value as LaserOp;
-          store({ ...now, ops: withOp(now.ops, p.id, next) }, `${OP_LOOK[next].name} ${p.label} on the laser`);
-          draw(false);
-        });
-        li.append(label, op);
+        fillOps(op, opOf(d.ops, p.id));
+        op.addEventListener("change", () => setOp(p.id, op.value as LaserOp));
+        li.append(label, layer);
         return li;
       }),
     );
-    const bedWords = bedRefused ?? layoutWords(layout, offered.length, d.bed, pairs);
-    if (words.textContent !== bedWords) words.textContent = bedWords; // the same words put in again would be read again
-    for (const b of buttons) b.disabled = bedRefused !== null || layout.placed.length === 0;
-    arrange.disabled = Object.keys(d.placed).length === 0;
+    title.textContent = part ? part.label : "Laser bed";
+    panel.setAttribute("aria-label", part ? part.label : "Laser bed");
     partBox.hidden = part === null;
+    find(".laser-page-size").hidden = part === null;
     if (part) {
-      partBox.querySelector("legend")!.textContent = part.label;
+      const op = opOf(d.ops, part.id);
+      find(".laser-page-size").textContent = `${listMm(part.width)} × ${listMm(part.height)} mm`;
+      fillOps(does, op);
+      swatchLook(partBox.querySelector(".laser-page-swatch")!, op);
+      find(".laser-page-does-says").textContent = OP_SAYS[op];
       input("x").value = boxNumber(part.x);
       input("y").value = boxNumber(part.y);
       input("angle").value = boxNumber(part.angle);
-      const at = layout.placed.indexOf(part);
-      const meets = pairs.flatMap((p) => (p.a === at || p.b === at ? (pairWords(layout.placed[p.a].label, layout.placed[p.b].label, p.relation)?.words ?? []) : []));
-      const said = [offBedWords(part, d.bed) ?? [], meets].flat();
-      partWords.textContent = said.length > 0 ? said.join(" ") : part.by === "rows" ? "In the rows. Move or turn it and every part stays where it is." : "";
-      partBox.querySelector<HTMLButtonElement>("button[data-rows]")!.hidden = part.by === "rows";
+      partWords.textContent = "";
+      partWords.hidden = true;
+      tidyOne.hidden = part.by === "rows";
     }
-    flat.show(flatScene(layout, d.bed, offered.length, picked, pairs, d.ops), frame);
+    bedFold.classList.toggle("laser-page-bed-alone", part === null);
+    bedFold.open = part === null || bedOpened || bedRefused !== null;
+    find(".laser-page-bed .fold-says").textContent = `${mmWords(d.bed.width)} × ${mmWords(d.bed.height)} mm, ${mmWords(d.gap)} mm gap`;
+    arrange.hidden = Object.keys(d.placed).length === 0;
+    drawWords();
+    flat.show(flatScene(layout, d.bed, offered.length, picked, pairs, d.ops, offered.filter((p) => "outline" in p).length), frame);
   };
+
+  /** Sets what the laser does to part `id`, from its row or from the panel about it. */
+  const setOp = (id: string, next: LaserOp) => {
+    const label = offered.find((p) => p.id === id)?.label ?? "part";
+    const now = data();
+    store({ ...now, ops: withOp(now.ops, id, next) }, `${OP_LOOK[next].name} ${label} on the laser`);
+    draw(false);
+  };
+  does.addEventListener("change", () => picked !== null && setOp(picked, does.value as LaserOp));
 
   // The picked part's numbers, typed.
   const onPart = (name: string) => {
@@ -547,21 +762,27 @@ export function mountLaserPage(ctx: WorkspaceContext, save?: SaveText, relate?: 
     if (name === "angle") return turn(p.id, 0, typed);
     put(p, { x: name === "x" ? typed : p.x, y: name === "y" ? typed : p.y, angle: p.angle, ...(p.flip && { flip: true as const }) }, `Move ${p.label} on the laser bed`);
   };
-  panel.querySelector(".laser-page-turns")!.append(signKey(["x", "y", "angle"].map(input)));
+  find(".laser-page-turns").append(signKey(["x", "y", "angle"].map(input)));
   for (const name of ["x", "y", "angle"]) input(name).addEventListener("change", () => onPart(name));
   for (const b of panel.querySelectorAll<HTMLButtonElement>("button[data-turn]")) b.addEventListener("click", () => picked !== null && turn(picked, Number(b.dataset.turn)));
-  panel.querySelector<HTMLButtonElement>("button[data-flip]")!.addEventListener("click", () => picked !== null && flip(picked));
-  panel.querySelector<HTMLButtonElement>("button[data-rows]")!.addEventListener("click", () => {
+  find("button[data-flip]").addEventListener("click", () => picked !== null && flip(picked));
+  /** Draws after a tidy, whose button then goes: the keyboard is given the panel's title, never dropped to the page. */
+  const drawTidied = (button: HTMLButtonElement) => {
+    const held = doc.activeElement === button;
+    draw(false);
+    if (held) title.focus();
+  };
+  tidyOne.addEventListener("click", () => {
     const p = layout.placed.find((x) => x.id === picked);
     const now = data();
     if (!p || !Object.hasOwn(now.placed, p.id)) return;
     const { [p.id]: _gone, ...placed } = now.placed;
-    store({ ...now, placed }, `Put ${p.label} back in the rows`);
-    draw(false);
+    store({ ...now, placed }, `Tidy up ${p.label} on the laser bed`);
+    drawTidied(tidyOne);
   });
   arrange.addEventListener("click", () => {
-    store({ ...data(), placed: {} }, "Arrange the laser parts in rows");
-    draw(false);
+    store({ ...data(), placed: {} }, "Tidy up the laser parts");
+    drawTidied(arrange);
   });
 
   const onBed = () => {
@@ -570,11 +791,7 @@ export function mountLaserPage(ctx: WorkspaceContext, save?: SaveText, relate?: 
     const [width, height, gap] = read as number[]; // every one a number once `unread` is none
     const why = unread !== undefined ? String(unread) : read.some(Number.isNaN) ? "Type a number of mm in each box." : bedRefusal({ width, height }, gap);
     bedRefused = why;
-    if (why) {
-      words.textContent = why;
-      for (const b of buttons) b.disabled = true;
-      return;
-    }
+    if (why) return drawWords(); // the boxes keep their text, to be put right
     const before = data();
     store({ ...before, bed: { width, height }, gap }, "Change the laser bed");
     draw(width !== before.bed.width || height !== before.bed.height); // a new bed is shown whole; a new gap moves the parts, not the view
@@ -582,19 +799,19 @@ export function mountLaserPage(ctx: WorkspaceContext, save?: SaveText, relate?: 
   for (const name of ["width", "height", "gap"]) input(name).addEventListener("change", onBed);
 
   const name = () => (ctx.project.name || "laser-sheet").replace(/[\\/:*?"<>|]+/g, "-");
-  for (const b of buttons)
-    b.addEventListener("click", async () => {
-      const svg = b.dataset.save === "svg";
-      try {
-        while (live && (underWay !== null || behind())) await (underWay ?? show(false, true)); // the sheet as it was is never saved for the design as it is
-        if (!live || b.disabled) return; // nothing left on the bed, said in words
-        const d = data();
-        const saved = await saveText(svg ? sheetSvg(layout, d.bed, ctx.project.name || "Laser sheet", d.ops) : sheetDxf(layout, d.bed, d.ops), name(), svg ? SVG_KIND : DXF_KIND);
-        if (live) words.textContent = saved === false ? `Save ${svg ? "SVG" : "DXF"} cancelled: nothing was saved.` : `Saved ${saved}: ${layoutWords(layout, offered.length, d.bed, pairs)}`;
-      } catch (e) {
-        if (live) words.textContent = `Could not save the file: ${e instanceof Error ? e.message : String(e)}`;
-      }
-    });
+  saveButton.addEventListener("click", async () => {
+    const svg = fileType === "svg";
+    try {
+      while (live && (underWay !== null || behind())) await (underWay ?? show(false, true)); // the sheet as it was is never saved for the design as it is
+      if (!live || saveButton.disabled) return; // nothing left on the bed, said in words
+      const d = data();
+      const saved = await saveText(svg ? sheetSvg(layout, d.bed, ctx.project.name || "Laser sheet", d.ops) : sheetDxf(layout, d.bed, d.ops), name(), svg ? SVG_KIND : DXF_KIND);
+      done = saved === false ? { why: "Save cancelled: nothing was saved.", bad: false } : { saved };
+    } catch (e) {
+      done = { why: `Could not save the file: ${e instanceof Error ? e.message : String(e)}`, bad: true };
+    }
+    if (live) drawWords();
+  });
 
   /** The design (the project's own data object, replaced by every change) the newest read is of. */
   let readOf: unknown;
@@ -616,16 +833,19 @@ export function mountLaserPage(ctx: WorkspaceContext, save?: SaveText, relate?: 
     const mine = ++reading;
     // An OK pressed in Design and still being checked is part of the design asked for: it lands first.
     for (let landing = workLanded(ctx.history); landing !== null; landing = workLanded(ctx.history)) {
-      words.textContent = WAITING_WORDS;
+      waiting = true;
+      drawWords();
       landingRead = mine;
       await landing;
       if (!live || mine !== reading) return;
     }
     landingRead = 0;
+    waiting = false;
     readOf = ctx.project.workspaces.design;
     const next = await readParts(ctx.representations, ctx.representations.objectsOf(OUTLINES_LISTER, ctx.project));
     if (!live || mine !== reading) return;
     offered = next;
+    done = null;
     if (!beside) fill();
     draw(frame);
   };

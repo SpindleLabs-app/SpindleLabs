@@ -63,34 +63,36 @@ export interface Card {
   right: number;
   bottom: number;
 }
-/** The clear strip kept between a card and the bed's margin, px. */
-export const CARD_GAP = 12;
-/** A card over more than this share of the view is a sheet drawn over it for a moment, not something to fit around. */
-export const CARD_MOST = 0.4;
+/** The room kept between the bed and a card beside it, px: enough for what is written round the bed (its name above, the ruler's numbers left and below, half a number past its right side), so no card lies over that either. */
+export const CARD_GAPS: Margins = { top: 36, right: 20, bottom: 28, left: 48 };
+/** The least room the bed is fitted into, px each way: with less left, the margins or the card asking for them are passed over. */
+export const LEAST_ROOM = 80;
 
 /**
  * The margins widened so the fitted bed is clear of each card lying over
  * the view. A card can be cleared four ways: by starting the bed right of
  * it, below it, left of it or above it; the way that leaves the bed
  * largest is taken (the first of those on a tie), card after card. A card
- * that can't be cleared with any room left for the bed, one outside the
- * view, and one over most of the view are left out.
+ * that can't be cleared with LEAST_ROOM left for the bed, and one outside
+ * the view, are left out. However much of the view a card takes, it is
+ * cleared while that room is left: a phone's Properties sheet, 45% of the
+ * view, was once passed over as too big, and lay over half the bed.
  */
 export function marginsClearOf(bed: Bed, size: Size, base: Margins, cards: readonly Card[]): Margins {
-  const scaleOf = (m: Margins) => Math.min((size.width - m.left - m.right) / bed.width, (size.height - m.top - m.bottom) / bed.height);
+  const roomOf = (m: Margins): [number, number] => [size.width - m.left - m.right, size.height - m.top - m.bottom];
+  const scaleOf = (m: Margins) => Math.min(roomOf(m)[0] / bed.width, roomOf(m)[1] / bed.height);
   let margins = base;
   for (const c of cards) {
     const card = { left: Math.max(0, c.left), top: Math.max(0, c.top), right: Math.min(size.width, c.right), bottom: Math.min(size.height, c.bottom) };
     if (!(card.right > card.left) || !(card.bottom > card.top)) continue;
-    if ((card.right - card.left) * (card.bottom - card.top) > CARD_MOST * size.width * size.height) continue;
     const ways: Margins[] = [
-      { ...margins, left: Math.max(margins.left, card.right + CARD_GAP) },
-      { ...margins, top: Math.max(margins.top, card.bottom + CARD_GAP) },
-      { ...margins, right: Math.max(margins.right, size.width - card.left + CARD_GAP) },
-      { ...margins, bottom: Math.max(margins.bottom, size.height - card.top + CARD_GAP) },
+      { ...margins, left: Math.max(margins.left, card.right + CARD_GAPS.left) },
+      { ...margins, top: Math.max(margins.top, card.bottom + CARD_GAPS.top) },
+      { ...margins, right: Math.max(margins.right, size.width - card.left + CARD_GAPS.right) },
+      { ...margins, bottom: Math.max(margins.bottom, size.height - card.top + CARD_GAPS.bottom) },
     ];
     let best: Margins | null = null;
-    for (const w of ways) if (scaleOf(w) > 0 && (best === null || scaleOf(w) > scaleOf(best))) best = w;
+    for (const w of ways) if (Math.min(...roomOf(w)) >= LEAST_ROOM && (best === null || scaleOf(w) > scaleOf(best))) best = w;
     if (best) margins = best;
   }
   return margins;
@@ -124,13 +126,13 @@ export function toBed(view: View, size: Size, at: ScreenPoint): { x: number; y: 
 /**
  * The view that shows the whole bed as large as the room inside `margins`
  * allows, in the middle of that room. A view too small for its margins
- * (under 80 px left either way) is fitted without them; a view with no size
+ * (under LEAST_ROOM left either way) is fitted without them; a view with no size
  * yet (not laid out) gets 1 px per mm about the bed's middle, never a
  * division by zero.
  */
 export function fitView(bed: Bed, size: Size, margins: Margins = FIT_MARGINS): View {
   let m = margins;
-  if (size.width - m.left - m.right < 80 || size.height - m.top - m.bottom < 80) m = { top: 0, right: 0, bottom: 0, left: 0 };
+  if (size.width - m.left - m.right < LEAST_ROOM || size.height - m.top - m.bottom < LEAST_ROOM) m = { top: 0, right: 0, bottom: 0, left: 0 };
   const roomW = size.width - m.left - m.right;
   const roomH = size.height - m.top - m.bottom;
   if (!(roomW > 0) || !(roomH > 0)) return { cx: bed.width / 2, cy: bed.height / 2, scale: 1 };
@@ -206,10 +208,41 @@ export function wheelZoom(deltaY: number, deltaMode: number, pinch: boolean): nu
   return Math.min(4, Math.max(1 / 4, Math.exp(-px * 0.002 * (pinch ? 5 : 1))));
 }
 
-/** About how wide `text` is drawn at 11 px, px: 6.2 px a character (the app's font; a little wide, so a name is hidden sooner rather than cut). */
-export const wordsWidth = (text: string) => text.length * 6.2;
+/** About how wide `text` is drawn at 13 px, px: 6.8 px a character (the app's font; a little wide, so a name moves out of its part sooner rather than being cut). */
+export const wordsWidth = (text: string) => text.length * 6.8;
 
-/** Whether a part's name fits on the part: its drawn box is as wide as the name plus 8 px, and 16 px tall or more. */
+/** Whether a part's name fits on the part: its drawn box is as wide as the name plus 8 px, and 18 px tall or more. */
 export function nameFits(text: string, widthPx: number, heightPx: number): boolean {
-  return wordsWidth(text) + 8 <= widthPx && heightPx >= 16;
+  return wordsWidth(text) + 8 <= widthPx && heightPx >= 18;
+}
+
+/** The view that shows the box (minX, minY) to (maxX, maxY) of the bed's plane as large as the margins allow: `fitView` for a rectangle that needn't start at the bed's corner. */
+export function fitBox(box: { minX: number; minY: number; maxX: number; maxY: number }, size: Size, margins: Margins): View {
+  const v = fitView({ width: box.maxX - box.minX, height: box.maxY - box.minY }, size, margins);
+  return { cx: v.cx + box.minX, cy: v.cy + box.minY, scale: v.scale };
+}
+
+/** How tall a part's name is taken to be, px, and how far it is kept from its part when it doesn't fit inside. */
+export const NAME_HEIGHT = 14;
+export const NAME_GAP = 5;
+
+/** Whether two boxes on screen share any area. */
+export const boxesMeet = (a: Card, b: Card): boolean => a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom;
+
+/**
+ * Where a part's name goes when it is too big for the part (all on screen,
+ * px): above it, in its middle, else along its left or right side, else
+ * beside it; the first of those clear of every other part and every name
+ * already written (`taken`), and in sight. Null when none is: two names on
+ * top of each other can be read as neither. `must` (the part picked): over
+ * another part rather than nowhere.
+ */
+export function nameSpot(text: string, part: Card, size: Size, parts: readonly Card[], taken: readonly Card[], must = false): Card | null {
+  const w = wordsWidth(text);
+  const above = part.top - NAME_GAP - NAME_HEIGHT;
+  const mid = (part.top + part.bottom - NAME_HEIGHT) / 2;
+  const at = (left: number, top: number): Card => ({ left, top, right: left + w, bottom: top + NAME_HEIGHT });
+  const spots = [at((part.left + part.right - w) / 2, above), at(part.left, above), at(part.right - w, above), at(part.right + NAME_GAP, mid)];
+  const inSight = spots.filter((s) => s.left >= 0 && s.top >= 0 && s.right <= size.width && s.bottom <= size.height && !taken.some((t) => boxesMeet(s, t)));
+  return inSight.find((s) => !parts.some((p) => boxesMeet(s, p))) ?? (must ? (inSight[0] ?? null) : null);
 }

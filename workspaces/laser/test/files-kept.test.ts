@@ -38,6 +38,9 @@ async function saved(type: "svg" | "dxf"): Promise<string> {
   } as unknown as WorkspaceContext;
   const page = mountLaserPage(ctx, async (text) => (texts.push(text), "x"), async () => ({ relation: "apart" }));
   await page.ready;
+  const choice = ctx.properties.querySelector<HTMLInputElement>(`input[name=file][value="${type}"]`)!;
+  choice.checked = true;
+  choice.dispatchEvent(new doc.defaultView!.Event("change", { bubbles: true }));
   ctx.properties.querySelector<HTMLButtonElement>(`button[data-save="${type}"]`)!.click();
   await new Promise((r) => setTimeout(r, 5));
   page.unmount();

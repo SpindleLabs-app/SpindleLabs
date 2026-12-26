@@ -4,8 +4,9 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { createHistory, createSelection, RepresentationRegistry, type Outline, type WorkspaceContext } from "@fission/core";
 import { boxNumber, readBox } from "../src/page.ts";
-import { emptyBedNote, flatScene, laserWorkspace, layOut, LEFT_EACH, LEFT_NAMED, leftWords, listMm, layoutWords, mountLaserPage, OUTLINES_LISTER, pairWords, readLaserData, readParts, setLaserShown, sheetSvg, type PartsRelation, type Relate, type SaveText } from "../src/index.ts";
+import { bedWarnings, emptyBedNote, FILE_SAYS, FILE_TYPE_KEY, flatScene, laserWorkspace, layOut, LEFT_EACH, LEFT_NAMED, leftWords, listMm, layoutWords, mountLaserPage, NOTHING_YET, OUTLINES_LISTER, pairWords, readLaserData, readParts, setLaserShown, sheetSvg, type PartsRelation, type Relate, type SaveText } from "../src/index.ts";
 import { nodeKernel } from "../../../packages/testing/src/node-kernel.ts";
+import { keepFileType, rememberedFileType } from "../src/file-type.ts";
 import { partsRelation } from "../src/overlap.ts";
 
 const { Window } = await import("happy-dom");
@@ -75,8 +76,14 @@ test("hand-worked: the flat view is given the bed and each placed part as the fi
 
 test("an empty bed says why in its middle: nothing offered yet, or every part turned off or left off", () => {
   const none = { placed: [], left: [] };
-  assert.deepEqual(emptyBedNote(none, 0), ["Nothing to cut yet.", "Closed sketches from DesignLab appear here."]);
-  assert.deepEqual(emptyBedNote(none, 2), ["No parts on the bed."]);
+  // Nothing offered: the bed says it once, with the way on (flat-view.ts draws `start`), and no second line of words.
+  assert.deepEqual(emptyBedNote(none, 0), []);
+  assert.deepEqual(flatScene(none, { width: 100, height: 50 }, 0).start, { title: "Nothing to cut yet", says: "Draw a closed shape in a DesignLab sketch and it appears here", go: "Go to DesignLab" });
+  assert.equal("start" in flatScene(none, { width: 100, height: 50 }, 2), false);
+  assert.deepEqual(emptyBedNote(none, 2), ["No parts on the bed", "Tick one in the parts list"]);
+  // Two offered and neither can be cut: a tick would do nothing, the list says what is wrong with each.
+  assert.deepEqual(emptyBedNote(none, 2, 0), ["No parts on the bed", "The parts list says why"]);
+  assert.deepEqual(emptyBedNote(layOut([{ id: "a", label: "a", outline: rect(500, 10) }], { width: 100, height: 50 }, 5), 1), ["No parts on the bed", "None of them fits"]);
   assert.deepEqual(emptyBedNote(layOut([{ id: "a", label: "a", outline: rect(10, 10) }], { width: 100, height: 50 }, 5), 1), []);
 });
 
@@ -153,6 +160,17 @@ test("hand-worked: a part's size in the list is to 0.01 mm", () => {
   assert.equal(listMm(0.004), "0");
   assert.equal(listMm(50.8068), "50.81");
 });
+
+/** Picks `type` in the page's File type and presses Save, as a person does. */
+async function saveAs(properties: Element, type: "svg" | "dxf") {
+  const choice = properties.querySelector<HTMLInputElement>(`input[name=file][value=${type}]`)!;
+  choice.checked = true;
+  choice.dispatchEvent(new choice.ownerDocument.defaultView!.Event("change", { bubbles: true }));
+  properties.querySelector<HTMLButtonElement>(`button[data-save=${type}]`)!.click();
+  await new Promise((r) => setTimeout(r, 0));
+}
+/** What the page says to check before cutting, a row each. */
+const warningsIn = (properties: Element) => [...properties.querySelectorAll(".laser-page-warnings > li.lab-panel-warn > span")].map((s) => s.textContent);
 
 function mount(save?: SaveText, laser?: unknown, relate?: Relate, realKernel?: unknown, listedFirst: typeof objects = objects) {
   const window = new Window();
@@ -281,7 +299,7 @@ test("a bed size typed in is kept; one that can't be used is refused in words an
   assert.match(ctx.properties.querySelector(".laser-page-words")!.textContent!, /^1 part on the bed\. Sketch a is left off: it is 60 × 40 mm, bigger than the bed/);
   change("height", "0");
   assert.equal(ctx.properties.querySelector(".laser-page-words")!.textContent, "The bed's height must be a number of mm above 0.");
-  assert.deepEqual([...ctx.properties.querySelectorAll<HTMLButtonElement>("button[data-save]")].map((b) => b.disabled), [true, true]); // Save SVG, Save DXF
+  assert.deepEqual([...ctx.properties.querySelectorAll<HTMLButtonElement>("button[data-save]")].map((b) => b.disabled), [true]); // Save cut file
   assert.equal(changes.length, 1); // the width; the refused number was not kept
   assert.deepEqual((project.workspaces.laser as { bed: unknown }).bed, { width: 50, height: 400 });
   mounted.unmount();
@@ -304,7 +322,7 @@ test("bug-reports #53: a decimal comma is a decimal in every box, one that could
     change("width", typed);
     assert.match(words(), says);
     assert.equal(field("width").value, typed, "kept, to be put right");
-    assert.ok([...ctx.properties.querySelectorAll<HTMLButtonElement>("button[data-save]")].every((b) => b.disabled));
+    assert.deepEqual([...ctx.properties.querySelectorAll<HTMLButtonElement>("button[data-save]")].map((b) => b.disabled), [true]);
   }
   assert.deepEqual(bed(), { width: 300.5, height: 400 });
   assert.equal(changes.length, 1);
@@ -325,7 +343,7 @@ test("bug-reports #53: readBox and boxNumber, by hand", () => {
 test("the sheet thickness has no box while nothing uses it, and a thickness a project already holds is kept through a change", async () => {
   const { ctx, project, mounted } = mount(undefined, { version: 2, bed: { width: 300, height: 200 }, gap: 2, thickness: 6, off: [], placed: {} });
   await mounted.ready;
-  assert.deepEqual([...ctx.properties.querySelectorAll("input")].map((i) => i.name), ["width", "height", "gap", "x", "y", "angle"]); // the bed's, and the picked part's (L1b)
+  assert.deepEqual([...ctx.properties.querySelectorAll("input")].map((i) => i.name), ["x", "y", "angle", "width", "height", "gap", "file", "file"]); // the picked part's, the bed's, and the file's two types
   const width = ctx.properties.querySelector<HTMLInputElement>('input[name="width"]')!;
   assert.equal(width.value, "300");
   width.value = "310";
@@ -377,24 +395,23 @@ test("a slow read of the parts that a newer read overtook is dropped: the newest
   mounted.unmount();
 });
 
-test("Save SVG and Save DXF hand over the sheet named after the design, and say what was saved", async () => {
+test("Save cut file hands over the sheet named after the design, as SVG or DXF by the type chosen, and says what was saved", async () => {
   const saved: { text: string; name: string; ext: string }[] = [];
   const { ctx, mounted } = mount(async (text, name, kind) => {
     saved.push({ text, name, ext: kind.extension });
     return `${name}${kind.extension}`;
   });
   await mounted.ready;
-  const [svg, dxf] = [...ctx.properties.querySelectorAll<HTMLButtonElement>("button[data-save]")];
-  svg.click();
-  await new Promise((r) => setTimeout(r, 0));
-  dxf.click();
-  await new Promise((r) => setTimeout(r, 0));
+  assert.deepEqual([...ctx.properties.querySelectorAll<HTMLButtonElement>(".lab-panel-main")].map((b) => [b.textContent, b.dataset.save, b.disabled]), [["Save cut file", "svg", false]]); // one main button, SVG unless told
+  await saveAs(ctx.properties, "svg");
+  await saveAs(ctx.properties, "dxf");
   assert.deepEqual(saved.map((s) => [s.name, s.ext]), [["Box", ".svg"], ["Box", ".dxf"]]);
   assert.match(saved[0].text, /^<svg [^>]*width="400mm" height="400mm"/);
   assert.equal((saved[0].text.match(/<path /g) ?? []).length, 2);
   assert.match(saved[1].text, /AC1009/);
   assert.equal((saved[1].text.match(/\nPOLYLINE\n/g) ?? []).length, 2);
-  assert.equal(ctx.properties.querySelector(".laser-page-words")!.textContent, "Saved Box.dxf: 2 parts on the bed.");
+  assert.equal(ctx.properties.querySelector(".laser-page-words")!.textContent, "Saved Box.dxf.");
+  assert.deepEqual(warningsIn(ctx.properties), []);
   mounted.unmount();
 });
 
@@ -485,9 +502,10 @@ async function withPicked(save?: SaveText, laser?: unknown, relate?: Relate, rea
   const press = (selector: string) => ctx.properties.querySelector<HTMLButtonElement>(selector)!.click();
   const words = () => ctx.properties.querySelector(".laser-page-words")!.textContent;
   const partWords = () => ctx.properties.querySelector(".laser-page-part-words")!.textContent;
+  const warnings = () => warningsIn(ctx.properties);
   const placed = () => (all.project.workspaces.laser as { placed?: unknown } | undefined)?.placed;
   click("b");
-  return { ...all, fireOn, path, click, field, type, press, words, partWords, placed };
+  return { ...all, fireOn, path, click, field, type, press, words, partWords, warnings, placed };
 }
 
 test("hand-worked: a picked part shows its place; a typed X moves it there, every other part stays, and the file is saved with it moved", async () => {
@@ -498,10 +516,17 @@ test("hand-worked: a picked part shows its place; a typed X moves it there, ever
   });
   const box = ctx.properties.querySelector<HTMLElement>(".laser-page-part")!;
   assert.equal(box.hidden, false);
-  assert.equal(box.querySelector("legend")!.textContent, "Sketch b");
+  // The panel is about it: its name for a title, its size, what the laser does to it; the bed is folded to one line.
+  const bedFold = ctx.properties.querySelector<HTMLDetailsElement>(".laser-page-bed")!;
+  assert.equal(ctx.properties.querySelector("h2")!.textContent, "Sketch b");
+  assert.equal(ctx.properties.querySelector(".laser-page-size")!.textContent, "30 × 10 mm");
+  assert.equal(box.querySelector<HTMLSelectElement>("select[name=op]")!.value, "cut");
+  assert.equal(bedFold.open, false);
+  assert.equal(bedFold.querySelector(".fold-says")!.textContent, "400 × 400 mm, 3 mm gap");
   assert.deepEqual([field("x").value, field("y").value, field("angle").value], ["66", "3", "0"]);
-  assert.equal(partWords(), "In the rows. Move or turn it and every part stays where it is.");
-  assert.equal(ctx.properties.querySelector<HTMLButtonElement>("button[data-arrange]")!.disabled, true); // nothing placed by hand yet
+  assert.equal(partWords(), "");
+  const shown = (b: string) => !ctx.properties.querySelector<HTMLButtonElement>(`button[${b}]`)!.hidden;
+  assert.deepEqual([shown("data-arrange"), shown("data-rows")], [false, false]); // nothing placed by hand yet: nothing to tidy up
   assert.equal(placed(), undefined); // picking changes nothing in the project
   assert.deepEqual(changes, []);
   type("x", "100");
@@ -510,7 +535,7 @@ test("hand-worked: a picked part shows its place; a typed X moves it there, ever
   assert.deepEqual(changes, ["Move Sketch b on the laser bed"]);
   assert.deepEqual(drawn(), ["M3 -3L63 -3L63 -43L3 -43Z", "M100 -3L130 -3L130 -13L100 -13Z"]);
   assert.equal(partWords(), "");
-  assert.equal(ctx.properties.querySelector<HTMLButtonElement>("button[data-arrange]")!.disabled, false);
+  assert.deepEqual([shown("data-arrange"), shown("data-rows")], [true, true]);
   press("button[data-save=svg]");
   await new Promise((r) => setTimeout(r, 0));
   assert.match(saved, /<path id="part-b" d="M100 -3L130 -3L130 -13L100 -13Z"/);
@@ -518,7 +543,7 @@ test("hand-worked: a picked part shows its place; a typed X moves it there, ever
 });
 
 test("hand-worked: Turn left turns the part a quarter turn about its middle; reaching past the bed is said in words and marked, never mended", async () => {
-  const { drawn, path, type, press, placed, words, partWords, changes, mounted } = await withPicked();
+  const { drawn, path, type, press, placed, words, partWords, warnings, changes, mounted } = await withPicked();
   type("x", "100");
   press('button[data-turn="90"]');
   // Sketch b, 30 × 10 at (100, 3), has its middle at (115, 8). A quarter turn makes it 10 × 30 about the same middle:
@@ -528,8 +553,9 @@ test("hand-worked: Turn left turns the part a quarter turn about its middle; rea
   assert.equal(drawn()[1], "M120 7L120 -23L110 -23L110 7Z");
   assert.equal(changes.at(-1), "Turn Sketch b on the laser bed");
   // 7 mm of it is below the bed's bottom edge.
-  assert.equal(words(), "2 parts on the bed. Sketch b is off the bed: 7 mm past the bottom.");
-  assert.equal(partWords(), "Sketch b is off the bed: 7 mm past the bottom.");
+  assert.equal(words(), "2 parts on the bed.");
+  assert.deepEqual(warnings(), ["Sketch b is off the bed: 7 mm past the bottom."]);
+  assert.equal(partWords(), "", "said once on the panel");
   assert.equal(path("b").getAttribute("class"), "laser-flat-part laser-flat-part-cut laser-flat-part-warn laser-flat-part-picked");
   assert.equal(path("b").querySelector("title")!.textContent, "Sketch b, cut, 10 × 30 mm, off the bed: 7 mm past the bottom");
   assert.equal(path("a").getAttribute("class"), "laser-flat-part laser-flat-part-cut");
@@ -537,6 +563,7 @@ test("hand-worked: Turn left turns the part a quarter turn about its middle; rea
   type("y", "0");
   assert.equal(drawn()[1], "M120 0L120 -30L110 -30L110 0Z");
   assert.equal(words(), "2 parts on the bed.");
+  assert.deepEqual(warnings(), []);
   assert.equal(path("b").getAttribute("class"), "laser-flat-part laser-flat-part-cut laser-flat-part-picked");
   // The angle typed back to 0: 10 × 30 at (110, 0) has its middle at (115, 15); 30 × 10 about it starts at (100, 10).
   type("angle", "0");
@@ -552,21 +579,36 @@ test("hand-worked: Turn left turns the part a quarter turn about its middle; rea
   mounted.unmount();
 });
 
-test("bug-reports #52: a part off the bed is heard once, from the bed's own words; a number refused is heard too; the bed is no image", async () => {
-  const { ctx, element, type, press, words, partWords, mounted } = await withPicked();
+test("bug-reports #52: a part off the bed is heard once, when it is new; a number refused is heard too; the bed is no image", async () => {
+  const { ctx, element, click, type, press, warnings, mounted } = await withPicked();
   const doc = ctx.properties.ownerDocument;
-  const said = () => [...doc.querySelectorAll("#said p")].map((p) => p.textContent);
+  const heard = () => [...doc.querySelectorAll("#said p")].map((p) => p.textContent);
+  /** What has been heard since the last look (the region keeps only its last few lines). */
+  const said = () => {
+    const now = heard();
+    doc.querySelector("#said")!.replaceChildren();
+    return now;
+  };
   type("x", "100");
-  press('button[data-turn="90"]');
-  assert.match(words()!, /Sketch b is off the bed/);
-  assert.match(partWords()!, /Sketch b is off the bed/);
-  const live = [...ctx.properties.querySelectorAll('[role="status"], [role="alert"], [aria-live]')].filter((e) => /off the bed/.test(e.textContent ?? ""));
-  assert.deepEqual(live.map((e) => e.className), ["laser-page-words"]);
   assert.deepEqual(said(), []);
+  press('button[data-turn="90"]');
+  assert.deepEqual(warnings(), ["Sketch b is off the bed: 7 mm past the bottom."]);
+  assert.deepEqual(said(), ["Sketch b is off the bed: 7 mm past the bottom."]);
+  // Its row is no live region, so it is not read a second time from there.
+  const live = [...ctx.properties.querySelectorAll('[role="status"], [role="alert"], [aria-live]')].filter((e) => /off the bed/.test(e.textContent ?? "") || e.contains(ctx.properties.querySelector(".laser-page-warnings")));
+  assert.deepEqual(live.map((e) => e.className), []);
+  // Drawn again as it was, and with another part picked: not said again. Gone and back: new again.
+  click("a");
+  click("b");
+  assert.deepEqual(said(), []);
+  type("y", "0");
+  assert.deepEqual(said(), []);
+  type("y", "-7");
+  assert.deepEqual(said(), ["Sketch b is off the bed: 7 mm past the bottom."]);
   type("x", "20000");
   assert.deepEqual(said(), ["A part can be put at most 10000 mm from the bed's corner."]);
   type("angle", "");
-  assert.equal(said().at(-1), "A part's place and angle must be numbers.");
+  assert.deepEqual(said(), ["A part's place and angle must be numbers."]);
   // An image hides what is in it; the parts are buttons.
   assert.equal(element.querySelector(".laser-flat svg")!.getAttribute("role"), "group");
   mounted.unmount();
@@ -614,7 +656,7 @@ test("a place that can't be used is refused in words and nothing is kept; the ar
   mounted.unmount();
 });
 
-test("hand-worked: Back in the rows gives one part back to the rows, round the parts still placed by hand; Arrange in rows forgets every place", async () => {
+test("hand-worked: Tidy up this part gives one part back to the rows, round the parts still placed by hand; Tidy up all parts forgets every place", async () => {
   const { ctx, drawn, click, type, press, placed, changes, mounted } = await withPicked();
   type("x", "200");
   click("a");
@@ -625,14 +667,15 @@ test("hand-worked: Back in the rows gives one part back to the rows, round the p
   // Sketch b goes back to the rows: its first spot, (3, 3), would come within the 3 mm gap of Sketch a (30 wide from 3
   // reaches 33, past a's 20 − 3), so it steps on past a: 80 + 3 = 83.
   assert.deepEqual(placed(), { a: { x: 20, y: 3, angle: 0 } });
-  assert.equal(changes.at(-1), "Put Sketch b back in the rows");
+  assert.equal(changes.at(-1), "Tidy up Sketch b on the laser bed");
   assert.deepEqual(drawn(), ["M20 -3L80 -3L80 -43L20 -43Z", "M83 -3L113 -3L113 -13L83 -13Z"]);
   assert.equal(ctx.properties.querySelector<HTMLElement>("button[data-rows]")!.hidden, true); // it is in the rows now
+  assert.deepEqual([...ctx.properties.querySelectorAll("button:is([data-rows], [data-arrange])")].map((b) => b.textContent), ["Tidy up this part", "Tidy up all parts"]);
   press("button[data-arrange]");
   assert.deepEqual(placed(), {});
-  assert.equal(changes.at(-1), "Arrange the laser parts in rows");
+  assert.equal(changes.at(-1), "Tidy up the laser parts");
   assert.deepEqual(drawn(), ["M3 -3L63 -3L63 -43L3 -43Z", "M66 -3L96 -3L96 -13L66 -13Z"]);
-  assert.equal(ctx.properties.querySelector<HTMLButtonElement>("button[data-arrange]")!.disabled, true);
+  assert.equal(ctx.properties.querySelector<HTMLButtonElement>("button[data-arrange]")!.hidden, true);
   mounted.unmount();
 });
 
@@ -673,18 +716,19 @@ test("the words for a pair: overlapping and too-close-to-tell are marked on the 
 test("a part put over another is asked about once, said in words and marked on both; moved clear the warning goes; put back, the kept answer is used", async () => {
   const askedOf: string[] = [];
   let answer: PartsRelation = { relation: "overlap" };
-  const { path, click, type, words, partWords, mounted } = await withPicked(undefined, undefined, async (a, b) => {
+  const { path, click, type, words, partWords, warnings, mounted } = await withPicked(undefined, undefined, async (a, b) => {
     askedOf.push(JSON.stringify([a.outer, b.outer]));
     return answer;
   });
   assert.deepEqual(askedOf, []); // in the rows nothing can overlap: nothing is asked
   type("x", "10"); // Sketch b, 30 × 10 at (10, 3), lies inside Sketch a's box, (3, 3) to (63, 43)
-  assert.equal(words(), "2 parts on the bed."); // not said before the answer is in
+  assert.deepEqual([words(), warnings()], ["2 parts on the bed.", []]); // not said before the answer is in
   await tick();
   // Asked with both parts as they sit on the bed: a's corners from (3, 3), b's from (10, 3).
   assert.deepEqual(askedOf, [JSON.stringify([{ path: { corners: [3, 3, 63, 3, 63, 43, 3, 43], bulges: [] } }, { path: { corners: [10, 3, 40, 3, 40, 13, 10, 13], bulges: [] } }])]);
-  assert.equal(words(), "2 parts on the bed. Sketch a and Sketch b overlap.");
-  assert.equal(partWords(), "Sketch a and Sketch b overlap.");
+  assert.equal(words(), "2 parts on the bed.");
+  assert.deepEqual(warnings(), ["Sketch a and Sketch b overlap."]);
+  assert.equal(partWords(), "");
   assert.equal(path("a").getAttribute("class"), "laser-flat-part laser-flat-part-cut laser-flat-part-warn");
   assert.equal(path("b").getAttribute("class"), "laser-flat-part laser-flat-part-cut laser-flat-part-warn laser-flat-part-picked");
   assert.equal(path("a").querySelector("title")!.textContent, "Sketch a, cut, 60 × 40 mm, overlaps Sketch b");
@@ -696,33 +740,33 @@ test("a part put over another is asked about once, said in words and marked on b
   type("x", "200"); // clear of a: boxes 137 mm apart, so nothing to ask and nothing to say
   await tick();
   assert.equal(askedOf.length, 1);
-  assert.equal(words(), "2 parts on the bed.");
+  assert.deepEqual([words(), warnings()], ["2 parts on the bed.", []]);
   assert.equal(path("a").getAttribute("class"), "laser-flat-part laser-flat-part-cut");
   answer = { relation: "apart" }; // were it asked again, the warning would not come back
   type("x", "10");
-  assert.equal(words(), "2 parts on the bed. Sketch a and Sketch b overlap."); // at once, from the answer kept for these two as they sit
+  assert.deepEqual([words(), warnings()], ["2 parts on the bed.", ["Sketch a and Sketch b overlap."]]); // at once, from the answer kept for these two as they sit
   assert.equal(askedOf.length, 1);
   mounted.unmount();
 });
 
 test("a touch is said but not marked; too close to tell is said and marked; a check that fails says why; an answer for a layout since changed is not shown", async () => {
   let answer: () => Promise<PartsRelation> = async () => ({ relation: "touch" });
-  const { path, type, words, mounted } = await withPicked(undefined, undefined, () => answer());
+  const { path, type, words, warnings, mounted } = await withPicked(undefined, undefined, () => answer());
   type("x", "63"); // b's left side on a's right side: the boxes touch, so the pair is asked about
   await tick();
-  assert.equal(words(), "2 parts on the bed. Sketch a and Sketch b touch: their cuts would meet.");
+  assert.deepEqual([words(), warnings()], ["2 parts on the bed.", ["Sketch a and Sketch b touch: their cuts would meet."]]);
   assert.equal(path("a").getAttribute("class"), "laser-flat-part laser-flat-part-cut");
   answer = async () => ({ relation: "unknown", why: "an edge lies along another", meet: true });
   type("x", "62");
   await tick();
-  assert.equal(words(), "2 parts on the bed. Sketch a and Sketch b touch or overlap: they are too close to tell which.");
+  assert.deepEqual([words(), warnings()], ["2 parts on the bed.", ["Sketch a and Sketch b touch or overlap: they are too close to tell which."]]);
   assert.equal(path("a").querySelector("title")!.textContent, "Sketch a, cut, 60 × 40 mm, touches or overlaps Sketch b");
   answer = async () => {
     throw new Error("the kernel was restarted");
   };
   type("x", "61");
   await tick();
-  assert.equal(words(), "2 parts on the bed. Couldn't check whether Sketch a and Sketch b overlap: the kernel was restarted.");
+  assert.deepEqual([words(), warnings()], ["2 parts on the bed.", ["Couldn't check whether Sketch a and Sketch b overlap: the kernel was restarted."]]);
   assert.equal(path("a").getAttribute("class"), "laser-flat-part laser-flat-part-cut");
   // A slow answer: the part is moved clear before it comes, and the answer, about where the part was, is not shown.
   let late: (r: PartsRelation) => void = () => {};
@@ -731,7 +775,7 @@ test("a touch is said but not marked; too close to tell is said and marked; a ch
   type("x", "300");
   late({ relation: "overlap" });
   await tick();
-  assert.equal(words(), "2 parts on the bed.");
+  assert.deepEqual([words(), warnings()], ["2 parts on the bed.", []]);
   assert.equal(path("b").getAttribute("class"), "laser-flat-part laser-flat-part-cut laser-flat-part-picked");
   // Boxes 0.5 mm apart are apart: nothing is asked at all.
   let asked = 0;
@@ -744,10 +788,11 @@ test("a touch is said but not marked; too close to tell is said and marked; a ch
 
 test("hand-worked, on the real kernel: a part inside another overlaps it, one sharing its edge touches it, one half a mm off is apart", async () => {
   const real = nodeKernel();
-  const { type, words, mounted } = await withPicked(undefined, undefined, undefined, real);
+  const { type, words, warnings, mounted } = await withPicked(undefined, undefined, undefined, real);
   const settled = async (want: string) => {
-    for (let i = 0; i < 200 && words() !== want; i++) await new Promise((r) => setTimeout(r, 10));
-    assert.equal(words(), want);
+    const now = () => [words(), ...warnings()].join(" ");
+    for (let i = 0; i < 200 && now() !== want; i++) await new Promise((r) => setTimeout(r, 10));
+    assert.equal(now(), want);
   };
   // Sketch a is the rectangle (3, 3) to (63, 43). Sketch b, 30 × 10, at (10, 3) is (10, 3) to (40, 13): wholly inside a.
   type("x", "10");
@@ -793,10 +838,8 @@ test("a part's layer is chosen in its row: kept in the project by its id (cut ke
   assert.equal(part("b").getAttribute("class"), "laser-flat-part laser-flat-part-score");
   assert.equal(part("a").querySelector("title")!.textContent, "Sketch a, engrave, 60 × 40 mm");
   // The files: the SVG's groups engrave then score (no cut group: nothing is cut), the DXF's entities on those layers.
-  for (const b of ctx.properties.querySelectorAll<HTMLButtonElement>("button[data-save]")) {
-    b.click();
-    await tick();
-  }
+  await saveAs(ctx.properties, "svg");
+  await saveAs(ctx.properties, "dxf");
   assert.deepEqual([...saved[0].matchAll(/<g id="(\w+)">/g)].map((m) => m[1]), ["engrave", "score"]);
   assert.deepEqual([...saved[1].matchAll(/0\nPOLYLINE\n8\n(\w+)\n/g)].map((m) => m[1]), ["ENGRAVE", "SCORE"]);
   // Back to cut: the entry goes; the choice reads back from the project after the page is drawn again.
@@ -817,7 +860,7 @@ test("layers a project holds are used when the page opens; one for a part that i
 
 test("an engraving or a score lying on a cut part is not asked about or warned of; two cut parts still are", async () => {
   const askedOf: string[] = [];
-  const { ctx, path, type, words, mounted, window } = await withPicked(undefined, undefined, async (a) => {
+  const { ctx, path, type, words, warnings, mounted, window } = await withPicked(undefined, undefined, async (a) => {
     askedOf.push(JSON.stringify(a.outer));
     return { relation: "overlap" };
   });
@@ -830,21 +873,259 @@ test("an engraving or a score lying on a cut part is not asked about or warned o
   type("x", "10"); // Sketch b, now engraved, inside Sketch a's box (as in the overlap test above)
   await tick();
   assert.deepEqual(askedOf, []);
-  assert.equal(words(), "2 parts on the bed.");
+  assert.deepEqual([words(), warnings()], ["2 parts on the bed.", []]);
   assert.equal(path("a").getAttribute("class"), "laser-flat-part laser-flat-part-cut");
   choose("b", "score");
   await tick();
   assert.deepEqual(askedOf, []);
-  assert.equal(words(), "2 parts on the bed.");
+  assert.deepEqual([words(), warnings()], ["2 parts on the bed.", []]);
   choose("b", "cut"); // two cut parts: asked, said and marked
   await tick();
   assert.equal(askedOf.length, 1);
-  assert.equal(words(), "2 parts on the bed. Sketch a and Sketch b overlap.");
+  assert.deepEqual([words(), warnings()], ["2 parts on the bed.", ["Sketch a and Sketch b overlap."]]);
   assert.equal(path("a").getAttribute("class"), "laser-flat-part laser-flat-part-cut laser-flat-part-warn");
   choose("a", "engrave"); // the kept answer is not shown for a pair that no longer matters
-  assert.equal(words(), "2 parts on the bed.");
+  assert.deepEqual([words(), warnings()], ["2 parts on the bed.", []]);
   assert.equal(path("a").getAttribute("class"), "laser-flat-part laser-flat-part-engrave");
   mounted.unmount();
+});
+
+// The panel (UI pass, 26 Dec 2026): about the part picked or the bed; what to check, the file's type and Save at its foot.
+
+test("with nothing to cut the panel is the bed's boxes and nothing else, the bed has the words and the way on, and no parts card stands empty", async () => {
+  const { ctx, element, design, mounted, window } = mount(undefined, undefined, undefined, undefined, []);
+  await mounted.ready;
+  assert.equal(ctx.browser.childElementCount, 0);
+  const seen = (selector: string) => [...ctx.properties.querySelectorAll<HTMLElement>(selector)].filter((e) => e.closest("[hidden]") === null);
+  assert.deepEqual(seen("h2, button, input").map((e) => e.textContent || (e as HTMLInputElement).name), ["Laser bed", "width", "height", "gap"]);
+  assert.deepEqual(seen("details").map((d) => [(d as HTMLDetailsElement).open, d.classList.contains("laser-page-bed-alone")]), [[true, true]]); // the bed's fold, open, its own line hidden by the style sheet
+  const start = element.querySelector<HTMLElement>(".laser-flat-start")!;
+  assert.equal(start.hidden, false);
+  assert.equal(start.querySelector("strong")!.textContent, NOTHING_YET.title);
+  start.querySelector("button")!.click();
+  assert.equal(window.location.hash, "#design");
+  // A bed size that can't be used is still refused in words, though Save and its row are away.
+  const width = ctx.properties.querySelector<HTMLInputElement>("input[name=width]")!;
+  width.value = "0";
+  width.dispatchEvent(new window.Event("change") as unknown as Event);
+  assert.deepEqual(seen(".laser-page-words").map((e) => [e.textContent, e.classList.contains("lab-panel-bad")]), [["The bed's width must be a number of mm above 0.", true]]);
+  assert.deepEqual(seen("button[data-save], input[name=file]"), []);
+  // A shape drawn: the card, Save and the rest are there.
+  design([objects[0]]);
+  mounted.sleep!();
+  mounted.wake!();
+  await tick();
+  assert.equal(ctx.browser.querySelectorAll("li").length, 1);
+  assert.equal(start.hidden, true);
+  assert.deepEqual(seen("button[data-save]").map((b) => (b as HTMLButtonElement).disabled), [false]);
+  // And gone again: the card goes too.
+  design([]);
+  mounted.sleep!();
+  mounted.wake!();
+  await tick();
+  assert.equal(ctx.browser.childElementCount, 0);
+  mounted.unmount();
+});
+
+test("a shape that can't be cut is still listed with why, and the bed sends the person to the list", async () => {
+  const { ctx, element, mounted } = mount(undefined, undefined, undefined, undefined, [objects[2]]);
+  await mounted.ready;
+  assert.deepEqual([...ctx.browser.querySelectorAll("li")].map((l) => l.textContent), ["Sketch c: can't be cut: the sketch is not closed"]);
+  assert.deepEqual([...element.querySelectorAll("text.laser-flat-note")].map((t) => t.textContent), ["No parts on the bed", "The parts list says why"]);
+  assert.equal(element.querySelector<HTMLElement>(".laser-flat-start")!.hidden, true);
+  assert.equal(ctx.properties.querySelector<HTMLButtonElement>("button[data-save]")!.disabled, true);
+  mounted.unmount();
+});
+
+test("the file type chosen is remembered in this browser, never in the project; its line says what the laser program needs to be told", async () => {
+  const saved: string[] = [];
+  const first = mount(async (text, _name, kind) => (saved.push(kind.extension), "x"));
+  await first.mounted.ready;
+  const says = (p: Element) => p.querySelector(".laser-page-type-says")!.textContent;
+  assert.equal(says(first.ctx.properties), `${FILE_SAYS.svg.who} ${FILE_SAYS.svg.holds}`);
+  await saveAs(first.ctx.properties, "dxf");
+  assert.deepEqual(saved, [".dxf"]);
+  assert.match(says(first.ctx.properties)!, /ENGRAVE layer: set that layer to fill/);
+  assert.equal(first.window.localStorage.getItem(FILE_TYPE_KEY), "dxf");
+  assert.deepEqual([first.changes, first.project.workspaces.laser], [[], undefined]);
+  first.mounted.unmount();
+  // Opened again in the same browser: DXF from the start. A value that is not ours, or none: SVG.
+  const again = mountLaserPage(first.ctx, async (_t, _n, kind) => (saved.push(kind.extension), "x"));
+  await again.ready;
+  first.ctx.properties.querySelector<HTMLButtonElement>("button[data-save]")!.click();
+  await tick();
+  assert.deepEqual(saved, [".dxf", ".dxf"]);
+  again.unmount();
+  const refuses = { getItem: () => { throw new Error("blocked"); }, setItem: () => { throw new Error("blocked"); } };
+  assert.equal(rememberedFileType(refuses), "svg");
+  assert.equal(rememberedFileType({ getItem: () => "png" }), "svg");
+  assert.equal(rememberedFileType(null), "svg");
+  assert.doesNotThrow(() => keepFileType(refuses, "dxf"));
+});
+
+test("warnings: a row each with Show, which picks the part (of two, the one not picked); saved all the same, and then said to be checked before cutting", async () => {
+  const { ctx, element, type, click, words, warnings, selection, mounted } = await withPicked(async () => "Box.svg", undefined, async () => ({ relation: "overlap" }));
+  type("x", "390"); // Sketch b, 30 wide: 20 mm past the right side of the 400 mm bed
+  click("a");
+  type("x", "350"); // Sketch a, 60 wide, over it and 10 mm past the side
+  await tick();
+  const all = ["Sketch a is off the bed: 10 mm past the right side.", "Sketch b is off the bed: 20 mm past the right side.", "Sketch a and Sketch b overlap."];
+  assert.deepEqual([words(), warnings()], ["2 parts on the bed.", all]);
+  const show = () => [...ctx.properties.querySelectorAll<HTMLButtonElement>(".laser-page-warnings button")];
+  assert.deepEqual(show().map((b) => b.getAttribute("aria-label")), all.map((w) => `Show: ${w}`));
+  const picked = () => element.querySelector<HTMLElement>(".laser-flat")!.dataset.picked;
+  const buttons = show();
+  buttons[1].click();
+  assert.equal(picked(), "b");
+  assert.equal(element.querySelector('path[data-part="b"]')!.classList.contains("laser-flat-part-shown"), true, "lit up for a moment");
+  assert.equal(show()[1] === buttons[1], true, "the rows stay as they are, so the keyboard keeps its place");
+  buttons[2].click();
+  assert.equal(picked(), "a");
+  buttons[2].click();
+  assert.equal(picked(), "b");
+  assert.equal(selection.items.length, 0); // these stand-in parts have no selectAs: picked here alone
+  const save = ctx.properties.querySelector<HTMLButtonElement>("button[data-save]")!;
+  assert.equal(save.disabled, false);
+  save.click();
+  await tick();
+  assert.equal(words(), `Saved Box.svg. Check before cutting: ${all.join(" ")}`);
+  // On screen the rows under it are the warnings; the same words again are for a screen reader only.
+  const line = ctx.properties.querySelector(".laser-page-words")!;
+  assert.equal(line.firstChild!.textContent, "Saved Box.svg. Check before cutting:");
+  assert.equal(line.querySelector(".laser-page-heard")!.textContent, ` ${all.join(" ")}`);
+  assert.deepEqual(warnings(), all);
+  // The sheet changed: what was said of the file goes. A part left off is still said beside a file saved without it.
+  type("angle", "90");
+  assert.equal(words(), "2 parts on the bed.");
+  type("width", "58");
+  save.click();
+  await tick();
+  assert.match(words()!, /^Saved Box\.svg\. .*Check before cutting: /);
+  mounted.unmount();
+});
+
+test("a part left off the bed is said with the file saved without it", async () => {
+  const { ctx, mounted, window } = mount(async () => "Box.svg");
+  await mounted.ready;
+  const width = ctx.properties.querySelector<HTMLInputElement>("input[name=width]")!;
+  width.value = "50";
+  width.dispatchEvent(new window.Event("change") as unknown as Event);
+  await saveAs(ctx.properties, "svg");
+  assert.equal(ctx.properties.querySelector(".laser-page-words")!.textContent, "Saved Box.svg. Sketch a is left off: it is 60 × 40 mm, bigger than the bed (50 × 400 mm, 3 mm in from each edge).");
+  mounted.unmount();
+});
+
+test("a save called off or failed says so, and nothing as saved", async () => {
+  let answer: () => Promise<string | false> = async () => false;
+  const { ctx, mounted } = mount(() => answer());
+  await mounted.ready;
+  const line = ctx.properties.querySelector(".laser-page-words")!;
+  await saveAs(ctx.properties, "svg");
+  assert.deepEqual([line.textContent, line.classList.contains("lab-panel-bad")], ["Save cancelled: nothing was saved.", false]);
+  answer = async () => { throw new Error("the disk is full"); };
+  await saveAs(ctx.properties, "svg");
+  assert.deepEqual([line.textContent, line.classList.contains("lab-panel-bad")], ["Could not save the file: the disk is full", true]);
+  mounted.unmount();
+});
+
+test("bedWarnings: hand-worked, off the bed first and then the pairs, each with the parts it is about; apart says nothing", () => {
+  const at = (id: string, x: number) => ({ id, label: id.toUpperCase(), outline: rect(10, 10), x, y: 0, width: 10, height: 10 });
+  const layout = { placed: [at("a", -2), at("b", 4), at("c", 50)], left: [] };
+  assert.deepEqual(bedWarnings(layout, { width: 100, height: 100 }, [{ a: 0, b: 1, relation: { relation: "overlap" } }, { a: 1, b: 2, relation: { relation: "apart" } }]), [
+    { words: "A is off the bed: 2 mm past the left side.", parts: ["a"] },
+    { words: "A and B overlap.", parts: ["a", "b"] },
+  ]);
+});
+
+test("nothing is read out while another workspace is on screen; back here, what is new is", async () => {
+  let answer: (r: PartsRelation) => void = () => {};
+  const { ctx, type, warnings, mounted } = await withPicked(undefined, undefined, () => new Promise<PartsRelation>((r) => (answer = r)));
+  const said = () => [...ctx.properties.ownerDocument.querySelectorAll("#said p")].map((p) => p.textContent);
+  type("x", "10");
+  mounted.sleep!();
+  answer({ relation: "overlap" });
+  await tick();
+  assert.deepEqual(said(), []);
+  mounted.wake!();
+  await tick();
+  assert.deepEqual(warnings(), ["Sketch a and Sketch b overlap."]);
+  assert.deepEqual(said(), ["Sketch a and Sketch b overlap."]);
+  mounted.unmount();
+});
+
+test("many overlaps, answered one by one, are read out together after the last, the first three and how many more", async () => {
+  // Six parts 1 mm apart, each over all the others: 6 × 5 / 2 = 15 pairs, so three are read and 12 counted.
+  const many = Array.from({ length: 6 }, (_, i) => ({ type: "fake.sketch", id: `p${i}`, label: `P${i}` }));
+  const placed = Object.fromEntries(many.map((m, i) => [m.id, { x: 10 + i, y: 10, angle: 0 }]));
+  const answers: ((r: PartsRelation) => void)[] = [];
+  const { ctx, mounted } = mount(undefined, { version: 4, placed }, () => new Promise<PartsRelation>((r) => answers.push(r)), undefined, many);
+  await mounted.ready;
+  const said = () => [...ctx.properties.ownerDocument.querySelectorAll("#said p")].map((p) => p.textContent);
+  assert.equal(answers.length, 15);
+  for (const answer of answers.slice(0, -1)) answer({ relation: "overlap" });
+  await tick();
+  assert.equal(warningsIn(ctx.properties).length, 14);
+  assert.deepEqual(said(), []);
+  answers[14]({ relation: "overlap" });
+  await tick();
+  assert.equal(warningsIn(ctx.properties).length, 15);
+  assert.deepEqual(said(), ["P0 and P1 overlap. P0 and P2 overlap. P0 and P3 overlap. And 12 more to check before cutting."]);
+  mounted.unmount();
+});
+
+test("the parts list: a press on a part's name picks it and lights its row; its swatch and the panel's follow its layer, set in either place", async () => {
+  const { ctx, element, project, changes, window, mounted } = mount();
+  await mounted.ready;
+  const row = (id: string) => ctx.browser.querySelector(`input[data-part="${id}"]`)!.closest("li")!;
+  const swatch = (id: string) => row(id).querySelector(".laser-page-swatch")!.className;
+  assert.deepEqual([...ctx.browser.querySelectorAll("li[aria-current]")].length, 0);
+  row("b").querySelector<HTMLElement>(".laser-page-name")!.click();
+  assert.equal(element.querySelector<HTMLElement>(".laser-flat")!.dataset.picked, "b");
+  assert.equal(row("b").getAttribute("aria-current"), "true");
+  assert.equal(row("a").hasAttribute("aria-current"), false);
+  assert.equal(ctx.browser.querySelector<HTMLInputElement>('input[data-part="b"]')!.checked, true, "its box is left as it was");
+  assert.deepEqual(changes, []);
+  const does = ctx.properties.querySelector<HTMLSelectElement>("select[name=op]")!;
+  assert.deepEqual([...does.options].map((o) => o.textContent), ["Cut", "Score", "Engrave"]);
+  does.value = "engrave";
+  does.dispatchEvent(new window.Event("change") as unknown as Event);
+  assert.deepEqual((project.workspaces.laser as { ops: unknown }).ops, { b: "engrave" });
+  assert.deepEqual(changes, ["Engrave Sketch b on the laser"]);
+  assert.deepEqual([swatch("a"), swatch("b"), ctx.properties.querySelector(".laser-page-part .laser-page-swatch")!.className], ["laser-page-swatch laser-page-swatch-cut", "laser-page-swatch laser-page-swatch-engrave", "laser-page-swatch laser-page-swatch-engrave"]);
+  assert.equal(row("b").querySelector("select")!.value, "engrave");
+  mounted.unmount();
+});
+
+test("tidied up by the keyboard, the button that goes hands the focus to the panel's title, not to the page", async () => {
+  const { ctx, type, press, mounted } = await withPicked();
+  const doc = ctx.properties.ownerDocument;
+  type("x", "100");
+  for (const b of ["button[data-rows]", "button[data-arrange]"]) {
+    ctx.properties.querySelector<HTMLButtonElement>(b)!.focus();
+    press(b);
+    assert.equal(doc.activeElement === ctx.properties.querySelector("h2"), true, b);
+    type("x", "100");
+  }
+  mounted.unmount();
+});
+
+test("a phone's Properties sheet: Edit on the picked part's bar presses its toggle; both sheets stay open beside the bed while the page is on screen", async () => {
+  const { ctx, element, mounted } = await withPicked();
+  const doc = ctx.properties.ownerDocument;
+  const toggle = doc.body.appendChild(doc.createElement("button"));
+  toggle.id = "properties-toggle";
+  let presses = 0;
+  toggle.addEventListener("click", () => presses++);
+  element.querySelector<HTMLButtonElement>(".laser-flat-picked button")!.click();
+  assert.equal(presses, 1);
+  const stays = () => [ctx.browser.dataset.sheetStays, ctx.properties.dataset.sheetStays];
+  assert.deepEqual(stays(), ["true", "true"]);
+  mounted.sleep!();
+  assert.deepEqual(stays(), [undefined, undefined]);
+  mounted.wake!();
+  assert.deepEqual(stays(), ["true", "true"]);
+  mounted.unmount();
+  assert.deepEqual(stays(), [undefined, undefined]);
 });
 
 // Sketches seen from behind their plane (L1b4; export hunt 2026-11-12, SL #639 item 2): a sketch on a bottom, back or
@@ -923,7 +1204,7 @@ test("L1b3: a part picked on the bed is the one selection, so DesignLab has its 
   const { ctx, element, selection, fireOn, mounted } = await withPicked(undefined, undefined, undefined, undefined, shared); // clicks b
   assert.deepEqual(ids(selection.items), ["outline outline:b"]);
   assert.equal(element.querySelector<HTMLElement>(".laser-flat")!.dataset.picked, "b");
-  assert.equal(ctx.properties.querySelector("legend")!.textContent, "Sketch b");
+  assert.equal(ctx.properties.querySelector("h2")!.textContent, "Sketch b");
   fireOn(element.querySelector(".laser-flat svg")!, "keydown", { key: "Escape" });
   assert.deepEqual(selection.items, []);
   assert.equal(ctx.properties.querySelector<HTMLElement>(".laser-page-part")!.hidden, true);
@@ -933,19 +1214,19 @@ test("L1b3: a part picked on the bed is the one selection, so DesignLab has its 
 test("L1b3: a sketch picked elsewhere (as DesignLab picks it) is the part picked on the bed; a body is no part; the first part selected wins", async () => {
   const { ctx, element, selection, mounted } = mount(undefined, undefined, undefined, undefined, shared);
   await mounted.ready;
-  const legend = () => (ctx.properties.querySelector<HTMLElement>(".laser-page-part")!.hidden ? null : ctx.properties.querySelector("legend")!.textContent);
+  const title = () => (ctx.properties.querySelector<HTMLElement>(".laser-page-part")!.hidden ? null : ctx.properties.querySelector("h2")!.textContent);
   const onBed = () => element.querySelector<HTMLElement>(".laser-flat")!.dataset.picked;
   selection.set([outlineRef("b")]);
-  assert.equal(legend(), "Sketch b");
+  assert.equal(title(), "Sketch b");
   assert.equal(onBed(), "b");
   selection.set([{ kind: "body", id: "body:1" as never }]);
-  assert.equal(legend(), null);
+  assert.equal(title(), null);
   assert.equal(onBed(), undefined);
   // c is open (it can't be cut, so it is no part on the bed): the first selected part on the bed after it is picked.
   selection.set([{ kind: "body", id: "body:1" as never }, outlineRef("c"), outlineRef("a"), outlineRef("b")]);
-  assert.equal(legend(), "Sketch a");
+  assert.equal(title(), "Sketch a");
   selection.clear();
-  assert.equal(legend(), null);
+  assert.equal(title(), null);
   // Picking reads the selection only: nothing is stored in the project.
   assert.equal(ctx.project.workspaces.laser, undefined);
   mounted.unmount();
@@ -969,27 +1250,27 @@ test("L1b3: moving a part by its numbers picks it in the selection; one taken of
   assert.equal(ctx.properties.querySelector<HTMLElement>(".laser-page-part")!.hidden, true);
   assert.deepEqual(ids(selection.items), ["outline outline:a"]);
   tick("a", true);
-  assert.equal(ctx.properties.querySelector("legend")!.textContent, "Sketch a"); // back on the bed, picked as the selection says
+  assert.equal(ctx.properties.querySelector("h2")!.textContent, "Sketch a"); // back on the bed, picked as the selection says
   mounted.unmount();
 });
 
 test("L1b3: asleep, the page hears nothing of the selection; awake, it shows what was picked meanwhile; unmounted, it never listens again", async () => {
   const { ctx, selection, listeners, mounted } = await withPicked(undefined, undefined, undefined, undefined, shared); // b
-  const shown = ctx.properties.querySelector("legend")!;
-  const legend = () => shown.textContent;
+  const heading = ctx.properties.querySelector("h2")!;
+  const title = () => heading.textContent;
   mounted.sleep!();
   selection.set([outlineRef("a")]);
-  assert.equal(legend(), "Sketch b"); // not drawn while another workspace is on screen
+  assert.equal(title(), "Sketch b"); // not drawn while another workspace is on screen
   mounted.wake!();
   await new Promise((r) => setTimeout(r, 0)); // the fresh read of Design's shapes
-  assert.equal(legend(), "Sketch a");
+  assert.equal(title(), "Sketch a");
   selection.set([outlineRef("b")]);
-  assert.equal(legend(), "Sketch b");
+  assert.equal(title(), "Sketch b");
   assert.equal(listeners(), 1); // one listener, kept through sleep and wake, never a second
   mounted.unmount();
   assert.equal(listeners(), 0); // unmounted, it listens no more
   selection.set([outlineRef("a")]);
-  assert.equal(legend(), "Sketch b");
+  assert.equal(title(), "Sketch b");
 });
 
 test("L1b3: a part its owner gives no reference for is picked on the bed alone (the selection emptied); a pick elsewhere lets it go", async () => {

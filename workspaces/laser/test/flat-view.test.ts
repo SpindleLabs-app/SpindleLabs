@@ -97,17 +97,128 @@ test("hand-worked: the ruler marks every 50 mm at the fitted zoom, numbered belo
   assert.deepEqual([marks[10].getAttribute("x"), marks[10].getAttribute("y"), marks[10].getAttribute("text-anchor")], ["180.0", "517.0", "end"]);
 });
 
-test("a part too small on screen for its name goes without it; an empty bed says so in its middle", () => {
+test("a part too small on screen for its name has it above; an empty bed says so in its middle, and with nothing to cut has the way on", () => {
   const phone = setUp({ width: 375, height: 756 });
   phone.view.attach(phone.host);
   phone.view.show(SCENE, true);
-  near(phone.matrix()[0], 0.7675, "a phone's fitted scale"); // the part is 30.7 px wide: under the 57.6 its name needs
-  assert.deepEqual(phone.texts("laser-flat-part-name"), []);
+  near(phone.matrix()[0], 0.7675, "a phone's fitted scale"); // the part is 30.7 px wide: under the 62.4 its name needs
+  assert.deepEqual(phone.texts("laser-flat-part-name"), ["Sketch 1"]);
+  // The bed's lower-left corner is at (48, 535.5): the room, 92 to 672, has its middle at 382, and the bed is 307 px tall.
+  // The part's top is at 535.5 − 33 × 0.7675 = 510.17, its middle at 48 + 23 × 0.7675 = 65.65 across: the name's box, 14 px
+  // tall, ends 5 px above it, so its middle is at 498.17 and its baseline 4 px lower.
+  const name = phone.view.element.querySelector("text.laser-flat-part-name")!;
+  assert.deepEqual([name.getAttribute("x"), name.getAttribute("y"), name.getAttribute("class")], ["65.7", "502.2", "laser-flat-part-name laser-flat-part-name-by"]);
   assert.equal(phone.view.element.querySelectorAll("path.laser-flat-part").length, 1); // still drawn
-  phone.view.show({ bed: SCENE.bed, parts: [], note: ["Nothing to cut yet.", "Closed sketches from DesignLab appear here."] }, false);
-  assert.deepEqual(phone.texts("laser-flat-note"), ["Nothing to cut yet.", "Closed sketches from DesignLab appear here."]);
+  phone.view.show({ bed: SCENE.bed, parts: [], note: ["No parts on the bed", "Tick one in the parts list"] }, false);
+  assert.deepEqual(phone.texts("laser-flat-note"), ["No parts on the bed", "Tick one in the parts list"]);
   assert.equal(phone.view.element.querySelector("svg")!.getAttribute("aria-label"), "The laser bed from above, 400 × 400 mm, with no parts.");
   assert.equal(phone.view.element.dataset.parts, "0");
+});
+
+test("with nothing to cut, the words and their button lie on the middle of the bed; with something, they are away", () => {
+  let pressed = 0;
+  const { host, view, texts } = setUp(SIZE, SIZE.width, { onStart: () => pressed++ });
+  view.attach(host);
+  const start = view.element.querySelector<HTMLElement>(".laser-flat-start")!;
+  assert.equal(start.hidden, true);
+  view.show({ bed: SCENE.bed, parts: [], start: { title: "Nothing to cut yet", says: "Draw one", go: "Go" } }, true);
+  assert.equal(start.hidden, false);
+  assert.deepEqual([...start.children].map((c) => c.textContent), ["Nothing to cut yet", "Draw one", "Go"]);
+  assert.deepEqual(texts("laser-flat-note"), [], "said once");
+  // The bed's middle: 186 + 200 × 1.59 = 504 across, 672 − 200 × 1.59 = 354 down.
+  assert.deepEqual([start.style.left, start.style.top], ["504px", "354px"]);
+  start.querySelector("button")!.click();
+  assert.equal(pressed, 1);
+  view.show(SCENE, false);
+  assert.equal(start.hidden, true);
+});
+
+test("the picked part's bar has its name, its size and what is wrong with where it sits, and Edit; with no one to edit there is none", () => {
+  let edits = 0;
+  const { host, view } = setUp(SIZE, SIZE.width, { onEdit: () => edits++ });
+  view.attach(host);
+  const bar = view.element.querySelector<HTMLElement>(".laser-flat-picked")!;
+  view.show(SCENE, true);
+  assert.equal(bar.hidden, true);
+  view.show({ ...SCENE, picked: "s1" }, false);
+  assert.equal(bar.hidden, false);
+  assert.deepEqual([...bar.querySelectorAll("strong, span")].map((e) => e.textContent), ["Sketch 1", "40 × 30 mm"]);
+  assert.equal(bar.querySelector<HTMLElement>(".laser-flat-picked-warn")!.hidden, true);
+  assert.equal(bar.querySelector("button")!.getAttribute("aria-label"), "Edit Sketch 1");
+  bar.querySelector("button")!.click();
+  assert.equal(edits, 1);
+  view.show({ ...SCENE, parts: [{ ...RECT, warn: "off the bed: 5 mm past the right side" }], picked: "s1" }, false);
+  assert.equal(bar.querySelector<HTMLElement>(".laser-flat-picked-warn")!.hidden, false);
+  assert.equal(bar.querySelector(".laser-flat-picked-warn")!.textContent, "Off the bed: 5 mm past the right side");
+  const plain = setUp();
+  plain.view.attach(plain.host);
+  plain.view.show({ ...SCENE, picked: "s1" }, true);
+  assert.equal(plain.view.element.querySelector<HTMLElement>(".laser-flat-picked")!.hidden, true);
+});
+
+test("hand-worked: reveal lights the part up, and moves the view only when the part isn't wholly in sight or lies under a card", () => {
+  const { host, view, matrix, part } = setUp();
+  view.attach(host);
+  // 40 × 30 at (700, 3): at 1.59 px per mm its right end is at 186 + 740 × 1.59 = 1362.6, off the 980 px view.
+  const far = { ...RECT, id: "far", label: "Far", box: { minX: 700, minY: 3, maxX: 740, maxY: 33 } };
+  view.show({ ...SCENE, parts: [RECT, far] }, true);
+  const before = matrix();
+  view.reveal("s1");
+  assert.deepEqual(matrix(), before, "in sight already: the view stays");
+  assert.equal(part("s1").classList.contains("laser-flat-part-shown"), true);
+  view.reveal("far");
+  // The bed and the part together, 740 × 400 mm: 912 / 740 = 1.2324 px per mm (the height allows 1.59), from the left margin, 48.
+  near(matrix()[0], 912 / 740, "scale");
+  near(matrix()[1], 48, "the bed's left edge");
+  assert.equal(part("far").classList.contains("laser-flat-part-shown"), true);
+  view.reveal("gone"); // no such part: nothing
+  near(matrix()[0], 912 / 740, "scale kept");
+});
+
+test("a card that keeps its side of a wide view is cleared as if it were as tall as the view, so the bed never moves as it grows or shrinks", () => {
+  const window = new Window({ innerWidth: SIZE.width, innerHeight: SIZE.height });
+  const doc = window.document as unknown as Document;
+  const host = doc.body.appendChild(doc.createElement("div"));
+  const card = doc.createElement("aside");
+  const box = (bottom: number) => () => ({ left: 680, top: 0, right: 980, bottom, width: 300, height: bottom }) as DOMRect;
+  // A wide, short bed would go under the short card (that leaves it larger), and jump beside it as the card grew.
+  const scene: FlatScene = { bed: { width: 900, height: 100 }, parts: [] };
+  const left = (columns: boolean, bottom: number) => {
+    card.getBoundingClientRect = box(bottom);
+    const view = createFlatView(doc, { size: () => SIZE, cards: () => [card], ...(columns && { columns: () => [card] }) });
+    view.element.getBoundingClientRect = (() => ({ left: 0, top: 0, right: 980, bottom: 756, width: 980, height: 756 })) as () => DOMRect;
+    view.attach(host);
+    view.show(scene, true);
+    const { scale } = view.view();
+    view.detach();
+    return scale;
+  };
+  // Left of the card: 980 − 48 − (300 + 20) = 612 px for 900 mm, 0.68, whatever the card's height.
+  near(left(true, 200), 0.68, "short card");
+  near(left(true, 740), 0.68, "tall card");
+  near(left(false, 200), 912 / 900, "the same card, were it no column: the bed goes under it");
+});
+
+test("by a bed too narrow for its name and the key, the key goes on past the corner, or onto a line of its own above", () => {
+  const { host, view } = setUp();
+  view.attach(host);
+  const three = (["cut", "score", "engrave"] as const).map((op, i) => ({ ...RECT, id: `s${i}`, op }));
+  const spots = (bed: { width: number; height: number }, parts = three) => {
+    view.show({ bed, parts }, true);
+    const key = [...view.element.querySelectorAll("text.laser-flat-key")];
+    return { name: view.element.querySelector("text.laser-flat-bed-name")!, ends: key.map((t) => Number(t.getAttribute("x"))), y: key.map((t) => Number(t.getAttribute("y"))) };
+  };
+  // 100 × 400 mm at 1.59: 159 px wide, from 504 − 79.5 = 424.5. The name, 16 letters of 7.6 px, ends at 546.1; the key,
+  // 3 × 17 + (3 + 5 + 7) × 6.8 + 2 × 14 = 181 px, starts 14 px after it and ends at 741.1, past the corner (583.5).
+  const beside = spots({ width: 100, height: 400 });
+  near(beside.ends[0], 741.1, "the key's right end");
+  assert.deepEqual(beside.y, [28, 28, 28]);
+  // On a 375 px phone a 40 × 400 bed leaves no room beside the name: a line up, from the name's left.
+  const phone = setUp({ width: 375, height: 756 });
+  phone.view.attach(phone.host);
+  phone.view.show({ bed: { width: 160, height: 400 }, parts: three }, true);
+  const y = (cls: string) => Number(phone.view.element.querySelector(`text.${cls}`)!.getAttribute("y"));
+  assert.equal(y("laser-flat-key-cut"), y("laser-flat-bed-name") - 18);
 });
 
 test("the row of buttons is the flat view's own: Zoom out, Zoom in and Fit, with nothing that turns the view", () => {
@@ -236,10 +347,10 @@ test("the fitted bed keeps clear of the parts list lying over the view", () => {
   view.element.getBoundingClientRect = box(0, 44, 980, 800);
   view.attach(host);
   view.show(SCENE, true);
-  // view-box.test.ts's working: the bed starts right of the card, its left edge at 292, still 1.59 px per mm.
+  // view-box.test.ts's working: the bed starts right of the card, its left edge at 310, still 1.59 px per mm.
   const m = /^matrix\((\S+) 0 0 \S+ (\S+) \S+\)$/.exec(view.element.querySelector(".laser-flat-world")!.getAttribute("transform")!)!;
   near(Number(m[1]), 1.59, "scale");
-  near(Number(m[2]), 292, "left edge");
+  near(Number(m[2]), 310, "left edge");
 });
 
 // Found by the review of L1a2 (each failed before its fix).
@@ -527,13 +638,13 @@ test("hand-worked: each layer drawn in its own look, and a key above the bed's t
   assert.equal(part("s2").querySelector("title")!.textContent, "Sketch 2, engrave, 10 × 10 mm");
   // The key, worked by hand: fitted at 1.59 px per mm with the origin at (186, 672), the bed's top-right corner is at
   // (186 + 400 × 1.59, 672 − 400 × 1.59) = (822, 36); the key's line is 8 px above it, y = 28. Right to left: "Cut" ends
-  // at x = 822, its swatch (10 px) 4 px before the words, which are 3 × 6.2 = 18.6 px wide: x = 822 − 18.6 − 4 − 10 =
-  // 789.4. Then 12 px of space: "Engrave" ends at 777.4, its swatch at 777.4 − 7 × 6.2 − 4 − 10 = 720. No Score: none on the bed.
+  // at x = 822, its swatch (10 px) 7 px before the words, which are 3 × 6.8 = 20.4 px wide: x = 822 − 20.4 − 7 − 10 =
+  // 784.6. Then 14 px of space: "Engrave" ends at 770.6, its swatch at 770.6 − 7 × 6.8 − 7 − 10 = 706. No Score: none on the bed.
   const key = [...view.element.querySelectorAll("text.laser-flat-key")].map((t) => [t.textContent, t.getAttribute("x"), t.getAttribute("y"), t.getAttribute("text-anchor")]);
-  assert.deepEqual(key, [["Cut", "822.0", "28.0", "end"], ["Engrave", "777.4", "28.0", "end"]]);
+  assert.deepEqual(key, [["Cut", "822.0", "28.0", "end"], ["Engrave", "770.6", "28.0", "end"]]);
   const swatches = [...view.element.querySelectorAll("rect.laser-flat-swatch")].map((r) => [r.getAttribute("class"), r.getAttribute("x"), r.getAttribute("y")]);
   // Each swatch sits on the words' line: its top 9 px above it (10 px tall, 1 px below the line).
-  assert.deepEqual(swatches, [["laser-flat-swatch laser-flat-part-cut", "789.4", "19.0"], ["laser-flat-swatch laser-flat-part-engrave", "720.0", "19.0"]]);
+  assert.deepEqual(swatches, [["laser-flat-swatch laser-flat-part-cut", "784.6", "19.0"], ["laser-flat-swatch laser-flat-part-engrave", "706.0", "19.0"]]);
   // No parts, no key.
   view.show({ ...SCENE, parts: [] }, false);
   assert.equal(view.element.querySelectorAll(".laser-flat-key, .laser-flat-swatch").length, 0);

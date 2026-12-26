@@ -26,12 +26,17 @@
 // row of buttons gains Turn. The view only reports these (`onPick`,
 // `onMove`, `onTurn`): the page keeps the places and draws the scene again.
 //
+// Two things lie over the drawing, plain HTML so they read and press as the
+// rest of the app does: on a bed with nothing to cut, the words that say so
+// with the way on (`FlatScene.start`); on a phone, a small bar naming the
+// part picked with Edit (`onEdit`), as its numbers are in a sheet that is shut.
+//
 // Styles: src/styles/laser-flat.css.
 
 import { OP_LOOK, OPS, type LaserOp } from "./ops.ts";
-import { mmWords, type Bed, type OutlineBox } from "./sheet.ts";
+import { listMm, mmWords, type Bed, type OutlineBox } from "./sheet.ts";
 import { snapMm } from "./place.ts";
-import { fitView, marginsClearOf, marginsFor, marksBetween, markStep, nameFits, panBy, toBed, toScreen, wheelZoom, wordsWidth, ZOOM_STEP, zoomAt, type Card, type ScreenPoint, type Size, type View } from "./view-box.ts";
+import { boxesMeet, fitBox, fitView, marginsClearOf, marginsFor, marksBetween, markStep, nameFits, NAME_HEIGHT, nameSpot, panBy, PHONE_WIDTH, toBed, toScreen, wheelZoom, wordsWidth, ZOOM_STEP, zoomAt, type Card, type ScreenPoint, type Size, type View } from "./view-box.ts";
 
 /** A part as the view draws it: its path data in bed mm with y flipped (as the SVG file's), and its box on the bed (y up). */
 export interface FlatPart {
@@ -45,11 +50,12 @@ export interface FlatPart {
   warn?: string;
 }
 
-/** What the view shows: the bed, the parts on it, and words for the middle of an empty bed (one line each). */
+/** What the view shows: the bed, the parts on it, and words for the middle of an empty bed (one line each; `start`, when there is nothing to cut at all: what is missing, what to do, and the button that goes there). */
 export interface FlatScene {
   bed: Bed;
   parts: readonly FlatPart[];
   note?: readonly string[];
+  start?: { title: string; says: string; go: string };
   /** The part picked, by id (the page keeps it). */
   picked?: string | null;
 }
@@ -65,6 +71,8 @@ export interface FlatView {
   show(scene: FlatScene, frame: boolean): void;
   /** Fits the whole bed in the view. */
   fit(): void;
+  /** Lights part `id` up for a moment, moving the view first when it isn't wholly in sight (past the edge, or under a card). */
+  reveal(id: string): void;
   /** The camera now (tests, the browser check). */
   view(): View;
 }
@@ -101,6 +109,12 @@ export interface FlatViewOptions {
   size?: () => Size;
   /** The app's cards that may lie over the view (the parts list): the fitted bed keeps clear of them. */
   cards?: () => readonly Element[];
+  /**
+   * Those of the cards that keep their side of a wide view to themselves however tall they are now: the panel on the
+   * right, which grows and shrinks as parts are picked. The bed never goes under a short one, or a wide bed would jump
+   * under the pointer that picked a part.
+   */
+  columns?: () => readonly Element[];
   /** A part was picked (clicked, tapped, Enter on it), or let go (`null`: the bare bed, Escape). */
   onPick?: (id: string | null) => void;
   /** The person moved part `id` by (dx, dy) mm on the bed (y up): a drag let go, or an arrow key (`key`: one of a run of presses). Left out, parts can't be dragged. */
@@ -109,10 +123,20 @@ export interface FlatViewOptions {
   onTurn?: (id: string, degrees: number) => void;
   /** The person asked for part `id` mirrored left to right (L1b4). Left out, there is no Flip button. */
   onFlip?: (id: string) => void;
+  /** The person asked for the picked part's numbers, on a phone (they are in a sheet). Left out, there is no bar naming the part. */
+  onEdit?: () => void;
+  /** The button on a bed with nothing to cut was pressed (`FlatScene.start`). */
+  onStart?: () => void;
 }
 
 /** The side of a layer's swatch in the key, px. */
 const KEY_SWATCH = 10;
+/** The room between two layers in the key, and between it and the bed's name, px. */
+const KEY_GAP = 14;
+/** How wide a layer's swatch and name are in the key, px. */
+const keyWidth = (op: LaserOp) => KEY_SWATCH + 7 + wordsWidth(OP_LOOK[op].name);
+/** About how wide a letter of the bed's name is, px: it is bold. */
+const BOLD_LETTER = 7.6;
 
 /** Makes the view. */
 export function createFlatView(doc: Document, options: FlatViewOptions = {}): FlatView {
@@ -186,7 +210,31 @@ export function createFlatView(doc: Document, options: FlatViewOptions = {}): Fl
     });
     turnGroup.append(b);
   }
-  element.append(bar);
+  // The part picked, on a phone: its name, its size, what is wrong with where it sits, and Edit.
+  const card = doc.createElement("div");
+  card.className = "laser-flat-picked";
+  card.setAttribute("role", "group");
+  card.hidden = true;
+  const cardText = card.appendChild(doc.createElement("div"));
+  const cardWords = cardText.appendChild(doc.createElement("p"));
+  const cardName = cardWords.appendChild(doc.createElement("strong"));
+  const cardSize = cardWords.appendChild(doc.createElement("span"));
+  const cardWarn = cardText.appendChild(doc.createElement("p"));
+  cardWarn.className = "laser-flat-picked-warn";
+  const edit = card.appendChild(doc.createElement("button"));
+  edit.type = "button";
+  edit.textContent = "Edit";
+  edit.addEventListener("click", () => options.onEdit?.());
+  // Nothing to cut yet: what is missing, what to do, and the button that goes there.
+  const start = doc.createElement("div");
+  start.className = "laser-flat-start";
+  start.hidden = true;
+  const startTitle = start.appendChild(doc.createElement("strong"));
+  const startSays = start.appendChild(doc.createElement("p"));
+  const startGo = start.appendChild(doc.createElement("button"));
+  startGo.type = "button";
+  startGo.addEventListener("click", () => options.onStart?.());
+  element.append(start, card, bar);
 
   let scene: FlatScene = { bed: { width: 1, height: 1 }, parts: [] };
   /** The page has said what the bed is. Until then nothing is drawn: the view never shows a bed of its own making. */
@@ -247,16 +295,22 @@ export function createFlatView(doc: Document, options: FlatViewOptions = {}): Fl
     const left = Math.max(30, origin.x - 6);
     for (const x of xs) out.push(text("laser-flat-mark", mmWords(x), { x: toScreen(view, size, x, 0).x, y: below }, "middle"));
     for (const y of ys) if (y !== 0) out.push(text("laser-flat-mark", mmWords(y), { x: left, y: toScreen(view, size, 0, y).y + 4 }, "end"));
-    out.push(text("laser-flat-bed-name", `Bed ${mmWords(bed.width)} × ${mmWords(bed.height)} mm`, { x: Math.max(8, corner.x), y: Math.max(16, corner.y - 8) }));
-    // The key to the layers on the bed (L1c), above the bed's top-right corner, right to left: only the layers in use.
+    const bedName = `Bed ${mmWords(bed.width)} × ${mmWords(bed.height)} mm`;
+    const named = { x: Math.max(8, corner.x), y: Math.max(16, corner.y - 8) };
+    out.push(text("laser-flat-bed-name", bedName, named));
+    // The key to the layers on the bed (L1c), above the bed's top-right corner, right to left: only the layers in use. By a
+    // bed too narrow for the name and the key side by side it goes on past the corner, or up onto a line of its own.
     const inUse = OPS.filter((op) => scene.parts.some((p) => (p.op ?? "cut") === op));
     if (inUse.length > 0) {
-      const topRight = toScreen(view, size, bed.width, bed.height);
-      let x = Math.min(size.width - 8, topRight.x);
-      const y = Math.max(16, corner.y - 8);
+      const wide = inUse.reduce((w, op) => w + keyWidth(op), 0) + KEY_GAP * (inUse.length - 1);
+      const after = named.x + bedName.length * BOLD_LETTER + KEY_GAP + wide; // the least right end that leaves the name clear
+      const beside = Math.min(size.width - 8, Math.max(after, toScreen(view, size, bed.width, bed.height).x));
+      const fits = beside >= after;
+      let x = fits ? beside : Math.min(size.width - 8, named.x + wide);
+      const y = fits ? named.y : named.y - 18;
       for (const op of [...inUse].reverse()) {
         const name = text(`laser-flat-key laser-flat-key-${op}`, OP_LOOK[op].name, { x, y }, "end");
-        x -= wordsWidth(OP_LOOK[op].name) + 4 + KEY_SWATCH;
+        x -= keyWidth(op);
         const swatch = doc.createElementNS(SVG, "rect");
         swatch.setAttribute("class", `laser-flat-swatch laser-flat-part-${op}`);
         swatch.setAttribute("x", x.toFixed(1));
@@ -264,22 +318,44 @@ export function createFlatView(doc: Document, options: FlatViewOptions = {}): Fl
         swatch.setAttribute("width", String(KEY_SWATCH));
         swatch.setAttribute("height", String(KEY_SWATCH));
         out.push(swatch, name);
-        x -= 12;
+        x -= KEY_GAP;
       }
     }
-    for (const p of scene.parts) {
-      const w = (p.box.maxX - p.box.minX) * s;
-      const h = (p.box.maxY - p.box.minY) * s;
-      if (!nameFits(p.label, w, h)) continue; // too small to carry its name at this zoom: the list names it, and its tooltip
+    // Each part's name: inside it, or by it when it is too small for that (nameSpot), the picked part's first. A part with
+    // no clear place by it goes unnamed here: the parts list names it, and its tooltip.
+    const onScreen = scene.parts.map((p): Card => {
       const [gx, gy] = press?.moved && press.drags && press.part === p.id ? press.by : [0, 0]; // a part being dragged takes its name along
-      const mid = toScreen(view, size, (p.box.minX + p.box.maxX) / 2 + gx, (p.box.minY + p.box.maxY) / 2 + gy);
-      if (mid.x + w / 2 < 0 || mid.x - w / 2 > size.width || mid.y + h / 2 < 0 || mid.y - h / 2 > size.height) continue; // out of sight
-      out.push(text("laser-flat-part-name", p.label, { x: mid.x, y: mid.y + 4 }, "middle"));
+      const [a, b] = [toScreen(view, size, p.box.minX + gx, p.box.maxY + gy), toScreen(view, size, p.box.maxX + gx, p.box.minY + gy)];
+      return { left: a.x, top: a.y, right: b.x, bottom: b.y };
+    });
+    const inSight = scene.parts.map((_, i) => i).filter((i) => boxesMeet(onScreen[i], { left: 0, top: 0, right: size.width, bottom: size.height }));
+    const inside = inSight.filter((i) => nameFits(scene.parts[i].label, onScreen[i].right - onScreen[i].left, onScreen[i].bottom - onScreen[i].top));
+    const written: Card[] = [];
+    for (const i of inside) {
+      const [box, label] = [onScreen[i], scene.parts[i].label];
+      const mid = { x: (box.left + box.right) / 2, y: (box.top + box.bottom) / 2 };
+      const half = wordsWidth(label) / 2;
+      written.push({ left: mid.x - half, right: mid.x + half, top: mid.y - NAME_HEIGHT / 2, bottom: mid.y + NAME_HEIGHT / 2 });
+      out.push(text("laser-flat-part-name", label, { x: mid.x, y: mid.y + 4 }, "middle"));
+    }
+    const small = inSight.filter((i) => !inside.includes(i));
+    const first = small.filter((i) => scene.parts[i].id === scene.picked);
+    for (const i of [...first, ...small.filter((i) => !first.includes(i))]) {
+      const others = inSight.filter((j) => j !== i).map((j) => onScreen[j]);
+      const spot = nameSpot(scene.parts[i].label, onScreen[i], size, others, written, first.includes(i));
+      if (!spot) continue;
+      written.push(spot);
+      out.push(text("laser-flat-part-name laser-flat-part-name-by", scene.parts[i].label, { x: (spot.left + spot.right) / 2, y: (spot.top + spot.bottom) / 2 + 4 }, "middle"));
     }
     (scene.note ?? []).forEach((line, i, all) => {
       const mid = toScreen(view, size, bed.width / 2, bed.height / 2);
-      out.push(text("laser-flat-note", line, { x: mid.x, y: mid.y + (i - (all.length - 1) / 2) * 18 + 4 }, "middle"));
+      out.push(text("laser-flat-note", line, { x: mid.x, y: mid.y + (i - (all.length - 1) / 2) * 20 + 4 }, "middle"));
     });
+    if (scene.start) {
+      const mid = toScreen(view, size, bed.width / 2, bed.height / 2);
+      start.style.left = `${mid.x.toFixed(1)}px`;
+      start.style.top = `${mid.y.toFixed(1)}px`;
+    }
     marks.replaceChildren(...out);
   };
 
@@ -317,21 +393,59 @@ export function createFlatView(doc: Document, options: FlatViewOptions = {}): Fl
     if (picked) element.dataset.picked = picked.id;
     else delete element.dataset.picked;
     turnGroup.hidden = !picked || (!options.onTurn && !options.onFlip);
+    card.hidden = !picked || !options.onEdit;
+    if (picked) {
+      cardName.textContent = picked.label;
+      cardSize.textContent = `${listMm(picked.box.maxX - picked.box.minX)} × ${listMm(picked.box.maxY - picked.box.minY)} mm`;
+      cardWarn.textContent = picked.warn ? `${picked.warn[0].toUpperCase()}${picked.warn.slice(1)}` : "";
+      cardWarn.hidden = !picked.warn;
+      card.setAttribute("aria-label", `${picked.label}, picked`);
+      edit.setAttribute("aria-label", `Edit ${picked.label}`);
+    }
+    start.hidden = !scene.start;
+    if (scene.start) {
+      startTitle.textContent = scene.start.title;
+      startSays.textContent = scene.start.says;
+      startGo.textContent = scene.start.go;
+    }
   };
 
-  /** The cards' boxes in the view's own px. */
-  const cardBoxes = (): Card[] => {
+  /** The cards' boxes in the view's own px: the app's, and the phone's bar naming the part picked. */
+  const cardBoxes = (size: Size): Card[] => {
     const own = element.getBoundingClientRect();
-    return (options.cards?.() ?? []).map((c) => {
+    const wide = windowSize(size).width > PHONE_WIDTH;
+    const columns = wide ? (options.columns?.() ?? []) : [];
+    return [...(options.cards?.() ?? []), card].map((c) => {
       const r = c.getBoundingClientRect();
-      return { left: r.left - own.left, top: r.top - own.top, right: r.right - own.left, bottom: r.bottom - own.top };
+      const box = { left: r.left - own.left, top: r.top - own.top, right: r.right - own.left, bottom: r.bottom - own.top };
+      return r.width > 0 && r.height > 0 && columns.includes(c) ? { ...box, top: 0, bottom: size.height } : box;
     });
   };
+  const roomNow = (size: Size) => marginsClearOf(scene.bed, size, marginsFor(windowSize(size)), cardBoxes(size));
   const fit = () => {
     const size = measure();
-    view = fitView(scene.bed, size, marginsClearOf(scene.bed, size, marginsFor(windowSize(size)), cardBoxes()));
+    view = fitView(scene.bed, size, roomNow(size));
     fitted = true;
     draw();
+  };
+  const reveal = (id: string) => {
+    const part = scene.parts.find((p) => p.id === id);
+    if (!part || !shown) return;
+    const size = measure();
+    const [a, b] = [toScreen(view, size, part.box.minX, part.box.maxY), toScreen(view, size, part.box.maxX, part.box.minY)];
+    const at: Card = { left: a.x, top: a.y, right: b.x, bottom: b.y };
+    const whole = at.left >= 0 && at.top >= 0 && at.right <= size.width && at.bottom <= size.height;
+    if (!whole || cardBoxes(size).some((c) => boxesMeet(at, c))) {
+      // The bed and the part together, so where the part lies on (or off) the bed is seen too.
+      const { bed } = scene;
+      view = fitBox({ minX: Math.min(0, part.box.minX), minY: Math.min(0, part.box.minY), maxX: Math.max(bed.width, part.box.maxX), maxY: Math.max(bed.height, part.box.maxY) }, size, roomNow(size));
+      fitted = false;
+      draw();
+    }
+    const path = partPath(id);
+    path?.classList.remove("laser-flat-part-shown");
+    void path?.getBoundingClientRect(); // so the light starts again when it is asked for twice
+    path?.classList.add("laser-flat-part-shown");
   };
   /** A move the person made: the view stays where they put it. A move that moved nothing (the wheel turned sideways, a slide at its limit) is none. */
   const move = (next: View) => {
@@ -516,6 +630,7 @@ export function createFlatView(doc: Document, options: FlatViewOptions = {}): Fl
       draw();
     },
     fit,
+    reveal,
     view: () => ({ ...view }),
   };
 }
