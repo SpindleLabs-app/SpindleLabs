@@ -11,6 +11,13 @@ import { DESIGN_CHANGED_WORDS } from "../src/print-panel.ts";
 import { cardOf } from "./card.ts";
 
 const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
+/** Waits for something to come true, however loaded the machine is; 5 s at most. */
+async function until(is: () => boolean, what: string) {
+  for (let ms = 0; !is(); ms += 5) {
+    assert.ok(ms < 5000, `never came: ${what}`);
+    await wait(5);
+  }
+}
 
 /** A binary STL of one triangle reaching z = `top`. */
 function triangle(top: number): Uint8Array {
@@ -82,7 +89,7 @@ test("opened while an OK is still being checked: the plate says it waits, and a 
   await wait(20);
   assert.deepEqual(t.sliced, [], "nothing is sliced while the step is out");
   land(30);
-  await wait(30);
+  await until(() => t.card().state !== "working" && t.sliced.length >= 2, "the slice of the design with the step");
   // By hand: 30 mm / 0.2 mm = 150 layers; the design before the step gave 100.
   // (This engine's file holds no G-code, so the preview asks for the plain slice too.)
   assert.deepEqual(t.sliced, [150, 150]);
