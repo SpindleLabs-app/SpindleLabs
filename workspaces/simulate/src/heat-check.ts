@@ -51,6 +51,8 @@
 import type { HeatTest, HeatTestResult, TemperatureUnit } from "@fission/core";
 import { temperatureSign } from "@fission/core";
 import { changeOf } from "./temperatures.ts";
+import { foldFor } from "./fold.ts";
+import { choiceName } from "./pro.ts";
 import { figure } from "./run.ts";
 import { meshChange, meshPercentWords, SETTLED, settles, shownWords, type MeshShown, type Settles } from "./mesh-check.ts";
 import { FILM_CELLS, filmLayerOf, temperatureWords, wattWords, type FilmLayer } from "./heat-results.ts";
@@ -189,6 +191,42 @@ export function heatVerdictWords(c: HeatCheck): string {
   return `Not settled: ${list} changed by more than ${figure(SETTLED * 100)}% from Normal to Fine${c.strayOk ? "" : `, and ${stray}`}.`;
 }
 
+/** "a", "a and b", "a, b and c". */
+const listOf = (xs: readonly string[]) => (xs.length < 2 ? xs.join("") : `${xs.slice(0, -1).join(", ")} and ${xs[xs.length - 1]}`);
+
+/**
+ * The answer in one plain sentence, said first: how sure the temperatures and the heat moved are, each that didn't settle
+ * with both its numbers. True whichever mesh the run was on. A finer check that still goes past the temperatures set is
+ * never plainly "Sure", however little it does.
+ */
+export function heatPlainWords(c: HeatCheck, unit: TemperatureUnit = "C"): string {
+  const past = (goes: string) => `${goes} ${figure(changeOf(c.fine.outside, unit))} ${temperatureSign(unit)} past the temperatures you set, which the real part can't do`;
+  const goes = c.normal.outside > 0 ? "still goes" : "goes";
+  const changes: string[] = [];
+  const temperature = (name: string, s: Settles, n: number, f: number) => {
+    if (s === "settled") return;
+    const [was, now] = [temperatureWords(n, unit), temperatureWords(f, unit)];
+    changes.push(was === now ? `${name} by ${figure(changeOf(Math.abs(f - n), unit))} ${temperatureSign(unit)}` : `${name} from ${was} to ${now}`);
+  };
+  temperature("the hottest", c.hottest, c.normal.hottest, c.fine.hottest);
+  temperature("the coldest", c.coldest, c.normal.coldest, c.fine.coldest);
+  if (c.moved !== "settled") changes.push(`the heat moved from ${wattWords(c.normal.moved)} to ${wattWords(c.fine.moved)}`);
+  if (changes.length > 0) return `Less sure: a finer check changes ${listOf(changes)}${c.fine.outside > 0 ? `, and ${past(goes)}` : ""}.`;
+  if (!c.strayOk) return `Less sure: a finer check ${past(goes)}.`;
+  const same = `a finer check gives about the same temperatures${c.movedJudged ? " and heat moved" : ""}`;
+  if (c.fine.outside > 0) return `Fairly sure: ${same}, but it ${past(goes)}.`;
+  return `Sure: ${same}${c.normal.outside > 0 ? ", and stays within the temperatures you set" : ""}.`;
+}
+
+/** What to make of numbers that didn't settle, never folded away; and which run is shown when it is Fine's. */
+export function heatSeenWords(c: HeatCheck, shown: MeshShown = "run"): string[] {
+  const out: string[] = [];
+  if (c.moved !== "settled" && c.film) out.push(`Don't trust the heat moved through ${groupName("cooled", c.film.group)}'s faces on either mesh. Fine's number is the nearer of the two, and may still be well off.`);
+  else if (c.hottest !== "settled" || c.coldest !== "settled" || c.moved !== "settled") out.push("Fine's numbers are the nearer of the two, and may still be off.");
+  if (shown === "fine") out.push(shownWords(shown));
+  return out;
+}
+
 const runWords = (name: string, r: HeatCheckRun) => `${name}: ${r.points.toLocaleString("en")} points about ${figure(r.size)} mm apart.`;
 
 /** One temperature's line: both numbers and how far it moved. */
@@ -267,7 +305,7 @@ export interface HeatCheckUi {
 }
 
 /** The words beside Check the mesh before a heat check. */
-export const HEAT_CHECK_ABOUT = "Runs this set-up on the Normal and Fine meshes and says whether the hottest, the coldest and the heat moved settled. Fine has about eight times the points, so this takes a while.";
+export const HEAT_CHECK_ABOUT = "Runs the test on two meshes, Normal and Fine (bigger and smaller pieces), and says how sure you can be of the hottest, the coldest and the heat moved. Fine has about eight times the points, so this takes a while.";
 
 /** The Check the mesh section under a heat result (the stress check's look: styles/testlab-meshcheck.css). */
 export function heatCheckSection(doc: Document, ui: HeatCheckUi): HTMLElement {
@@ -291,13 +329,19 @@ export function heatCheckSection(doc: Document, ui: HeatCheckUi): HTMLElement {
     const mark = o.verdict === "settled" ? "settled" : "climbs";
     box.dataset.settles = mark;
     const head = el("p", "testlab-meshcheck-verdict");
-    head.append(el("strong", undefined, heatVerdictWords(o)));
+    const shown = ui.fine?.shown ?? "run";
+    const plain = heatPlainWords(o, ui.temperature);
+    head.append(el("strong", undefined, plain));
     head.dataset.settles = mark;
+    head.dataset.sure = plain.startsWith("Sure") ? "yes" : "less";
+    const seen = heatSeenWords(o, shown);
+    const more = foldFor(doc, o, "Details", "testlab-meshcheck-details");
     const list = el("ul", "testlab-meshcheck-lines");
-    for (const line of heatCheckLines(o, ui.fine?.shown ?? "run", ui.temperature)) list.append(el("li", undefined, line));
-    box.append(head, list);
+    for (const line of heatCheckLines(o, shown, ui.temperature)) if (!seen.includes(line)) list.append(el("li", undefined, line));
+    more.append(el("p", "testlab-meshcheck-moved", heatVerdictWords(o)), list);
+    box.append(head, ...seen.map((w) => el("p", "testlab-meshcheck-why", w)), more);
   }
-  const go = el("button", undefined, o !== null && !("refused" in o) ? "Check again" : "Check the mesh");
+  const go = el("button", undefined, choiceName(o !== null && !("refused" in o) ? "Check again" : "Check the mesh", true));
   go.type = "button";
   go.dataset.testlab = "check-mesh";
   go.disabled = ui.busy || ui.stale;

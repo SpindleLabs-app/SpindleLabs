@@ -310,7 +310,9 @@ test("Run: the kernel's heat test on the lent body, the card by hand, the view c
   const limit = c.q(".testlab-heat-card .testlab-heat-limit")!;
   assert.equal(limit.getAttribute("role"), "alert");
   assert.equal(limit.getAttribute("data-past"), "softens");
-  assert.equal(limit.textContent, "Hot for PLA: the hottest place, 80 °C, is past 57 °C, where PLA starts to soften and lose strength. The test treats the part as solid at any temperature, so a real part may sag or bend out of shape where it is this hot.");
+  assert.equal(limit.querySelector("strong")!.textContent, "Too hot for PLA.");
+  assert.equal(limit.querySelector(":scope > p")!.textContent, "80 °C at the hottest spot; PLA starts to soften and lose strength at 57 °C, so a real part may sag or bend out of shape there.");
+  assert.equal(limit.querySelector<HTMLDetailsElement>("details.fold")!.open, false, "only the reason is folded");
   const lines = [...c.ctx.properties.querySelectorAll(".testlab-heat-card dt")].map((d, i) => `${d.textContent}: ${c.ctx.properties.querySelectorAll(".testlab-heat-card dd")[i].textContent}`);
   // The stand-in answer: the hold supplies 1 W, all of it carried away by the still air.
   assert.deepEqual(lines, [
@@ -614,7 +616,8 @@ test("Check the mesh (H4k): after a Normal Run only Fine is solved, the verdict 
   assert.equal(c.kernel.tests.length, 2);
   assert.equal(c.kernel.tests[1].test.size, 1.44); // Fine on the tetrahedron, as H4f's Mesh test works by hand
   assert.equal(c.kernel.tests[1].body, 71);
-  assert.equal(c.q(".testlab-meshcheck-verdict")!.textContent, "Not settled: the heat moved changed by more than 5% from Normal to Fine.");
+  assert.equal(c.q(".testlab-meshcheck-verdict")!.textContent, "Less sure: a finer check changes the heat moved from 1 W to 1.2 W.");
+  assert.equal(c.q(".testlab-meshcheck-details .testlab-meshcheck-moved")!.textContent, "Not settled: the heat moved changed by more than 5% from Normal to Fine.");
   const lines = [...c.ctx.properties.querySelectorAll(".testlab-meshcheck-lines li")].map((l) => l.textContent);
   assert.equal(lines[2], "Coldest: 20 °C on Normal, 23 °C on Fine (3 °C, 5% of the 60 °C span): settled.");
   assert.match(lines[3]!, /^Heat moved: 1 W on Normal, 1\.2 W on Fine \(20%\): rose, not settled\./);
@@ -649,7 +652,8 @@ test("Show Fine's result (H4l): the check's Fine run in the Run's place, its car
   // 3/63 = 4.76% of it, within 5%; the coldest moved 3 K, 4.76% too: settled; the hold's watts the same (1 W).
   c.kernel.answer = (t) => (t.size !== undefined ? standInHeat(t, { coldest: 17, temperature: [80, 50, 17], outside: 3 }) : standInHeat(t));
   await c.click("[data-testlab=check-mesh]");
-  assert.equal(c.q(".testlab-meshcheck-verdict")!.textContent, "Settled: the hottest, the coldest and the heat moved each changed by 5% or less from Normal to Fine.");
+  assert.equal(c.q(".testlab-meshcheck-verdict")!.textContent, "Fairly sure: a finer check gives about the same temperatures and heat moved, but it goes 3 °C past the temperatures you set, which the real part can't do.");
+  assert.equal(c.q(".testlab-meshcheck-details .testlab-meshcheck-moved")!.textContent, "Settled: the hottest, the coldest and the heat moved each changed by 5% or less from Normal to Fine.");
   const lines = () => [...c.ctx.properties.querySelectorAll(".testlab-meshcheck-lines li")].map((l) => l.textContent);
   assert.equal(
     lines().at(-2),
@@ -668,7 +672,7 @@ test("Show Fine's result (H4l): the check's Fine run in the Run's place, its car
   const dd = [...c.ctx.properties.querySelectorAll(".testlab-heat-card dt")].map((d, i) => `${d.textContent}: ${c.ctx.properties.querySelectorAll(".testlab-heat-card dd")[i].textContent}`);
   assert.equal(dd.at(-1), "Mesh: Fine, from Check the mesh (not the run you made)");
   assert.match(c.q(".testlab-results-how")!.textContent!, /A fine mesh of 1 tetrahedra/);
-  assert.equal(lines().at(-1), "The result above is Fine's run from this check, not the run you made: Back to your run shows yours again.");
+  assert.equal([...c.ctx.properties.querySelectorAll(".testlab-meshcheck > .testlab-meshcheck-why")].at(-1)!.textContent, "The result above is Fine's run from this check, not the run you made: Back to your run shows yours again.");
   assert.equal(c.q("[data-testlab=show-fine]")!.textContent, "Back to your run");
   assert.ok(c.shown.length > shownMeshes, "the view shows Fine's mesh");
   // Its test file: Fine's test as sent (size 1.44) and the study in the file's project on Fine, so the re-run's study
@@ -843,7 +847,7 @@ test("°F (H5c2): typed and shown in °F, kept and sent in °C; every word on th
   // The stand-in's 80 °C hottest is 144 + 32 = 176 °F; its 20 °C coldest 68 °F; PLA softens at 57 °C, 102.6 + 32 = 134.6 °F.
   assert.equal(c.q(".testlab-heat-extreme[data-which=hottest] .testlab-heat-extreme-value")!.textContent, "176 °F");
   assert.equal(c.q(".testlab-heat-extreme[data-which=coldest] .testlab-heat-extreme-value")!.textContent, "68 °F");
-  assert.match(c.q(".testlab-heat-card .testlab-heat-limit")!.textContent!, /^Hot for PLA: the hottest place, 176 °F, is past 134\.6 °F, where PLA starts to soften/);
+  assert.match(c.q(".testlab-heat-card .testlab-heat-limit")!.textContent!, /^Too hot for PLA\.176 °F at the hottest spot; PLA starts to soften and lose strength at 134\.6 °F/);
   const card = [...c.ctx.properties.querySelectorAll(".testlab-heat-card dd")].map((d) => d.textContent);
   assert.ok(card.includes("Held at 212 °F on 1 face: puts 1 W in"), card.join(" | "));
   assert.ok(card.includes("Still air at 68 °F (5 W/(m²·K)) on 1 face: takes 1 W away"), card.join(" | "));
