@@ -143,7 +143,7 @@ try {
       }
       assert.equal((await page.textContent("#assistant-toggle")).trim(), "Assistant", "said by name, with nothing after it while it is off");
       assert.equal(await page.textContent("#ai-status"), "");
-      assert.equal(await page.getAttribute("#save", "title"), "Save the whole project as a .spindle file");
+      assert.equal(await page.getAttribute("#save", "title"), "Save the whole project as a .spindle file (Ctrl+S)");
       // Again in DejaVu Sans, the wide font CI's Linux uses for system-ui.
       await page.addStyleTag({ content: "html, body { font-family: 'DejaVu Sans' !important; }" });
       assert.equal((await rect(page, "#topbar")).height, 44, "one row in DejaVu Sans");

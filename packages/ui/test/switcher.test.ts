@@ -85,7 +85,7 @@ test("choosing an item calls choose with its id and closes the menu; marking ren
   mark("image");
   assert.equal(mark.menu.button.textContent, "Image ▾");
   assert.equal(mark.menu.button.dataset.active, "image");
-  assert.match(mark.menu.button.title, /^The workspace on screen, Image: /);
+  assert.equal(mark.menu.button.title, "Go to another workspace", "what it does; which one is on screen is its label");
   assert.equal(mark.menu.menu.getAttribute("aria-label"), "Image");
   mark.menu.button.click();
   assert.deepEqual(items().filter((b) => b.getAttribute("aria-current") === "true").map((b) => b.dataset.workspace), ["image"]);

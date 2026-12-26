@@ -1155,6 +1155,7 @@ const OPEN_TITLE = `Open ${FILE_FORMATS.filter((f) => listedImporter(f.format)).
 // Save the shell's. Save also stays one click, as the icon beside it.
 /** A shell key as the user reads it here (Ctrl+S, or ⌘S on a Mac), for the File menu. */
 const fileKey = (keys: string) => chordLabel(parseChord(keys), /Mac|iPhone|iPad/.test(navigator.platform));
+$("save").title += ` (${fileKey("Mod+S")})`;
 // File ▾ > Print log… (account features 5): kept in this browser; the account code may keep it in the account too.
 const printLog = startPrintLog(document);
 const fileParts: FileMenuParts = {

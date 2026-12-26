@@ -53,7 +53,7 @@ export function workspaceSwitcher(bar: HTMLElement, entries: SwitcherEntry[], ch
   const menu = menuButton(doc, {
     id: "workspace-menu",
     label: switcherLabel(entries, shown, other),
-    title: "The workspace on screen: choose another",
+    title: "Go to another workspace",
     sections: () => {
       const item = (e: SwitcherEntry): MenuItem => ({
         id: `workspace-${e.id}`,
@@ -78,7 +78,6 @@ export function workspaceSwitcher(bar: HTMLElement, entries: SwitcherEntry[], ch
     shown = id;
     menu.setLabel(switcherLabel(entries, id, other));
     menu.button.dataset.active = id; // read by the e2e tests
-    menu.button.title = `The workspace on screen, ${switcherLabel(entries, id, other)}: choose another`;
   };
   mark(shown);
   return Object.assign(mark, { menu });
