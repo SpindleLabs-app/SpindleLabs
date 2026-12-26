@@ -1467,7 +1467,7 @@ try {
       assert.equal(await phone.getAttribute("#menu-toggle", "aria-expanded"), "true");
       for (const id of ["assistant-toggle", "guide-open", "settings-open"]) {
         const b = await rect(`#${id}`);
-        assert.ok(b.width > 0 && b.left >= 0 && b.right <= 375 && b.height >= 32, `${id} ${JSON.stringify(b)}`);
+        assert.ok(b.width > 0 && b.left >= 0 && b.right <= 375 && b.height >= 48, `${id} ${JSON.stringify(b)}`);
       }
       assert.equal(await phone.evaluate(() => document.documentElement.scrollWidth), 375, "no sideways scroll with the menu open");
       await phone.screenshot({ path: "e2e/design-375-menu.png" });
@@ -1507,7 +1507,7 @@ try {
     }
   });
 
-  await check("phone width: the save mark sits at the name's corner, clear of its letters and File ▾", async () => {
+  await check("phone width: the name is the app's mark, the save tick 12 px beside it, clear of the mark and of File ▾", async () => {
     const phone = await browser.newPage({ viewport: { width: 375, height: 740 } });
     phone.on("pageerror", (e) => noteError(e.message));
     try {
@@ -1526,15 +1526,16 @@ try {
         document.body.append(probe);
         const w = probe.getBoundingClientRect().width;
         probe.remove();
-        return { content: after.content, right: -parseFloat(after.right), margin: parseFloat(getComputedStyle(h1).marginRight), w, name: h1.getBoundingClientRect().toJSON(), next: document.querySelector("#file-bar").getBoundingClientRect().toJSON(), words: getComputedStyle(document.querySelector("#save-status")).fontSize };
+        return { content: after.content, size: after.fontSize, left: parseFloat(after.left), mark: getComputedStyle(h1, "::before").width, margin: parseFloat(getComputedStyle(h1).marginRight), w, name: h1.getBoundingClientRect().toJSON(), next: document.querySelector("#file-bar").getBoundingClientRect().toJSON(), words: getComputedStyle(document.querySelector("#save-status")).fontSize };
       });
       assert.equal(m.content, '"✓"', "the mark is drawn by the name");
       assert.equal(m.words, "0px", "the status words take no room");
-      // Anchored `right` px past the name's right edge: its left, name.right + right - w,
-      // is clear of the last letter when w <= right; its right edge, name.right + right,
-      // is short of File ▾, which starts name.right + margin + the top bar's 8 px gap.
-      assert.ok(m.w <= m.right + 0.5, `mark ${m.w} px wide, ${m.right} px past the name`);
-      assert.ok(m.name.right + m.right <= m.next.left + 0.5, `mark ends ${m.name.right + m.right}, File ▾ starts ${m.next.left}`);
+      assert.equal(m.size, "12px", "big enough to see: the only sign of saving here");
+      // The name is a 22 px hexagon reaching to 88% of its box (19.36 px): the tick starts past it, and its right edge,
+      // left + w, is short of File ▾, which starts name.right + margin + the top bar's 8 px gap.
+      assert.deepEqual([m.mark, m.name.width], ["22px", 22]);
+      assert.ok(m.left >= 22 * 0.88, `the tick starts ${m.left} px into the mark`);
+      assert.ok(m.name.left + m.left + m.w <= m.next.left + 0.5, `the tick ends ${m.name.left + m.left + m.w}, File ▾ starts ${m.next.left}`);
       assert.equal(m.next.left - m.name.right, m.margin + 8, "the gap is the margin plus the top bar's 8 px");
       await phone.screenshot({ path: "e2e/design-375-save-mark.png", clip: { x: 0, y: 0, width: 375, height: 44 } });
     } finally {

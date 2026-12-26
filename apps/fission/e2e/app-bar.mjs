@@ -427,15 +427,30 @@ try {
         assert.deepEqual([b.width, b.height], [48, 48], id); // round 48 px floating buttons (UX2b)
         assert.equal(await page.$eval(`#${id} svg.icon`, (s) => s.dataset.icon), id);
       }
+      // The name is the app's mark here, the save tick beside it (e2e/smoke.mjs measures it).
+      assert.equal((await rect(page, "#topbar h1")).width, 22);
+      assert.match(await page.textContent("#topbar h1"), /^SpindleLabs/, "the name, for a screen reader");
       await page.tap("#menu-toggle");
-      for (const id of ["assistant-toggle", "guide-open"]) {
+      /** The open sheet `sel`: along the foot of the window, edge to edge, no taller than a menu's sheet may be. */
+      const sheet = async (sel) => {
+        const s = await rect(page, sel);
+        assert.deepEqual([s.left, s.right, s.bottom], [0, 375, 667], `${sel} ${JSON.stringify(s)}`);
+        assert.ok(s.height <= 667 * 0.34 - 8 + 0.5, `${sel} is ${s.height} px tall`);
+        return page.$eval(sel, (e) => { const c = getComputedStyle(e); return [c.borderTopLeftRadius, c.backgroundColor, c.boxShadow, c.zIndex]; });
+      };
+      const menuLook = await sheet("#topbar-actions");
+      for (const id of ["assistant-toggle", "guide-open", "feedback-open", "settings-open"]) {
         const b = await rect(page, `#${id}`);
-        assert.ok(b.width > 0 && b.left >= 0 && b.right <= 375 && b.height >= 32, `${id} ${JSON.stringify(b)}`);
+        assert.ok(b.width > 100 && b.left >= 0 && b.right <= 375 && b.height >= 48, `${id} ${JSON.stringify(b)}`);
       }
       assert.deepEqual(await barProblems(page), []);
       if (shots) await page.screenshot({ path: `${shots}/app-bar-375-menu.png` });
       await page.tap("#menu-toggle");
+      assert.equal((await rect(page, "#topbar-actions")).height, 0, "Menu pressed again closes it");
       await page.tap("#file-menu");
+      assert.deepEqual(await sheet("#file-menu-menu"), menuLook, "Menu's sheet is the same one as File ▾'s");
+      assert.equal(await page.textContent("#file-menu-menu .menu-button-title"), "Untitled", "the project's name, which the bar has no room for");
+      assert.equal(await page.isVisible("#file-menu-menu .menu-button-title"), true);
       if (shots) await page.screenshot({ path: `${shots}/file-menu-375.png` });
       assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), 375, "no sideways scroll with File ▾ open");
     } finally {

@@ -78,6 +78,8 @@ export interface MenuButtonOptions {
   iconSize?: number;
   /** The sections, read each time the menu opens (so an item's off state is current). */
   sections: () => readonly MenuSection[];
+  /** What the menu is about (File ▾: the open project's name), read each time it opens; shown at its head where the bar has no room for it (under 1200 px). */
+  about?: () => string;
 }
 
 /** The gap between the button and its menu, and the least room kept to the window's edges, in px. */
@@ -178,6 +180,13 @@ export function menuButton(doc: Document, options: MenuButtonOptions): MenuButto
     previewOff();
     menu.replaceChildren();
     menu.style.maxHeight = "";
+    const about = options.about?.() ?? "";
+    if (about !== "") {
+      const head = doc.createElement("div");
+      head.className = "menu-button-title";
+      head.textContent = head.title = about;
+      menu.append(head);
+    }
     for (const section of options.sections()) {
       if (section.items.length === 0) continue;
       const group = doc.createElement("div");

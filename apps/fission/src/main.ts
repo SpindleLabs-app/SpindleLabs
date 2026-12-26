@@ -1170,6 +1170,7 @@ const fileParts: FileMenuParts = {
   save: { id: "file-save", label: "Save", title: SAVE_TITLE, key: fileKey("Mod+S"), run: () => void save() },
   saveAs: { id: "file-save-as", label: "Save As…", title: SAVE_AS_TITLE, key: fileKey("Mod+Shift+S"), run: () => void save(true) },
   savePlain: { id: "file-save-plain", label: "Save as plain JSON…", title: "Save as plain JSON: the design's history alone as one readable JSON file, for checking or debugging. It opens as a project too, but leaves out what a .spindle file keeps beside the design", run: () => void savePlain() },
+  project: () => ctx.project.name || "Untitled",
   where: () => {
     const id = panesInUse().map((p) => pool.showing(p))[0];
     return workspaceTitle(id ?? current);

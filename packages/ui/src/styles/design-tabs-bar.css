@@ -11,14 +11,8 @@
   .design-tabs-bar .design-tabs-switch .design-tabs-count { display: inline-flex; align-items: center; justify-content: center; box-sizing: border-box; min-width: 22px; height: 22px; padding: 0 3px; font-size: 12px; font-weight: 600; line-height: 1; border: 2px solid currentColor; border-radius: 6px; }
   .design-tabs-bar .design-tabs-switch[aria-expanded="true"] .design-tabs-count { color: var(--accent); }
 }
-/* Room for the count button on the narrowest phones (measured, T3a): at 320 px the name, File, the Lab button and Menu
-   left 5 px (CI's wider DejaVu Sans ran the Lab button 20 px into Menu), and at 375 px 27 px in DejaVu Sans. Up to
-   420 px the app's name shows as its mark (the hexagon of the app's icon; the words stay its name for screen readers,
-   and the save tick stays at its corner), and up to 360 px the bar's items sit 4 px apart, not 8. */
-@media (max-width: 420px) {
-  .design-tabs-bar h1:not(#none) { display: flex; align-items: center; font-size: 0; }
-  .design-tabs-bar h1::before { content: ""; flex: 0 0 22px; width: 22px; height: 22px; margin-right: 6px; background: var(--text-body); clip-path: polygon(50% 9%, 88% 31%, 88% 69%, 50% 91%, 12% 69%, 12% 31%); }
-}
+/* Room for the count button on the narrowest phones (measured, T3a): the app's name shows as its mark (save-mark.css), and
+   up to 360 px the bar's items sit 4 px apart, not 8. */
 @media (max-width: 360px) {
   .design-tabs-bar:not(#none) { column-gap: 4px; }
 }

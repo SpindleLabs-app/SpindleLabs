@@ -231,7 +231,7 @@ test("tabs hunt E2: the stylesheet shows the phone switcher by the very query th
   // The top bar's count button (T3a) shows by the same query; the two after it only make room in the bar on the
   // narrowest phones, both inside 640 px, so the phone query alone decides button or strip.
   const bar = readFileSync(new URL("../src/styles/design-tabs-bar.css", import.meta.url), "utf8");
-  assert.deepEqual([...bar.matchAll(/@media\s*([^{]+)\{/g)].map((m) => m[1].trim()), [TABS_PHONE_QUERY, "(max-width: 420px)", "(max-width: 360px)"]);
+  assert.deepEqual([...bar.matchAll(/@media\s*([^{]+)\{/g)].map((m) => m[1].trim()), [TABS_PHONE_QUERY, "(max-width: 360px)"]);
   // A phone held sideways is 667 x 375 or 852 x 393: each part of the query alone catches one. A wide touch screen is not
   // a phone: it gets the strip (one skinny row), not the two-row list.
   assert.doesNotMatch(TABS_PHONE_QUERY, /coarse/);

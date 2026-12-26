@@ -231,3 +231,25 @@ test("an entry's key shows at its item's right; an entry without one has none (m
   // Without keys nothing is shown: the field is left out, not set to an empty word.
   assert.deepEqual(fileSections(p).slice(0, 2).flatMap((s) => s.items).map((i) => "key" in i), [false, false, false]);
 });
+
+test("the open project's name is at the menu's head, as it is each time it opens; no name given, no head", () => {
+  const window = new Window();
+  const doc = window.document as unknown as Document;
+  let name = "Bracket";
+  const menu = fileMenu(doc, { ...parts(() => null).parts, project: () => name });
+  doc.body.append(menu.element);
+  menu.open();
+  const head = () => menu.menu.querySelector(".menu-button-title");
+  assert.equal(menu.menu.firstElementChild, head());
+  assert.equal(head()!.textContent, "Bracket");
+  assert.equal(head()!.getAttribute("role"), null, "words, not something to choose");
+  menu.close();
+  name = "Bracket v2";
+  menu.open();
+  assert.equal(head()!.textContent, "Bracket v2");
+  const plain = fileMenu(doc, parts(() => null).parts);
+  doc.body.append(plain.element);
+  plain.open();
+  assert.equal(plain.menu.querySelector(".menu-button-title"), null);
+  window.happyDOM.close();
+});
