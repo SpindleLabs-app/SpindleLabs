@@ -249,6 +249,7 @@ export const SECONDS = {
   "tabs.mjs": 1,
   "testlab-cases.mjs": 24,
   "testlab-face-list.mjs": 8,
+  "testlab-guide-words.mjs": 12,
   "testlab-heat-join.mjs": 11,
   "testlab-heat-limit.mjs": 12,
   "testlab-heat.mjs": 112,

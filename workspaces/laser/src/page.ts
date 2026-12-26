@@ -368,6 +368,7 @@ export function mountLaserPage(ctx: WorkspaceContext, save?: SaveText, relate?: 
   const panel = doc.createElement("section");
   panel.className = "laser-page lab-panel";
   panel.dataset.overView = "";
+  panel.dataset.saveEnters = ""; // Save takes the number still being typed (main.ts `enterTyped`)
   panel.innerHTML = `<div class="laser-page-head"><h2 tabindex="-1">Laser bed</h2><p class="laser-page-size lab-panel-says" hidden></p></div>
 <div class="laser-page-part" hidden>
 <label class="lab-panel-row"><span>Laser</span><span class="laser-page-layer"><span class="laser-page-swatch" aria-hidden="true"></span><select name="op" class="laser-page-does" aria-describedby="laser-page-does-says"></select></span></label>

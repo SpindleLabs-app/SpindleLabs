@@ -151,8 +151,9 @@ save)
     sleep $(( (RANDOM % (1 << (n < 5 ? n : 5)) + 1) * ${SAVE_WAIT_SCALE:-1} ))
     git "${id[@]}" pull -q --rebase origin main >/dev/null 2>&1 || git rebase --abort >/dev/null 2>&1 || true
   done
-  # Why, in words only: the push's own message can name private files.
-  why=$(grep -oE 'GH001|GH013|exceeds|secrets|rejected|non-fast-forward|fetch first|lost|denied|403|timed out|Could not resolve|Internal Server Error|cannot lock ref' "$work/push" | sort -u | paste -sd, - || true)
+  # Why, in words only: the push's own message can name private files. It names the repository's path too, so 403 counts
+  # only as git writes it ("The requested URL returned error: 403"), never as digits in a folder's name.
+  why=$(grep -oE 'GH001|GH013|exceeds|secrets|rejected|non-fast-forward|fetch first|lost|denied|error: 403|timed out|Could not resolve|Internal Server Error|cannot lock ref' "$work/push" | sed 's/^error: 403$/403/' | sort -u | paste -sd, - || true)
   echo "could not save $job (${why:-no reason given})"; exit 1
   ;;
 fetch)

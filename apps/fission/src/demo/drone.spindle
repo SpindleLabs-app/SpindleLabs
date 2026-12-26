@@ -1183,28 +1183,28 @@
             {
               "faces": [
                 {
-                  "label": "Side of line-90 face",
+                  "label": "Front face 2",
                   "ref": {
                     "id": "face:feature-92/side:line-90",
                     "kind": "face"
                   }
                 },
                 {
-                  "label": "Side of line-86 face",
+                  "label": "Back face 3",
                   "ref": {
                     "id": "face:feature-92/side:line-86",
                     "kind": "face"
                   }
                 },
                 {
-                  "label": "Side of line-96 face",
+                  "label": "Back face 2",
                   "ref": {
                     "id": "face:feature-102/side:line-96",
                     "kind": "face"
                   }
                 },
                 {
-                  "label": "Side of line-100 face",
+                  "label": "Front face 3",
                   "ref": {
                     "id": "face:feature-102/side:line-100",
                     "kind": "face"
@@ -1222,7 +1222,7 @@
               "direction": "up",
               "faces": [
                 {
-                  "label": "End face",
+                  "label": "Top face 2",
                   "ref": {
                     "id": "face:feature-54/end",
                     "kind": "face"

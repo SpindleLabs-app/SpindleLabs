@@ -690,6 +690,21 @@ exec {real} "$@"
         out = self.save()
         self.assertEqual((out.returncode, out.stdout), (1, "could not save checks (Internal Server Error,rejected)\n"))
 
+    def test_403_is_the_servers_answer_never_digits_in_the_repositorys_path(self):
+        # Pull request #1160's queue run, 2026-12-26: the push's message says where it pushed to, and a temporary folder
+        # with 403 in its random name was reported as the server refusing.
+        moved = os.path.join(self.tmp.name, "x403y.git")
+        os.rename(self.remote, moved)
+        self.remote = moved
+        hook = os.path.join(self.remote, "hooks", "pre-receive")
+        for said, why in (("remote: error: GH013: Repository rule violations", "GH013,rejected"),
+                          ("fatal: unable to access: The requested URL returned error: 403", "403,rejected")):
+            with open(hook, "w") as f:
+                f.write(f"#!/bin/sh\necho '{said}' >&2\nexit 1\n")
+            os.chmod(hook, 0o755)
+            out = self.save()
+            self.assertEqual((out.returncode, out.stdout), (1, f"could not save checks ({why})\n"))
+
     def test_nothing_to_save_says_so(self):
         # A job whose folder is empty makes no commit, so no push could ever save it: said at once, not after
         # twelve tries called "rejected".
