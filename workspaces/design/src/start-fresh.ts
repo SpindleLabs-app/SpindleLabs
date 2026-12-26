@@ -42,6 +42,8 @@ export function clearedWords(doc: DesignDocument): string {
 export interface StartFresh {
   /** File ▾'s New for this design: off with the reason as its tooltip when there is nothing to clear or a sketch is edited. */
   entry(doc: DesignDocument, sketching: boolean): FileEntry;
+  /** New in its turn: asks for the design as it is now, unless that is empty. */
+  askNow(): void;
   /** Opens the dialog for this design; `confirm` runs only on its Start fresh button. */
   ask(doc: DesignDocument): void;
   /** Whether the dialog is open. */
@@ -59,8 +61,11 @@ export const SKETCHING_TITLE = "New: finish or cancel the sketch first.";
  * close it and nothing changes; keys pressed in it never reach the app's
  * shortcuts, so a sketch tool key can't act behind it. Cancel has the
  * focus, so Enter on its own never clears a design.
+ * New is a press like any other (`events.ask`, which calls `askNow` in its
+ * turn): asked at once behind an Undo still waiting, the question was of the
+ * design before it, and went as the Undo mounted Design afresh (private bug-reports #105).
  */
-export function startFresh(slot: HTMLElement, events: { current(): DesignDocument; confirm(): void }): StartFresh {
+export function startFresh(slot: HTMLElement, events: { current(): DesignDocument; ask(): void; confirm(): void }): StartFresh {
   const document = slot.ownerDocument;
   const dialog = document.createElement("dialog");
   dialog.id = "start-fresh-dialog";
@@ -115,12 +120,12 @@ export function startFresh(slot: HTMLElement, events: { current(): DesignDocumen
   return {
     entry(doc, sketching) {
       const off = sketching ? SKETCHING_TITLE : isFresh(doc) ? ALREADY_FRESH_TITLE : undefined;
+      return { id: "start-fresh", label: "New", title: START_FRESH_TITLE, off, run: () => events.ask() };
+    },
+    askNow() {
       // The design when New is chosen, not when the menu opened.
-      const run = () => {
-        const now = events.current();
-        if (!isFresh(now)) ask(now);
-      };
-      return { id: "start-fresh", label: "New", title: START_FRESH_TITLE, off, run };
+      const now = events.current();
+      if (!isFresh(now)) ask(now);
     },
     ask,
     get open() {

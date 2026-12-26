@@ -35,6 +35,11 @@ const ROWS: [why: string, rows: string[]][] = [
     "sketch 0 escape colour extrude-ok shape delete-key", "sketch 0 horizontal export-stl undo sketch-delete delete-box", "sketch 1 circle undo sketch-delete save",
     "sketch 3 eye dimension-enter eye move-edit-ok", "model 3 eye eye move-edit-ok", "model 0 colour undo new-sketch-drawn", "model 0 suppress new-sketch-drawn away shape", "sketch 0 dimension-typed eye reorder", "model 0 height restore eye delete-key", "model 3 edit-ok undo export-3mf export-3mf",
   ]],
+  // Found by the seeded rows on 24 to 26 Dec 2026 (private bug-reports #105 to #107).
+  ["what was opened or pointed at while an Undo waited is there after it", [
+    "model 3 redo suppress redo undo insert-box", "model 3 edit-ok undo new restore", "sketch 0 horizontal undo typed-line", "sketch 0 rectangle undo typed-line",
+  ]],
+  ["a file asked for just before Design is left", ["model 3 extrude-ok export-3mf away", "model 3 extrude-ok export-obj away"]],
   ["Copy pressed as the sketch is left, and Escape after coming back", [
     "sketch 0 shape extrude-key suppress copy-paste", "sketch 0 typed-line restore copy-paste", "sketch 3 move-edit-ok away escape eye-origin width", "model 3 copy-paste away save copy-paste escape",
   ]],
