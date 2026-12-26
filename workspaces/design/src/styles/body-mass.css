@@ -1,6 +1,6 @@
 /* Body facts' Material choice beside the mass (step 66a): as wide as the value column, never past the panel's edge,
    on a phone too, and drawn like the panel's other boxes. */
 .body-mass:not(#none) { box-sizing: border-box; width: 100%; max-width: 100%; min-width: 0; min-height: var(--look-target); padding: 3px 8px; background: var(--page); border: 1px solid var(--line); color: inherit; border-radius: var(--look-radius-s); font: 14px system-ui, sans-serif; }
-@media (max-width: 640px) {
+@media (max-width: 700px), ((pointer: coarse) and (max-width: 1199px)) {
   .body-mass:not(#none) { min-height: var(--look-target-touch); }
 }

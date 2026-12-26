@@ -15,6 +15,7 @@
 // SHOTS=dir saves screenshots.
 import assert from "node:assert/strict";
 import { preview } from "vite";
+import { setUpMyself } from "./testlab-step.mjs";
 import { assertNoErrors, launch, watchErrors } from "./browser.mjs";
 import { openSlice } from "./slice-page-lib.mjs";
 import { pinProperties } from "./properties.mjs";
@@ -167,6 +168,7 @@ for (const [width, tap] of [[1280, false], [768, true], [375, true]])
             await pinProperties(page); // the Shape list
             await openPanel(page, "properties", tap);
           }
+          if (lab === "simulate") await setUpMyself(page, tap); // its lists come with the form, after "What is it for?"
           if (wait) await page.locator(wait).first().waitFor({ state: "attached", timeout: 30000 });
           if (lab !== "design" && (await page.locator(wait).evaluateAll((ss) => ss.every((s) => s.getClientRects().length === 0)))) await openPanel(page, lab === "laser" ? "browser" : "properties", tap);
           await page.mouse.move(2, 2);
