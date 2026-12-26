@@ -112,7 +112,7 @@ export const DEMO_STEPS: readonly DemoStep[] = [
   },
   {
     title: "Your turn",
-    caption: "That's SpindleLabs: exact solids, a timeline you can change, and testing built in.",
+    caption: "Exact solids, a timeline you can change, and testing built in.",
     upto: "end",
     view: "top-front-right",
     action: "finish",
