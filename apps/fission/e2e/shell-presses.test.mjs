@@ -3,7 +3,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { createHistory, emptyProject } from "@fission/core";
-import { shellPresses } from "../src/shell-presses.ts";
+import { pressFailed, shellPresses } from "../src/shell-presses.ts";
 
 const tick = () => new Promise((r) => setImmediate(r));
 /** A project whose name is its whole design, with steps "a" (the start), "b" and "c". */
@@ -163,4 +163,16 @@ test("Save pressed while an OK's question is up gives the project as it stands, 
   await tick();
   await tick();
   assert.deepEqual([at.project.name, history.busy()], ["c", false], "the Undo was for that OK, so it takes nothing back");
+});
+
+test("a press that throws, at once or later, is said in the bar and still reported as an error nobody caught (bug-reports #97)", async () => {
+  const said = [], reported = [];
+  const history = createHistory({ capture: () => "s", restore: () => {}, presses: { failed: pressFailed((w) => void said.push(w), (e) => void reported.push(e)) } });
+  const [now, later] = [new Error("broke"), new Error("broke later")];
+  history.presses.press(() => { throw now; });
+  history.presses.press(async () => { throw later; });
+  await tick();
+  history.presses.press(() => { throw "words"; });
+  assert.deepEqual(said, ["broke", "broke later", "words"]);
+  assert.deepEqual(reported, [now, later, "words"]);
 });

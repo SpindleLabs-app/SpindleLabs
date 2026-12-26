@@ -197,6 +197,85 @@ class Merge(unittest.TestCase):
         self.assertIn("cycle 0 took 6 run(s)", mr.cycle_line(state))
 
 
+def cut(uid, caught=(), missed=(), timeout=(), unviable=(), kept=(), exit=124, cycle=1):
+    """A unit's result with its mutants' names, as results_in gives it."""
+    names = {"caught": list(caught), "missed": list(missed), "timeout": list(timeout), "unviable": list(unviable)}
+    return {"id": uid, "cycle": cycle, "exit": exit, "caught": len(caught), "missed": sorted(missed), "timeout": len(timeout),
+            "unviable": len(unviable), "names": names, "kept": list(kept)}
+
+
+class Parts(unittest.TestCase):
+    """A unit cut off at the deadline keeps what it got through (it was thrown away and begun again every night: the
+    rotation stood still, green, 24 to 26 Dec 2026)."""
+    A = "src/a.rs#0/1"
+
+    def test_hand_worked_two_nights_make_one_unit(self):
+        # Night 1: 5 mutants' unit cut off after 1 caught and 1 missed. Night 2 leaves those out and does the other 3.
+        state, _, fig = mr.merge({}, [cut(self.A, ["src/a.rs:1:1: m1"], ["src/a.rs:2:1: m2"])], {}, "d1", "c1")
+        self.assertEqual((fig["done"], fig["tested"], fig["parts"], fig["parts_tested"]), (0, 2, 1, 2))
+        self.assertEqual(state["units"], {})
+        self.assertEqual([mr.unit_id(u) for u in mr.pending([("src/a.rs", 0, 1)], state)[1]], [self.A], "still to finish")
+        state, _, fig = mr.merge(state, [cut(self.A, ["src/a.rs:3:1: m3", "src/a.rs:4:1: m4"], unviable=["src/a.rs:5:1: m5"],
+                                             kept=["src/a.rs:1:1: m1", "src/a.rs:2:1: m2"], exit=0)], {}, "d2", "c2")
+        # The unit: 1 + 2 caught, 1 missed, 1 unviable = 5; this run's own figures: 2 caught, 1 unviable = 3.
+        u = state["units"][self.A]
+        self.assertEqual((u["caught"], u["missed"], u["timeout"], u["unviable"]), (3, ["src/a.rs:2:1: m2"], 0, 1))
+        self.assertEqual((fig["done"], fig["tested"], fig["caught"], fig["missed"]), (1, 3, 2, 0))
+        self.assertEqual(state["parts"], {})
+
+    def test_cut_off_twice_adds_up_and_cut_off_at_once_loses_nothing(self):
+        state, _, _ = mr.merge({}, [cut(self.A, ["m1"])], {}, "d1", "c1")
+        state, _, _ = mr.merge(state, [cut(self.A, ["m2"], kept=["m1"])], {}, "d2", "c2")
+        self.assertEqual(state["parts"][self.A]["caught"], ["m1", "m2"])
+        state, _, fig = mr.merge(state, [cut(self.A, kept=["m1", "m2"])], {}, "d3", "c3")
+        self.assertEqual((state["parts"][self.A]["caught"], fig["tested"]), (["m1", "m2"], 0))
+
+    def test_a_kept_mutant_that_was_tested_again_counts_once(self):
+        # Its line moved, so the run didn't leave it out (kept is empty): only this run's verdicts stand.
+        state, _, _ = mr.merge({}, [cut(self.A, ["src/a.rs:1:1: m1"])], {}, "d1", "c1")
+        state, _, _ = mr.merge(state, [cut(self.A, ["src/a.rs:2:1: m1", "src/a.rs:3:1: m2"], exit=0)], {}, "d2", "c2")
+        self.assertEqual(state["units"][self.A]["caught"], 2)
+
+    def test_mostly_timed_out_is_judged_on_the_whole_unit(self):
+        state, _, _ = mr.merge({}, [cut(self.A, timeout=["t1", "t2", "t3"])], {}, "d1", "c1")
+        state, _, fig = mr.merge(state, [cut(self.A, ["m1"], kept=["t1", "t2", "t3"], exit=0)], {}, "d2", "c2")
+        # 3 timed out of 4 run: not done, whatever the last run alone looked like.
+        self.assertEqual((fig["done"], fig["timed_out_units"]), (0, 1))
+        self.assertFalse(mr.done_in(state["units"][self.A], 1))
+
+    def test_a_crash_keeps_nothing(self):
+        state, _, fig = mr.merge({}, [cut(self.A, ["m1"], exit=1)], {}, "d1", "c1")
+        self.assertEqual((state["parts"], fig["tested"]), ({}, 0))
+
+    def test_a_new_survivor_in_a_part_is_said_once(self):
+        fresh = "src/a.rs:9:1: replace < with <="
+        state = {"cycle": 2, "units": {self.A: {"cycle": 1, "missed": []}}}
+        state, new, _ = mr.merge(state, [cut(self.A, missed=[fresh], cycle=2)], {}, "d1", "c1")
+        self.assertEqual(new, [fresh])
+        _, new, _ = mr.merge(state, [cut(self.A, ["m2"], kept=[fresh], exit=2, cycle=2)], {}, "d2", "c2")
+        self.assertEqual(new, [])
+
+    def test_parts_go_with_their_cycle_and_their_unit(self):
+        state, _, _ = mr.merge({}, [cut(self.A, ["m1"])], {}, "d1", "c1")
+        gone, _, _ = mr.merge(state, [], {"all": ["src/a.rs#0/2"]}, "d2", "c2")
+        self.assertEqual(gone["parts"], {})
+        later, _, _ = mr.merge(state, [cut("src/b.rs#0/1", ["m2"], exit=0, cycle=2)], {}, "d2", "c2")
+        self.assertEqual(later["parts"], {})
+
+    def test_the_hand_over_names_no_mutant(self):
+        state = {"cycle": 2, "units": {}, "parts": {self.A: {"cycle": 2, "caught": ["src/a.rs:1:1: replace f"], "missed": []},
+                                                    "src/b.rs#0/1": {"cycle": 1, "caught": ["src/b.rs:1:1: replace g"]}}}
+        h = mr.done_of(state, "s")
+        self.assertEqual(h["tested"], [mr.hashed("src/a.rs:1:1: replace f", "s")])
+        self.assertNotIn("replace", json.dumps(h))
+        self.assertNotIn("src/", json.dumps(h))
+
+    def test_hand_worked_names_of_a_slice(self):
+        # 5 mutants of a.rs in 2 slices: ceil(5 / 2) = 3 first, then 2 (cargo mutants' own --sharding slice).
+        listing = [{"file": "src/a.rs", "name": f"m{k}"} for k in range(5)] + [{"file": "src/b.rs", "name": "other"}]
+        self.assertEqual([mr.names_in(listing, ("src/a.rs", i, 2)) for i in (0, 1)], [["m0", "m1", "m2"], ["m3", "m4"]])
+
+
 def write_job(root, job, units, baseline="0", plan="cycle 1\nunits 8\nmutants 208\nleft 8\n", all_units=()):
     jd = os.path.join(root, f"mutants-{job}")
     os.makedirs(jd)
@@ -229,8 +308,8 @@ class Record(unittest.TestCase):
             self.assertEqual(sorted(state["units"]), ["src/a.rs#0/1", "src/z.rs#0/3"])
             self.assertEqual(read(os.path.join(out, "mutants", "missed.txt")), "src/a.rs:1:1: m1\n")
             log = read(os.path.join(out, "mutants", "rotation-log.csv")).splitlines()
-            # 2 units done of 3 started; each done unit: 2 caught + its missed + 1 unviable.
-            self.assertEqual(log[1], "2026-11-06 06:00,abcdef1,main,1,2,3,7,4,1,0,2,0,U")
+            # 2 units done of 3 started, the third cut off with its verdicts kept: each 2 caught + 1 unviable, one 1 missed: 3 x 3 + 1 = 10.
+            self.assertEqual(log[1], "2026-11-06 06:00,abcdef1,main,1,2,3,10,6,1,0,3,0,U")
             summary = read(os.path.join(out, "mutants", "summary.txt"))
             self.assertIn("cycle 1: 2 of 8 units", summary)
             self.assertNotIn("failed", summary)
@@ -279,14 +358,14 @@ FAKE_CARGO = r"""#!/usr/bin/env bash
 # Like cargo mutants, it refuses an --output whose parent folder is missing.
 echo "$*" >>"$FAKE_LOG"
 case "$*" in
-  "mutants --list --json") echo '[{"file":"src/hot/a.rs"},{"file":"src/b.rs"},{"file":"src/b.rs"},{"file":"src/c.rs"}]';;
+  "mutants --list --json") echo '[{"file":"src/hot/a.rs","name":"a1"},{"file":"src/b.rs","name":"src/b.rs:1:1: replace || with &&"},{"file":"src/b.rs","name":"b2"},{"file":"src/c.rs","name":"c1"}]';;
   "test --lib --no-run") exit "${FAKE_BUILD:-0}";;
   "test --lib") sleep "${FAKE_BASELINE_SECONDS:-0}"; exit "${FAKE_BASELINE:-0}";;
   mutants*)
     out=$(echo "$*" | sed -E 's/.*--output ([^ ]+).*/\1/')
     [ -d "$(dirname "$out")" ] || { echo "create output parent directory"; exit 1; }
     sleep "${FAKE_UNIT_SECONDS:-0}"
-    mkdir -p "$out/mutants.out" && echo "src/x.rs:1:1: caught one" >"$out/mutants.out/caught.txt"
+    mkdir -p "$out/mutants.out"; [ -n "${FAKE_NO_VERDICT:-}" ] || echo "src/x.rs:1:1: caught one" >"$out/mutants.out/caught.txt"
     exit "${FAKE_UNIT_EXIT:-0}";;
 esac
 """
@@ -376,6 +455,23 @@ class Run(unittest.TestCase):
     def test_units_with_survivors_or_timeouts_carry_on(self):
         for verdict in ("2", "3"):
             self.assertEqual(self.run_job(0, 1, 3600, unit_exit=verdict)[:2], (0, ["src/hot/a.rs#0/1", "src/b.rs#0/1", "src/c.rs#0/1"]))
+
+    def test_mutants_tested_in_an_earlier_run_are_left_out(self):
+        state = {"cycle": 1, "units": {}, "parts": {"src/b.rs#0/1": {"cycle": 1, "caught": ["b2"]}, "src/c.rs#0/1": {"cycle": 1, "missed": ["c1"]}}}
+        for handover in (False, True):
+            code, units, log = self.run_job(0, 1, 3600, state, handover=handover)
+            self.assertEqual((code, units), (0, ["src/hot/a.rs#0/1", "src/b.rs#0/1", "src/c.rs#0/1"]))
+            self.assertIn("mutants -f src/hot/a.rs --shard 0/1 --sharding slice --baseline", log)
+            self.assertIn(r"mutants -f src/b.rs --re ^(?:src/b\.rs:1:1:\ replace\ \|\|\ with\ \&\&)$ --baseline skip", log)
+            self.assertNotIn("mutants -f src/c.rs", log, "its one mutant is tested: the unit ends with no run")
+
+    def test_a_job_with_no_verdict_on_any_mutant_goes_red(self):
+        os.environ["FAKE_NO_VERDICT"] = "1"
+        try:
+            self.assertEqual(self.run_job(0, 1, 3600)[0], mr.STOOD_STILL)
+        finally:
+            del os.environ["FAKE_NO_VERDICT"]
+        self.assertEqual(self.run_job(0, 1, 3600)[0], 0)
 
     def test_no_unit_starts_inside_the_margin(self):
         # 0.9x the margin left: nothing starts; 1.1x: the first unit starts.

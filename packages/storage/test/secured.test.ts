@@ -168,3 +168,30 @@ test("a store that filled up between the two saves: the first landed, the change
   assert.equal(t.at.stored, 50);
   assert.equal(answer.is, false);
 });
+
+test("a stored design is secured with nothing journalled, and so is one whose saving was stopped", async () => {
+  const t = tab();
+  const stored = t.ask();
+  await settle();
+  assert.equal(stored.is, true);
+  assert.equal(t.journalled(), null, "the store holds it: no entry for the next visit to put back");
+  t.edit(77);
+  t.saver.stop();
+  const stopped = t.ask();
+  await settle();
+  assert.equal(stopped.is, true, "not this autosave's to keep any more");
+  assert.equal(t.at.stored, 40);
+});
+
+test("saved while asked, the change's own quiet moment is over: no save is left waiting", async () => {
+  const t = tab();
+  t.at.journal = "full";
+  t.edit(77);
+  assert.equal(t.pending(), 1);
+  const answer = t.ask();
+  await settle();
+  assert.equal(answer.is, true);
+  assert.equal(t.pending(), 0);
+  await t.advance(5000);
+  assert.equal(t.at.tries, 1);
+});

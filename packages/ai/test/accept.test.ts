@@ -69,3 +69,19 @@ test("accepted while the kernel still settles a step: the commands wait together
   h.undo();
   assert.deepEqual(part, { width: 40, depth: 30 });
 });
+
+test("accepted while an earlier press is worked out: in its turn, and a refusal then is told by its name", async () => {
+  const part = { width: 40 };
+  const told: string[] = [];
+  const h = createHistory({ capture: () => JSON.stringify(part), restore: (s) => Object.assign(part, JSON.parse(s)), presses: { failed: (e, what) => void told.push(`${what}: ${(e as Error).message}`) } });
+  let end!: () => void;
+  void h.hold(new Promise<void>((r) => (end = r)));
+  acceptCommands(h, "two", [size("width", 60), size("width", -1)], (c) => {
+    if ((c.value as number) < 0) throw new Error("width must be greater than 0");
+    part.width = c.value as number;
+  });
+  assert.deepEqual([part.width, told], [40, []], "waits its turn");
+  end();
+  await new Promise((r) => setImmediate(r));
+  assert.deepEqual([part.width, told], [40, ["AI: two: width must be greater than 0"]], "nothing half done, and said");
+});

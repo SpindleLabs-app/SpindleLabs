@@ -80,6 +80,10 @@ export async function app(start: DesignDocument, plugin: WorkspacePlugin = desig
   let planes: { planes: readonly OriginPlane[]; faces: readonly number[] } = { planes: [], faces: [] };
   const looks: { plane: Plane; side: 1 | -1 }[] = [];
   let drawings: readonly SketchDrawing[] = [];
+  /** What the next drawing of the sketches throws, once (`breakDrawing`). */
+  let breaking: Error | null = null;
+  /** What presses threw (`History.presses`' failed), as the shell reports it: any a test does not take fails it at `close`. */
+  let failures: unknown[] = [];
   let extrudeShown: ExtrudeShow | null = null;
   let moveHandlesShown: MoveHandlesShow | null = null;
   let originShown: OriginShown = ORIGIN_AT_FIRST;
@@ -118,7 +122,12 @@ export async function app(start: DesignDocument, plugin: WorkspacePlugin = desig
     onSketchPointer: null,
     showImage() {},
     clearImage() {},
-    showSketches: (d) => void (drawings = d),
+    showSketches(d) {
+      drawings = d;
+      const error = breaking;
+      breaking = null;
+      if (error !== null) throw error;
+    },
     showPlanes: (p, faces = []) => void (planes = { planes: p, faces }),
     showExtrude: (show) => void (extrudeShown = show),
     onExtrudePointer: null,
@@ -167,6 +176,7 @@ export async function app(start: DesignDocument, plugin: WorkspacePlugin = desig
       view.unmount();
       mount();
     },
+    presses: { failed: (error) => void failures.push(error) },
   });
   ctx.history = history;
   // The shell's own presses (apps/fission/src/shell-presses.ts), for `pressUndo` and `pressRedo` below; a refusal it would say in the top bar fails the test.
@@ -372,11 +382,21 @@ export async function app(start: DesignDocument, plugin: WorkspacePlugin = desig
       mount();
       await settle();
     },
-    /** Puts Design away (as a page closed) and says whether every body it kept was freed. */
+    /** The next drawing of the sketches throws `error`, once: a bug in the app met inside whatever drew them. */
+    breakDrawing: (error: Error) => void (breaking = error),
+    /** What presses threw since last asked, taken: what is left when the app is closed fails the test. */
+    pressFailures(): unknown[] {
+      const taken = failures;
+      failures = [];
+      return taken;
+    },
+    /** Puts Design away (as a page closed) and says whether every body it kept was freed. Throws what a press threw and no test took. */
     async close() {
       if (previous === a) previous = null;
       view.unmount();
       await settle();
+      const [unheard] = a.pressFailures();
+      if (unheard !== undefined) throw unheard;
       return ((await kernel.call("body_count")) as number) === startBodies;
     },
   };

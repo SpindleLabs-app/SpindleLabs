@@ -102,3 +102,49 @@ test("print log: someone else signed in between two batches, so the second isn't
   assert.deepEqual(report, { kind: "signed-out" });
   assert.deepEqual(sent, ["bob my_print_log", "bob save_prints"]);
 });
+
+// Another tab writes the stored session at any moment, so it may change between two reads of it: whichever read finds
+// it changed, Bob's request goes out as Bob or not at all.
+for (const [who, now] of [["Alice signs in", session(ALICE, "alice")], ["Bob signs out", null]] as const)
+  test(`${who} in another tab before any one read of the session: Bob's request is sent as him, or ends signed out`, async () => {
+    let ended = 0;
+    for (let k = 2; k <= 8; k++) {
+      const r = rig(() => new Response("{}", { status: 200 }));
+      const read = r.store.getItem;
+      let reads = 0;
+      r.store.getItem = (key) => {
+        if (key === SESSION_KEY && ++reads === k) now === null ? r.store.removeItem(SESSION_KEY) : r.store.setItem(SESSION_KEY, now);
+        return read(key);
+      };
+      const got = await r.client.asPerson("POST", "rpc/save_design", { p_name: "Bob's" });
+      if (got.kind === "ok") assert.deepEqual(r.sent, ["bob /rest/v1/rpc/save_design"], `read ${k}`);
+      else {
+        assert.deepEqual([got, r.sent], [{ kind: "signed-out" }, []], `read ${k}`);
+        ended++;
+      }
+    }
+    assert.ok(ended >= 2, `${ended}`);
+  });
+
+test("Alice's session, run out, found in place of Bob's as his request begins: it is not renewed for his request", async () => {
+  const old = sessionToText({ accessToken: "alice", refreshToken: "r-alice", expiresAt: NOW / 1000 - 10, user: { id: ALICE, email: "alice@x.test", name: "alice" } });
+  const r = rig(() => refusal());
+  const read = r.store.getItem;
+  let reads = 0;
+  r.store.getItem = (key) => {
+    if (key === SESSION_KEY && ++reads === 2) r.store.setItem(SESSION_KEY, old); // read first for whose request it is
+    return read(key);
+  };
+  assert.deepEqual(await r.client.asPerson("POST", "rpc/save_design", {}), { kind: "signed-out" });
+  assert.deepEqual(r.sent, []);
+});
+
+test("a renewal that fails for the service, as Alice signs in, is told as that failure", async () => {
+  const r = rig((_token, _path, store) => {
+    store.setItem(SESSION_KEY, session(ALICE, "alice"));
+    return new Response("{}", { status: 503 });
+  });
+  r.store.setItem(SESSION_KEY, sessionToText({ accessToken: "bob", refreshToken: "r-bob", expiresAt: NOW / 1000 - 10, user: { id: BOB, email: "bob@x.test", name: "bob" } }));
+  const got = await r.client.asPerson("POST", "rpc/save_design", {});
+  assert.equal(got.kind, "failed", JSON.stringify(got));
+});

@@ -482,7 +482,7 @@ jobs:
             missed=$((missed + $(cat "$u/missed.txt" 2>/dev/null | grep -c . || true)))
           done
           echo "exit code $code; units done $done; caught $caught, missed $missed"
-          # 4: the unmutated tests failed; anything else but 0: the rotation
+          # 4: the unmutated tests failed; 5: units begun and no mutant tested, the rotation stands still; anything else but 0: the rotation
           # itself failed. Both make the job red, and collect files an issue.
           exit $code
       - name: Seal the results (only collect can open them)
