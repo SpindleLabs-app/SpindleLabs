@@ -2,7 +2,7 @@
    bottom bars or the timeline), its words fading in for each step, its buttons 40 px tall (44 on a touch screen). */
 .demo-tour-card {
   position: fixed;
-  z-index: 60;
+  z-index: 29; /* over the view and its panels, under a menu someone opens */
   box-sizing: border-box;
   width: 380px;
   max-width: calc(100vw - 16px);
