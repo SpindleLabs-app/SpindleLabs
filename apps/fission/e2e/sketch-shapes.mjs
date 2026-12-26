@@ -73,7 +73,7 @@ async function extrudeVolume(page, distance, want, what) {
   await until(page, () => document.querySelector("#extrude-ok")?.disabled === false, null, "Extrude's OK on");
   await page.fill("#extrude-distance", String(distance));
   await page.click("#extrude-ok");
-  await until(page, (w) => Math.abs(parseFloat(document.querySelector("#volume").textContent.replace(/,/g, "")) - w) < 1e-3, want, what);
+  await until(page, (w) => Math.abs(parseFloat(document.querySelector("#volume-full").textContent.replace(/,/g, "")) - w) < 1e-3, want, what);
 }
 
 let failed = false;

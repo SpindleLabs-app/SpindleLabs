@@ -693,8 +693,12 @@ try {
     assert.ok(Math.abs(back - 25) < 1e-4, `framed radius ${back}`);
   });
 
-  /** The number shown in a stats field, e.g. "21,484.26 mm³" → 21484.26. */
-  const shown = async (id) => Number((await text(id)).split(" ")[0].replaceAll(",", ""));
+  /** The full number of a stats field, Details' (e.g. "21,455.30995 mm³" → 21455.30995), the row above it the same to two decimals. */
+  const shown = async (id) => {
+    const [row, full] = [await text(id), await text(`${id}-full`)].map((t) => Number(t.split(" ")[0].replaceAll(",", "")));
+    assert.ok(Math.abs(row - full) <= 0.0051, `${id}: the row says ${row}, Details ${full}`);
+    return full;
+  };
   const near = (a, b, what) => assert.ok(Math.abs(a - b) <= 1e-9 * Math.abs(b), `${what}: shown ${a}, expected ${b}`);
   const pick = async (kind, volumeNot) => {
     await chooseShape(page, kind);

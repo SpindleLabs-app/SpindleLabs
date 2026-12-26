@@ -25,7 +25,7 @@ import { browserName, launch } from "./browser.mjs";
 import { clickPlane, TOP } from "./sketch-screen.mjs";
 import { preview } from "vite";
 import { withPropertiesFolded, pinProperties } from "./properties.mjs";
-import { closePanels, gridSnapOn, openPanel, sheetsClearFor, startWithBox, pickPlane } from "./start.mjs";
+import { closePanels, gridSnapOn, insertPreset, openPanel, sheetsClearFor, startWithBox, pickPlane } from "./start.mjs";
 import { projectText } from "./saved-project.mjs";
 
 const server = await preview({ preview: { port: 4211, strictPort: true }, logLevel: "error" });
@@ -418,12 +418,13 @@ try {
       await undoIs(page, "Suppress Extrude 1");
       await until(page, () => document.querySelector("#viewport").dataset.shape === "none", null, "nothing on screen again");
       assert.deepEqual(await state(), noBody);
-      // A width typed adds a new box at the marker (the end): feature-16, 45 × 30 × 20 = 27,000 mm³, drawn where the box was.
+      // Insert ▾ (the panel shows no size boxes without a body) adds a new box at the marker (the end): feature-16,
+      // 40 × 30 × 20 = 24,000 mm³, drawn where the box was.
       await page.evaluate(() => (document.getElementById("workspace").scrollTop = 0));
-      await page.fill("#width", "45");
-      await until(page, () => document.querySelector("#volume")?.textContent === "27,000 mm³", null, "the new box");
-      await undoIs(page, "Change width");
-      assert.deepEqual(await state(), { bar: ["feature-1 suppressed", "sketch-2", "feature-15 suppressed", "feature-16", "|"], drawn: { box: true, square: false }, volume: "27,000 mm³", red: [] });
+      await insertPreset(page, "box", tap);
+      await until(page, () => document.querySelector("#volume")?.textContent === "24,000 mm³", null, "the new box");
+      await undoIs(page, "Insert Box");
+      assert.deepEqual(await state(), { bar: ["feature-1 suppressed", "sketch-2", "feature-15 suppressed", "feature-16", "|"], drawn: { box: true, square: false }, volume: "24,000 mm³", red: [] });
       // The new box is framed (a new shape), so the camera stays there once it is undone: the box's top may now
       // sit over a grid line, not the plain background, so its pixel is checked to have left the box's colour.
       const [, boxColour] = await colours(page, [BOX_TOP]);
