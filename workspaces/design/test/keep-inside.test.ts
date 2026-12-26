@@ -208,3 +208,25 @@ test("the typed boxes stop 8 px short of the open Properties panel, and go on to
   boxes.show(["length", "angle"], {}, 900, 300);
   assert.equal(boxes.element.style.left, "900px");
 });
+
+test("the typed boxes never lie over the Browser list: 8 px to its right, unless they are below it", () => {
+  // The list covers x 10 to 246, y 112 to 340. Placed at 100, 200 the boxes are drawn from 118 to 304 and 214 to 266, over
+  // it: their left edge goes to 246 + 8 = 254, so left 254 - 18 = 236. At y 326 they are drawn from 340, just below: left alone.
+  const { host, draw } = setup(0, 0, 1280, 720);
+  const tree = document.createElement("aside");
+  tree.id = "browser";
+  tree.getBoundingClientRect = () => rect(10, 112, 236, 228) as DOMRect;
+  document.body.append(tree);
+  const boxes = typedBoxes(host, { locks: () => {}, enter: () => {}, escape: () => {} });
+  draw(boxes.element, 18, 14, 186, 52);
+  boxes.show(["length", "angle"], {}, 100, 200);
+  assert.equal(boxes.element.style.left, "236px");
+  boxes.show(["length", "angle"], {}, 100, 326);
+  assert.equal(boxes.element.style.left, "100px");
+  // Beside it (drawn from 246 at left 228): not over it, left alone. A closed list on a phone has no size.
+  boxes.show(["length", "angle"], {}, 228, 200);
+  assert.equal(boxes.element.style.left, "228px");
+  tree.getBoundingClientRect = () => rect(0, 0, 0, 0) as DOMRect;
+  boxes.show(["length", "angle"], {}, 100, 200);
+  assert.equal(boxes.element.style.left, "100px");
+});
