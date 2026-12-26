@@ -24,7 +24,7 @@ import { browserName, launch } from "./browser.mjs";
 import { clickPlane, TOP } from "./sketch-screen.mjs";
 import { isClosed, modelOutline, openWords, shoelace } from "../../../packages/testing/src/outline-model.ts";
 import { TOUCHING_CURVES as TOUCHING } from "../../../workspaces/design/src/sketch.ts";
-import { gridSnapOn, startWithBox, pickPlane } from "./start.mjs";
+import { gridSnapOn, startWithBox, pickPlane, PROFILE_READY } from "./start.mjs";
 
 const server = await preview({ preview: { port: 4196, strictPort: true }, logLevel: "error" });
 const url = "http://localhost:4196/";
@@ -388,7 +388,7 @@ async function session(seed) {
     await agree(page, three, where());
     const area = shoelace(house);
     await page.click("#sketch-extrude");
-    await page.waitForFunction(() => document.querySelector("#extrude-ok")?.disabled === false, null, { timeout: 5000 });
+    await page.waitForFunction(PROFILE_READY, null, { timeout: 5000 });
     await page.fill("#extrude-distance", "10");
     await page.click("#extrude-ok");
     const volume = `${(area * 10).toLocaleString("en-GB", { maximumSignificantDigits: 10 })} mm³`;

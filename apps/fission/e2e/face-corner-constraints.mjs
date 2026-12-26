@@ -14,7 +14,7 @@ import { launch } from "./browser.mjs";
 import { preview } from "vite";
 import { clickPlane } from "./sketch-screen.mjs";
 import { pinProperties } from "./properties.mjs";
-import { gridSnapOn, pickPlane, startWithBox } from "./start.mjs";
+import { gridSnapOn, pickPlane, startWithBox, PROFILE_READY } from "./start.mjs";
 
 const server = await preview({ preview: { port: 4198, strictPort: true }, logLevel: "error" });
 const url = "http://localhost:4198/";
@@ -56,7 +56,7 @@ try {
   if (shots) await page.screenshot({ path: `${shots}/face-corner-rectangle-1280.png` });
   await page.keyboard.press("Escape");
   await page.click("#sketch-extrude");
-  await until(page, () => document.querySelector("#extrude-ok")?.disabled === false, null, "Extrude's OK on");
+  await until(page, PROFILE_READY, null, "Extrude has its profile");
   await page.fill("#extrude-distance", "10");
   await page.click("#extrude-ok");
   await volume(page, 2000, "the block 20 × 10 × 10");

@@ -25,7 +25,7 @@ import assert from "node:assert/strict";
 import { chosen, launch } from "./browser.mjs";
 import { preview } from "vite";
 import { TOP, clickPlane, screenPoint } from "./sketch-screen.mjs";
-import { closePanels, gridSnapOn, openPanel, sheetsClearFor, startWithBox, pickPlane } from "./start.mjs";
+import { closePanels, gridSnapOn, openPanel, sheetsClearFor, startWithBox, pickPlane, PROFILE_READY } from "./start.mjs";
 
 const server = await preview({ preview: { port: 4203, strictPort: true }, logLevel: "error" });
 const url = "http://localhost:4203/";
@@ -263,7 +263,7 @@ await check("1280 px: a circle typed 25 mm across round (30, 30), extruded 10 mm
   assert.equal(await boxesShown(page), false, "no boxes until the next centre");
   // Extruded 10 mm: π · 12.5² · 10 = 1562.5π = 4,908.738521… mm³.
   await page.click("#sketch-extrude");
-  await until(page, () => document.querySelector("#extrude-ok")?.disabled === false, null, "Extrude's OK on");
+  await until(page, PROFILE_READY, null, "Extrude has its profile");
   await page.fill("#extrude-distance", "10");
   await page.click("#extrude-ok");
   await until(page, () => document.querySelector("#volume")?.textContent === "4,908.74 mm³", null, "1562.5π mm³").catch(async (e) => assert.fail(`${e.message} (shown: ${await page.textContent("#volume")})`));

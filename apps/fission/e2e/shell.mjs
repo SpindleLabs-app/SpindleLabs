@@ -202,8 +202,10 @@ try {
       await previewSays(page, null);
       await until(page, () => document.getElementById("shell-panel")?.dataset.previewRefused === "true" && document.getElementById("shell-preview-why")?.hidden === false, null, "the refusal said in red");
       await shot(page, "shell-1280-refused");
+      assert.equal(await page.isDisabled("#shell-ok"), true, "OK off, its reason in red over it");
       await page.keyboard.press("Enter");
-      await until(page, () => document.getElementById("shell-error")?.hidden === false, null, "OK refused in words");
+      await page.waitForTimeout(300);
+      assert.equal(await page.isVisible("#shell-panel"), true, "Enter makes nothing");
       await items(page, 1);
       await page.locator("#shell-thickness").fill("2");
       await previewSays(page, topOpen(2));

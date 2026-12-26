@@ -104,7 +104,7 @@ for (const [width, height] of [[852, 393], [874, 402], [956, 440], [667, 375], [
     ["Move", "#move-panel", async () => {
       await page.tap("#move");
       await tapBox(page);
-      await page.waitForFunction(() => /Box/.test(document.querySelector("#move-panel")?.textContent ?? ""));
+      await page.waitForFunction(() => /Body 1/.test(document.querySelector("#move-panel")?.textContent ?? ""));
     }],
     ["Extrude", "#extrude-panel", async () => {
       await page.tap("#extrude");

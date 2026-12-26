@@ -146,6 +146,9 @@ async function designShapeToStl(page, { extraClick = false } = {}) {
   await page.click("#insert"); // add a preset
   await page.click("#insert-box");
   await page.waitForFunction(() => document.querySelector("#viewport").dataset.shape === "box");
+  // The box comes in Move, whose panel is the only one on show; Escape leaves it where it is, picked, with its sizes.
+  await page.waitForFunction(() => document.getElementById("move-panel")?.hidden === false);
+  await page.keyboard.press("Escape");
   if (extraClick) await page.click("#width");
   await page.click("#width"); // change a size (the panel shows the inserted box's sizes)
   await page.keyboard.press("ControlOrMeta+A");

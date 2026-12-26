@@ -101,6 +101,7 @@ try {
       await page.click("#sketch-extrude");
       await until(page, () => window.restarts === 1, null, "the planted trap");
       await until(page, PROFILE_READY, null, "the outline asked again");
+      await page.fill("#extrude-distance", "5");
       assert.equal(await page.$eval("#extrude-ok", (b) => b.disabled), false, "OK on");
     } finally {
       await page.context().close();

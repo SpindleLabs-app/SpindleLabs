@@ -17,7 +17,7 @@
 import assert from "node:assert/strict";
 import { browserName, launch } from "./browser.mjs";
 import { preview } from "vite";
-import { closePanels, gridSnapOn, openPanel, startWithBox, pickPlane } from "./start.mjs";
+import { closePanels, gridSnapOn, openPanel, startWithBox, pickPlane, PROFILE_READY } from "./start.mjs";
 
 const server = await preview({ preview: { port: 4183, strictPort: true }, logLevel: "error" });
 const url = "http://localhost:4183/";
@@ -396,7 +396,7 @@ try {
     assert.equal(await page.getAttribute("#sketch-tool-line", "aria-pressed"), "true", "a key typed in a field is the field's");
     // Extruded 10 mm: 40 · 30 · 10 = 12,000 mm³.
     await page.click("#sketch-extrude");
-    await until(page, () => document.querySelector("#extrude-ok")?.disabled === false, null, "Extrude's OK on");
+    await until(page, PROFILE_READY, null, "Extrude has its profile");
     await page.fill("#extrude-distance", "10");
     await page.click("#extrude-ok");
     await until(page, () => document.querySelector("#volume")?.textContent === "12,000 mm³", null, "12,000 mm³");
@@ -407,7 +407,7 @@ try {
     await page.context().close();
   });
 
-  await check("an invalid grid size's message doesn't move Extrude from under the click: a closed rectangle still opens Extrude with OK on", async () => {
+  await check("an invalid grid size's message doesn't move Extrude from under the click: a closed rectangle still opens Extrude on it", async () => {
     const page = await fresh();
     await page.click("#create-sketch");
     await pickPlane(page, "XY", false);
@@ -431,7 +431,7 @@ try {
     await page.keyboard.press("Control+A");
     await page.keyboard.press("e");
     await page.click("#sketch-extrude");
-    await until(page, () => document.querySelector("#extrude-ok")?.disabled === false, null, "Extrude's OK on");
+    await until(page, PROFILE_READY, null, "Extrude has its profile");
     await page.context().close();
   });
 
@@ -541,7 +541,7 @@ try {
     await status(page, "1 circle, a closed outline.");
     // Extruded 10 mm: π · 20² · 10 = 4000π = 12,566.3706143… mm³, shown to ten figures.
     await page.click("#sketch-extrude");
-    await until(page, () => document.querySelector("#extrude-ok")?.disabled === false, null, "Extrude's OK on");
+    await until(page, PROFILE_READY, null, "Extrude has its profile");
     await page.fill("#extrude-distance", "10");
     await page.click("#extrude-ok");
     await until(page, () => document.querySelector("#volume")?.textContent === "12,566.37 mm³", null, "4000π mm³");
@@ -629,7 +629,7 @@ try {
     await points(page, "0,0 40,0 20,0");
     // Extruded 10 mm: a half disc of radius 20, ½·π·20²·10 = 2000π = 6,283.185307… mm³.
     await page.click("#sketch-extrude");
-    await until(page, () => document.querySelector("#extrude-ok")?.disabled === false, null, "Extrude's OK on");
+    await until(page, PROFILE_READY, null, "Extrude has its profile");
     await page.fill("#extrude-distance", "10");
     await page.click("#extrude-ok");
     await until(page, () => document.querySelector("#volume")?.textContent === "6,283.19 mm³", null, "2000π mm³");
@@ -717,7 +717,7 @@ try {
     await status(page, "2 lines and 2 arcs, a closed outline.");
     // Extruded 10 mm: a 40 × 20 rectangle and two half discs of radius 10, (800 + 100π)·10 = 11,141.592653… mm³, shown to ten figures.
     await page.click("#sketch-extrude");
-    await until(page, () => document.querySelector("#extrude-ok")?.disabled === false, null, "Extrude's OK on");
+    await until(page, PROFILE_READY, null, "Extrude has its profile");
     await page.fill("#extrude-distance", "10");
     await page.click("#extrude-ok");
     await until(page, () => document.querySelector("#volume")?.textContent === "11,141.59 mm³", null, "8000 + 1000π mm³");

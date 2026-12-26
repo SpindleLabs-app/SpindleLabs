@@ -86,8 +86,7 @@ async function rectangle({ page, tap, tapPlane }) {
 async function finishAt10({ page, tap }) {
   await page.waitForFunction(() => document.querySelector("#float-finish")?.textContent === "Finish Extrude");
   assert.equal(await page.isVisible("#float-extrude"), false, "Extrude's own bar has no Extrude");
-  await tap("#properties-toggle");
-  await tap("#extrude-distance");
+  await tap("#extrude-distance"); // the sheet opened by itself, the distance at its top
   await page.fill("#extrude-distance", "10");
   await page.waitForFunction(() => !document.querySelector("#float-finish")?.disabled);
   await tap("#float-finish");
@@ -118,10 +117,18 @@ for (const [width, height, font] of [[393, 852], [390, 844], [390, 844, "DejaVu 
     await o.tap("#float-extrude");
     await sketching(page, false);
     await page.waitForFunction(() => document.querySelector("#extrude-profile")?.textContent === "Sketch 1");
-    assert.equal(await page.getAttribute("#properties-toggle", "aria-expanded"), "false", "the sheet stays shut: the view is clear");
+    // The sheet opens by itself with the distance in it, low: at most 40% of the view (Ben's phone rule).
+    await page.waitForFunction(() => document.querySelector("#properties-toggle")?.getAttribute("aria-expanded") === "true");
+    await page.waitForTimeout(400);
+    const covered = await page.evaluate(() => {
+      const [s, v] = ["#properties", "#viewport"].map((q) => document.querySelector(q).getBoundingClientRect());
+      return Math.max(0, v.bottom - Math.max(s.top, v.top)) / v.height;
+    });
+    assert.ok(covered <= 0.4, `the sheet covers ${Math.round(covered * 100)}% of the view`);
+    assert.deepEqual((await reach(page, "#extrude-distance")).tappable, true, "the distance in sight and tappable");
     await finishAt10(o);
-    // 5 taps to the rectangle, 1 for Extrude, 3 to type 10 and finish.
-    assert.equal(o.taps(), 9, "taps for a 10 mm box with the bar's Extrude");
+    // 5 taps to the rectangle, 1 for Extrude, 2 to type 10 and finish.
+    assert.equal(o.taps(), 8, "taps for a 10 mm box with the bar's Extrude");
     await o.context.close();
   });
 

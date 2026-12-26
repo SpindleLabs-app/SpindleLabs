@@ -12,7 +12,7 @@
 
 import { wordsInUnit } from "@fission/core";
 import { currentUnit, signKey } from "@fission/ui";
-import { CONSTRUCT_KINDS, kindNumber, type ConstructKind } from "./construct-data.ts";
+import { CONSTRUCT_KINDS, kindNumber, type ConstructAnswer, type ConstructKind } from "./construct-data.ts";
 import { KIND_WORDS } from "./construct.ts";
 import { DEFAULT_ANGLE, DEFAULT_DISTANCE, KIND_GROUPS, type Choice } from "./construct-tool.ts";
 import { typesStraightAway } from "./extrude-panel.ts";
@@ -50,7 +50,7 @@ export interface ConstructPanel {
   /** What is typed for the number (millimetres or degrees as text; "" for a kind with none). */
   readonly typed: string;
   /** The preview's line ("" hides it), or why the kernel refused the picks now (`refused`: red). */
-  showPreview(words: string, refused?: boolean): void;
+  showPreview(words: string, refused?: boolean, answer?: ConstructAnswer): void;
   /** Why OK recorded nothing ("" hides it), in the unit chosen in Settings. */
   showError(message: string): void;
   /** OK off while the kernel checks, so a second press can't record twice; `ready`: OK is enabled only when every row is filled. */
@@ -203,11 +203,12 @@ export function constructPanel(slot: HTMLElement, on: ConstructEvents): Construc
       const need = kindNumber(kind.value as ConstructKind);
       return need === "distance" ? distance.field.value : need === "angle" ? angleInput.value : "";
     },
-    showPreview(words, refused = false) {
+    showPreview(words, refused = false, answer) {
       preview.textContent = refused ? wordsInUnit(words, currentUnit(document)) : words;
       preview.classList.toggle("bad", refused);
       preview.hidden = words === "";
       box.dataset.previewRefused = String(refused);
+      box.dataset.answer = answer === undefined ? "" : JSON.stringify(answer, (_, x: unknown) => (typeof x === "number" ? Number(x.toFixed(6)) + 0 : x)); // what the view draws, for the tests
     },
     showError(message) {
       error.textContent = wordsInUnit(message, currentUnit(document));
