@@ -11,6 +11,7 @@ import { UNIT_WORDS, type TestStudy } from "./study.ts";
 import type { HeldFace } from "./picks.ts";
 import { DOWN_WAYS, GUIDE_UNITS, WAYS, aroundFluidWords, downWords, firstProblem, situationsFor, stepProblem, wayWords, type Answers, type Role, type Situation, type Way } from "./situations.ts";
 import { numberBox } from "./number-box.ts";
+import { choiceName } from "./pro.ts";
 
 /** The line under "What is it for?": what a situation does, and what it never does. */
 export const CHOOSER_WORDS = "Pick the closest. It asks one thing at a time, and you can check it all after.";
@@ -53,7 +54,7 @@ export function situationChooser(doc: Document, kind: TestStudy["kind"], ui: Cho
     const li = el("li");
     const b = buttonOf(doc, "", `situation-${s.id}`, () => ui.start(s.id));
     b.className = "testlab-situations-pick";
-    b.append(el("span", "testlab-situations-name", s.name), el("span", "testlab-situations-about", s.about));
+    b.append(el("span", "testlab-situations-name", choiceName(s.name, kind === "heat")), el("span", "testlab-situations-about", s.about));
     li.append(b);
     list.append(li);
   }
