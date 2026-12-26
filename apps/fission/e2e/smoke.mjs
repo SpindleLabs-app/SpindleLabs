@@ -1011,12 +1011,11 @@ try {
     assert.deepEqual(await pixel(0.5, 0.5), before);
   });
 
-  await check("the community page promises free sharing only", async () => {
-    await page.click("#community");
-    assert.equal(await page.textContent(".placeholder h2"), "Community");
-    assert.match(await page.textContent(".placeholder"), /Everything here is free: no paid models, no payments\./);
-    assert.equal(await page.getAttribute("#community", "aria-pressed"), "true");
-    await page.screenshot({ path: "e2e/community.png" });
+  await check("an old link to a page the app doesn't have (#community) opens DesignLab, not an empty page", async () => {
+    await page.evaluate(() => (location.hash = "#community"));
+    await page.waitForFunction(() => document.body.dataset.activeWorkspace === "design" && location.hash === "#design");
+    assert.equal(await page.$("#properties > .placeholder"), null);
+    assert.equal(await page.$("#community"), null, "no button for it either");
   });
 
   await check("back in Design the part, its numbers and the camera are as they were", async () => {
@@ -1442,7 +1441,7 @@ try {
       return keys.map(String);
     });
 
-  await check("phone width: File ▾ and the workspace button keep the top bar whole; AI, Guide and Community are behind Menu", async () => {
+  await check("phone width: File ▾ and the workspace button keep the top bar whole; AI and Guide are behind Menu", async () => {
     const phone = await browser.newPage({ viewport: { width: 375, height: 740 } });
     phone.on("pageerror", (e) => noteError(e.message));
     try {
@@ -1459,12 +1458,12 @@ try {
       }
       assert.ok((await rect("#workspace-menu")).right <= (await rect("#menu-toggle")).left, "the workspace button clear of Menu");
       assert.equal(bar.height, 44, "one row");
-      for (const id of ["save", "assistant-toggle", "guide-open", "community"]) assert.equal(await visible(`#${id}`), false, `${id} folded away`);
+      for (const id of ["save", "assistant-toggle", "guide-open", "settings-open"]) assert.equal(await visible(`#${id}`), false, `${id} folded away`);
       assert.equal(await phone.evaluate(() => document.documentElement.scrollWidth), 375, "no sideways scroll");
-      // Menu shows the three, inside the screen.
+      // Menu shows them, inside the screen.
       await phone.click("#menu-toggle");
       assert.equal(await phone.getAttribute("#menu-toggle", "aria-expanded"), "true");
-      for (const id of ["assistant-toggle", "guide-open", "community"]) {
+      for (const id of ["assistant-toggle", "guide-open", "settings-open"]) {
         const b = await rect(`#${id}`);
         assert.ok(b.width > 0 && b.left >= 0 && b.right <= 375 && b.height >= 32, `${id} ${JSON.stringify(b)}`);
       }
@@ -1472,7 +1471,7 @@ try {
       await phone.screenshot({ path: "e2e/design-375-menu.png" });
       // Escape closes it and puts focus back on Menu.
       await phone.keyboard.press("Escape");
-      assert.equal(await visible("#community"), false);
+      assert.equal(await visible("#guide-open"), false);
       assert.equal(await phone.evaluate(() => document.activeElement?.id), "menu-toggle");
       // From the keyboard: Enter opens it and Tab moves into it, AI first.
       await phone.keyboard.press("Enter");
@@ -1488,7 +1487,7 @@ try {
       // A tap elsewhere closes it too.
       await phone.click("#menu-toggle");
       await phone.mouse.click(180, 400);
-      assert.equal(await visible("#community"), false);
+      assert.equal(await visible("#guide-open"), false);
       // The longest workspace name still fits whole: MANUFACTURE ▾.
       await phone.goto(url + "#manufacture");
       await phone.waitForFunction(() => document.body.dataset.activeWorkspace === "manufacture");
@@ -1541,7 +1540,7 @@ try {
     }
   });
 
-  await check("wide screen: File ▾, Save, Undo, Redo, the workspace button, the status, AI, Guide and Community in one row, no Menu", async () => {
+  await check("wide screen: File ▾, Save, Undo, Redo, the workspace button, the status, AI and Guide in one row, no Menu", async () => {
     const wide = await browser.newPage({ viewport: { width: 1280, height: 800 } });
     wide.on("pageerror", (e) => noteError(e.message));
     try {
@@ -1557,7 +1556,7 @@ try {
       // row once fitted locally and overflowed there (20b's Undo/Redo).
       await wide.addStyleTag({ content: "html, body { font-family: 'DejaVu Sans' !important; }" });
       assert.equal((await rect("#topbar")).height, 44, "one row in DejaVu Sans");
-      for (const id of ["file-menu", "save", "undo", "redo", "workspace-menu", "save-status", "assistant-toggle", "guide-open", "community"]) {
+      for (const id of ["file-menu", "save", "undo", "redo", "workspace-menu", "save-status", "assistant-toggle", "guide-open", "settings-open"]) {
         const b = await rect(`#${id}`);
         assert.ok(b.width > 0 && b.right <= 1280 && b.top >= bar.top && b.bottom <= bar.bottom, id);
       }

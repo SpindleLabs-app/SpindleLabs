@@ -54,9 +54,9 @@ test("a workspace with no entries still lists New and Export STL, off and saying
     [[EXPORT_STL_ID, "Export STL", "mesh", "Export STL: Slice has nothing to export yet. DesignLab exports its bodies as STL."]],
   ]);
   // So do entries that leave one out, or list no exports.
-  const { entry, parts: q } = parts(() => ({ exports: [] }), "Community");
-  assert.equal(fileSections(q)[0].items[0].off, noNew("Community"));
-  assert.equal(fileSections(q)[2].items[0].off, noExport("Community"));
+  const { entry, parts: q } = parts(() => ({ exports: [] }), "VideoLab");
+  assert.equal(fileSections(q)[0].items[0].off, noNew("VideoLab"));
+  assert.equal(fileSections(q)[2].items[0].off, noExport("VideoLab"));
   assert.equal(entry("x", "X").off, undefined);
 });
 

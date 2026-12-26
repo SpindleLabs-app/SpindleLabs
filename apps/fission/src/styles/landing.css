@@ -126,11 +126,6 @@ html.landing #landing {
 .landing-figure figcaption { position: absolute; z-index: 2; left: 0; bottom: 0; display: flex; flex-wrap: wrap; gap: 6px 18px; font: 12.5px/1.4 var(--l-mono); color: var(--l-muted); }
 .landing-figure figcaption span + span::before { content: ""; display: inline-block; width: 4px; height: 4px; margin: 0 14px 2px -4px; border-radius: 50%; background: var(--l-line-strong); }
 
-/* Community models: shown, greyed, until sharing opens. */
-.landing-action-soon { border-style: dashed; background: transparent; cursor: not-allowed; }
-.landing-action-soon .landing-action-name, .landing-action-soon .landing-action-note { color: var(--l-muted); }
-.landing-soon { grid-column: 2; grid-row: 1 / span 2; padding: 3px 9px; border: 1px solid var(--l-line-strong); border-radius: 999px; font: 500 11.5px/1.4 var(--l-mono); letter-spacing: 0.04em; text-transform: uppercase; color: var(--l-muted); }
-
 /* The kernel's facts, as a drawing's title block: hairline cells, labels small, values in monospace. */
 .landing-specs { display: grid; grid-template-columns: repeat(4, 1fr); margin-block: 0; padding: 0; border-top: 1px solid var(--l-line); border-bottom: 1px solid var(--l-line); }
 .landing-specs > div { padding: 18px 20px; border-left: 1px solid var(--l-line); }

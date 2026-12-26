@@ -13,10 +13,10 @@ const ENTRIES: SwitcherEntry[] = [
   { id: "image", title: "Image", summary: "Edit pictures", placeholder: false },
 ];
 
-test("hand-worked: the button names a workspace by its title, another page by the name given, anything else by its id", () => {
+test("hand-worked: the button names a workspace by its title, a workspace not listed by the name given, anything else by its id", () => {
   assert.equal(switcherLabel(ENTRIES, "design"), "Design");
   assert.equal(switcherLabel(ENTRIES, "render"), "Render");
-  assert.equal(switcherLabel(ENTRIES, "community", { community: "Community" }), "Community");
+  assert.equal(switcherLabel(ENTRIES, "video", { video: "Video" }), "Video");
   assert.equal(switcherLabel(ENTRIES, "elsewhere"), "elsewhere");
 });
 
@@ -26,7 +26,7 @@ function made() {
   const bar = doc.createElement("nav");
   doc.body.append(bar);
   const chosen: string[] = [];
-  const mark = workspaceSwitcher(bar, ENTRIES, (id) => chosen.push(id), { community: "Community" });
+  const mark = workspaceSwitcher(bar, ENTRIES, (id) => chosen.push(id), { video: "Video" });
   const items = () => [...doc.querySelectorAll<HTMLButtonElement>("#workspace-menu-menu [role=menuitem]")];
   return { window, doc, bar, mark, chosen, items };
 }
@@ -66,9 +66,9 @@ test("choosing an item calls choose with its id and closes the menu; marking ren
   mark.menu.button.click();
   assert.deepEqual(items().filter((b) => b.getAttribute("aria-current") === "true").map((b) => b.dataset.workspace), ["image"]);
   mark.menu.close();
-  // Community is no workspace: named on the button, nothing in the list current.
-  mark("community");
-  assert.equal(mark.menu.button.textContent, "Community ▾");
+  // Video isn't listed (opened by its link): named on the button, nothing in the list current.
+  mark("video");
+  assert.equal(mark.menu.button.textContent, "Video ▾");
   mark.menu.button.click();
   assert.equal(items().filter((b) => b.getAttribute("aria-current") === "true").length, 0);
   window.happyDOM.close();

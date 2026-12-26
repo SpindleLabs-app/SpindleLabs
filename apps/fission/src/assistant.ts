@@ -230,7 +230,7 @@ export function describePart(c: Record<string, unknown>, unit: Unit = "mm"): str
 /** The panel, built once; `show` points it at the active workspace. */
 export function createAssistant(el: HTMLElement, host: AssistantHost, status: HTMLElement) {
   let settings = loadSettings();
-  let workspace: WorkspaceId | "community" = "design";
+  let workspace: WorkspaceId = "design";
   let pending: AIAction | null = null;
   let keys: ApiKeyStore | null = null;
   try {
@@ -437,9 +437,9 @@ export function createAssistant(el: HTMLElement, host: AssistantHost, status: HT
           : offline && s.kind === "in-browser"
             ? "You're offline: the in-browser model works only if it was used here before (after an update that changed it, it needs one use online again)."
             : "";
-    const features = workspace === "community" ? [] : AI_FEATURES[workspace];
+    const features = AI_FEATURES[workspace];
     const title = workspaceTitle;
-    const today = workspace === "community" ? [] : (AI_TODAY[workspace] ?? []).map((t) => t.line);
+    const today = (AI_TODAY[workspace] ?? []).map((t) => t.line);
     $("ai-features").innerHTML = `${today.length ? `<h3>Works today in ${escape(title)}</h3>${list(today)}` : ""}${features.length ? `<h3>Planned in ${escape(title)}</h3>${list(features)}` : ""}<h3>Planned across the project</h3>${list(AI_FEATURES.suite)}`;
   }
   let workspaceTitle = "DesignLab";
@@ -916,7 +916,7 @@ export function createAssistant(el: HTMLElement, host: AssistantHost, status: HT
       say("Another design is on screen now, so the AI's suggestion for the last one was dropped. Nothing was changed.");
     },
     /** Points the panel at the active workspace. */
-    show(id: WorkspaceId | "community", title: string) {
+    show(id: WorkspaceId, title: string) {
       if (id !== workspace) discard();
       workspace = id;
       workspaceTitle = title;

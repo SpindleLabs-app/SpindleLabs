@@ -19,13 +19,13 @@ export interface SwitcherEntry {
 /** The words at a not-yet-built workspace's right in the menu: its expected window. */
 export const comingNote = (id: string) => etaLabel(workspaceEta(id));
 
-/** The button's words for the page on screen: a workspace's title, or another page's name (Community). */
+/** The button's words for the page on screen: a listed workspace's title, or one of the others' (`other`). */
 export const switcherLabel = (entries: readonly SwitcherEntry[], id: string, other: Record<string, string> = {}) => entries.find((e) => e.id === id)?.title ?? other[id] ?? id;
 
 /**
  * Fills `bar` with the workspace button and calls `choose` when an item is
  * chosen. Returns a function that names the page on screen (`id`), with
- * `other` naming pages that are not workspaces (`community`), and the
+ * `other` naming the workspaces the menu doesn't list, and the
  * menu button itself.
  */
 export function workspaceSwitcher(bar: HTMLElement, entries: SwitcherEntry[], choose: (id: string) => void, other: Record<string, string> = {}): ((id: string) => void) & { menu: MenuButton } {

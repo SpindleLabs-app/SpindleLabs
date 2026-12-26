@@ -839,7 +839,7 @@ if (!WITH_TABS) {
   const barTrouble = (page) =>
     page.evaluate(() => {
       const bar = document.querySelector("#topbar");
-      const items = ["#topbar h1", "#file-menu", "#save", "#undo-redo", "#workspace-menu", "#design-tabs-switch", "#menu-toggle", "#assistant-toggle", "#guide-open", "#community", "#settings-open"]
+      const items = ["#topbar h1", "#file-menu", "#save", "#undo-redo", "#workspace-menu", "#design-tabs-switch", "#menu-toggle", "#assistant-toggle", "#guide-open", "#settings-open"]
         .map((s) => [s, document.querySelector(s)])
         .filter(([, e]) => e && bar.contains(e) && e.checkVisibility() && e.getBoundingClientRect().width > 0)
         .map(([s, e]) => [s, e, e.getBoundingClientRect()])

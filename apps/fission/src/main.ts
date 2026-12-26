@@ -31,9 +31,8 @@ import { type FileFormat, ActionRegistry, CLIPBOARD_CHORDS, chordLabel, chordOf,
 import { ProjectGone, shellTabs, Stayed, type ShellTabs } from "./design-tabs.ts";
 import type { LiveShell } from "@fission/live";
 import { keepTyping } from "./keep-typing.ts";
-import { showAppVersion, startKeyFocus, closeOnBackdrop, sendBugReport, historyPanel, baseNameOf, startDesignDefaults, readGridSize, readGridSnap, readBuildTimes, bugReportDialog, bugReportEndpoint, feedbackDialog, shrinkPicture, startCounts, startPresence, countUsage, firstBodyMade, COUNTS_KEY, changeNote, fileMenu, fileSections, shellCommands, NEW_ID, type FileMenuParts, holdSkeleton, type HeldSkeleton, keepTypingVisible, PLAIN_PROJECT_KIND, PROJECT_KIND, repeatGuard, saveFile, type FileHandle, iconSvg, openElsewhere, shortcutList, parseWhatsNew, whatsNewList, whatsNewNote, defaultSplit, showPlaceholder, workspaceEta, SPLIT_MIN_WIDTH_PX, splitChoices, WarmPool, fillSettings, SETTINGS_KEY, SettingsStore, startTheme, startUnits, readUnitChoice, startTemperatures, readTemperatureChoice, startMouse, readMouseChoice, startTooltips, readThemeChoice, applyCustom, readCustom, withIcon, workspaceSwitcher, homeScreen, projectNameBox, HOME_MOTION_KEY, motionChoiceOf, type MotionChoice } from "@fission/ui";
+import { showAppVersion, startKeyFocus, closeOnBackdrop, sendBugReport, historyPanel, baseNameOf, startDesignDefaults, readGridSize, readGridSnap, readBuildTimes, bugReportDialog, bugReportEndpoint, feedbackDialog, shrinkPicture, startCounts, startPresence, countUsage, firstBodyMade, COUNTS_KEY, changeNote, fileMenu, fileSections, shellCommands, NEW_ID, type FileMenuParts, holdSkeleton, type HeldSkeleton, keepTypingVisible, PLAIN_PROJECT_KIND, PROJECT_KIND, repeatGuard, saveFile, type FileHandle, iconSvg, openElsewhere, shortcutList, parseWhatsNew, whatsNewList, whatsNewNote, defaultSplit, workspaceEta, SPLIT_MIN_WIDTH_PX, splitChoices, WarmPool, fillSettings, SETTINGS_KEY, SettingsStore, startTheme, startUnits, readUnitChoice, startTemperatures, readTemperatureChoice, startMouse, readMouseChoice, startTooltips, readThemeChoice, applyCustom, readCustom, withIcon, workspaceSwitcher, homeScreen, projectNameBox, HOME_MOTION_KEY, motionChoiceOf, type MotionChoice } from "@fission/ui";
 import { paneViewports, Viewer, type ViewportView } from "@fission/viewport";
-import { communityPage } from "@fission/community";
 import { bringForward, forget, listWithHeld, openAsStored, MAX_PROJECT_NAME, ProjectChangedError, rename as renameKept, keepStorage, keptEntry, localStore, OPENING_KEY, recoverUnsaved, reopenGuard, startAutosave, STORAGE_ANSWER_MS, storedCopyOf, type Autosave, type ProjectSummary, type AutosaveStatus, type OpeningChannel } from "@fission/storage";
 import { listedProjects } from "./projects.ts";
 import { startPrintLog } from "./print-log.ts";
@@ -449,10 +448,7 @@ if (__TEST_HOOKS__ && new URLSearchParams(location.search).has("test-hooks"))
     },
   });
 
-type Page = WorkspaceId | "community";
-let current: Page = "design";
-/** The workspace shown last, where Community goes back to when pressed again. */
-let lastWorkspace: WorkspaceId = "design";
+let current: WorkspaceId = "design";
 
 // Warm workspaces (X7). Each pane has four slots, found by id
 // (#toolbar or #split-toolbar…; the timeline row along the bottom from
@@ -519,7 +515,7 @@ const markTab = workspaceSwitcher(
   $("workspaces"),
   listed.map((w) => (w.id === "slice" ? { id: w.id, title: w.title, summary: SLICE_SUMMARY, placeholder: false } : { id: w.id, title: w.title, summary: w.summary, placeholder: greyedInMenu(w, pageOn) })),
   (id) => show(id as WorkspaceId),
-  { community: "Community", ...Object.fromEntries(workspaces.map((w) => [w.id, w.title])) },
+  Object.fromEntries(workspaces.map((w) => [w.id, w.title])),
 );
 // The assistant (AI2): changes Design's part through Design's own run, as one undo step.
 const assistant = createAssistant(
@@ -535,48 +531,31 @@ const assistant = createAssistant(
   $("ai-status"),
 );
 
-function show(page: Page) {
+function show(page: WorkspaceId) {
   mountingDone(() => showPage(page));
 }
-function showPage(page: Page) {
+function showPage(page: WorkspaceId) {
   // Choosing the workspace that is in the second pane swaps the two panes.
   const swap = split?.id === page ? current : null;
-  const workspace = workspaces.find((w) => w.id === page);
-  if (workspace) pool.show("main", workspace.id);
-  else {
-    pool.hide("main"); // empty slots in its place
-    showPlaceholder($("properties"), communityPage);
-  }
+  pool.show("main", page);
   markTab(page);
-  // A page that is only its words (Community, and every workspace not built yet) is one centred page on wide screens
+  // A page that is only its words (every workspace not built yet) is one centred page on wide screens
   // (styles/placeholder-centred.css), and at phone width its words fill the view instead of waiting in the shut
   // Properties sheet over Design's box (SL #522 item 4, styles/placeholder-page.css; the workspaces not built yet since
   // the UI review of 2026-12-10, item 4). A workspace whose page its switch turns on (Laser, TestLab… in ?all) mounts a
   // real page, not `.placeholder`, so it keeps its sheet.
   const wordsOnly = !!$("properties").querySelector(":scope > .placeholder");
-  document.body.classList.toggle("placeholder-page", !workspace || wordsOnly);
+  document.body.classList.toggle("placeholder-page", wordsOnly);
   document.body.classList.toggle("placeholder-centred", wordsOnly);
-  $("community").setAttribute("aria-pressed", String(page === "community"));
   document.body.dataset.activeWorkspace = page; // read by the e2e test
   current = page;
   tabs?.sync();
-  if (workspace) lastWorkspace = workspace.id;
-  if (swap) {
-    if (swap === "community") closeSplit();
-    else mountSplit(swap);
-  }
+  if (swap) mountSplit(swap);
   if (split) fillSplitChoice();
   showNotes();
-  assistant.show(page, workspace?.title ?? "Community");
+  assistant.show(page, workspaceTitle(page));
   if (location.hash !== `#${page}`) history.replaceState(null, "", `#${page}`);
 }
-
-// Community pressed again closes it, back to the workspace it was opened from (like AI and Guide).
-$("community").addEventListener("click", () => {
-  // At phone width the AI sheet would stay over the Community page (SL #522 item 5): Community has nothing for it to do.
-  if (current !== "community" && window.matchMedia("(max-width: 640px)").matches) setAssistant(false);
-  show(current === "community" ? lastWorkspace : "community");
-});
 
 // Split view (X3): Split (over the viewport, wide screens only) puts a
 // second workspace beside the first; the choice in its pane changes which;
@@ -585,7 +564,6 @@ $("community").addEventListener("click", () => {
 // the project, selection, history and registries are the first one's.
 let split: { id: WorkspaceId; view: ViewportView; viewport: SharedViewport; settled: boolean; framed: boolean } | null = null;
 const splitEntries = listed.map((w) => ({ id: w.id, title: w.title, placeholder: w.status === "placeholder" }));
-const shownWorkspace = () => (current === "community" ? null : current);
 /** What a workspace in `pane` sees: its own slots and that pane's viewport; the project, selection, history and registries are the one set. */
 function paneCtx(pane: PaneId, slots: Slots): WorkspaceContext {
   return {
@@ -639,7 +617,7 @@ function openFrom(asker: PaneId, id: WorkspaceId) {
 }
 function fillSplitChoice() {
   const select = $<HTMLSelectElement>("split-choice");
-  select.replaceChildren(...splitChoices(splitEntries, shownWorkspace()).map((e) => new Option(e.title, e.id, false, e.id === split?.id)));
+  select.replaceChildren(...splitChoices(splitEntries, current).map((e) => new Option(e.title, e.id, false, e.id === split?.id)));
 }
 /** Shows workspace `id` in the second pane, opening the split if it is closed (the camera of an open one stays). */
 function mountSplit(id: WorkspaceId) {
@@ -730,7 +708,7 @@ if (everyWorkspace) {
   toggle.addEventListener("click", () => {
     if (split) return closeSplit();
     // Split opens beside Design with Image, as before the Slice page was a working workspace; Slice is one pick away in the choice.
-    const id = (defaultSplit(splitEntries.filter((e) => e.id !== "slice"), shownWorkspace()) ?? defaultSplit(splitEntries, shownWorkspace()))?.id;
+    const id = (defaultSplit(splitEntries.filter((e) => e.id !== "slice"), current) ?? defaultSplit(splitEntries, current))?.id;
     if (id) mountSplit(id);
   });
   $("viewport").append(toggle);
@@ -758,7 +736,7 @@ if (everyWorkspace) {
   });
 }
 
-// At phone width AI, Guide and Community fold behind Menu (theme.css),
+// At phone width AI, Guide, Feedback and Settings fold behind Menu (theme.css),
 // leaving the top bar's row to File ▾ and the workspace button. Choosing one,
 // Escape or a tap anywhere else closes it; Escape puts focus back on Menu.
 {
@@ -1183,7 +1161,7 @@ const fileParts: FileMenuParts = {
   savePlain: { id: "file-save-plain", label: "Save as plain JSON…", title: "Save as plain JSON: the design's history alone as one readable JSON file, for checking or debugging. It opens as a project too, but leaves out what a .spindle file keeps beside the design", run: () => void savePlain() },
   where: () => {
     const id = panesInUse().map((p) => pool.showing(p))[0];
-    return id ? workspaceTitle(id) : "Community";
+    return workspaceTitle(id ?? current);
   },
   entries: () => {
     for (const p of panesInUse()) {
@@ -1517,7 +1495,8 @@ const tabs: ShellTabs | null = !DESIGN_TABS
       },
       idle: () => ctx.history.whenIdle(),
       preselect: (id) => {
-        if (split?.id !== id && pages.includes(id)) current = id as Page; // the next project shows in the workspace its tab was in
+        const known = workspaces.find((w) => w.id === id);
+        if (known && split?.id !== id) current = known.id; // the next project shows in the workspace its tab was in
       },
       capture: () => ({ history: ctx.history.save(), selection: [...ctx.selection.items], camera: viewer.main.cameraPose() }),
       apply: (view) => {
@@ -2218,11 +2197,10 @@ const historyUi = historyPanel(document, { steps: () => ctx.history.steps(), jum
 $("redo").after(historyUi.button);
 document.body.append(historyUi.panel);
 ctx.history.onChange(historyUi.refresh);
-// AI, Guide and Community, small at the bar's right (styles/app-bar.css).
+// AI, Guide, Feedback and Settings, small at the bar's right (styles/app-bar.css).
 withIcon($("assistant-toggle"), "ai", 16);
 withIcon($("guide-open"), "guide", 16);
 withIcon($("feedback-open"), "feedback", 16);
-withIcon($("community"), "community", 16);
 withIcon($("settings-open"), "settings", 16);
 /** The panel opened last of Files, Properties and the AI panel: the one sheet kept when the window narrows to a phone's. */
 let lastSheet: "browser" | "properties" | "assistant" | null = null;
@@ -2368,11 +2346,7 @@ sheetDrag(document, window.matchMedia("(max-width: 640px)"), (sheet) => {
   if (sheet.id === "assistant") setAssistant(false);
   else $(`${sheet.id}-toggle`).dispatchEvent(new CustomEvent("sheet-close"));
 });
-const pages: string[] = [...workspaces.map((w) => w.id), "community"];
-const fromHash = (): Page => {
-  const id = location.hash.slice(1);
-  return pages.includes(id) ? (id as Page) : "design";
-};
+const fromHash = (): WorkspaceId => workspaces.find((w) => w.id === location.hash.slice(1))?.id ?? "design";
 // Links (and back/forward) can name a workspace: #design, #slice, …
 window.addEventListener("hashchange", () => show(fromHash()));
 // Start on the project saved most recently in this browser, or a new one.
