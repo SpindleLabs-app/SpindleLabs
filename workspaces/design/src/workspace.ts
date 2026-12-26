@@ -12,7 +12,7 @@ import { keptOf, bodyHidden, constructOf, isConstructItem, bodyIdOf, bodyItem, b
 import { alreadyPicked, arrowOf, DEFAULT_DISTANCE, distanceRefused, DISTANCE_STEP, extrudeEnd, extrudeSketch, NO_SKETCH, NO_USABLE_SKETCH, PICK_PROFILE_STATUS, extrudeStep, featureBuild, featureSpec, itemViews, previewSpec, setExtrudeDistance, isFlipped, setExtrudeEnd, setExtrudeOperation, setExtrudeSymmetric, signedDistance, symmetricDrag, ZERO_OK } from "./extrude.ts";
 import { extrudePanel, stillUsing } from "./extrude-panel.ts";
 import { throughDistance, throughWords, withDistance } from "./extrude-through.ts";
-import { aheadTo, canEndOn, distanceTo, endWords, sameEnd, TO_BETWEEN, TO_PICK, type ExtrudeEnd, type FlatFace } from "./extrude-end.ts";
+import { aheadTo, canEndOn, distanceTo, endWords, sameEnd, TO_BETWEEN, type ExtrudeEnd, type FlatFace } from "./extrude-end.ts";
 import { endLength } from "./found-end.ts";
 import { endFaceAt, endFaceLabel, type EndFace } from "./end-face.ts";
 import { FACE_ALONE, joinedView, pickedWords, severalWords, togglePick, type PickedProfile } from "./extrude-picks.ts";
@@ -4783,11 +4783,11 @@ function mount(ctx: WorkspaceContext): MountedWorkspace {
   // none keeps the choice, as Fusion does); the arrow dragged sets the distance in whole mm.
   /** What the arrow's drag now under way began from, in which Extrude; null between drags. */
   let arrowFrom: { of: object; typed: string; distance: number | null } | null = null;
-  /** The profile is a sketch's, and one that can be extruded (or has shapes that can, one still to be picked). */
+  /** The profile is a sketch's, and one that can be extruded; while one of a sketch's several shapes is still to be picked, nothing is in use yet. */
   const sketchInUse = (): boolean => {
     const e = extruding;
     if (!e || e.sketch === null || e.faces.has(e.sketch)) return false;
-    return e.closed || [...e.regions.values()].some((o) => o.sketch === e.sketch && o.refused === undefined);
+    return e.closed || [...e.regions.values()].filter((o) => o.sketch === e.sketch && o.refused === undefined).length === 1;
   };
   const onExtrudePointer: SharedViewport["onExtrudePointer"] = (pointer) => void (pointer.kind === "pick" ? press.extrudePick(pointer, lastScene) : extrudePointer(pointer));
   const extrudePointer = (pointer: ExtrudePointer, scene: Scene | null = lastScene) => {
@@ -5254,7 +5254,7 @@ function mount(ctx: WorkspaceContext): MountedWorkspace {
       const read = readTyped(editableFeature(doc, id).keys, typed);
       if (!("sizes" in read)) return setEditDrawn(null, NO_BUILD_WORDS);
       // The item as OK records it (finishEdit): Through all let go first, then the sizes, the operation, Through all ticked last.
-      if (editBox.to === true && editEnd?.to == null) return setEditDrawn(null, TO_PICK);
+      if (editBox.to === true && editEnd?.to == null) return setEditDrawn(null, null); // its own box says so
       let next = editFeature(endLetGo(doc, id), id, read.sizes, flip, editRegions?.id === id ? (editRegions.picked ?? undefined) : undefined, symmetric);
       const op = editOps?.id === id ? editBox.operation : null;
       if (op !== null && editOps !== null && (op === "new" || editOps.candidates !== null)) next = setExtrudeOperation(next, id, op === "new" ? null : { operation: op, bodies: tickedBodies(editOps.choices) });

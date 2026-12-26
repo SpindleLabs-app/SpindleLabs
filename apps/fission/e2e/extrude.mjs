@@ -597,7 +597,7 @@ try {
       await until(page, () => document.getElementById("feature-edit")?.hidden === false, null, "the Edit feature panel");
       await openPanel(page, "properties", tap); // phone: the Edit feature panel is in the Properties sheet (U5)
       assert.equal(await page.isChecked("#edit-flip"), true, "Edit feature opens with Flip ticked");
-      await press(".feature-edit-flip");
+      await press("#feature-edit .extrude-flip");
       await press("#feature-edit-ok");
       await until(page, (w) => document.querySelector("#intent")?.textContent === w, "Extrude Sketch 1 by 10 mm", "unflipped");
       assert.equal(await undoTitle(page), "Undo Edit Extrude 1 (Ctrl+Z)");

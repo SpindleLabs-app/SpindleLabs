@@ -3,4 +3,5 @@
 @media (max-width: 640px) {
   .pattern-panel.tool-panel:not([hidden]) { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--look-space-1) var(--look-space-3); --tool-name: 66px; }
   .pattern-panel.tool-panel > :not(.tool-row, #none), .pattern-panel.tool-panel > #pattern-centre-row { grid-column: 1 / -1; }
+  .pattern-panel.tool-panel > .sign-key { justify-self: end; }
 }

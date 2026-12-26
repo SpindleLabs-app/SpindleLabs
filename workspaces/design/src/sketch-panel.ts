@@ -237,7 +237,7 @@ export function sketchPanel(slot: HTMLElement, on: SketchPanelEvents): SketchPan
       box.hidden = false;
     },
     showSnapping() {
-      box.querySelector("#sketch-snapping")?.scrollIntoView?.({ block: "nearest" });
+      box.querySelector("#sketch-snapping")?.scrollIntoView?.({ block: "start" });
       shapeTick?.focus({ preventScroll: true });
     },
     showGrid(grid) {

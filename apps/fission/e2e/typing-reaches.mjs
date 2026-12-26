@@ -9,7 +9,7 @@ import assert from "node:assert/strict";
 import { preview } from "vite";
 import { chosen, launch, listenErrors } from "./browser.mjs";
 import { Walker } from "./click-guard-lib.mjs";
-import { closePanels, openPanel, pickPlane, startWithBox } from "./start.mjs";
+import { closePanels, openPanel, pickPlane, PROFILE_READY, startWithBox } from "./start.mjs";
 
 const server = await preview({ preview: { port: 4880, strictPort: true }, logLevel: "error" });
 const url = "http://localhost:4880/?combine&test-hooks#design";
@@ -23,6 +23,11 @@ async function open(tap) {
   await page.goto(url);
   await page.locator("#start-hint").waitFor({ timeout: 60000 });
   return { page, w: new Walker(page, { tap }) };
+}
+/** Chooses `value` in the list `sel` as a mouse does: pressed first, so its keys go back to the tool. */
+async function byMouse(page, sel, value) {
+  await page.click(sel);
+  await page.selectOption(sel, value);
 }
 const value = (page, sel) => page.$eval(sel, (e) => e.value);
 const becomes = (page, sel, want, what) =>
@@ -57,7 +62,7 @@ async function cutOpen(w) {
   await rectangle(w, [2, 2, 20]);
   await w.key("e");
   await w.until("Extrude open", () => document.getElementById("extrude-panel")?.hidden === false);
-  await w.extrudeReady();
+  await w.until("Extrude has its profile", PROFILE_READY);
 }
 
 let failed = 0;

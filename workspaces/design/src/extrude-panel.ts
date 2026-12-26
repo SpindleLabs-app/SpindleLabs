@@ -89,8 +89,6 @@ export interface ExtrudePanel {
 export const FACE_NEW_BODY_NOTE = "This adds a separate piece. Pick Cut away to make a hole.";
 /** The same while there is no Cut away to pick (Combine hidden). */
 export const FACE_ONLY_NEW_BODY_NOTE = "This makes a separate piece. Cutting and joining are coming.";
-/** Why OK is off while At a face has no face yet. */
-export const PICK_FACE = "Pick the face to stop at first.";
 /** A click on a face while a sketch is the profile: nothing changes, and this says why. */
 export const stillUsing = (sketch: string) => `Still using ${sketch}. Press ✕ to pick something else.`;
 
@@ -151,7 +149,7 @@ export function extrudePanel(slot: HTMLElement, on: ExtrudePanelEvents): Extrude
     if (!parts) return;
     const none = noDistance();
     parts.foot.ok.disabled = !(closed && (operationOf() === "new" || bodiesReady) && !none && !parts.ends.waiting);
-    parts.foot.wait(!closed ? "" : none ? ZERO_OK : parts.ends.waiting ? PICK_FACE : "");
+    parts.foot.wait(closed && none ? ZERO_OK : ""); // a face still to pick is said by its own box, lit
   };
   const pickKey = (key: string): boolean => {
     const op = parts?.pictures ? operationOfKey(key) : null;

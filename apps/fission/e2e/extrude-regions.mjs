@@ -312,12 +312,12 @@ try {
       await until(page, () => document.getElementById("feature-edit")?.hidden === false && (document.getElementById("feature-edit").dataset.regions ?? "").split(" ").length === 2, null, "Edit feature with both regions shaded").catch(async (e) => assert.fail(`${e.message} (regions "${await page.evaluate(() => document.getElementById("feature-edit")?.dataset.regions)}")`));
       const chosen = await page.evaluate(() => document.getElementById("feature-edit").dataset.regionChosen);
       assert.equal(await data(page, "extrudeChosen"), chosen, "the plate drawn chosen");
-      assert.equal(await page.textContent("#edit-region"), "Sketch 1 has 2 regions: the one extruded is chosen; click or tap another to extrude it instead.");
+      assert.equal(await page.textContent("#edit-region"), "Click or tap another part of Sketch 1 to use it instead.");
       await shot(page, `edit-region-${width}`);
       // (21, 16): in the hole, the disc. On a phone the sheet shuts first, so the view is clear to tap (closePanels in `at`).
       await at(page, [21, 16], { tap });
       await until(page, (was) => (document.getElementById("feature-edit").dataset.regionChosen ?? was) !== was, chosen, "the disc chosen");
-      assert.equal(await page.textContent("#edit-region"), "Another region of Sketch 1 chosen: OK extrudes it.");
+      assert.equal(await page.textContent("#edit-region"), "Another part of Sketch 1 picked: OK uses it.");
       if (tap) await openPanel(page, "properties", true);
       await press(page, "#feature-edit-ok", tap);
       await until(page, () => document.getElementById("feature-edit").hidden && document.querySelector("#viewport").dataset.rebuilding !== "true", null, "the edit made");
@@ -334,7 +334,7 @@ try {
       if (tap) await closePanels(page, true);
       await until(page, () => /^sketch-2#0 sketch-2#1 face:feature-1\//.test(document.querySelector("#viewport").dataset.extrudeProfiles ?? ""), null, "both regions offered, then the box's faces").catch(async (e) => assert.fail(`${e.message} (offered "${await data(page, "extrudeProfiles")}")`));
       await statusSays(page, /^Click or tap the part of Sketch 1 to use\.$/, "asks which region");
-      const words = /^This region of Sketch 1 can't be extruded: line 1 and circle 1 come closer than 0\.001 mm without meeting; move them apart or join them$/;
+      const words = /^This part of Sketch 1 can't be extruded: line 1 and circle 1 come closer than 0\.001 mm without meeting; move them apart or join them$/;
       // (−58, 2): inside the rectangle, 22.4 mm from the circle's centre: the plate, the refused one.
       const corner = toScreen(await camera(page), await canvasBox(page), [-58, 2, 0]);
       if (!tap) {

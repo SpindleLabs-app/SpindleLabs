@@ -8,7 +8,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { typedBoxes } from "../src/typed-boxes.ts";
-import { keepInside, pointerHint } from "../src/pointer-hint.ts";
+import { keepClear, keepInside, pointerHint } from "../src/pointer-hint.ts";
 
 const { Window } = await import("happy-dom");
 
@@ -153,4 +153,41 @@ test("a phone held sideways: the size boxes stay above the view's bottom bar (B3
   bar.getBoundingClientRect = () => rect(300, 0, 250, 48) as DOMRect;
   boxes.show(["length"], {}, 300, 220);
   assert.equal(boxes.element.style.top, "220px");
+});
+
+test("a wall keeps the hint off the panel that floats over the view's right side", () => {
+  // The view is 1280 wide, the panel starts at 972, so the wall is 964. Drawn from 900 to 1000 the hint is 36 px over it:
+  // left 900 - 36 = 864, its right edge exactly on the wall. At 864 it touches the wall and stays.
+  const { host, draw } = setup(0, 0, 1280, 720);
+  const el = document.createElement("div");
+  host.append(el);
+  draw(el, 0, 0, 100, 30);
+  for (const [from, to] of [[900, 864], [864, 864], [865, 864]]) {
+    el.style.left = `${from}px`;
+    el.style.top = "300px";
+    keepInside(el, host, Infinity, 964);
+    assert.equal(el.style.left, `${to}px`, `from ${from}`);
+  }
+});
+
+test("the hint moves clear of the box typed in: up over it, or under it with no room above", () => {
+  const { host, draw } = setup(0, 0, 1280, 720);
+  const el = document.createElement("div");
+  const other = document.createElement("div");
+  host.append(el, other);
+  draw(el, 0, 0, 100, 30);
+  const at = (top: number, box: Rect) => {
+    other.getBoundingClientRect = () => box as DOMRect;
+    el.style.left = "200px";
+    el.style.top = `${top}px`;
+    keepClear(el, host, [other]);
+    return el.style.top;
+  };
+  // The hint 300 to 330, the box from 320: its bottom goes to 320 - 6 = 314, so its top to 284.
+  assert.equal(at(300, rect(210, 320, 80, 40)), "284px");
+  // Over a box from 20 to 60 it would start at 20 - 6 - 30 = -16, off the view: under it instead, at 60 + 6.
+  assert.equal(at(30, rect(210, 20, 80, 40)), "66px");
+  // Only touching (the box from 330), or beside it (from x 300): left alone.
+  assert.equal(at(300, rect(210, 330, 80, 40)), "300px");
+  assert.equal(at(300, rect(300, 300, 80, 40)), "300px");
 });

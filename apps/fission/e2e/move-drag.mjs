@@ -520,7 +520,7 @@ try {
       await page.waitForTimeout(300);
       const back = await page.locator("#properties").boundingBox();
       assert.ok((view.y + view.height - back.y) / view.height <= 0.4, "the sheet back covers at most 40% of the view");
-      assert.equal(await page.isVisible("#move-ok"), true);
+      assert.deepEqual([await page.isVisible("#float-finish"), await page.isVisible("#move-ok")], [true, false], "one Finish, on the bar");
       assert.equal(await boxValue(page, "turnX"), "180");
       if (shots) await page.screenshot({ path: `${shots}/move-snap-done-393.png` });
     } finally {

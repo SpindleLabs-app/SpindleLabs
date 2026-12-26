@@ -12,7 +12,7 @@ import assert from "node:assert/strict";
 import { launch } from "./browser.mjs";
 import { preview } from "vite";
 import { TOP, clickPlane, screenPoint } from "./sketch-screen.mjs";
-import { gridSnapOn, startWithBox, pickPlane } from "./start.mjs";
+import { gridSnapOn, PROFILE_READY, startWithBox, pickPlane } from "./start.mjs";
 
 const server = await preview({ preview: { port: 4196, strictPort: true }, logLevel: "error" });
 const url = "http://localhost:4196/";
@@ -146,7 +146,7 @@ await check("a centre arc swept counter-clockwise past half a turn: three quarte
     await until(page, () => document.querySelector("#sketch-status").textContent === "2 lines and 1 arc, a closed outline.", null, "closed");
     // Three quarters of a disc of radius 10: ¾·π·10² = 75π mm², × 10 mm = 750π = 2356.19449… mm³.
     await page.click("#sketch-extrude");
-    await until(page, () => document.querySelector("#extrude-ok")?.disabled === false, null, "Extrude's OK on");
+    await until(page, PROFILE_READY, null, "Extrude has its profile");
     await page.fill("#extrude-distance", "10");
     await page.click("#extrude-ok");
     await until(page, () => Math.abs(parseFloat(document.querySelector("#volume-full").textContent.replace(/,/g, "")) - 750 * Math.PI) < 1e-4, null, "750π mm³");

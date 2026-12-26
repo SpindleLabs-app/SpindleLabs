@@ -11,14 +11,14 @@
 .tool-panel:not([hidden]) ~ .properties-panel:not(#none):not(:has(> :is(#action-note, #error):not([hidden], :empty))) { display: none; }
 .tool-panel p { margin: 0; overflow-wrap: anywhere; font-size: 13px; line-height: 1.4; }
 /* The title keeps its line, and the Fold button its place on it, however far the rows under it are scrolled. */
-.tool-panel > h2:not(#none):not(#none) { position: sticky; top: calc(-1 * var(--look-space-3)); z-index: 1; margin: 0; font-size: 16px; font-weight: 600; line-height: 28px; color: var(--text-body); background: var(--surface); overflow-wrap: anywhere; }
+.tool-panel > h2:not(#none):not(#none) { position: sticky; top: calc(-1 * var(--look-space-3)); z-index: 1; margin: 0; font-size: 16px; font-weight: 600; line-height: 28px; color: var(--text-body); background: var(--tool-surface, var(--surface)); overflow-wrap: anywhere; }
 .tool-panel .tool-picked { color: var(--look-accent-text); }
 .tool-panel .tool-picked.tool-empty, .tool-panel .tool-note, .tool-panel .tool-wait { color: var(--text-dim); }
 .tool-panel .bad { color: var(--danger); }
 /* A row. */
 .tool-panel .tool-row { display: grid; grid-template-columns: var(--tool-name) minmax(0, 1fr); align-items: center; gap: var(--look-space-2); min-height: 40px; margin: 0; }
 .tool-panel .tool-row:has(> .tool-unit) { grid-template-columns: var(--tool-name) minmax(0, 1fr) 24px; }
-.tool-panel .tool-row:has(> .tool-unit ~ button:not([hidden])) { grid-template-columns: var(--tool-name) minmax(0, 1fr) 24px auto; }
+.tool-panel .tool-row:has(> .tool-unit ~ :not([hidden])) { grid-template-columns: var(--tool-name) minmax(0, 1fr) 24px auto; }
 .tool-panel :is(.tool-name, .tool-unit) { color: var(--text-dim); }
 .tool-panel :is(.tool-row, .tool-boxes) input:not([type="checkbox"], [type="radio"], [type="range"]), .tool-panel .tool-row select { box-sizing: border-box; width: 100%; min-width: 0; min-height: var(--look-target); padding: 4px 8px; font: inherit; font-size: 14px; font-variant-numeric: tabular-nums; color: var(--text); background-color: var(--look-field); border: 1px solid var(--line-strong); border-radius: var(--look-radius-s); }
 .tool-panel input:not([type="checkbox"], [type="radio"], [type="range"]):focus { outline: none; border-color: var(--look-accent); box-shadow: 0 0 0 1px var(--look-accent); }
@@ -33,7 +33,7 @@
 .tool-panel .tool-tick input:not(#none) { flex: none; width: 18px; height: 18px; min-height: 0; margin: 0; }
 @media (max-width: 700px), ((pointer: coarse) and (max-width: 1199px)) { .tool-panel .tool-tick input:not(#none) { width: 20px; height: 20px; } }
 /* A field that a click in the view fills: its name over what fills it, lit while the next click goes to it. */
-.tool-panel .tool-field:not(#none) { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; width: 100%; min-height: 48px; margin: 0; padding: 6px 10px; text-align: left; background: var(--look-field); border: 1px solid var(--line-strong); }
+.tool-panel .tool-field:not(#none) { display: flex; flex-direction: column; align-items: flex-start; justify-content: center; gap: 2px; width: 100%; min-height: 48px; margin: 0; padding: 6px 10px; text-align: left; background: var(--look-field); border: 1px solid var(--line-strong); }
 .tool-panel .tool-field[aria-pressed="true"]:not(#none) { border-color: var(--look-accent); box-shadow: 0 0 0 1px var(--look-accent); }
 .tool-panel .tool-field:disabled:not(#none) { opacity: 1; cursor: default; background: none; }
 .tool-panel .tool-field .tool-name { font-size: 13px; }
@@ -48,7 +48,7 @@
 .tool-panel .tool-message { min-height: 20px; }
 .tool-panel .tool-message > :not([hidden]) ~ *:not(button) { display: none; }
 /* OK and Cancel at the panel's foot, in sight however long it is; one filled button. */
-.tool-panel .tool-buttons { position: sticky; bottom: -16px; z-index: 1; display: flex; gap: var(--look-space-2); margin-bottom: -16px; padding: var(--look-space-1) 0 16px; background: var(--surface); }
+.tool-panel .tool-buttons { position: sticky; bottom: -16px; z-index: 1; display: flex; gap: var(--look-space-2); margin-bottom: -16px; padding: var(--look-space-1) 0 16px; background: var(--tool-surface, var(--surface)); }
 .tool-panel .tool-buttons button:not(#none) { flex: 1 1 0; min-height: 40px; }
 .tool-panel .tool-ok:not(#none) { background: var(--look-primary-fill); border-color: transparent; color: var(--look-on-accent); font-weight: 600; box-shadow: var(--look-primary-glow); }
 .tool-panel .tool-ok:not(#none):hover:not(:disabled) { background: var(--look-primary-fill); filter: brightness(1.08); }
@@ -56,7 +56,7 @@
 @media (max-width: 700px), ((pointer: coarse) and (max-width: 1199px)) {
   .tool-panel :is(.tool-row, .tool-tick) { min-height: var(--look-target-touch); }
   .tool-panel button:not(#none), .tool-panel :is(.tool-row, .tool-boxes) input:not([type="checkbox"], [type="radio"], [type="range"]), .tool-panel .tool-row select { min-height: var(--look-target-touch); }
-  .tool-panel .tool-drop:not(#none) { width: var(--look-target-touch); }
+  .tool-panel .tool-drop:not(#none) { width: var(--look-target-touch); min-height: var(--look-target-touch); }
 }
 /* A phone, either way up: the bar over the view has the tool's Finish and Cancel (phone-float.ts), so the panel doesn't
    offer them again, and is only as tall as its rows. */
@@ -67,5 +67,4 @@
 @media (max-width: 640px) {
   .tool-panel { gap: var(--look-space-1); }
   .tool-panel > h2:not(#none):not(#none) { position: static; line-height: 24px; }
-  /* What the message slot would say is on the bar. */
 }

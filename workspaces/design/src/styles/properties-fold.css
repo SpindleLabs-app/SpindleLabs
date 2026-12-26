@@ -17,6 +17,7 @@
     max-height: calc(100% - 112px - 56px);
     padding: 12px 16px 16px;
     background: var(--look-float);
+    --tool-surface: linear-gradient(var(--look-float), var(--look-float)), var(--surface); /* what a tool's title and buttons pass over its rows on */
     border: 1px solid var(--look-edge);
     border-radius: var(--look-radius-l);
     box-shadow: var(--look-top-light), var(--look-shadow-2);
@@ -29,7 +30,7 @@
   .properties-fold:is(#workspace:not([data-split="on"]) #properties):not([data-folded]) > .properties-fold-handle:not(#none) { position: sticky; top: -6px; z-index: 2; flex-shrink: 0; }
   /* On the same row as the title under it, a tool's or the panel's own, which leaves it room. */
   .properties-fold:is(#workspace:not([data-split="on"]) #properties):not([data-folded]) > .properties-fold-handle:not(#none) { margin-bottom: -38px; line-height: 20px; }
-  .properties-fold:is(#workspace:not([data-split="on"]) #properties):not([data-folded]) > section:not(#downstream) > h2:first-of-type { margin-top: -4px; padding-right: 80px; line-height: 28px; }
+  .properties-fold:is(#workspace:not([data-split="on"]) #properties):not([data-folded]) > section:not(#downstream) > h2:first-of-type { margin-top: -4px; padding-right: 80px; line-height: 36px; }
   .properties-fold:is(#workspace:not([data-split="on"]) #properties):not([data-folded]) #panel-title { padding-right: 80px; }
   .properties-fold:is(#workspace:not([data-split="on"]) #properties) > .properties-fold-handle:not(#none):hover { color: var(--text); border-color: var(--look-accent); }
   /* Words the folded panel holds that matter: a failed rebuild or a kept shape's warning (properties.ts sets data-problem). */
