@@ -554,3 +554,15 @@ test("the planted wall-target-name fault: a wall's foreign name ranks after the 
   assert.deepEqual(wall(rebuildBooleans(features)), ["face:feature-2/side:line-4", "face:feature-3/side:line-2"]);
   assert.deepEqual(wall(rebuildBooleans(features, ["wall-target-name"])), ["face:feature-2/side:line-4", "face:feature-1/side:line-4"]);
 });
+
+test("a Join that keeps its tools still takes in the parts that came off its target; an Intersect told where to go leaves its target as it is", () => {
+  // Three 10 mm cubes in a row along x, joined with the tools kept, the second listed as a part come off the target: the
+  // result is 30 × 10 × 10 = 3000 mm³ as the target, the part is used up, the third stays beside it.
+  const cube = (id: string, x: number) => block(id, [x, 0, x + 10, 10], [0, 10]);
+  const cubes = [cube("feature-1", 0), cube("feature-2", 10), cube("feature-3", 20)];
+  const joined = rebuildBooleans([...cubes, { ...combine("feature-4", "body:feature-1", ["body:feature-2", "body:feature-3"], "join", true), parts: ["body:feature-2"] }]);
+  assert.deepEqual(joined.bodies.map((b) => [b.id, b.volume]), [["body:feature-1", 3000], ["body:feature-3", 1000]]);
+  // Two cubes 10 mm on a side sharing 5 × 10 × 10 = 500 mm³, intersected as a body of its own: the target stays whole.
+  const shared = rebuildBooleans([cube("feature-1", 0), cube("feature-2", 5), { ...combine("feature-3", "body:feature-1", ["body:feature-2"], "intersect"), as: "body:feature-3" }]);
+  assert.deepEqual(shared.bodies.map((b) => [b.id, b.volume]), [["body:feature-1", 1000], ["body:feature-3", 500]]);
+});

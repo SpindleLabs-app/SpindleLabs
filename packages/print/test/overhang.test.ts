@@ -175,3 +175,16 @@ test("hand-worked (bug-reports #39): a body standing on another, uncombined, nee
   // Held 0.1 mm over it (past TOUCH_MM, 0.05) nothing rests.
   assert.ok(Math.abs(overhangArea([base, stl(box(15, 15, 5.1, 25, 25, 25))]) - 100) < 1e-3);
 });
+
+test("a face's rounding by hand, no two coordinates alike", () => {
+  // Corners (1, 2, 4) (3, −5, 6) (−7, 8, 20). The largest are 7, 8 and 20, so δ = 2⁻²⁴ · √(49 + 64 + 400) = 2⁻²⁴ · √513.
+  // Sides from the first: u = (2, −7, 2), v = (−8, 6, 16), v − u = (−10, 13, 14): longest √(100 + 169 + 196) = √465.
+  // u × v = (−7·16 − 2·6, 2·−8 − 2·16, 2·6 − (−7)(−8)) = (−124, −48, −44), twice the area √(15376 + 2304 + 1936) = √19616.
+  const want = (2 * 2 ** -24 * Math.sqrt(513) * Math.sqrt(465)) / Math.sqrt(19616);
+  const at = (...c: number[]) => assert.ok(Math.abs(roundingTilt(c) / want - 1) < 1e-14, `${c}: ${roundingTilt(c)} not ${want}`);
+  // The same triangle whichever corner comes first, and mirrored: each coordinate read from its own corner.
+  at(1, 2, 4, 3, -5, 6, -7, 8, 20);
+  at(3, -5, 6, -7, 8, 20, 1, 2, 4);
+  at(-7, 8, 20, 1, 2, 4, 3, -5, 6);
+  at(-1, 2, 4, -3, -5, 6, 7, 8, 20);
+});

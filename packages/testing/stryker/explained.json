@@ -4012,13 +4012,6 @@
   },
   {
     "file": "packages/testing/src/boolean-naming-model.ts",
-    "mutator": "ArrayDeclaration",
-    "original": "[]",
-    "replacement": "[\"Stryker was here\"]",
-    "why": "Keep tools: gone then holds text, which is no body, so no body is removed either way."
-  },
-  {
-    "file": "packages/testing/src/boolean-naming-model.ts",
     "mutator": "ConditionalExpression",
     "original": "!(e instanceof Failed)",
     "replacement": "false",
@@ -6557,5 +6550,82 @@
     "original": "k > i",
     "replacement": "k >= i",
     "why": "k is i only when the plane is not in the timeline or is the sketch itself, and item i is a sketch, which isPlaneMaker refuses: the answer is false either way."
+  },
+  {
+    "file": "packages/core/src/model/history.ts",
+    "mutator": "ConditionalExpression",
+    "original": "calledOffAt !== null",
+    "replacement": "true",
+    "why": "calledOffAt is then compared with entries[index], which is a step from start() on, never null, so a null calledOffAt gives false either way."
+  },
+  {
+    "file": "packages/storage/src/autosave.ts",
+    "mutator": "ConditionalExpression",
+    "original": "timer !== null",
+    "replacement": "true",
+    "why": "clearTimeout(null) does nothing, so clearing when no timer is set changes nothing."
+  },
+  {
+    "file": "packages/ai/src/actions.ts",
+    "mutator": "ObjectLiteral",
+    "original": "{ what: withPrefix(o.label) }",
+    "replacement": "{}",
+    "why": "The name is only said of a press that failed or was lost. A failed ask is handed to whoever asked, never said by the line, and a press is lost only through a door."
+  },
+  {
+    "file": "packages/ai/src/local.ts",
+    "mutator": "OptionalChaining",
+    "original": "webllm.hasModelInCache?.(IN_BROWSER_MODEL)",
+    "replacement": "webllm.hasModelInCache(IN_BROWSER_MODEL)",
+    "why": "A runner without it: the call throws inside the try, whose catch does nothing, just as the missing call does nothing."
+  },
+  {
+    "file": "packages/ai/src/local.ts",
+    "mutator": "OptionalChaining",
+    "original": "webllm.deleteModelAllInfoInCache?.(IN_BROWSER_MODEL)",
+    "replacement": "webllm.deleteModelAllInfoInCache(IN_BROWSER_MODEL)",
+    "why": "A runner without it: the call throws inside the try, whose catch does nothing, just as the missing call does nothing."
+  },
+  {
+    "file": "packages/print/src/overhang.ts",
+    "mutator": "ConditionalExpression",
+    "original": "!(-nz > Math.sin(limit))",
+    "replacement": "false",
+    "why": "A shortcut: with -nz at most sin(limit), asin(-nz) is at most the limit, and the rounding it must pass is never below 0, so the last line answers false too."
+  },
+  {
+    "file": "packages/print/src/overhang.ts",
+    "mutator": "ConditionalExpression",
+    "original": "-nz > Math.sin(limit)",
+    "replacement": "true",
+    "why": "A shortcut: with -nz at most sin(limit), asin(-nz) is at most the limit, and the rounding it must pass is never below 0, so the last line answers false too."
+  },
+  {
+    "file": "packages/print/src/overhang.ts",
+    "mutator": "EqualityOperator",
+    "original": "-nz > Math.sin(limit)",
+    "replacement": "-nz >= Math.sin(limit)",
+    "why": "A shortcut: with -nz exactly sin(limit) the lean is the limit itself, which the last line answers false for too."
+  },
+  {
+    "file": "packages/print/src/overhang.ts",
+    "mutator": "EqualityOperator",
+    "original": "Math.asin(Math.min(1, -nz)) - limit > roundingTilt(c)",
+    "replacement": "Math.asin(Math.min(1, -nz)) - limit >= roundingTilt(c)",
+    "why": "Differs only where the lean past the limit equals the rounding allowed to the last bit: a face as much at the angle as past it."
+  },
+  {
+    "file": "packages/print/src/overhang.ts",
+    "mutator": "ConditionalExpression",
+    "original": "angle <= 90",
+    "replacement": "true",
+    "why": "Past 90° no lean, at most 90°, is past the angle, so every face adds nothing and the area is 0 either way."
+  },
+  {
+    "file": "workspaces/simulate/src/suggest.ts",
+    "mutator": "ConditionalExpression",
+    "original": "x.name !== r.material.name",
+    "replacement": "true",
+    "why": "The part's own material gives the safety factor it has now, below the 1.25 times MATERIAL_MARGIN asks for, so it is dropped two lines on."
   }
 ]

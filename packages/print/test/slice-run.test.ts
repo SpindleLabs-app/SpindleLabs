@@ -106,3 +106,17 @@ test("tree supports reaching off the plate: what to change, no coordinates (bug-
     assert.doesNotMatch(words, /\d/);
   }
 });
+
+test("off the plate only as the engine says it: a layer of two figures, and never words from the middle of another refusal", () => {
+  assert.match(refusalWords("(-0.211, 131.552) on layer 12 is off the 256 × 256 mm bed"), /Choose Normal supports, or turn Warm-up loop off/);
+  assert.doesNotMatch(refusalWords("the brim at (-0.211, 131.552) on layer 0 is off the 256 × 256 mm bed"), /Choose Normal supports/);
+});
+
+test("hand-worked (bug-reports #39): a plate square to the bed that reaches the clear corner with or without the loop is told to shrink", async () => {
+  // 245 × 235: without the loop its box is centred at (5.5, 10.5), inside x < 18 and y < 28, which must stay clear, and
+  // it is past the 238 mm wide and 228 mm deep that could be moved clear. Unlike a turned plate it fills that corner.
+  const wide = "the part with its warm-up loop, placed at (128, 128), runs from (-1.5, 6.5) to (257.5, 249.5), off the 256 × 256 mm bed";
+  const kernel = { call: async () => { throw new Error(wide); } } as never;
+  const told = (stl: Uint8Array) => printFileOfStls(kernel, async () => [stl], PRINT_DEFAULTS, "textured").then(() => "sliced", refusalOf);
+  assert.doesNotMatch(await told(turnedBox(245, 235, 1, 0)), /Without its warm-up loop it fits:/);
+});

@@ -540,3 +540,16 @@ test("stressUnits: a box side that isn't a number, or a negative mesh size, is t
   // A named size of −1 mm is no size: the most (as a 10 mm cube in 2 × 2 × 2 cells would be only 4 × 8 + 300 = 332).
   assert.equal(stressUnits([10, 10, 10], -1), STRESS_MOST_UNITS);
 });
+
+test("a trap is told on the call it happened in, and on no other: that one marks its feature, the rest are only sent again", () =>
+  withFakeWorker(async (client, worker) => {
+    worker.ready(1);
+    const calls = [client.call("body_count"), client.call("body_count"), client.call("body_count")];
+    worker.reply({ id: worker.posted[1].id, ok: false, stopped: true, error: { kind: "internal", inputs: [], message: "trap" } });
+    const errors = await Promise.all(calls.map((c) => c.then(() => null, (e: KernelError) => e)));
+    assert.deepEqual(errors.map((e) => [e?.kind, e?.message, e?.inputs, e?.stoppedKernel === true]), [
+      ["internal", KERNEL_RESTARTED, [], false],
+      ["internal", KERNEL_RESTARTED, [], true],
+      ["internal", KERNEL_RESTARTED, [], false],
+    ]);
+  }));

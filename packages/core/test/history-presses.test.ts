@@ -75,3 +75,29 @@ test("a press nothing takes, with nobody to tell, is no error", () => {
   h.presses.shut("design", handlers);
   assert.equal(door.go(), true);
 });
+
+test("a press at work with another in line is work, with no question up", async () => {
+  // The first press's own promise is work of the line's, not held; what the history holds is only the wait of the second.
+  const h = createHistory({ capture: () => "s", restore: () => {} });
+  let end!: () => void;
+  h.presses.press(() => new Promise<void>((r) => (end = r)));
+  h.presses.press(() => {});
+  assert.equal(h.working(), true, "one held wait, no question");
+  end();
+  await tick();
+  assert.equal(h.working(), false);
+});
+
+test("a line that has ended is forgotten: later work beside a question is still work", async () => {
+  const h = createHistory({ capture: () => "s", restore: () => {} });
+  let end!: () => void;
+  h.presses.press(() => new Promise<void>((r) => (end = r)));
+  h.presses.press(() => {});
+  end();
+  await tick();
+  // Two pieces of work, one of them waiting on the person: 2 held, 1 asked, nothing in line, so the other one runs.
+  void h.hold(h.asking(new Promise<void>(() => {})));
+  void h.hold(new Promise<void>(() => {}));
+  assert.equal(h.presses.waiting(), 0);
+  assert.equal(h.working(), true);
+});
