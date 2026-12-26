@@ -205,7 +205,7 @@ try {
     const x = await device(USERS.ada, "?live");
     await openLive(x.page);
     await until(x.page, () => document.getElementById("account")?.open, undefined, "sign-in dialog");
-    assert.match(await x.page.textContent("#account"), /Sign in to design live with others/);
+    assert.equal(await x.page.textContent("#account-title"), "Sign in to design live");
     assert.equal(x.svc.calls.filter((c) => c.includes("live_")).length, 0);
     await x.context.close();
   });

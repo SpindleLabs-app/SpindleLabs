@@ -2102,6 +2102,7 @@ if (__ACCOUNTS__)
             openProject(text, "");
           });
         },
+        startNew: async () => void (await startNewProject()),
       }, {
         // Live design (LV1e, ?live): the open design's name and this page's kernel release; started once the kernel has
         // said its release. LV1d2: the shell's parts the Design hook works on, and where a fingerprint report goes.

@@ -6,7 +6,7 @@
 
 import { type AuthClient, draftProblem, FAILURE_WORDS, LICENCE_WORDS, LICENCES, libraryApi, PUBLISH_WORDS } from "@fission/account";
 import { type LibraryRow, myLibraryDialog, type MyLibraryParts, publishDialog, type PublishForm, type PublishParts, type ShareDialog } from "@fission/ui";
-import { PERSON_CHANGED, type ShareHost } from "./share.ts";
+import { type AskSignIn, PERSON_CHANGED, type ShareHost } from "./share.ts";
 import { textForShare } from "./share-text.ts";
 
 type Client = Pick<AuthClient, "asPerson" | "asAnyone" | "asPersonStorage" | "getSignedFile">;
@@ -64,7 +64,7 @@ export function libraryParts(client: Client, host: Pick<ShareHost, "current" | "
   return { publish, mine };
 }
 
-export function startLibrary(client: AuthClient, host: ShareHost, signInWords: (words: string) => void) {
+export function startLibrary(client: AuthClient, host: ShareHost, signIn: AskSignIn) {
   const person = () => {
     const s = client.state();
     return s.kind === "signed-in" ? s.user.id : null;
@@ -74,17 +74,18 @@ export function startLibrary(client: AuthClient, host: ShareHost, signInWords: (
   const parts = libraryParts(client, host, () => person() === openedFor);
   let publishing: ShareDialog | null = null;
   let listing: ShareDialog | null = null;
+  const showMine = () => void (listing ??= myLibraryDialog(document, parts.mine)).show();
   return {
     /** File > Publish to the library…: the dialog, or Sign in when signed out. */
     publish(): void {
       openedFor = person();
-      if (openedFor !== null) void (publishing ??= publishDialog(document, parts.publish)).show();
-      else signInWords("Sign in to publish a design to the library. Browsing it doesn't need an account.");
+      if (openedFor !== null) void (publishing ??= publishDialog(document, { ...parts.publish, see: showMine })).show();
+      else signIn("Looking through the library doesn't need an account.", "Sign in to publish this design");
     },
     /** Account dialog > My library: the person's published designs, or Sign in when signed out. */
     mine(): void {
-      if (client.state().kind === "signed-in") void (listing ??= myLibraryDialog(document, parts.mine)).show();
-      else signInWords("Sign in to see the designs you have published.");
+      if (client.state().kind === "signed-in") showMine();
+      else signIn("", "Sign in to see your library");
     },
     /** Another person, or nobody, is signed in here now: what these dialogs show was the last one's. */
     close(): void {
