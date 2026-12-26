@@ -122,13 +122,14 @@ async function colours(page, points) {
 // Where the square goes, as in bodies.mjs: beside the box at 1280 px (x 50
 // to 60, extruded 10: 10 · 10 · 10 = 1,000 mm³); behind it at 375 px, where
 // the view is narrow and tall, extruded 30 so its top shows over the box
-// (10 · 10 · 30 = 3,000 mm³). The top faces' middles: the box's (20, 15,
-// 20); the square's (55, 5, 10) or (15, 45, 30). "Drawn" is: not the
+// (20 · 10 · 30 = 6,000 mm³). The top faces' middles: the box's (20, 15,
+// 20); the square's (55, 5, 10) or (20, 45, 30). No corner of either is in line with the box's
+// corners or middles, so nothing is held to it (snap-holds.ts) and the ids below hold. "Drawn" is: not the
 // backdrop's colour at that height (a gradient, backdrop.mjs; it was a flat
 // grey sampled in the canvas's top left corner).
 const LAYOUTS = {
   1280: { corners: [[50, 0], [60, 10]], distance: 10, volume: "1,000 mm³", top: [55, 5, 10] },
-  375: { corners: [[10, 40], [20, 50]], distance: 30, volume: "3,000 mm³", top: [15, 45, 30] },
+  375: { corners: [[10, 40], [30, 50]], distance: 30, volume: "6,000 mm³", top: [20, 45, 30] },
 };
 const BOX_TOP = [20, 15, 20];
 const differs = (a, b) => a.some((x, i) => Math.abs(x - b[i]) > 12);
@@ -195,7 +196,7 @@ async function clickModel(page, [x, y], tap) {
 }
 
 /**
- * Sketches the layout's 10 × 10 square as four lines and extrudes it: Sketch 1 (sketch-2) and Extrude 1
+ * Sketches the layout's square (20 × 10 at 375 px) as four lines and extrudes it: Sketch 1 (sketch-2) and Extrude 1
  * (feature-15) on the starting box's design. `live`: click through the app's camera (clickModel), not clickPlane's.
  * The ids: points 3 and 4, line-5 and its Horizontal constraint-6 (the Line tool keeps a level line level, SL #630,
  * as the Rectangle tool does), point-7, line-8, Vertical constraint-9, point-10, line-11, constraint-12, line-13 back
@@ -683,10 +684,14 @@ try {
         await redo();
         await settled("24,000 mm³");
         assert.deepEqual(await state(), atSketch);
-        // A tap on an item picks it (its ⋯ shows) and moves nothing.
+        // A tap on an item picks it (its ⋯ shows, its body selected) and moves nothing; a second one lets both go.
         await page.tap('#timeline [data-item="feature-1"]');
         await until(page, () => document.querySelector('#timeline [data-more="feature-1"]'), null, "the ⋯");
+        await settled("24,000 mm³");
         assert.deepEqual((await bar(page)), atSketch.bar);
+        await page.waitForTimeout(700); // two taps apart, not a double-tap (which opens the step)
+        await page.tap('#timeline [data-item="feature-1"]');
+        await until(page, () => !document.querySelector('#timeline [data-more="feature-1"]'), null, "the ⋯ gone");
         // Past the last item's 40 px tap area (8 px past its edge, PHONE_TAP_PAD), 16 px past its edge in the row's
         // 24 px end: the end. The bar scrolled to its end first, so the last item is on the screen.
         await page.$eval("#timeline .timeline-bar", (l) => (l.scrollLeft = l.scrollWidth));
@@ -771,6 +776,11 @@ try {
           await page.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))));
           if (hold) await hold();
           await finger.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+          // The tap that picked it selected its body too: a second tap lets both go, so the panel shows the part again.
+          await rebuilt(page);
+          await page.waitForTimeout(700); // not a double-tap, which opens the step
+          await page.tap(`#timeline [data-item="${id}"]`);
+          await until(page, (i) => !document.querySelector(`#timeline [data-more="${i}"]`), id, `${id} let go`);
         } else {
           await page.mouse.move(x, y);
           await page.mouse.down();
@@ -947,8 +957,8 @@ try {
       await until(page, () => document.body.dataset.selection === "body:feature-15", null, "Body 2 selected");
       assert.deepEqual(await panel(), square);
       await browserClosed();
-      // Only the square is drawn: framed on it alone, worked by hand (half its box's diagonal: 1280 px √(10² + 10² + 10²)/2 = √300/2; 375 px √(10² + 10² + 30²)/2 = √1100/2).
-      const alone = width === 1280 ? Math.sqrt(300) / 2 : Math.sqrt(1100) / 2;
+      // Only the square is drawn: framed on it alone, worked by hand (half its box's diagonal: 1280 px √(10² + 10² + 10²)/2 = √300/2; 375 px √(20² + 10² + 30²)/2 = √1400/2).
+      const alone = width === 1280 ? Math.sqrt(300) / 2 : Math.sqrt(1400) / 2;
       assert.ok(Math.abs(Number(await page.evaluate(() => document.querySelector("#viewport").dataset.framedRadius)) - alone) < 1e-6, "framed on the square alone");
       const [empty, top] = await colours(page, [layout.top]);
       assert.ok(differs(top, empty), "the square is drawn");
@@ -1115,7 +1125,7 @@ try {
       await press(page, "#feature-edit-ok", tap);
       await panelClosed();
       await undoIs(page, "Edit Extrude 1");
-      const doubled = width === 1280 ? "2,000 mm³" : "6,000 mm³"; // 10 · 10 · 20, or 10 · 10 · 60
+      const doubled = width === 1280 ? "2,000 mm³" : "12,000 mm³"; // 10 · 10 · 20, or 20 · 10 · 60
       await until(page, (v) => document.querySelector("#volume")?.textContent === v, doubled, "Extrude 1 doubled");
       assert.deepEqual(await bodyPanel(2), { volume: doubled, intent: `Extrude Sketch 1 by ${2 * layout.distance} mm` });
       assert.deepEqual(await bodyPanel(1), { volume: "42,000 mm³", intent: "Box: 40 × 30 × 35 mm" });
@@ -1335,8 +1345,8 @@ try {
       // Not rebuilt while open: the panel still has the square's volume.
       assert.equal(await page.textContent("#volume"), layout.volume);
 
-      // Finish Sketch: 20 · 10 · d, twice the square, no warning; the added half drawn.
-      const twice = width === 1280 ? "2,000 mm³" : "6,000 mm³";
+      // Finish Sketch: 20 · 10 · 10 (40 · 10 · 30 at 375 px), twice the square, no warning; the added half drawn.
+      const twice = width === 1280 ? "2,000 mm³" : "12,000 mm³";
       await page.evaluate(() => (window.scrollTo(0, 0), (document.getElementById("workspace").scrollTop = 0)));
       await press(page, "#finish-sketch", tap);
       await until(page, (v) => document.querySelector("#volume")?.textContent === v, twice, "Extrude 1 rebuilt to twice the square");

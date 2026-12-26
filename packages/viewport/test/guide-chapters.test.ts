@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { CHAPTERS, PLAY_SPEED, blendAt, cameraDistance, chapterAt, chapterForKey, glideAt, glideDuration, glossary, playStep, restingScroll, stageLayout, termPattern, type Chapter } from "../src/guide/chapters.ts";
+import { CHAPTERS, PLAY_SPEED, blendAt, cameraDistance, cardText, chapterAt, chapterForKey, glideAt, glideDuration, glossary, playStep, restingScroll, stageLayout, termPattern, type Chapter } from "../src/guide/chapters.ts";
 import { SCENE_IDS } from "../src/guide/scenes.ts";
 
 // Everything a chapter says: its card, and its technical side under More (where some of its words are explained).
@@ -67,6 +67,13 @@ test("beginners first: the kernel's cards are shorter than before, the detail mo
 test("a chapter's link goes to a real https page, and only the testing chapter has one", () => {
   assert.deepEqual(CHAPTERS.filter((c) => c.link).map((c) => c.id), ["testing"]);
   for (const c of CHAPTERS) if (c.link) assert.match(c.link.href, /^https:\/\/github\.com\/SpindleLabs-app\/SpindleLabs#[a-z-]+$/);
+});
+
+test("a card that names the guided tour links it, once, in a tab of its own so the design open here stays", () => {
+  const naming = CHAPTERS.filter((c) => c.text.join(" ").includes("guided tour"));
+  assert.deepEqual(naming.map((c) => c.id), ["welcome", "booleans", "workspaces"]);
+  for (const c of naming) assert.equal(cardText(c).split('<a href="./?demo" target="_blank" rel="noopener">guided tour</a>').length, 2, c.id);
+  assert.doesNotMatch(cardText(CHAPTERS.find((c) => c.id === "parametric")!), /<a /);
 });
 
 test("anything not built says so in its own words (placeholders never pretend)", () => {

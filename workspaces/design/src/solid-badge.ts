@@ -9,7 +9,11 @@
 // `badgeFor`, `problemWords`, `solidOverlay` and `stampChecked` are pure and
 // tested by hand; `solidBadge` is the card. Styles: src/styles/solid-badge.css.
 
-import type { AnalysisOverlay, OverlayPlace, SolidProblem, SolidProblemKind, SolidReport } from "@fission/core";
+import { volumeIn, type AnalysisOverlay, type OverlayPlace, type SolidProblem, type SolidProblemKind, type SolidReport, type Unit } from "@fission/core";
+import { currentUnit } from "@fission/ui";
+
+/** What an export says when the design changed before its file was made and checked: no card beside the new shape. */
+export const CHANGED_WHILE_EXPORTING = "The design changed while the file was being made: the file holds it as it was when you pressed Export.";
 
 /** The overlay that marks where a file is not solid (one at a time: the last export's). */
 export const SOLID_OVERLAY = "design.solid-check";
@@ -40,7 +44,7 @@ export function problemMeaning(kind: SolidProblemKind): string {
 }
 
 export interface Badge {
-  /** "touching": every body is solid alone and the file's problems lie between them; "missing": solid, but timeline items failed and are not in it. */
+  /** "touching": every body is solid alone and the file's problems lie between them; "missing": solid, but timeline items failed and are not in it, or keep an old shape. */
   state: "solid" | "problems" | "unfinished" | "touching" | "missing";
   /** The card's heading. */
   title: string;
@@ -57,9 +61,10 @@ function triangleWords(n: number): string {
   return n === 1 ? "1 triangle" : `${n.toLocaleString("en")} triangles`;
 }
 
-/** cm³ for anything 1 cm³ or more, else mm³, to three significant figures. */
-export function volumeWords(mm3: number): string {
+/** cm³ for anything 1 cm³ or more, else mm³, or in³ in an inch project; to three significant figures. */
+export function volumeWords(mm3: number, unit: Unit = "mm"): string {
   const v = Math.abs(mm3);
+  if (unit === "in") return `${volumeIn(v, unit).toLocaleString("en", { maximumSignificantDigits: 3 })} in³`;
   if (v >= 1000) return `${Number((v / 1000).toPrecision(3)).toLocaleString("en")} cm³`;
   return `${Number(v.toPrecision(3)).toLocaleString("en")} mm³`;
 }
@@ -69,45 +74,47 @@ export function volumeWords(mm3: number): string {
  * items that failed, so the file is not the whole design (`failedItemsNote`); a file checked solid then never reads as
  * "Checked solid", and a file with problems says them after it. `touching`: the file holds this many bodies, each
  * checked solid on its own, so every problem the file has lies between them (they touch or overlap): a milder card
- * that says so and offers Combine > Join, never "Not solid". `separate`: the file keeps each body its own object (3MF,
- * OBJ: #640 5), so a slicer reads them apart and the words say only that they touch or overlap.
+ * that says so and what to do, never "Not solid". `separate`: the file keeps each body its own object (3MF,
+ * OBJ: #640 5), so a slicer reads them apart and the words only point at the marked places.
  */
 export interface ExportNotes {
   missing?: string;
+  /** `missing` only names items that keep their old shape (`oldShapesNote`): the whole design is in the file, but not its latest changes. */
+  old?: true;
   touching?: number;
   separate?: boolean;
 }
 
 /**
- * What the export says when its bodies are each solid but touch or overlap one another (`ExportNotes.touching`);
- * `separate`: each body is its own object in the file (3MF, OBJ), which slicers read apart.
+ * What the export says when its bodies are each solid but touch or overlap one another (`ExportNotes.touching`): what
+ * happened, then what to do. It never advises Join: a lid resting on its box touches it on purpose, and joined it is
+ * welded shut (beginner runs, 22 Dec 2026). `separate`: each body is its own object in the file (3MF, OBJ), which print
+ * programs read apart, so only the places are left to look at.
  */
 export function touchingWords(bodies: number, separate = false): { title: string; detail: string } {
   return {
-    title: bodies === 2 ? "The 2 bodies touch or overlap" : `Some of the ${bodies} bodies touch or overlap`,
-    detail: separate
-      ? "Each body is solid on its own and is its own object in the file, but they touch or overlap where they meet, so a slicer prints them as separate parts pressed together. Combine > Join makes them one part."
-      : "Each body is solid on its own, but where they meet their surfaces cross, and some slicers refuse such a file (Slice for printing sends them one by one, which is safe). Combine > Join makes them one part.",
+    title: bodies === 2 ? "2 pieces in the file touch or overlap" : `Some of the ${bodies} pieces in the file touch or overlap`,
+    detail: separate ? "Check the marked places before you print." : "If your print program refuses it, use File, then Export 3MF or OBJ.",
   };
 }
 
-/** What the card says for a report, with what the export knows beyond it (`notes`). */
-export function badgeFor(report: SolidReport, notes: ExportNotes = {}): Badge {
-  const b = checkedBadge(report, notes.touching, notes.separate);
+/** What the card says for a report, with what the export knows beyond it (`notes`), its volume in the project's `unit`. */
+export function badgeFor(report: SolidReport, notes: ExportNotes = {}, unit: Unit = "mm"): Badge {
+  const b = checkedBadge(report, notes.touching, notes.separate, unit);
   if (!notes.missing) return b;
-  if (b.state === "solid") return { state: "missing", title: "Not the whole design", detail: `${notes.missing} What was built is solid.`, facts: b.facts, items: [] };
+  if (b.state === "solid") return { state: "missing", title: notes.old ? "An old shape is in this file" : "Not the whole design", detail: `${notes.missing} What was built is solid.`, facts: b.facts, items: [] };
   return { ...b, detail: `${notes.missing} ${b.detail}` };
 }
 
 /** The card for the file's own check; `touching`, the bodies in it when each was checked solid alone. */
-function checkedBadge(report: SolidReport, touching: number | undefined, separate = false): Badge {
+function checkedBadge(report: SolidReport, touching: number | undefined, separate = false, unit: Unit = "mm"): Badge {
   if (report.verdict === "solid") {
     const pieces = report.shells === 1 ? "" : `, ${report.shells} closed pieces`;
     return {
       state: "solid",
       title: "Checked solid",
       detail: "Closed all round, nothing facing the wrong way, nothing crossing itself: a slicer will print what you designed.",
-      facts: `${triangleWords(report.triangles)}${pieces}, ${volumeWords(report.volume)}.`,
+      facts: `${triangleWords(report.triangles)}${pieces}, ${volumeWords(report.volume, unit)}.`,
       items: [],
     };
   }
@@ -222,7 +229,7 @@ export function solidBadge(host: HTMLElement, onClose: () => void): SolidBadge {
   const api: SolidBadge = {
     element: el,
     show(report, notes) {
-      const b = badgeFor(report, notes);
+      const b = badgeFor(report, notes, currentUnit(doc));
       el.dataset.state = b.state;
       mark.textContent = b.state === "solid" ? "✓" : b.state === "unfinished" ? "?" : "!";
       title.textContent = b.title;

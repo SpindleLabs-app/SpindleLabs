@@ -165,6 +165,8 @@ FUZZ_TARGETS = {
     "Timeline sessions": "timeline sessions",
     # packages/testing/fuzz/face-stack.ts (stacked face sketches)
     "Stacked face sketches": "stacked face sketches",
+    # packages/testing/fuzz/press-pairs.ts (quick presses judged against the same presses made slowly)
+    "Quick presses": "quick presses",
     # the kernel's coverage-guided fuzzing targets
     "Kernel extrude fuzzing": "kernel's extrude",
     "Kernel sketch fuzzing": "kernel's sketch outline",
@@ -318,7 +320,7 @@ def kinds_of(folder_files):
 # so "fuzz-sessions" is not "fuzz-sessions-oracle" (weak-spot hunt 10-29).
 JOB_DIRS = {
     "journeys": ("journeys",), "golden": ("golden",), "golden-step": ("golden",), "monkey": ("monkey",), "ts-mutants": ("ts-mutants-",),
-    "project": ("fuzz-project",), "sessions": ("fuzz-sessions",), "sessions-oracle": ("fuzz-sessions-oracle",), "timeline": ("fuzz-timeline",), "stack": ("fuzz-stack",),
+    "project": ("fuzz-project",), "sessions": ("fuzz-sessions",), "sessions-oracle": ("fuzz-sessions-oracle",), "timeline": ("fuzz-timeline",), "stack": ("fuzz-stack",), "presses": ("fuzz-presses",),
     "test": ("endless-a-",), "test-second-leg": ("endless-b-",), "mutants": ("mutants-",), "plants": ("plants-",),
     "stl": ("fuzz-stl",), "kernel": ("fuzz-kernel-",), "seeds": ("seeds",), "app-plants": ("app-plants",),
 }
@@ -375,7 +377,7 @@ def plant_kinds(text):
 
 # The ts-mutants matrix in nightly.yml (a test keeps the two the same): every leg runs whenever the job does.
 TS_MUTANT_TARGETS = ("core", "design", "storage", "account", "model", "svg", "viewport", "ai", "naming", "combine", "print",
-                     "slice", "kernel", "testlab")
+                     "solid", "slice", "kernel", "testlab")
 
 
 # The app-plants job's three reports (nightly.yml), each step's output in full: the planted model bugs

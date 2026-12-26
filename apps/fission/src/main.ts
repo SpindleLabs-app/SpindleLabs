@@ -11,6 +11,7 @@
 // each pane's viewport, for the workspace in that pane.
 /// <reference types="vite/client" />
 // First, before any module that starts work: a framed page stops here (audit S10).
+import { shellPresses } from "./shell-presses.ts";
 import { checkMeshCache, type CacheCheck } from "./mesh-cache-check.ts";
 import { showSavedShapes, type SavedShapesShown } from "./saved-shapes.ts";
 import type { ReadMeshCache } from "@fission/open-format";
@@ -26,17 +27,18 @@ import "@fission/ui/theme.css";
 // Every feature's own styles (src/styles/<feature>.css in packages/ui and the
 // workspaces), loaded without a list, so two features never edit one file.
 import.meta.glob(["../../../packages/ui/src/styles/*.css", "../../../packages/print/src/styles/*.css", "../../../workspaces/*/src/styles/*.css"], { eager: true });
-import { type FileFormat, ActionRegistry, CLIPBOARD_CHORDS, chordLabel, chordOf, parseChord, SHELL_SHORTCUTS, ShortcutTable, type Chord, ChangeNotes, DependencyGraph, DownstreamRegistry, emptyProject, FILE_FORMATS, formatInfo, headBytesFor, notKeptWords, projectFromJson, readProjectFile, writeProjectFile, type PackageCarry, routeFiles, unreadableMessage, type FileHead, projectToJson, RepresentationRegistry, createHistory, KernelClient, createSelection, type ChangeNote, type MountedWorkspace, type Project, type SavedHistory, type GeometryReference, type SharedViewport, type WorkspaceContext, type WorkspaceId, type WorkspacePlugin, workspaceName, previews } from "@fission/core";
-import { ProjectGone, shellTabs, StayedLive, type ShellTabs } from "./design-tabs.ts";
+import { type FileFormat, ActionRegistry, CLIPBOARD_CHORDS, chordLabel, chordOf, parseChord, SHELL_SHORTCUTS, ShortcutTable, type Chord, ChangeNotes, DependencyGraph, DownstreamRegistry, emptyProject, FILE_FORMATS, formatInfo, headBytesFor, leaveOutUnknown, notKeptWords, projectFromJson, readProjectFile, writeProjectFile, type PackageCarry, routeFiles, unknownQuestion, unreadableMessage, type FileHead, projectToJson, RepresentationRegistry, createHistory, KernelClient, createSelection, type ChangeNote, type MountedWorkspace, type Project, type SavedHistory, type GeometryReference, type SharedViewport, type WorkspaceContext, type WorkspaceId, type WorkspacePlugin, workspaceName, previews } from "@fission/core";
+import { ProjectGone, shellTabs, Stayed, type ShellTabs } from "./design-tabs.ts";
 import type { LiveShell } from "@fission/live";
-import { sendBugReport, historyPanel, baseNameOf, startDesignDefaults, readGridSize, readGridSnap, readBuildTimes, bugReportDialog, bugReportEndpoint, feedbackDialog, shrinkPicture, startCounts, startPresence, countUsage, firstBodyMade, COUNTS_KEY, changeNote, fileMenu, fileSections, shellCommands, type FileMenuParts, holdSkeleton, type HeldSkeleton, keepTypingVisible, PLAIN_PROJECT_KIND, PROJECT_KIND, repeatGuard, saveFile, type FileHandle, iconSvg, openElsewhere, shortcutList, parseWhatsNew, whatsNewList, whatsNewNote, defaultSplit, showPlaceholder, workspaceEta, SPLIT_MIN_WIDTH_PX, splitChoices, WarmPool, fillSettings, SETTINGS_KEY, SettingsStore, startTheme, startUnits, readUnitChoice, startTemperatures, readTemperatureChoice, startMouse, readMouseChoice, startTooltips, readThemeChoice, applyCustom, readCustom, withIcon, workspaceSwitcher, homeScreen, projectNameBox, HOME_MOTION_KEY, motionChoiceOf, type MotionChoice } from "@fission/ui";
+import { keepTyping } from "./keep-typing.ts";
+import { showAppVersion, startKeyFocus, closeOnBackdrop, sendBugReport, historyPanel, baseNameOf, startDesignDefaults, readGridSize, readGridSnap, readBuildTimes, bugReportDialog, bugReportEndpoint, feedbackDialog, shrinkPicture, startCounts, startPresence, countUsage, firstBodyMade, COUNTS_KEY, changeNote, fileMenu, fileSections, shellCommands, type FileMenuParts, holdSkeleton, type HeldSkeleton, keepTypingVisible, PLAIN_PROJECT_KIND, PROJECT_KIND, repeatGuard, saveFile, type FileHandle, iconSvg, openElsewhere, shortcutList, parseWhatsNew, whatsNewList, whatsNewNote, defaultSplit, showPlaceholder, workspaceEta, SPLIT_MIN_WIDTH_PX, splitChoices, WarmPool, fillSettings, SETTINGS_KEY, SettingsStore, startTheme, startUnits, readUnitChoice, startTemperatures, readTemperatureChoice, startMouse, readMouseChoice, startTooltips, readThemeChoice, applyCustom, readCustom, withIcon, workspaceSwitcher, homeScreen, projectNameBox, HOME_MOTION_KEY, motionChoiceOf, type MotionChoice } from "@fission/ui";
 import { paneViewports, Viewer, type ViewportView } from "@fission/viewport";
 import { communityPage } from "@fission/community";
-import { bringForward, forget, listWithHeld, openAsStored, MAX_PROJECT_NAME, rename as renameKept, keepStorage, keptEntry, localStore, OPENING_KEY, recoverUnsaved, reopenGuard, startAutosave, STORAGE_ANSWER_MS, storedCopyOf, type Autosave, type ProjectSummary, type AutosaveStatus, type OpeningChannel } from "@fission/storage";
+import { bringForward, forget, listWithHeld, openAsStored, MAX_PROJECT_NAME, ProjectChangedError, rename as renameKept, keepStorage, keptEntry, localStore, OPENING_KEY, recoverUnsaved, reopenGuard, startAutosave, STORAGE_ANSWER_MS, storedCopyOf, type Autosave, type ProjectSummary, type AutosaveStatus, type OpeningChannel } from "@fission/storage";
 import { listedProjects } from "./projects.ts";
 import { startPrintLog } from "./print-log.ts";
 import { versionList, versionTime, type VersionPlace } from "@fission/ui";
-import { watchScrollMore } from "@fission/ui";
+import { announcer, greyOut, isGreyed, watchScrollMore } from "@fission/ui";
 import { createAssistant } from "./assistant.ts";
 import { startOffline } from "./offline.ts";
 import { openLatest, watchKernel } from "./kernel-lost.ts";
@@ -46,6 +48,7 @@ import { startPhoneFloat } from "./phone-float.ts";
 import { sheetDrag } from "./sheet-drag.ts";
 import { watchSheetCover } from "./sheet-cover.ts";
 import { liftOverSheets } from "./undo-lift.ts";
+import { saveSaid } from "./save-said.ts";
 import { appLoaded } from "./loading.ts";
 import { ALL_WORKSPACES_SWITCH, greyedInMenu, listedWorkspaces } from "./listed-workspaces.ts";
 import { BodyCache, designWorkspace } from "@fission/design";
@@ -62,6 +65,7 @@ import { videoWorkspace } from "@fission/video";
 import { keptSteps } from "./kept-steps.ts";
 import { showNo3d, webglWorks } from "./no-3d.ts";
 import "./styles/no-3d.css";
+import "./styles/high-contrast.css";
 import "./styles/saved-shapes.css";
 
 // No 3D drawing in this browser (bug hunt 2026-11-18 D-11): say so where the loading shapes are and start nothing, rather
@@ -104,28 +108,33 @@ for (const w of workspaces) w.registerRepresentations?.(representations, kernel)
 representations.registerImporter({
   formats: ["project"],
   workspace: null,
-  open: async (name, bytes) => {
-    // A browser that can't keep projects holds the design on screen nowhere else: Open asks before it replaces one
-    // with changes (it was gone without a question, export hunt 2026-11-12, #644 item 2). A file that can't be read
-    // is refused first, in its own words, so no one is asked about an Open that won't happen.
-    await okLanded();
-    if (!(await leaveLiveFirst())) return; // in a live session: asked to leave first, and stayed
-    // A package (.spindle plan PR 3) opens from its history part's exact bytes, its caches ignored; a damaged one is
-    // refused here, naming its error code, before anything is asked or replaced. A plain file goes on as it always has.
-    const file = await readProjectFile(bytes);
-    if (!canKeep && ctx.history.canUndo()) {
-      projectFromJson(file.history, workspaces);
-      if (!window.confirm(`Open "${name}" in place of your design? This browser can't keep projects, so the design on screen is saved nowhere: Cancel, then use Save to keep it as a file first.`)) return;
-    }
-    openProject(file.history, name, notKeptWords(file.notKept), file.carry);
-    // Its mesh cache always loses (.spindle plan PR 5): shown at once while Design rebuilds the design from its history
-    // (5a2), taken away the moment the rebuild is drawn, then the two compared.
-    if (file.mesh !== null) {
-      if (current === "design") showSaved(file.mesh);
-      void compareMeshCache(file.mesh, ctx.project.workspaces.design);
-    }
-  },
+  // In its turn (shell-presses.ts): an OK the kernel is still checking lands before another project takes the open one's
+  // place (opened at once, the step was dropped from the project left behind without a word: app-wide hunt 2026-11-14,
+  // S-1), and what is pressed meanwhile is for the project it brings.
+  open: (name, bytes) => presses.replacing(() => openFile(name, bytes)),
 });
+async function openFile(name: string, bytes: Uint8Array) {
+  // A browser that can't keep projects holds the design on screen nowhere else: Open asks before it replaces one
+  // with changes (it was gone without a question, export hunt 2026-11-12, #644 item 2). A file that can't be read
+  // is refused first, in its own words, so no one is asked about an Open that won't happen.
+  if (!(await leaveLiveFirst())) return; // in a live session: asked to leave first, and stayed
+  // A package (.spindle plan PR 3) opens from its history part's exact bytes, its caches ignored; a damaged one is
+  // refused here, naming its error code, before anything is asked or replaced. A plain file goes on as it always has.
+  const file = await readProjectFile(bytes);
+  // The same when it kept them until its storage filled up (bug-reports #80).
+  if (await lostIfReplaced()) {
+    projectFromJson(file.history, workspaces);
+    if (!goAnyway(`Open "${name}"`)) return;
+  }
+  openProject(file.history, name, notKeptWords(file.notKept), file.carry);
+  if (file.unknown.length > 0) askUnknown(file.unknown);
+  // Its mesh cache always loses (.spindle plan PR 5): shown at once while Design rebuilds the design from its history
+  // (5a2), taken away the moment the rebuild is drawn, then the two compared.
+  if (file.mesh !== null) {
+    if (current === "design") showSaved(file.mesh);
+    void compareMeshCache(file.mesh, ctx.project.workspaces.design);
+  }
+}
 /** The opened package's saved shapes while its design rebuilds (5a2); null when none show. */
 let savedShown: SavedShapesShown | null = null;
 /** Shows `cache` in place of the opening skeleton until the opened design is on screen, or another project replaces it. */
@@ -259,12 +268,24 @@ const ctx: WorkspaceContext = {
     fileOwner++;
   },
   toolChanged: () => refreshUndoRedo(),
+  kept: new Map(),
   fileName: () => (projectFile === null ? null : baseNameOf(projectFile, PROJECT_KIND.extension)),
 };
 
 // The one undo history (step 20): whole-project snapshots, put back the way
 // a file is opened, then every workspace on screen is mounted afresh on it.
-ctx.history = createHistory({ capture: () => projectToJson(ctx.project), restore: restoreSnapshot });
+ctx.history = createHistory({
+  capture: () => projectToJson(ctx.project),
+  restore: restoreSnapshot,
+  presses: {
+    failed: (e) => passingStatus(e instanceof Error ? e.message : String(e)),
+    lost: (what) => passingStatus(`DesignLab closed before ${what ?? "your last click or key"} was carried out, so it changed nothing.`),
+  },
+});
+/** Words for a screen reader (@fission/ui announcer.ts). */
+const say = announcer(document);
+/** The shell's own presses, in one line with every other (shell-presses.ts). */
+const presses = shellPresses({ history: ctx.history, openTool, project: () => ctx.project, say: (words) => passingStatus(words), changed: () => refreshUndoRedo(), did: (words) => say(words) });
 /** Mounts in progress: a change a workspace makes while being mounted is a default filled in, not an undo step. */
 let mounting = 0;
 /**
@@ -296,6 +317,7 @@ function mountingDone<T>(run: () => T): T {
 }
 /** Puts an undo snapshot back: read like an opened file, so a snapshot that doesn't read cleanly leaves everything as it was. */
 function restoreSnapshot(text: string) {
+  const putBack = keepTyping(document);
   const project = projectFromJson(text, workspaces);
   ctx.project = project;
   const file = filesOf.get(text);
@@ -307,6 +329,7 @@ function restoreSnapshot(text: string) {
   pool.forgetAll(); // every warm workspace showed the project as it was
   show(current);
   if (split) mountSplit(split.id);
+  putBack();
   autosave?.changed();
 }
 
@@ -590,6 +613,7 @@ function paneCtx(pane: PaneId, slots: Slots): WorkspaceContext {
     startedFresh: ctx.startedFresh,
     toolChanged: ctx.toolChanged,
     fileName: ctx.fileName,
+    kept: ctx.kept,
   };
 }
 /**
@@ -767,15 +791,6 @@ document.addEventListener("keydown", (e) => {
 // The browser closing the database under the page (site data cleared): the open project is stored again at once
 // (export hunt 2026-11-12, #643 item 4: the mark said "Saved" over an empty store, and a reload opened nothing).
 const store = localStore(workspaces, () => autosave?.lost());
-// The kept project's undo steps, kept beside it in this browser (step 89), so a reload carries on where it was.
-// Written as each save lands, never by a tab whose saves are refused (another tab stored the project since).
-const steps = keptSteps(ctx.history, store.steps, () => projectToJson(ctx.project), {
-  refused: () => autosave?.refused() ?? false,
-  ownTimes: () => autosave?.ownTimes(), // only over this tab's own state (#642 item 4)
-  upgrade: (snapshot) => projectToJson(projectFromJson(snapshot, workspaces)), // as the project itself is read when it opens
-});
-/** Projects whose last change came back from the unsaved-changes journal at this start: their kept steps end before it (#627 item 7). */
-const leftWithChange = new Set<string>();
 /** The browser's localStorage, or null when storage is turned off (then the guard and the journal keep nothing). */
 const local = (() => {
   try {
@@ -784,6 +799,16 @@ const local = (() => {
     return null;
   }
 })();
+// The kept project's undo steps, kept beside it in this browser (step 89), so a reload carries on where it was.
+// Written as each save lands, never by a tab whose saves are refused (another tab stored the project since).
+const steps = keptSteps(ctx.history, store.steps, () => projectToJson(ctx.project), {
+  refused: () => autosave?.refused() ?? false,
+  ownTimes: () => autosave?.ownTimes(), // only over this tab's own state (#642 item 4)
+  upgrade: (snapshot) => projectToJson(projectFromJson(snapshot, workspaces)), // as the project itself is read when it opens
+  word: local, // a reload in the moment between a save and its steps keeps the history (bug-reports #62, L1-8)
+});
+/** Projects whose last change came back from the unsaved-changes journal at this start: their kept steps end before it (#627 item 7). */
+const leftWithChange = new Set<string>();
 /** This tab's own storage (sessionStorage), or null when storage is turned off. */
 const session = (() => {
   try {
@@ -855,12 +880,14 @@ let shownStatus: AutosaveStatus = { state: "saved" };
 let markTabs: (() => void) | null = null;
 /** Marks that say "Saving…" only while an opened project is stored again as it is: no change of the person's is waiting (tabs hunt A5). */
 const storingAgain = new WeakSet<AutosaveStatus>();
+const sayUnsaved = saveSaid(say);
 const saveStatus = (s: AutosaveStatus) => {
   shownStatus = s;
   const el = $("save-status");
   el.dataset.state = s.state; // read by the e2e test
   el.textContent = s.state === "saving" ? "Saving…" : s.state === "saved" ? "Saved" : `Not saved: ${s.message}`;
   el.title = el.textContent; // the words behind the mark at phone width
+  sayUnsaved(s);
   if (s.state === "saved") accountHooks?.saved(); // My designs: kept in the account a few seconds later, when signed in
   askWhileUnsaved();
   markTabs?.();
@@ -890,11 +917,15 @@ let canKeep = true;
  * when the store doesn't answer: a project looked up in the store waits for it (nightly issue #331).
  */
 let lastWrites: Promise<void> = Promise.resolve();
+/** The project last finished wouldn't open again with its last change, so that change is not in it (`leftWords`). */
+let leftUnopenable = false;
 /** Finishes the open project's autosave (`Autosave.finish`), noting its last saves in `lastWrites`. */
 function finishAutosave(): string | null {
+  leftUnopenable = false;
   if (autosave === null) return null;
   const done = autosave;
   const apart = done.finish();
+  leftUnopenable = done.unopenable();
   lastWrites = Promise.race([done.settled(), new Promise<void>((settle) => setTimeout(settle, STORAGE_ANSWER_MS))]);
   return apart;
 }
@@ -905,8 +936,8 @@ function keep(id: string, stored = false, storedAt: Date | null = null, fromKept
   // Following the undo history: an amend (a face sketch settled, a pinned point followed once the kernel answers) is a
   // change no one records, and it can come after the edit was stored (hunt 26h). One that changes nothing (the history
   // started afresh on a reopened project) is not.
-  steps.follow(id, leftWithChange.delete(id)); // its kept steps put back once read, if they end at the project as it is (after the reset that follows)
-  autosave = startAutosave(store, id, () => ctx.project, (s) => (s.state === "saved" && (steps.saved(), openedFile || ctx.history.canUndo()) && askToKeepStorage(), saveStatus(s)), { journal: local, follows: ctx.history, stored, storedAt, fromKept });
+  steps.follow(id, leftWithChange.delete(id), stored ? storedAt : null); // its kept steps put back once read, if they end at the project as it is (after the reset that follows)
+  autosave = startAutosave(store, id, () => ctx.project, (s) => (s.state === "saved" && (steps.saved(), openedFile || ctx.history.canUndo()) && askToKeepStorage(), saveStatus(s)), { journal: local, follows: ctx.history, reads: (text) => projectFromJson(text, workspaces), stored, storedAt, fromKept });
   document.body.dataset.projectId = id; // read by the e2e test
   try {
     session?.setItem(TAB_PROJECT_KEY, id); // a reload of this tab opens it again (#627 item 10)
@@ -915,6 +946,19 @@ function keep(id: string, stored = false, storedAt: Date | null = null, fromKept
   }
   tabs?.sync();
 }
+/**
+ * Whether the open design's changes would go with it when another project takes its place: this browser can't keep
+ * projects, or neither its store nor the unsaved-changes journal has room for them (bug-reports #80, M7-2).
+ */
+async function lostIfReplaced(): Promise<boolean> {
+  if (!ctx.history.canUndo()) return false; // nothing of the person's changed here
+  return autosave === null ? !canKeep : !(await autosave.secured());
+}
+/** Asks before a design `lostIfReplaced` is replaced; `what` would replace it ("Open …"). False: the person stays. */
+const goAnyway = (what: string) =>
+  window.confirm(
+    `${what} in place of your design? ${canKeep ? "Your latest changes couldn't be stored in this browser, so they would be lost: Cancel, then use Save to keep them as a file first." : "This browser can't keep projects, so the design on screen is saved nowhere: Cancel, then use Save to keep it as a file first."}`,
+  );
 /** A new project in place of the last one, kept once it is changed (`keepOnChange`). */
 function keepOnFirstChange() {
   steps.stop(); // a new project: nothing of it kept until its first change
@@ -966,45 +1010,62 @@ function fileOf(text: string, file: ProjectFileKept) {
 let fileOwner = 0;
 /** A Save is asking where or under what name: Save and Save As pressed again meanwhile (Ctrl+S held or mashed, the menu, the key behind the name box) do nothing, so there is one question and one file (export hunt 2026-11-12, SL #644 item 4; the Save icon's repeat guard only covered the icon). */
 let saveAsking = false;
+/** The project as a Save pressed while another was being written would save it. */
+let saveAgain: ReturnType<typeof presses.reading> | null = null;
 /** A project's name that is no name of its own: it takes its file's name (export hunt 2026-11-12, #644 item 3). */
 const neverNamed = (name: string) => name === "" || name === "Untitled";
 /** The project name a file's name gives: its ending off, trimmed, at most MAX_PROJECT_NAME characters. */
 const nameFromFile = (fileName: string) => fileName.replace(/(\.spindlelabs|\.panosolid|\.fission)?\.json$|\.spindle$/i, "").trim().slice(0, MAX_PROJECT_NAME);
 async function save(asNew = false) {
-  if (saveAsking) return;
+  if (saveAsking) return void (saveAgain = presses.reading());
   saveAsking = true;
   try {
-    await started; // the project shown, not the empty one the app starts with
+    while (await saveOnce(asNew)) asNew = false;
+  } finally {
+    saveAsking = false;
+    saveAgain = null;
+  }
+}
+/** One file written; true when Save was pressed again meanwhile with more in the design than the file holds (#62, L8-5), and there is a file to write it to. */
+async function saveOnce(asNew: boolean): Promise<boolean> {
+  // The project once everything pressed before this Save is in it, and nothing pressed after (shell-presses.ts): read at
+  // once, the file missed the step being worked out and the page said Saved (app-wide hunt 2026-12-22, A3-2).
+  const reading = started.then(() => presses.reading()); // the project shown, not the empty one the app starts with
+  reading.catch(() => {}); // heard where it is awaited, after the picker, which needs the press
+  try {
+    await started;
     const owner = fileOwner;
     // A project never named is saved under its file's name, inside the file too: it kept "Untitled" there, so the
     // file opened in another browser was "Untitled" again (#644 item 3). Made once the picker or the box gave the name.
-    const before = ctx.project;
     const from = carry;
+    let saved = "";
     let naming = null as string | null;
     let written = null as PackageCarry | null;
     // A .spindle package (.spindle plan PR 4): the history part, straight after the manifest, is the very text Save as
     // plain JSON writes; what the package this design came from holds beside it is carried (core package-file.ts).
     const bytes = async (fileName: string) => {
-      // Read once an OK the kernel is still checking has landed (okLanded): read at once, the file missed that step and
-      // the page said Saved (app-wide hunt 2026-12-22, A3-2). Waited for here, after the picker, which needs the press.
-      // `before` is the project Save was pressed on, its last step in once landed, even if another opened meanwhile.
-      await designSettled();
+      if (!ctx.history.presses.clear()) fileStatus("Saving once the step being checked is done…");
+      const { project: before, text: asIs } = await reading;
       const name = nameFromFile(fileName);
       // The default name again ("Untitled.spindle" for an Untitled project) is no new name: nothing changes, so nothing is
       // left to store (a change here made leaving journal it over a stale tab's kept change: projects.mjs A3).
       naming = neverNamed(before.name) && name !== "" && name !== (before.name || "Untitled") ? name : null;
-      const text = projectToJson(naming === null ? before : { ...before, name: naming });
+      const text = naming === null ? asIs : projectToJson({ ...before, name: naming });
+      saved = asIs;
       // The solids drawn go in as the mesh cache (.spindle plan PR 5) only when they are this very design, read in the
       // same moment as its text: during a rebuild, or before the kernel answered, the file has no cache rather than a wrong one.
       const drawn = pool.entries().find((e) => e.id === "design")?.instance.view.drawnMeshes?.() ?? null;
       const mesh = drawn !== null && drawn.design === before.workspaces.design && kernelBuild !== null ? { kernel: kernelBuild, bodies: drawn.bodies } : null;
       const file = await writeProjectFile(text, from, { now: `${new Date().toISOString().slice(0, 19)}Z`, generator: { name: "SpindleLabs", version: __APP_VERSION__ ?? "dev" }, newId: () => crypto.randomUUID(), mesh });
       if (file.meshLeftOut !== undefined) console.warn(`Saved without a mesh cache: ${file.meshLeftOut}`);
+      // Read back as Open reads it before any file is written over: a design that wouldn't open again never takes the
+      // place of the last file that does.
+      await opensAsFile(file.bytes);
       written = file.carry;
       return file.bytes as Uint8Array<ArrayBuffer>; // writeZip's own buffer, never a shared one
     };
     const result = await saveFile(document, { suggestedName: projectFile || ctx.project.name || "Untitled", kind: PROJECT_KIND, bytes, handle: asNew ? null : savedTo });
-    if (result.status === "failed") return fileStatus(result.message);
+    if (result.status === "failed") return fileStatus(result.message), false;
     // Another project opened while this save was asking: the file holds the last project, so it is not kept as
     // this one's, or the next Save would write this project over it without asking (SL #644 item 5).
     if (result.status === "saved" && owner === fileOwner) {
@@ -1029,10 +1090,22 @@ async function save(asNew = false) {
       accountHooks?.saved(true); // My designs: a big design doesn't wait its turn
     }
     fileStatus("");
+    const again = saveAgain;
+    saveAgain = null;
+    if (result.status !== "saved" || again === null || owner !== fileOwner || (await again).text === saved || owner !== fileOwner) return false;
+    if (result.handle === null) fileStatus("The last change is not in that file: press Save again.");
+    return result.handle !== null;
   } catch (e) {
     fileStatus(e instanceof Error ? e.message : String(e));
-  } finally {
-    saveAsking = false;
+    return false;
+  }
+}
+/** Opens a file just made as Open would, and lets it go again; throws what Save says when it can't. */
+async function opensAsFile(bytes: Uint8Array) {
+  try {
+    projectFromJson((await readProjectFile(bytes)).history, workspaces);
+  } catch (e) {
+    throw new Error(`Nothing was saved: SpindleLabs couldn't open this file again with the design as it is now. Use Undo and save again, and please send it to us with Report a bug (${e instanceof Error ? e.message : String(e)}).`);
   }
 }
 /**
@@ -1044,11 +1117,12 @@ async function savePlain() {
   if (saveAsking) return;
   saveAsking = true;
   try {
+    const reading = started.then(() => presses.reading()); // as `save` reads it
+    reading.catch(() => {}); // heard where it is awaited
     await started;
     // Named as the design's file is, its ending swapped: "Bracket.spindle" gives "Bracket.spindlelabs.json".
     const suggestedName = (projectFile === null ? "" : nameFromFile(projectFile)) || ctx.project.name || "Untitled";
-    const project = ctx.project;
-    const result = await saveFile(document, { suggestedName, kind: PLAIN_PROJECT_KIND, bytes: async () => (await designSettled(), projectToJson(project)) });
+    const result = await saveFile(document, { suggestedName, kind: PLAIN_PROJECT_KIND, bytes: async () => (await reading).text });
     fileStatus(result.status === "failed" ? result.message : "");
   } finally {
     saveAsking = false;
@@ -1119,11 +1193,37 @@ shellCommands(document, () => [
 ]);
 /** What Open says when the last project's changes, refused because another tab saved, were kept as project `name`. */
 const keptApartWords = (name: string) => `Your changes in this tab couldn't be saved, because the project was changed in another tab meanwhile. Nothing is lost: they're kept in this browser as a separate project, “${name}” (File > Projects in this browser opens it).`;
+/** What is said of the project just replaced when not all of it was stored: kept apart under the name `apart` (`finishAutosave`), or its last change left out. */
+const leftWords = (apart: string | null) =>
+  apart !== null ? keptApartWords(apart) : leftUnopenable ? "The project you had open is kept without its last changes: SpindleLabs couldn't have opened it again with them." : "";
+/** Asks whether what the opened package holds that this app doesn't know stays in its saves (it does until answered). */
+function askUnknown(unknown: readonly string[]) {
+  showNotice(
+    "unknown-parts",
+    unknownQuestion(unknown),
+    {
+      label: "Leave them out",
+      title: "Save this design without them from now on. The file you opened isn't changed until you save over it.",
+      press: () => {
+        hideNotice("unknown-parts");
+        // In its turn: a Save pressed before it still holds them, one pressed after it doesn't.
+        ctx.history.presses.press(() => {
+          if (carry !== null) carry = leaveOutUnknown(carry);
+          // An Undo back to how a file was opened or saved brings its carry back: without them too.
+          for (const [text, file] of filesOf) if (file.carry !== null) filesOf.set(text, { ...file, carry: leaveOutUnknown(file.carry) });
+        });
+      },
+    },
+    { label: "Keep them", title: "Save keeps them in the file", press: () => hideNotice("unknown-parts") },
+  );
+}
+
 /** Puts `project` in place of the open one: every workspace mounted afresh on it, nothing to undo. */
 function replaceProject(project: Project) {
   savedTo = null; // the file belonged to the old project
   projectFile = null; // and so did its name
   carry = null; // and what its package held
+  hideNotice("unknown-parts"); // and the question about it
   filesOf.clear(); // and nothing of the old project can be undone back to
   freshPending = false;
   fileOwner++;
@@ -1133,27 +1233,13 @@ function replaceProject(project: Project) {
   endSaved(); // an opened package's saved shapes were the old project's
   useGraph(new DependencyGraph(), new ChangeNotes()); // the old notes were about the old project
   pool.forgetAll(); // every warm workspace showed the old project
+  ctx.kept!.clear(); // and what they kept beside it was for the old one
   steps.stop(); // the old project's steps kept as they were, before the history starts afresh
   show(current); // mounts the workspace on the new project
   if (split) mountSplit(split.id); // and the second one
   ctx.history.reset(); // a new start: nothing from the old project to undo
   assistant.projectReplaced(); // an AI answer asked about the old project never reaches this one (tabs hunt E1)
   tabs?.landed();
-}
-/**
- * An OK the kernel is still checking lands before another project takes the open one's place (Open, Projects in this
- * browser, a shared link's copy), as the design tabs wait before a switch: opened at once, the step was dropped from the
- * project left behind without a word (app-wide hunt 2026-11-14, S-1). A question waiting for the person is not waited on.
- */
-async function okLanded() {
-  if (ctx.history.working()) await ctx.history.whenIdle();
-}
-/** Before a save reads the project: an OK still being checked has landed (A3-2), said in the top bar while it waits. */
-async function designSettled() {
-  if (ctx.history.working()) {
-    fileStatus("Saving once the step being checked is done…");
-    await okLanded();
-  }
 }
 /**
  * Replaces the open project with the one in `text`; throws, leaving the
@@ -1197,7 +1283,7 @@ function openProject(file: string | Uint8Array, fileName = "", note = "", from: 
   const copy = canKeep ? lastWrites.then(lookUp).catch(() => nothing) : Promise.resolve(nothing);
   guard.finished(); // the last project, if it was still opening, didn't freeze the tab
   // What a save won't keep of an opened package (its licence, picture…) is said, never dropped silently (.spindle plan PR 3).
-  fileStatus([apart === null ? "" : keptApartWords(apart), note].filter((w) => w !== "").join(" "));
+  fileStatus([leftWords(apart), note].filter((w) => w !== "").join(" "));
   replaceProject(project);
   projectFile = fileName.replace(/(\.spindlelabs|\.panosolid|\.fission)?\.json$/i, ""); // Save's own ending (.spindle) it takes off itself
   carry = from; // an opened package's document id, licence, author… go into its next save
@@ -1262,18 +1348,21 @@ const inTime = <T>(asked: Promise<T>) =>
  */
 /** Opens of kept projects still under way (`openStored`): the store is read before the page changes at all. */
 let openingStored = 0;
-async function openStored(id: string) {
+async function openStored(id: string): Promise<void> {
+  await openStoredOrStay(id);
+}
+/** `openStored`, false when the person was asked first and stayed with the open project. */
+async function openStoredOrStay(id: string): Promise<boolean> {
   openingStored++;
   try {
-    await openStoredNow(id);
+    await started;
+    return await presses.replacing(() => openStoredNow(id));
   } finally {
     openingStored--;
   }
 }
-async function openStoredNow(id: string) {
-  await started;
-  await okLanded();
-  if (!(await leaveLiveFirst())) return; // in a live session: asked to leave first, and stayed
+async function openStoredNow(id: string): Promise<boolean> {
+  if (!(await leaveLiveFirst())) return false; // in a live session: asked to leave first, and stayed
   // The last project's own last saves first (the tab just left): read before they land, the project's save time would
   // be older than the state the store then holds, and every save of it refused as "changed in another tab" (#627 item 9).
   await lastWrites;
@@ -1283,12 +1372,13 @@ async function openStoredNow(id: string) {
   // With the save time of exactly the state read, never the time a list showed earlier (#627 item 9).
   const read = kept === null ? await inTime(openAsStored(store, id)) : { project: projectFromJson(kept, workspaces), modified: null };
   const { project, modified } = read;
+  if ((await lostIfReplaced()) && !goAnyway(`Open "${project.name || "Untitled"}"`)) return false;
   // Changes this tab couldn't store (another tab saved since) are kept as a separate project, and said, as Open does (round 2 hunt A5).
   tabs?.expect(id);
   const apart = finishAutosave();
   autosave = null;
   guard.finished();
-  fileStatus(apart === null ? "" : keptApartWords(apart));
+  fileStatus(leftWords(apart));
   replaceProject(project);
   const before = shownStatus;
   // Kept under its id at once, as start() keeps the last project: its autosave must take the project as the store
@@ -1317,6 +1407,7 @@ async function openStoredNow(id: string) {
       },
     );
   });
+  return true;
 }
 /** The account's version of kept project `id` saved `at` (only with accounts on and signed in); throws why not. */
 async function accountVersionText(id: string, at: Date): Promise<string> {
@@ -1332,12 +1423,16 @@ const keptId = () => (autosave === null ? null : (document.body.dataset.projectI
  */
 async function restoreVersion(at: Date, where: VersionPlace = "browser") {
   await started;
+  return presses.replacing(() => restoreVersionNow(at, where));
+}
+async function restoreVersionNow(at: Date, where: VersionPlace) {
   const id = keptId();
   if (id === null) throw new Error("this project isn't kept in this browser yet, so it has no earlier versions");
   // A version kept only in the account (account features 2) is read from there, and opened as a file is, so one that
   // isn't a project, or comes from a newer SpindleLabs, is refused in the same words before anything changes.
   const text = where === "account" ? projectToJson(projectFromJson(await accountVersionText(id, at), workspaces)) : projectToJson(await store.openVersion(id, at));
   const when = versionTime(at, new Date());
+  if (keptId() !== id) throw new Error("another project was opened meanwhile, so nothing was restored");
   ctx.selection.clear(); // it named faces of the project as it is now
   // One step: the remount's amend inside it is taken into the step, not into the present (it would leave nothing to undo).
   ctx.history.step(`Restore the version from ${when}`, () => restoreSnapshot(text));
@@ -1361,24 +1456,29 @@ const projects = listedProjects(document, {
 });
 
 /** A new, empty project in place of the open one (the home screen's New, and "+" on the design tabs). */
-async function startNewProject(keepNow = false) {
+async function startNewProject(keepNow = false): Promise<boolean> {
   await started;
-  // An OK still being checked lands in the project left behind first, as Open waits (app bug hunt 2026-11-18, E-3:
-  // the home screen's New project dropped it without a word).
-  await okLanded();
-  if (!(await leaveLiveFirst())) return; // in a live session: asked to leave first, and stayed
+  // In its turn: an OK still being checked lands in the project left behind first (app bug hunt 2026-11-18, E-3: the home
+  // screen's New project dropped it without a word), and what is pressed after New is for the new one.
+  return presses.replacing(() => startNewProjectNow(keepNow));
+}
+async function startNewProjectNow(keepNow: boolean): Promise<boolean> {
+  if (!(await leaveLiveFirst())) return false; // in a live session: asked to leave first, and stayed
+  if ((await lostIfReplaced()) && !goAnyway("Start a new project")) return false;
   openings++; // a project still opening is never kept or counted as reopened
   endOffer();
   guard.finished();
   tabs?.expect(null);
   keepOnFirstChange(); // first: the last project's autosave must not store the new one over it
+  const left = leftUnopenable ? leftWords(null) : "";
   replaceProject(emptyProject());
   // A new tab is kept at once, so it is still there when another tab is chosen and chosen back.
   if (keepNow && keepOnChange !== null) {
     keep(keepOnChange);
     autosave?.changed(); // stored now, not at its first change
   }
-  fileStatus("");
+  fileStatus(left);
+  return true;
 }
 /** The design tabs (only when the build has them, tabs.config.mjs): one tab for each project open at once. */
 const tabs: ShellTabs | null = !DESIGN_TABS
@@ -1394,12 +1494,12 @@ const tabs: ShellTabs | null = !DESIGN_TABS
         const listed = (await inTime(store.list())).find((s) => s.id === id);
         // Deleted here or in another window (tabs hunt B3, C2): said as such, and its tab closed, not a raw store error.
         if (listed === undefined && keptEntry(local, id) === null) throw new ProjectGone(id);
-        if (!(await leaveLiveFirst())) throw new StayedLive(); // the tab on screen stays chosen
-        return openStored(id);
+        if (!(await leaveLiveFirst())) throw new Stayed(); // the tab on screen stays chosen
+        if (!(await openStoredOrStay(id))) throw new Stayed();
       },
       start: async () => {
-        if (!(await leaveLiveFirst())) throw new StayedLive();
-        return startNewProject(true);
+        if (!(await leaveLiveFirst())) throw new Stayed();
+        if (!(await startNewProject(true))) throw new Stayed();
       },
       idle: () => ctx.history.whenIdle(),
       preselect: (id) => {
@@ -1447,7 +1547,7 @@ const home = !HOME_SCREEN ? null : homeScreen(document, {
     await renameKept(store, id, name);
     tabs?.rename(id, name); // its tab says the new name (tabs hunt C5)
   },
-  newProject: () => startNewProject(),
+  newProject: async () => void (await startNewProject()),
   chooseFile: () => $("open-file").click(),
   showGuide: () => $("guide-open").click(),
   workspaceTitle,
@@ -1659,16 +1759,41 @@ const shellShortcuts: Record<string, (e: Event) => boolean> = {
     return true;
   },
 };
+/** Keys that go on while held; any other shortcut runs once a press (B5-6: Ctrl+S held a second saved 20 files, M held typed "mmmm" into Move's box). */
+const HELD_KEYS = UNDO_KEYS;
+/** The key held since it ran a shortcut that runs once a press. */
+let ranBy: string | null = null;
+document.addEventListener(
+  "keydown",
+  (e) => {
+    if (!e.repeat) return void (ranBy = null);
+    // A held Enter pressed a button again and again: one press of the key is one press of the button.
+    const pressing = e.key === "Enter" && e.target instanceof HTMLButtonElement;
+    if (!pressing && (ranBy === null || e.code !== ranBy)) return;
+    e.preventDefault();
+    e.stopImmediatePropagation();
+  },
+  true,
+);
+/** Keys of ours the browser would open a box of its own for: Save page, Open, Bookmark. */
+const BROWSER_KEYS = new Set<Chord>(["Mod+s", "Mod+Shift+s", "Mod+o", "Mod+d"].map(parseChord));
 function runShortcut(chord: Chord, e: Event) {
+  // Taken already by what the key was pressed in (a list's own Escape, a panel's Enter): one press does one thing (B5-1, B5-5).
+  if (e.defaultPrevented) return;
   // Every dialog the app opens is modal (the key list, the guide, Design's item menu and its questions): while one is
   // open no shortcut runs, so Escape is the dialog's own and the browser closes it, wherever the focus went
   // (timeline hunt, finding 13: the item menu stayed open once the focus had left it).
-  if (document.querySelector("dialog[open]")) return;
+  // The keys the browser has its own box for are still the app's: Ctrl+S opened the browser's Save page over Settings.
+  if (document.querySelector("dialog[open]")) return void (BROWSER_KEYS.has(chord) && e.preventDefault());
   const panes = panesInUse();
   const entry = shortcuts.lookup(chord, panes.map((p) => pool.showing(p)!));
-  if (!entry || (!entry.inText && inText(e.target) && !(UNDO_KEYS.has(entry.id) && undoIsOurs(e.target)))) return;
+  // WebKit sends copy, cut and paste to the box the text caret was last in, even one hidden since: with the focus in no text box they are the app's (B1-2).
+  const on = e.type === "keydown" || inText(document.activeElement) ? e.target : document.activeElement;
+  if (!entry || (!entry.inText && inText(on) && !(UNDO_KEYS.has(entry.id) && undoIsOurs(on)))) return;
   const done = entry.scope === "app" ? shellShortcuts[entry.id]?.(e) : pool.awake(panes.find((p) => pool.showing(p) === entry.scope)!)?.view.shortcut?.(entry.id, e);
-  if (done !== false && done !== undefined) e.preventDefault();
+  if (done === false || done === undefined) return void (BROWSER_KEYS.has(chord) && e.preventDefault()); // Ctrl+D with nothing picked bookmarked the page
+  e.preventDefault();
+  if (e instanceof KeyboardEvent && !HELD_KEYS.has(entry.id)) ranBy = e.code;
 }
 const clipboardChords = new Set<string>(Object.values(CLIPBOARD_CHORDS));
 document.addEventListener("keydown", (e) => {
@@ -1698,19 +1823,22 @@ function showShortcuts(back?: () => void) {
 // What's new (Settings > About): the public list of changes, built in from WHATS_NEW.md (whats-new.mjs). Like the
 // shortcuts list, Close and Escape go back to Settings.
 declare const __WHATS_NEW__: string;
+declare const __WHATS_NEW_TIMES__: Record<string, string>;
 declare const __APP_VERSION__: string | null;
 const whatsNewDialog = Object.assign(document.createElement("dialog"), { id: "whats-new", className: "whats-new" });
 whatsNewDialog.setAttribute("aria-labelledby", "whats-new-title");
 document.body.append(whatsNewDialog);
 function showWhatsNew(back?: () => void) {
   const note = Object.assign(document.createElement("p"), { className: "whats-new-note", textContent: whatsNewNote(__APP_VERSION__) });
-  whatsNewDialog.innerHTML = `<header class="whats-new-head"><div class="whats-new-title"><h2 id="whats-new-title">What's new</h2><button type="button" class="close">Close</button></div></header><div class="whats-new-body">${whatsNewList(parseWhatsNew(__WHATS_NEW__))}</div>`;
+  whatsNewDialog.innerHTML = `<header class="whats-new-head"><div class="whats-new-title"><h2 id="whats-new-title">What's new</h2><button type="button" class="close">Close</button></div></header><div class="whats-new-body">${whatsNewList(parseWhatsNew(__WHATS_NEW__, __WHATS_NEW_TIMES__))}</div>`;
   whatsNewDialog.querySelector(".whats-new-head")!.append(note);
   whatsNewDialog.querySelector(".close")!.addEventListener("click", () => whatsNewDialog.close());
   if (back) whatsNewDialog.addEventListener("close", back, { once: true });
   whatsNewDialog.showModal();
   whatsNewDialog.querySelector<HTMLElement>(".whats-new-body")!.scrollTop = 0;
 }
+// The top bar's number is What's new's own (the kernel's is in Settings > About); a press opens the list.
+showAppVersion($("version") as HTMLButtonElement, __APP_VERSION__, () => showWhatsNew());
 // Settings: a card dialog of sections (@fission/ui settings.ts), kept in this
 // browser alone. Close, Escape and a tap outside the card all leave it.
 const settingsDialog = Object.assign(document.createElement("dialog"), { id: "settings", className: "settings" });
@@ -1732,6 +1860,7 @@ if (__ACCOUNTS__ && (countService || (!__TEST_HOOKS__ && !navigator.webdriver)))
 }
 // The theme (U1b, U2a): the page already wears it (public/theme-init.js ran before the first paint); this keeps it in step with the Settings choice and the device.
 // The browser checks switch the tooltips off (e2e/browser.mjs) so code that reads a title under the mouse sees it; e2e/tooltip.mjs keeps them on. The live build has no such switch.
+startKeyFocus(document);
 if (!(__TEST_HOOKS__ && (window as unknown as { __noTooltips?: boolean }).__noTooltips)) startTooltips(document);
 // Units (U2c2): the page wears the stored unit (data-unit) and tells the screens when it changes.
 const chooseUnit = startUnits(document, settings());
@@ -1766,7 +1895,7 @@ function backFromWhatsNew() {
   document.getElementById("settings-whats-new")?.focus();
 }
 function fillSettingsNow(backToSettings: () => void) {
-  fillSettings(settingsDialog, { version: $("version").textContent ?? "", onShortcuts: () => showShortcuts(backToSettings), onWhatsNew: () => showWhatsNew(backFromWhatsNew), theme: readThemeChoice(settings()), onTheme: chooseTheme, custom: readCustom(settings()), onCustom: (c) => applyCustom(document, settings(), c).notes, unit: readUnitChoice(settings()), onUnit: chooseUnit, ...(heatShown() ? { temperature: readTemperatureChoice(settings()), onTemperature: chooseTemperature } : {}), onReportBug: () => bugReport.show(), onFeedback: () => feedback.show(), ...(__ACCOUNTS__ ? { counts: (settings().get(COUNTS_KEY, "on") as string) !== "off", onCounts: (on: boolean) => settings().set(COUNTS_KEY, on ? "on" : "off") } : {}), mouse: readMouseChoice(settings()), onMouse: chooseMouse, grid: readGridSize(settings()), onGrid: designDefaults.setGrid, snap: readGridSnap(settings()), onSnap: designDefaults.setSnap, buildTimes: readBuildTimes(settings()), onBuildTimes: designDefaults.setBuildTimes, onAiSettings: showAiSettings, ...(home ? { motion: motionChoiceOf(settings().get(HOME_MOTION_KEY, "system")), onMotion: (choice: MotionChoice) => settings().set(HOME_MOTION_KEY, choice) } : {}) });
+  fillSettings(settingsDialog, { version: __APP_VERSION__, kernel: kernelBuild, onShortcuts: () => showShortcuts(backToSettings), onWhatsNew: () => showWhatsNew(backFromWhatsNew), theme: readThemeChoice(settings()), onTheme: chooseTheme, custom: readCustom(settings()), onCustom: (c) => applyCustom(document, settings(), c).notes, unit: readUnitChoice(settings()), onUnit: chooseUnit, ...(heatShown() ? { temperature: readTemperatureChoice(settings()), onTemperature: chooseTemperature } : {}), onReportBug: () => bugReport.show(), onFeedback: () => feedback.show(), ...(__ACCOUNTS__ ? { counts: (settings().get(COUNTS_KEY, "on") as string) !== "off", onCounts: (on: boolean) => settings().set(COUNTS_KEY, on ? "on" : "off") } : {}), mouse: readMouseChoice(settings()), onMouse: chooseMouse, grid: readGridSize(settings()), onGrid: designDefaults.setGrid, snap: readGridSnap(settings()), onSnap: designDefaults.setSnap, buildTimes: readBuildTimes(settings()), onBuildTimes: designDefaults.setBuildTimes, onAiSettings: showAiSettings, ...(home ? { motion: motionChoiceOf(settings().get(HOME_MOTION_KEY, "system")), onMotion: (choice: MotionChoice) => settings().set(HOME_MOTION_KEY, choice) } : {}) });
 }
 // Report a bug (Ben, 2026-11-04, easier 2026-11-11; @fission/ui bug-report.ts): from Settings > About, one optional
 // box and the open design attached (ticked by default), sent to the report service when there is one, else a filled-in
@@ -1780,7 +1909,7 @@ const keepError = (text: string) => {
 window.addEventListener("error", (e) => keepError(`${e.message}${e.filename ? ` (${e.filename.split("/").pop()}:${e.lineno})` : ""}`));
 window.addEventListener("unhandledrejection", (e) => keepError(`Unhandled: ${e.reason instanceof Error ? `${e.reason.name}: ${e.reason.message}` : String(e.reason)}`));
 const bugReport = bugReportDialog(document, {
-  facts: () => ({ version: `${__APP_VERSION__ ?? "unknown"} (${$("version").textContent || "kernel not started"})`, browser: navigator.userAgent, screen: `${innerWidth} × ${innerHeight}`, workspace: current, errors: [...recentErrors] }),
+  facts: () => ({ version: `${__APP_VERSION__ ?? "unknown"} (${kernelBuild === null ? "kernel not started" : `kernel v${kernelBuild}`})`, browser: navigator.userAgent, screen: `${innerWidth} × ${innerHeight}`, workspace: current, errors: [...recentErrors] }),
   design: () => ({ name: projectFile || ctx.project.name || "Untitled", text: projectToJson(ctx.project) }),
   open: (url) => void window.open(url, "_blank", "noopener"),
   download: (name, text) => {
@@ -1795,7 +1924,7 @@ const bugReport = bugReportDialog(document, {
 // message, an optional reply address and an optional picture of the 3D view (shown before it goes), sent privately to
 // the same service as Report a bug; never the design.
 const feedback = feedbackDialog(document, {
-  facts: () => ({ appVersion: __APP_VERSION__ ?? "unknown", kernelVersion: ($("version").textContent ?? "").replace(/^kernel v/, "") || "not started", browser: navigator.userAgent, screen: `${innerWidth} × ${innerHeight}`, workspace: current }),
+  facts: () => ({ appVersion: __APP_VERSION__ ?? "unknown", kernelVersion: kernelBuild ?? "not started", browser: navigator.userAgent, screen: `${innerWidth} × ${innerHeight}`, workspace: current }),
   picture: async () => {
     const png = await viewer.picture().catch(() => null);
     return png ? shrinkPicture(document, png) : null;
@@ -1815,10 +1944,8 @@ ctx.history.onChange(() => {
   if (bodiesSeen >= 0 && firstBodyMade(bodiesSeen, now, ctx.history.canUndo())) countUsage(window, "first-body");
   bodiesSeen = now;
 });
-settingsDialog.addEventListener("click", (e) => {
-  if (e.target === settingsDialog) settingsDialog.close(); // the backdrop belongs to the dialog element
-});
-/** The kernel's release, once it has started (the top bar shows it; live design waits for it). */
+closeOnBackdrop(settingsDialog, () => settingsDialog.close());
+/** The kernel's release, once it has started (Settings > About shows it; live design waits for it). */
 const kernelVersion = ctx.kernel.call("kernel_version") as Promise<string>;
 /**
  * Before another design takes the open one's place: true at once unless in a live session, where it asks to leave (or
@@ -1855,7 +1982,7 @@ function keptLiveCopy(id: string): void {
 }
 function liveShell(): LiveShell {
   return {
-    kernel: ($("version").textContent ?? "").replace(/^kernel v/, "") || "unknown",
+    kernel: kernelBuild ?? "unknown",
     history: ctx.history,
     project: () => ctx.project,
     setProject(project) {
@@ -1877,8 +2004,7 @@ function liveShell(): LiveShell {
       })),
     design: () => pool.entries().find((e) => e.id === "design")?.instance.view ?? null,
     async open(text) {
-      await okLanded();
-      openProject(text, "", "", null, liveCopies, keptLiveCopy);
+      await presses.replacing(() => openProject(text, "", "", null, liveCopies, keptLiveCopy));
       await shownOnScreen();
     },
   };
@@ -1898,6 +2024,15 @@ if (__ACCOUNTS__)
             return null; // gone, or can't be read: not sent
           }
         },
+        read: async (id) => {
+          try {
+            const { project, modified } = await openAsStored(store, id);
+            // No save time to be had with it: not sent now, rather than under another state's (bug-reports #63, L5-2).
+            return modified === null ? null : { text: projectToJson(project), name: project.name, modified };
+          } catch {
+            return null; // as `text`
+          }
+        },
         stored: (id) => store.text(id),
         asRead: (text) => {
           try {
@@ -1906,11 +2041,17 @@ if (__ACCOUNTS__)
             return null;
           }
         },
-        put: async (id, text, name, savedAt) => {
+        put: async (id, text, name, savedAt, was) => {
           const project = projectFromJson(text, workspaces);
           project.name = name;
           const key = id ?? newId();
-          await store.save(key, project, savedAt);
+          try {
+            // Over a project only while it is the one compared, and never at its very save time, which would hide the change from a tab open on it.
+            await store.save(key, project, was !== undefined && savedAt.getTime() === was.getTime() ? new Date(was.getTime() + 1) : savedAt, was);
+          } catch (e) {
+            if (id !== null && e instanceof ProjectChangedError) return null; // another tab saved (or deleted) it since
+            throw e;
+          }
           return key;
         },
         openId: () => (autosave === null ? null : (document.body.dataset.projectId ?? null)),
@@ -1933,24 +2074,32 @@ if (__ACCOUNTS__)
       }, {
         // Sharing links (community C2): the open design's text, a picture of it, and a link's copy opened as a new project.
         current: () => (ctx.project ? { name: ctx.project.name || "Untitled", text: projectToJson(ctx.project) } : null),
+        // Read once everything pressed before is in it, so a link never shows the design without its last step (private bug-reports #72, C3-7).
+        landed: async () => {
+          const { project, text } = await presses.reading();
+          return { name: project.name || "Untitled", text };
+        },
         picture: pictureOfView,
         openText: async (text) => {
           await started;
-          await okLanded();
-          if (!(await leaveLiveFirst())) return; // in a live session: asked to leave first, and stayed
-          openProject(text, "");
+          await presses.replacing(async () => {
+            if (!(await leaveLiveFirst())) return; // in a live session: asked to leave first, and stayed
+            if ((await lostIfReplaced()) && !goAnyway("Open the shared design")) return;
+            openProject(text, "");
+          });
         },
       }, {
         // Live design (LV1e, ?live): the open design's name and this page's kernel release; started once the kernel has
         // said its release. LV1d2: the shell's parts the Design hook works on, and where a fingerprint report goes.
         designName: () => (ctx.project ? ctx.project.name || "Untitled" : null),
-        kernel: () => ($("version").textContent ?? "").replace(/^kernel v/, "") || "unknown",
+        kernel: () => kernelBuild ?? "unknown",
         view: viewer, // pointers and "look here" (LV1f)
         ready: kernelVersion,
         shell: liveShell,
         reports: {
           send: (payload) => sendBugReport(bugReportEndpoint(location.origin, (window as { __bugReportService?: string }).__bugReportService), payload),
-          allowed: () => bugReportEndpoint(location.origin, (window as { __bugReportService?: string }).__bugReportService) !== "" && (settings().get(COUNTS_KEY, "on") as string) !== "off",
+          endpoint: () => bugReportEndpoint(location.origin, (window as { __bugReportService?: string }).__bugReportService),
+          setting: () => settings().get(COUNTS_KEY, "on"),
           facts: () => ({ app: __APP_VERSION__ ?? "unknown", browser: navigator.userAgent }),
         },
       })) ?? null;
@@ -1958,57 +2107,23 @@ if (__ACCOUNTS__)
 // Undo and Redo (step 20b): the top bar's buttons and the keys above. Each
 // button says what it would take back or do again, and is off when there is
 // nothing; a snapshot that can't be put back says why and moves nothing.
-// An OK the kernel still checks (Extrude, Move, Edit feature) is held in the history: Undo or Redo pressed meanwhile
-// waits for it, in the order pressed, so it takes back that OK and not the step before (clumsy hunt 2026-11-04).
-let pressesWaiting = 0;
-let pressed: Promise<void> = Promise.resolve();
-/** The presses of each button still waiting (clumsy-user hunt 2026-11-04: a waiting Undo looked as if nothing had happened). */
-const waitingOn = { undo: 0, redo: 0 };
+// Each waits in the app's one line of presses (shell-presses.ts), so pressed while an OK is still checked it takes back
+// that OK and not the step before (clumsy hunt 2026-11-04), and what is pressed after it is for the design it brings.
 function undoRedo(which: "undo" | "redo") {
   // Pressed while a design tab opens, it was meant for the design being left: carried out, it took a step out of that
   // design or the one coming (tabs hunt A1, A2), so it is ignored.
-  if (tabs?.switching()) return;
-  if (pressesWaiting === 0 && !ctx.history.busy()) return undoRedoNow(which);
-  pressesWaiting++;
-  waitingOn[which]++;
-  showUndoRedo();
-  // What it waits for may end with nothing recorded (an OK refused, a question cancelled or still open: the history's
-  // `callOff`). The press was for that, so it is dropped: carried out, it took back the step before (#622). So is a
-  // press whose project was replaced meanwhile (another tab, Open, New): it was for that project (tabs hunt A2).
-  const calledOff = ctx.history.callsOff();
-  const owner = fileOwner;
-  pressed = pressed
-    .then(() => ctx.history.whenIdle())
-    .then(() => {
-      pressesWaiting--;
-      waitingOn[which]--;
-      if (ctx.history.callsOff() === calledOff && fileOwner === owner) undoRedoNow(which);
-      showUndoRedo();
-    });
+  if (!tabs?.switching()) presses.undoRedo(which);
 }
 /**
  * The tool whose panel is open in a pane on screen (issue #520, as Fusion's): Undo cancels just it, taking back no older
  * step (it recorded nothing before its OK); Redo and History's jumps wait until it closes, so nothing typed is lost.
  */
-function openTool(): { name: string; cancel(): void } | null {
+function openTool(): { name: string; cancel(): void; drawing?: true } | null {
   for (const p of panesInUse()) {
     const tool = pool.awake(p)?.view.openTool?.() ?? null;
     if (tool) return tool;
   }
   return null;
-}
-function undoRedoNow(which: "undo" | "redo") {
-  const tool = openTool();
-  if (tool) {
-    if (which === "undo") tool.cancel();
-    return showUndoRedo();
-  }
-  try {
-    ctx.history[which]();
-  } catch (e) {
-    return passingStatus(`Couldn't ${which}: ${e instanceof Error ? e.message : String(e)}`);
-  }
-  ctx.history.amend(); // defaults the remounted workspaces filled in
 }
 function showUndoRedo() {
   // An OK still with the kernel (held) is the tool finishing: Undo and Redo wait for it and then act on the project.
@@ -2021,21 +2136,21 @@ function showUndoRedo() {
     const b = $<HTMLButtonElement>(id);
     // Pressed while an OK is still being worked out, it waits for it (History.whenIdle) and says so: lit and pulsing
     // (styles/undo-redo.css), its title saying why, until the press has been carried out.
-    const waiting = waitingOn[id] > 0;
+    const waiting = presses.waitingOn(id) > 0;
     b.toggleAttribute("aria-busy", waiting);
     if (waiting) b.setAttribute("aria-busy", "true");
     // What it says of the project's own steps, tool or none: the browser checks read it to see that nothing was recorded.
     b.dataset.projectStep = label === null ? `Nothing to ${id}` : `${verb} ${label} (${chordLabel(chord, mac)})`;
-    if (tool && !waiting) {
+    if (tool && !waiting && !(tool.drawing && id === "redo")) {
       // A tool open: Undo cancels it alone, Redo waits until it closes (issue #520).
-      b.disabled = id === "redo";
+      greyOut(b, id === "redo");
       b.title = id === "undo" ? `Undo: cancel ${tool.name} (${chordLabel(chord, mac)})` : `Redo waits until ${tool.name} is closed (OK or Cancel)`;
       continue;
     }
     // From the moment an OK is pressed (held work, `history.hold`) Undo would take it back once it lands, so it says so and
     // takes a press (SL #708 item 3: it stayed grey, or named the step before, until the kernel answered, and a press was lost).
     const ahead = id === "undo" && ctx.history.busy();
-    b.disabled = label === null && !waiting && !ahead;
+    greyOut(b, label === null && !waiting && !ahead);
     b.title = waiting || ahead ? `${verb} waits for the change still being worked out${id === "undo" ? ", then takes it back" : ""}` : label === null ? `Nothing to ${id}` : `${verb} ${label} (${chordLabel(chord, mac)})`;
   }
 }
@@ -2056,8 +2171,7 @@ placeUndoRedo();
 // An open sheet lifts the docked pair above its top edge, so a size mistyped in it can be undone (SL #623 item 6).
 liftOverSheets(document, $("undo-redo"), phone);
 for (const id of ["undo", "redo"] as const) $(id).append(iconSvg(document, id)); // named by aria-label
-$("undo").addEventListener("click", () => undoRedo("undo"));
-$("redo").addEventListener("click", () => undoRedo("redo"));
+for (const id of ["undo", "redo"] as const) $(id).addEventListener("click", () => isGreyed($<HTMLButtonElement>(id)) || undoRedo(id));
 ctx.history.onChange(showUndoRedo);
 ctx.history.onChange(notice.changed); // a passing notice goes at the next change
 refreshUndoRedo = showUndoRedo;
@@ -2069,10 +2183,14 @@ showUndoRedo();
 const nameBox = projectNameBox(document, {
   name: () => ctx.project.name,
   // Keys typed in the box rename at once (SL #764 item 4), folded into one undo step like a size box's.
-  rename: (name, typing) => {
-    ctx.project.name = name;
-    projectChanged("Rename project", typing ? "project-name" : undefined);
-  },
+  rename: (name, typing) =>
+    void ctx.history.presses.press(
+      () => {
+        ctx.project.name = name;
+        projectChanged("Rename project", typing ? "project-name" : undefined);
+      },
+      { key: "project-name" },
+    ),
   maxLength: MAX_PROJECT_NAME,
 });
 $("workspaces").after(nameBox.element);
@@ -2080,31 +2198,7 @@ ctx.history.onChange(nameBox.refresh);
 // History: every step kept, to go back (or forward) to any of them at once. Waits for an OK the kernel still checks
 // like Undo and Redo do, so it goes back from the finished step.
 function jumpHistory(step: number) {
-  const now = () => {
-    const tool = openTool();
-    // Going back would close the tool and lose what is typed in it (issue #520): it waits until the tool closes.
-    if (tool) return passingStatus(`Finish or cancel ${tool.name} first (OK or Cancel), then go back in History.`);
-    const target = ctx.history.steps()[step];
-    try {
-      // Refused while a sketch is open, for a step from before it (its own steps only, issue #520).
-      if (ctx.history.jumpTo(step) === null && target !== undefined && target.state !== "current") return passingStatus("While a sketch is open, History goes back only through the sketch's own steps: Finish Sketch first.");
-    } catch (e) {
-      return passingStatus(`Couldn't go back: ${e instanceof Error ? e.message : String(e)}`);
-    }
-    ctx.history.amend(); // defaults the remounted workspaces filled in
-  };
-  if (tabs?.switching()) return; // meant for the design being left, as Undo (tabs hunt A1)
-  if (pressesWaiting === 0 && !ctx.history.busy()) return now();
-  pressesWaiting++;
-  showUndoRedo();
-  const owner = fileOwner;
-  pressed = pressed
-    .then(() => ctx.history.whenIdle())
-    .then(() => {
-      pressesWaiting--;
-      if (fileOwner === owner) now(); // not in a project that replaced it meanwhile (tabs hunt A2)
-      showUndoRedo();
-    });
+  if (!tabs?.switching()) presses.jump(step); // meant for the design being left, as Undo (tabs hunt A1)
 }
 const historyUi = historyPanel(document, { steps: () => ctx.history.steps(), jump: jumpHistory, now: () => Date.now(), isPhone: () => phone.matches });
 $("redo").after(historyUi.button);
@@ -2127,6 +2221,7 @@ const setAssistant = (open: boolean) => {
   $("assistant-toggle").setAttribute("aria-pressed", String(open));
   document.body.classList.toggle("assistant-narrow", open); // styles/assistant-narrow.css
   if (open) assistant.opened();
+  else assistant.closed(); // the AI's preview leaves the view with its Accept and Reject (app hunt A6-5)
 };
 $("assistant-toggle").addEventListener("click", () => {
   const open = !!$("assistant").hidden;
@@ -2313,7 +2408,10 @@ async function start() {
       // Its newest state, when the store had no room for it (storage full): kept in the journal, and what the user
       // last saw, so it is what opens and what Save writes (real-use hunt B1). Its autosave stores it once it can.
       const kept = keptEntry(local, newest);
-      ctx.project = kept === null ? await answered(store.open(newest)) : projectFromJson(kept, workspaces);
+      // With the save time of exactly the state read: another tab may have saved since the list was (lost-work hunt 2026-12-22, L1-7).
+      const read = kept === null ? await answered(openAsStored(store, newest)) : null;
+      if (read !== null) newestAt = read.modified;
+      ctx.project = read === null ? projectFromJson(kept!, workspaces) : read.project;
       keep(newest, kept === null, newestAt, kept !== null);
       saveStatus(kept === null ? { state: "saved" } : { state: "error", message: "this browser's storage had no room for your latest changes. They're kept until it has, and Save keeps them as a file." });
       opened = newest;
@@ -2370,8 +2468,7 @@ if (previews().demo)
 appLoaded(started.then(shownOnScreen), ctx.kernel); // index.html's skeleton goes once the project is shown and the kernel has answered
 kernelVersion.then((v) => {
   kernelBuild = v;
-  $("version").textContent = `kernel v${v}`;
-  $("version").parentElement!.title = `SpindleLabs, kernel v${v}`; // where the version shows when the bar has no room for it
+  $("topbar").dataset.kernel = v; // the kernel has answered: what the browser checks wait for
 }, () => {}); // a kernel that didn't start says so where the part would be (Design's error line), not as an uncaught error
 
 // Offline mode: the service worker keeps this build for use with no connection, and offers a new one when it ships.
@@ -2383,8 +2480,7 @@ finishLandingPicks({
   load: loadRobotArm,
   open: async (text) => {
     await started;
-    await okLanded();
-    openProject(text, ROBOT_ARM_FILE);
+    await presses.replacing(() => openProject(text, ROBOT_ARM_FILE));
     if (location.hash !== "#design") location.hash = "#design";
     await shownOnScreen();
   },

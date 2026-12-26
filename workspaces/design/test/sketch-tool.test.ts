@@ -9,6 +9,7 @@ import { partDocument, readDesignDocument, type DesignDocument } from "../src/do
 import { addSketch, drawArc, drawCircle, drawRectangle, pointNear, SKETCH_STEPS, sketchCurves, sketchLines } from "../src/sketch.ts";
 import { SAME_PLACE } from "../src/snap.ts";
 import { arcSegments, CIRCLE_SEGMENTS, circleSegments, clickAt, curveCount, SMALL_RECTANGLE, DEFAULT_GRID, drawStep, ORIGIN_PLANES, originPlanes, PLANE_VIEWS, previewLine, previewSegments, SAME_CIRCLE, SAME_LINE, SKETCH_TOOLS, sketchDrawings, startTool, toolBusy, type CircleTool, type LineTool, type RectangleTool, type SketchTool } from "../src/sketch-tool.ts";
+import { CONSTRAINT_TOOLS } from "../src/constraint-tool.ts";
 import { DESIGN_SHORTCUTS, sketchToolKey } from "../src/shortcuts.ts";
 
 function fresh() {
@@ -422,7 +423,7 @@ test("tools: Escape ends what is part way, switching starts afresh, L, R, C, A, 
   assert.deepEqual(startTool("tangent", "sketch-2"), { kind: "tangent", sketch: "sketch-2", from: null });
   assert.deepEqual(startTool("centre", "sketch-2"), { kind: "centre", sketch: "sketch-2", centre: null, start: null, swept: 0 });
   // The keys in Design's table are the ones the panel's buttons name, and they choose those tools (the centre arc has none).
-  for (const t of SKETCH_TOOLS) {
+  for (const t of [...SKETCH_TOOLS, ...CONSTRAINT_TOOLS]) {
     if (!t.key) continue;
     const spec = DESIGN_SHORTCUTS.find((s) => s.keys === t.key)!;
     assert.equal(sketchToolKey(spec.id), t.kind);

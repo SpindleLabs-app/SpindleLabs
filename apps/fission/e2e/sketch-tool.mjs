@@ -241,7 +241,7 @@ try {
     await page.context().close();
   });
 
-  await check("a grid size the kernel judges after Undo closed the sketch is dropped with no error", async () => {
+  await check("Undo pressed while the kernel judges a grid size waits for it, then takes the new sketch away with no error", async () => {
     // Found by the monkey tester (seed 5, e2e/regressions/monkey-grid-after-undo.json): Undo while the
     // kernel judged a typed grid size closed the sketch, then the answer threw "Cannot set properties of null (setting 'grid')".
     const page = await fresh();
@@ -252,12 +252,13 @@ try {
     await page.fill("#sketch-grid", "0.5");
     await page.press("#sketch-grid", "Enter");
     await until(page, () => window.kernelHeld > 0, null, "the grid size sent to the kernel");
-    await page.click("#undo");
-    assert.equal(await data(page, "sketching"), "false", "Undo took the new sketch away");
     const before = errors.length;
-    await page.waitForTimeout(800); // the held answer arrives (400 ms) with the sketch gone
-    assert.deepEqual(errors.slice(before), [], "no error when the late answer arrives");
-    assert.equal(await data(page, "sketching"), "false", "the late answer opened nothing");
+    await page.click("#undo");
+    // Undo waits for the size typed before it (400 ms), as every press does, then takes the new sketch away.
+    await until(page, () => document.querySelector("#viewport").dataset.sketching === "false", null, "Undo took the new sketch away");
+    await page.waitForTimeout(800); // longer than any answer is held
+    assert.deepEqual(errors.slice(before), [], "no error from the answer");
+    assert.equal(await data(page, "sketching"), "false", "the answer opened nothing");
     await page.context().close();
   });
 
@@ -281,6 +282,36 @@ try {
     if (shots) await page.screenshot({ path: `${shots}/sketch-draw-375.png`, fullPage: true });
     await page.tap("#undo");
     await statusStarts(page, "2 lines, not closed: ");
+    await page.context().close();
+  });
+
+  await check("a tap made before the turned view is first drawn lands by the new view, not the old one", async () => {
+    // (Firefox in CI, 22 Dec: on a slow machine the first corner went where the view before the sketch had it, so the outline never closed.)
+    const page = await fresh(375, true);
+    await page.tap("#create-sketch");
+    await page.locator("#float-plane-XY").waitFor();
+    // From here no frame is drawn until `drawAgain`: the view has turned, and nothing has shown it yet.
+    await page.evaluate(() => {
+      const real = window.requestAnimationFrame;
+      const held = [];
+      window.requestAnimationFrame = (f) => held.push(f);
+      window.drawAgain = () => {
+        window.requestAnimationFrame = real;
+        for (const f of held) real.call(window, f);
+      };
+      return new Promise((done) => {
+        const look = () => (document.querySelector("#viewport").dataset.sketching === "true" ? done() : setTimeout(look, 5));
+        // Two real frames first: the one asked for before frames were held is drawn, still with the old view.
+        real.call(window, () => real.call(window, () => {
+          document.querySelector("#float-plane-XY").click();
+          look();
+        }));
+      });
+    });
+    await at(page, [0, 0], TOP, true);
+    await page.evaluate(() => window.drawAgain());
+    for (const p of [[30, 0], [30, 20], [0, 0]]) await at(page, p, TOP, true);
+    await status(page, "3 lines, a closed outline.");
     await page.context().close();
   });
 
@@ -419,7 +450,7 @@ try {
     await at(page, [-10, 10], TOP);
     await points(page, "0,0 20,0 -10,10");
     // The pointer moves 3 px and Ctrl+Z is pressed while the kernel (held back 400 ms) rounds that hover.
-    // Undo takes the line away and drops the waiting click: nothing is left, and the sketch stays open.
+    // Undo drops the waiting click alone (C6-1); the hover's answer must not bring it back. The next Undo takes the line.
     await page.evaluate(() => (window.kernelDelay = 400));
     const box = await page.locator("#viewport canvas").boundingBox();
     const p = screenPoint(box, [-10, 10, 0], TOP);
@@ -427,8 +458,12 @@ try {
     // Only once the page has asked the kernel about the hover (engines hand a pointer move on at different times).
     await until(page, () => (window.kernelHeld ?? 0) > 0, null, "the hover sent to the kernel");
     await page.keyboard.press("Control+z");
-    await until(page, () => document.getElementById("undo").title === "Undo Create sketch (Ctrl+Z)", null, "the line undone");
+    await until(page, () => document.getElementById("undo").title === "Undo Draw line (Ctrl+Z)", null, "the click dropped");
     await page.waitForTimeout(1000); // the hover's answer has come back by now
+    await points(page, "0,0 20,0");
+    await page.keyboard.press("Control+z");
+    await until(page, () => document.getElementById("undo").title === "Undo Create sketch (Ctrl+Z)", null, "the line undone");
+    await page.waitForTimeout(1000);
     assert.equal(await data(page, "sketching"), "true");
     const left = await data(page, "sketchPoints");
     if (left !== "") assert.fail(`after Ctrl+Z the sketch shows points "${left}", not none`);

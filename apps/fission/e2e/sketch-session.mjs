@@ -56,7 +56,7 @@ const STEP = { line: "Draw line", rectangle: "Draw rectangle", circle: "Draw cir
  * stacks of what was drawn. `others` counts the segments other sketches draw.
  */
 function sketchModel(others = 0) {
-  return { lines: [], circles: [], tool: "line", pending: null, selecting: false, undo: [], redo: [], others };
+  return { lines: [], circles: [], tool: "line", pending: null, chained: false, selecting: false, undo: [], redo: [], others };
 }
 const snapshot = (m) => ({ lines: [...m.lines], circles: [...m.circles] });
 const pointsOf = (m) => new Set([...m.lines.flatMap((l) => [key(l.a), key(l.b)]), ...m.circles.map((c) => key(c.centre))]);
@@ -65,6 +65,7 @@ const pointsOf = (m) => new Set([...m.lines.flatMap((l) => [key(l.a), key(l.b)])
 function click(m, at) {
   if (m.pending === null) {
     m.pending = at;
+    m.chained = false;
     return null;
   }
   const from = m.pending;
@@ -81,6 +82,7 @@ function click(m, at) {
     const existed = pointsOf(m).has(key(at));
     const label = draw(STEP.line, () => m.lines.push({ a: from, b: at }));
     m.pending = existed ? null : at;
+    m.chained = true;
     return label;
   }
   if (m.tool === "rectangle") {
@@ -117,8 +119,15 @@ async function finishSketch(page, m, where) {
   m.pending = null;
 }
 
-/** Undo or redo one drawing step: the tool keeps its kind and drops what it held. */
+/** A shape begun and not drawn; a chain's next line, only offered from the line just drawn, is not one. */
+const begun = (m) => m.pending !== null && !m.chained;
+
+/**
+ * Undo or redo one drawing step: the tool keeps its kind and drops what it held. With a shape begun, Undo drops just
+ * that and takes no step back (key and click hunt C6-1, 2026-12-22: it took the finished shape before it too).
+ */
 function travel(m, back) {
+  if (back && begun(m)) return void (m.pending = null);
   const [from, to] = back ? [m.undo, m.redo] : [m.redo, m.undo];
   const top = from.pop();
   to.push({ label: top.label, state: snapshot(m) });
@@ -146,7 +155,7 @@ function expected(m, sketchLabel = "Create sketch") {
     points: [...shown].sort(),
     segments: m.others + n + SEGMENTS_PER_CIRCLE * c,
     status,
-    undo: `Undo ${m.undo.at(-1)?.label ?? sketchLabel} (Ctrl+Z)`,
+    undo: begun(m) ? "Undo: cancel the shape being drawn (Ctrl+Z)" : `Undo ${m.undo.at(-1)?.label ?? sketchLabel} (Ctrl+Z)`,
   };
 }
 
@@ -181,7 +190,15 @@ async function agree(page, m, where) {
 function fileSketch(file, index) {
   const sk = file.workspaces.design.sketches[index];
   const at = new Map(sk.points.map((p) => [p.id, [p.x, p.y]]));
-  assert.equal(new Set(sk.points.map((p) => key([p.x, p.y]))).size, sk.points.length, "no two points in one place");
+  // Every point drawn is in a place of its own; any other is a snap's that holds to the box (pinned to it, and level or upright with
+  // a drawn point by one constraint made just before it), and may lie on a drawn one.
+  const drawn = new Set(sk.curves.flatMap((c) => (c.kind === "line" ? [c.start, c.end] : [c.centre])));
+  assert.equal(new Set([...drawn].map((id) => key(at.get(id)))).size, drawn.size, "no two points in one place");
+  const number = (id) => Number(id.split("-").at(-1));
+  for (const { id } of sk.points.filter((p) => !drawn.has(p.id))) {
+    const ties = sk.constraints.filter((c) => c.a === id || c.b === id);
+    assert.ok(ties.length === 1 && ["horizontal", "vertical"].includes(ties[0].kind) && number(ties[0].id) < number(id) && drawn.has(ties[0].a === id ? ties[0].b : ties[0].a) && sk.pins?.some((p) => p.point === id), `${id} is neither drawn nor a hold's`);
+  }
   return {
     lines: sk.curves.filter((c) => c.kind === "line").map((c) => ({ a: at.get(c.start), b: at.get(c.end) })),
     circles: sk.curves.filter((c) => c.kind === "circle").map((c) => ({ centre: at.get(c.centre), radius: c.radius })),
@@ -234,7 +251,7 @@ async function randomStep(page, m, r) {
       await page.keyboard.press("Control+z");
       travel(m, true);
     }
-    const again = Math.floor(r() * (back + 1));
+    const again = Math.min(Math.floor(r() * (back + 1)), m.redo.length); // one of the undos may have dropped a shape begun
     for (let i = 0; i < again; i++) {
       await page.keyboard.press("Control+Shift+z");
       travel(m, false);

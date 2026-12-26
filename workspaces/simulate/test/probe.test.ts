@@ -14,6 +14,7 @@ import {
   NEAR_SHARP_WHY,
   nearSharpSpot,
   PROBE_HINT,
+  STRESS_PROBE_HINT,
   probeNearSharp,
   probeOn,
   probeShown,
@@ -170,5 +171,5 @@ test("the words: three figures as the card's; nothing suggests a change of shape
   assert.equal(readingWords("stress", 1234.5), "1,235 MPa");
   assert.equal(readingWords("heat", 63.44), "63.4 °C");
   assert.equal(readingWords("heat", -5), "−5 °C");
-  for (const w of [NEAR_SHARP, NEAR_SHARP_WHY, PROBE_HINT]) assert.doesNotMatch(w, SUGGESTS, w);
+  for (const w of [NEAR_SHARP, NEAR_SHARP_WHY, PROBE_HINT, STRESS_PROBE_HINT]) assert.doesNotMatch(w, SUGGESTS, w);
 });

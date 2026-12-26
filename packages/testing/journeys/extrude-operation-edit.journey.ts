@@ -42,7 +42,7 @@ test("hand-worked: typing a longer distance in Edit lists Box 2 once the extrude
   const { doc, id } = design(20, [1]);
   const a = await app(doc);
   assert.equal(await a.menu(id, "edit"), null);
-  assert.equal((a.$("#edit-operation") as HTMLSelectElement).value, "cut");
+  assert.equal((a.$("#edit-operation input:checked") as HTMLInputElement).value, "cut");
   assert.deepEqual(listed(a), ["Body 1:true"]);
   // At 35 mm it runs z 0..35, into Box 2 (z 30..40): listed, unticked (Fusion's: only what was picked stays picked).
   await typeDistance(a, "35");

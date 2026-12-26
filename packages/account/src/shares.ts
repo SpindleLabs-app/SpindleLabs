@@ -4,6 +4,7 @@
 
 import type { AuthClient } from "./auth.ts";
 import type { DataResult } from "./data.ts";
+import { cleanName } from "./designs.ts";
 
 /** The limits, as the database keeps them (share_limits()). Checked there; here only to say them in words. */
 export const SHARE_LIMITS = { maxLinks: 50, maxBytes: 20 * 1024 * 1024, maxShareBytes: 5 * 1024 * 1024, maxPictureBytes: 32 * 1024, linksPerDay: 20, reportsPerPerson: 5, reportsPerLink: 200, maxReason: 1000 } as const;
@@ -77,7 +78,7 @@ export function sharesApi(client: AuthClient) {
   return {
     /** Makes a link to a frozen copy of `body` (a project file's text) with an optional small picture. */
     async share(name: string, body: string, picture: string | null): Promise<DataResult<ShareAnswer>> {
-      const r = await client.asPerson("POST", "rpc/share_design", { p_name: name.slice(0, 200), p_body: body, p_picture: picture });
+      const r = await client.asPerson("POST", "rpc/share_design", { p_name: cleanName(name), p_body: body, p_picture: picture });
       if (r.kind !== "ok") return r;
       const a = shareAnswerFrom(r.body);
       return a ? { kind: "ok", value: a } : malformed;

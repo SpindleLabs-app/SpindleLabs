@@ -56,9 +56,10 @@ function bar() {
   const snaps: boolean[] = [];
   let removed = 0;
   let turned = 0;
-  const t = sketchToolbar(slot, { tool: (k) => chosen.push(k), finish: () => finished++, snap: (on) => snaps.push(on), type: () => {}, remove: () => void removed++, construction: () => void turned++ });
+  let parted = 0;
+  const t = sketchToolbar(slot, { tool: (k) => chosen.push(k), finish: () => finished++, snap: (on) => snaps.push(on), type: () => {}, remove: () => void removed++, construction: () => void turned++, separate: () => void parted++ });
   const $ = (id: string) => doc.getElementById(id) as HTMLElement;
-  return { doc, slot, t, $, chosen, snaps, finished: () => finished, removed: () => removed, turned: () => turned };
+  return { doc, slot, t, $, chosen, snaps, finished: () => finished, removed: () => removed, turned: () => turned, parted: () => parted };
 }
 
 test("hidden until shown; shown, the Create group comes first, then the modelling buttons, Snap, and Finish Sketch last", () => {
@@ -70,7 +71,7 @@ test("hidden until shown; shown, the Create group comes first, then the modellin
   assert.deepEqual(groups, ["Create", "modelling", "Snapping", "Finish"]);
   // Select, Delete and Construction (47f), then the constraint tools (47d2) and Dimension (47e), end the Create group's row of tools (at phone width one row scrolled sideways, UI audit 2026-11-12).
   const row = [...$("sketch-tool-line").parentElement!.querySelectorAll("button")].map((b) => b.id);
-  assert.deepEqual(row.slice(-8), ["sketch-tool-select", "sketch-delete", "sketch-construction", "sketch-tool-horizontal", "sketch-tool-vertical", "sketch-tool-coincident", "sketch-tool-fix", "sketch-tool-dimension"]);
+  assert.deepEqual(row.slice(-9), ["sketch-tool-select", "sketch-delete", "sketch-construction", "sketch-separate", "sketch-tool-horizontal", "sketch-tool-vertical", "sketch-tool-coincident", "sketch-tool-fix", "sketch-tool-dimension"]);
   // Type starts the row (UI audit 2026-11-12: at phone width the row is one line scrolled sideways, so Type stays in sight).
   assert.equal(row[0], "sketch-type");
   assert.equal($("sketch-tool-select").closest<HTMLElement>(".tool-group")!.hidden, false);
@@ -130,6 +131,19 @@ test("Construction (47f): off until something is picked, X its key, the words sa
   assert.equal(turned(), 1);
   t.showPicked(0);
   assert.equal(b.disabled, true);
+});
+
+test("Separate: a press is reported, and it shows pressed only while it is on", () => {
+  const { t, $, parted } = bar();
+  t.show("select");
+  const b = $("sketch-separate");
+  assert.equal(b.getAttribute("aria-pressed"), "false");
+  b.click();
+  assert.equal(parted(), 1);
+  t.showSeparate(true);
+  assert.equal(b.getAttribute("aria-pressed"), "true");
+  t.showSeparate(false);
+  assert.equal(b.getAttribute("aria-pressed"), "false");
 });
 
 test("the Snap button: pressed and \"Shape snap on\" at the start; a click asks for off, and shown off it reads \"Shape snap off\" and asks for on", () => {

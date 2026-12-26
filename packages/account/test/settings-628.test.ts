@@ -6,7 +6,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import type { AuthClient } from "../src/auth.ts";
-import { SETTINGS_LAST_KEY, SETTINGS_UNSENT_PREFIX, settingsApi, settingsSync, type SettingSpec } from "../src/settings.ts";
+import { SETTINGS_HISTORY, SETTINGS_LAST_KEY, SETTINGS_SAVES, SETTINGS_UNSENT_PREFIX, settingsApi, settingsSync, type SettingSpec } from "../src/settings.ts";
 import { memoryStore } from "./fake-service.ts";
 import { fakeSettingsAccount } from "./fake-settings.ts";
 
@@ -112,7 +112,9 @@ test("item 6: signing out with every setting as agreed notes them, and a setting
   await b.syncFor("ada").round();
   b.syncFor("ada").signOut();
   // Hand-worked note: the agreed nozzle and its value here; settings with no value on either side left out.
-  assert.deepEqual(b.json(SETTINGS_UNSENT_PREFIX + "ada"), { [NOZZLE]: ["standard", "standard"] });
+  // Beside them, what the base held: the account's copy (its revision, history and saves: #81) and nothing set aside.
+  const history = acc.rows.get("ada")!.settings[SETTINGS_HISTORY];
+  assert.deepEqual(b.json(SETTINGS_UNSENT_PREFIX + "ada"), { [NOZZLE]: ["standard", "standard"], "+": { revision: 1, history, saves: acc.rows.get("ada")!.settings[SETTINGS_SAVES], aside: {} } });
   b.store.setItem(FIT, JSON.stringify({ gap: 0.3 }));
   await b.syncFor("ada").round();
   assert.equal(JSON.parse(acc.rows.get("ada")!.settings[FIT]!).gap, 0.3);

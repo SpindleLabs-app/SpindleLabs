@@ -1,6 +1,6 @@
 /* The typed-size boxes by the pointer while a line or rectangle is drawn
    (sketch feel SF4, typed-boxes.ts): small dark boxes over the view, the
-   live size as grey placeholder text, a typed size in white with a green
+   live size as grey placeholder text, a typed size in the full text colour with a green
    padlock, a size it can't take outlined in red with the reason under it.
    ":not(#none)" lifts a rule over the base layout's "#workspace input". */
 /* Clicks go through the boxes to the sketch while nothing is typed in
@@ -19,7 +19,7 @@
 .typed-entry[hidden] { display: none; }
 .typed-entry .typed-entry-row { display: grid; grid-template-columns: 52px 76px 18px 14px; align-items: center; gap: 4px; padding: 2px 6px; background: var(--fill-22-25-30-092); border: 1px solid var(--line-3a404a); border-radius: var(--look-radius-s); font-size: 12px; color: var(--text-soft); }
 .typed-entry .typed-entry-name { font-size: 11px; }
-.typed-entry input:not(#none) { width: 76px; min-width: 0; padding: 2px 4px; font: 12px ui-monospace, monospace; color: var(--white); background: var(--fill-101216); border: 1px solid var(--line-strong); border-radius: 3px; }
+.typed-entry input:not(#none) { width: 76px; min-width: 0; padding: 2px 4px; font: 12px ui-monospace, monospace; color: var(--text); background: var(--fill-101216); border: 1px solid var(--line-strong); border-radius: 3px; }
 .typed-entry input:not(#none)::placeholder { color: var(--text-dim); }
 .typed-entry input:not(#none):focus { outline: none; border-color: var(--accent); }
 .typed-entry .typed-entry-unit { color: var(--text-dim); }

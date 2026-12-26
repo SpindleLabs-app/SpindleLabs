@@ -19,11 +19,13 @@ import {
   type ViewportPick,
   type WorkspaceContext,
 } from "@fission/core";
-import { allCasesProblems, caseStage, partWords, sentence, worstCase, worstFirst, type CaseVerdict } from "../src/cases-run.ts";
+import { allCasesProblems, caseStage, partWords, worstCase, worstFirst, type CaseVerdict } from "../src/cases-run.ts";
+import { sentence } from "../src/sentence.ts";
 import { mountTestLabPage, studyNode } from "../src/index.ts";
 import { pushedSummary } from "../src/phone-steps.ts";
 import type { Result } from "../src/results.ts";
 import { addCase, addLoad, addStudy, emptyTestLab, readTestLab, setLoad, setMaterial, studyOf, toggleHeld, togglePushed, type HeldFace, type Study, type TestLabData } from "../src/study.ts";
+import { quietHistory } from "./quiet-history.ts";
 
 /** A result whose only number read here is its safety factor (null: nothing stressed). */
 const r = (factor: number | null): Result => ({ answer: { safetyFactor: factor } }) as unknown as Result;
@@ -246,7 +248,7 @@ async function page(data: TestLabData) {
   const steps: string[] = [];
   const project = emptyProject();
   project.workspaces.simulate = data;
-  const ctx = { project, projectChanged: (label?: string) => void steps.push(label ?? "Edit"), graph, changeNotes: new ChangeNotes(), toolbar: el(), browser: el(), properties: el(), viewport, representations: registry, kernel } as unknown as WorkspaceContext;
+  const ctx = { project, projectChanged: (label?: string) => void steps.push(label ?? "Edit"), graph, history: quietHistory(), changeNotes: new ChangeNotes(), toolbar: el(), browser: el(), properties: el(), viewport, representations: registry, kernel } as unknown as WorkspaceContext;
   const q = <T extends Element = HTMLElement>(sel: string) => ctx.properties.querySelector(sel) as unknown as T | null;
   const all = (sel: string) => [...ctx.properties.querySelectorAll(sel)] as unknown as HTMLElement[];
   const settle = async () => {

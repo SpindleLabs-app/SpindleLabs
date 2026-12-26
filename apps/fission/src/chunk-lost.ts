@@ -13,37 +13,49 @@
 //   have started, the notice says SpindleLabs was updated and offers Reload,
 //   which opens the new build with the design (autosave keeps it);
 // - the same build (the network): the notice says part of the app couldn't
-//   download and offers Reload, after checking the connection.
+//   download and offers Reload, after checking the connection. The file is
+//   asked for again first, past the browser's cache, so a failed answer kept
+//   there isn't what Reload gets.
 // The caller still gets its error, so what it was doing says so too; where
 // that work needs no lazy code (opening a file waits on live design only to
 // ask whether to leave a session first, account.ts), it goes on without it.
 import { showNotice } from "./app-notice.ts";
-import { isChunkLoadError } from "./chunk-error.ts";
+import { reloadToLatest } from "./app-reload.ts";
+import { isChunkLoadError, lostFile } from "./chunk-error.ts";
 import { liveBuild, reloadedInto, UPDATED } from "./kernel-lost.ts";
 
 export const PART_MISSING = "Part of SpindleLabs couldn't download. Check the connection, then reload; your design is kept.";
 
 type Listens = Pick<EventTarget, "addEventListener">;
 
+/** Asks for `file` past the cache, which then keeps the new answer; given up after 10 s, and a failure is only that. */
+const askAgain = (file: string) => fetch(file, { cache: "reload", signal: AbortSignal.timeout(10_000) }).then((r) => r.arrayBuffer()).then(() => {}, () => {});
+
 /** Listens on `target` (the window) for code that couldn't download, and recovers as above. */
 export function watchChunks(target: Listens = window, live: () => Promise<string | null> = liveBuild) {
   let asking = false;
-  const lost = async () => {
+  const lost = async (e: unknown) => {
     if (asking) return; // several chunks failing together: one question to the site, one answer
     asking = true;
     try {
       const build = await live();
       if (reloadedInto(build)) return;
-      if (build !== null) showNotice("updated", UPDATED, { label: "Reload", title: "Reload to use the new version; your design is kept", press: () => location.reload() });
-      else showNotice("part-missing", PART_MISSING, { label: "Reload", title: "Reload the page; your design is kept", press: () => location.reload() });
+      if (build !== null) showNotice("updated", UPDATED, { label: "Reload", title: "Reload to use the new version; your design is kept", press: () => void reloadToLatest() });
+      else {
+        const file = lostFile(e, location.href);
+        if (file !== null) await askAgain(file);
+        showNotice("part-missing", PART_MISSING, { label: "Reload", title: "Reload the page; your design is kept", press: () => location.reload() });
+      }
     } finally {
       asking = false;
     }
   };
   target.addEventListener("vite:preloadError", (e) => {
-    if (isChunkLoadError((e as Event & { payload?: unknown }).payload)) void lost();
+    const { payload } = e as Event & { payload?: unknown };
+    if (isChunkLoadError(payload)) void lost(payload);
   });
   target.addEventListener("unhandledrejection", (e) => {
-    if (isChunkLoadError((e as PromiseRejectionEvent).reason)) void lost();
+    const { reason } = e as PromiseRejectionEvent;
+    if (isChunkLoadError(reason)) void lost(reason);
   });
 }

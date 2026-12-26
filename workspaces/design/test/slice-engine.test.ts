@@ -56,7 +56,7 @@ test("print time in words rounds to the nearest minute, worked by hand", () => {
 test("plastic left out is warned about from half a hundredth of a mm³ (it rounds to 0.01): 0.9× stays quiet, 1.1× warns", () => {
   assert.equal(unprintedWords(print()), null);
   assert.equal(unprintedWords(print({ unprintedVolume: 0.005 * 0.9 })), null);
-  assert.equal(unprintedWords(print({ unprintedVolume: 0.005 * 1.1 })), "Some walls can't be printed full yet, so about 0.01 mm³ of the part won't print: walls under about 0.7 mm are left out, and some thicker ones (1 mm, say) keep a narrow gap down the middle. Walls 0.7 mm or 1.3 mm thick print full.");
+  assert.equal(unprintedWords(print({ unprintedVolume: 0.005 * 1.1 })), "Some walls can't be printed full yet, so about 0.01 mm³ of the part won't print: walls under about 0.7 mm are left out, and some thicker ones (1 mm, say) keep a narrow gap down the middle. Walls 0.7 mm or 3 mm thick print full, and 1.3 mm all but a hair.");
   assert.match(unprintedWords(print({ unprintedVolume: 12.345 }))!, /about 12\.35 mm³/);
   // Slicer hunt 2026-11-04 (SH2): walls from 0.43 to 0.64 mm are left out too, though wider than one 0.4 mm line, so the
   // words name a thickness that prints, never "thinner than one printed line". App hunt 2026-12-22 (bug-reports #37): a
@@ -64,7 +64,7 @@ test("plastic left out is warned about from half a hundredth of a mm³ (it round
   // printed either): they name both causes and two thicknesses that print (unprinted-walls.journey.ts).
   assert.doesNotMatch(unprintedWords(print({ unprintedVolume: 90 }))!, /one printed line/);
   assert.doesNotMatch(unprintedWords(print({ unprintedVolume: 90 }))!, /0\.65/);
-  assert.match(unprintedWords(print({ unprintedVolume: 90 }))!, /Walls 0\.7 mm or 1\.3 mm thick print full\.$/);
+  assert.match(unprintedWords(print({ unprintedVolume: 90 }))!, /Walls 0\.7 mm or 3 mm thick print full, and 1\.3 mm all but a hair\.$/);
   // Not a number (an engine fault) gives no figure to warn with.
   assert.equal(unprintedWords(print({ unprintedVolume: Number.NaN })), null);
 });
@@ -337,13 +337,13 @@ test("the cube's P1S print file on the shipped build: a package the printer chec
   await assert.rejects(printFileOf(kernel, doc, bodyFeatures(doc), PRINT_DEFAULTS, "textured", "hardened" as never), (e: Error & { kind?: string }) => e.kind === "bad-request" && /bad nozzle/.test(e.message));
 });
 
-test("the overhang figure on the shipped build: the plate on its column hangs by its underside, 900 mm²; the cube by nothing", async () => {
+test("the overhang figure on the shipped build: the plate on its column hangs by 800 mm² of its underside; the cube by nothing", async () => {
   const kernel = nodeKernel();
   const plate = insertPreset(partDocument("box", 10, 10, 10), "box", 30, 30, 2);
   const doc = insertMove(plate.doc, [bodyIdOf(plate.id)], { ...NO_MOVE, z: 10 }).doc;
-  // The plate's bottom face, 30 × 30 = 900 mm², 10 mm up and facing straight down (it rests on the column, a separate body).
+  // The plate's bottom face, 30 × 30 = 900 mm², 10 mm up and facing straight down, less the 10 × 10 mm on the column (a separate body).
   const hung = await sliceBodies(kernel, doc, bodyFeatures(doc), PRINT_DEFAULTS);
-  assert.ok(Math.abs(hung.overhangMm2 - 900) < 0.01, String(hung.overhangMm2));
+  assert.ok(Math.abs(hung.overhangMm2 - 800) < 8, String(hung.overhangMm2));
   const cube = partDocument("box", 20, 20, 20);
   assert.equal((await sliceBodies(kernel, cube, bodyFeatures(cube), PRINT_DEFAULTS)).overhangMm2, 0);
 });

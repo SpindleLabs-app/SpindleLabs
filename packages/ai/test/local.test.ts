@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { createProvider, gpuCanRun, IN_BROWSER_MODEL, inBrowserDownloadBytes, inBrowserDownloadSize, pickLocal, type BuiltInModelLike, type WebLLMLike, type WebLLMModel } from "../src/index.ts";
-import { LOW_RESOURCE_BUFFER, FULL_BUFFER, IN_BROWSER_FILES, inBrowserDownloadMB } from "../src/local.ts";
+import { LOW_RESOURCE_BUFFER, FULL_BUFFER, IN_BROWSER_FILES, IN_BROWSER_PROGRAM, IN_BROWSER_PROGRAM_HASH, IN_BROWSER_REVISION, inBrowserDownloadKey, inBrowserDownloadMB, MODEL_PROGRAMS_COMMIT, pinnedModels } from "../src/local.ts";
 import { fakeServer } from "./fakes.ts";
 
 const small: WebLLMModel = { model_id: "Small-q4f16_1-MLC", model: "https://models.test/Small", low_resource_required: true };
@@ -192,4 +192,53 @@ test("the default in-browser model's download size is known ahead, so huggingfac
   const webllm = (await import("@mlc-ai/web-llm")) as unknown as WebLLMLike;
   const entry = webllm.prebuiltAppConfig.model_list.find((m) => m.model_id === IN_BROWSER_MODEL);
   assert.equal(entry?.model, IN_BROWSER_FILES);
+});
+
+test("every address the runner downloads from is fixed to one version, the default model's program also by its hash", async () => {
+  const webllm = (await import("@mlc-ai/web-llm")) as unknown as WebLLMLike;
+  const list = webllm.prebuiltAppConfig.model_list;
+  const pinned = pinnedModels(list);
+  assert.deepEqual(pinned.map((m) => m.model_id), list.map((m) => m.model_id), "no model lost");
+  // A Git commit is 40 hex digits; "main" and other names can move.
+  for (const m of pinned) assert.match(m.model_lib!, new RegExp(`^https://raw\\.githubusercontent\\.com/mlc-ai/binary-mlc-llm-libs/${MODEL_PROGRAMS_COMMIT}/web-llm-models/.+\\.wasm$`), m.model_id);
+  assert.match(MODEL_PROGRAMS_COMMIT, /^[0-9a-f]{40}$/);
+  assert.match(IN_BROWSER_REVISION, /^[0-9a-f]{40}$/);
+  const own = pinned.find((m) => m.model_id === IN_BROWSER_MODEL)!;
+  assert.equal(own.model, `${IN_BROWSER_FILES}/resolve/${IN_BROWSER_REVISION}/`);
+  assert.deepEqual(own.integrity, { model_lib: IN_BROWSER_PROGRAM_HASH, onFailure: "error" });
+  // A runner update that moves the default model to another program makes this fail, so the hash is worked out again before it ships.
+  assert.equal(list.find((m) => m.model_id === IN_BROWSER_MODEL)!.model_lib!.replace("/main/", `/${MODEL_PROGRAMS_COMMIT}/`), IN_BROWSER_PROGRAM);
+  assert.equal(list.some((m) => m.integrity !== undefined), false, "the runner's own list is not changed");
+});
+
+test("the runner is given the fixed addresses; the default model's older copy is deleted first, and a failure there stops nothing", async () => {
+  for (const [had, breaks] of [[true, false], [false, false], [true, true]]) {
+    const did: string[] = [];
+    let given: WebLLMModel[] | undefined;
+    const webllm: WebLLMLike = {
+      prebuiltAppConfig: { model_list: [{ ...small, model_id: IN_BROWSER_MODEL }] },
+      hasModelInCache: async () => had,
+      deleteModelAllInfoInCache: async (m) => {
+        did.push(`delete ${m}`);
+        if (breaks) throw new Error("storage blocked");
+      },
+      async CreateMLCEngine(m, config) {
+        did.push(`load ${m}`);
+        given = config?.appConfig?.model_list;
+        return { chat: { completions: { create: async () => ({ choices: [{ message: { content: "ok" } }] }) } } };
+      },
+    };
+    const p = createProvider({ kind: "in-browser" }, { gpu: gpu(2 ** 30), loadWebLLM: async () => webllm });
+    assert.equal(await p.complete({ system: "S", messages: [{ role: "user", content: "hi" }] }), "ok");
+    assert.deepEqual(did, [...(had ? [`delete ${IN_BROWSER_MODEL}`] : []), `load ${IN_BROWSER_MODEL}`]);
+    assert.equal(given![0].model_lib, IN_BROWSER_PROGRAM);
+  }
+});
+
+test("a fixed address is asked for its own file list; a yes to one version isn't a yes to another", async () => {
+  const { fetch, calls } = fakeServer(() => ({ json: { records: [{ nbytes: 5 }] } }));
+  assert.equal(await inBrowserDownloadBytes({ ...small, model: "https://models.test/Small/resolve/abc/" }, fetch), 5);
+  assert.equal(calls[0].url, "https://models.test/Small/resolve/abc/ndarray-cache.json");
+  assert.equal(inBrowserDownloadKey(IN_BROWSER_MODEL), `${IN_BROWSER_MODEL}@${IN_BROWSER_REVISION}`);
+  assert.equal(inBrowserDownloadKey("Small"), "Small");
 });

@@ -143,6 +143,11 @@ function setup() {
   return { doc, ask, $, key, shortcutKeys, runs, window };
 }
 
+/** A press and its click at a spot on `on`. */
+const press = (window: InstanceType<typeof Window>, on: HTMLElement, at: object) => {
+  for (const type of ["pointerdown", "click"]) on.dispatchEvent(new window.MouseEvent(type, at) as unknown as Event);
+};
+
 /** The timeline's item menu (24f3): Delete runs `onDelete`; the other entries do nothing. */
 const entries = (onDelete: () => void, off: Partial<Record<string, string>> = {}) =>
   [
@@ -241,14 +246,16 @@ test("the box: Escape cancels, keys stay in it; Delete confirms exactly once", (
   assert.equal(runs.confirmed, 11);
 });
 
-test("a click on the backdrop, outside the box, cancels; a click inside it does not", () => {
+test("a click on the backdrop, outside the box, cancels; a click inside it does not", (t) => {
+  let clock = 0;
+  t.mock.method(performance, "now", () => (clock += 1000)); // each press well after it opened (backdrop.ts)
   const { ask, $, runs, window } = setup();
   ask.ask({ heading: "Delete Sketch 1?", words: USED_KEPT }, () => runs.confirmed++);
   const box = $("delete-ask");
   // happy-dom gives the box a 0 × 0 rectangle at (0, 0): (0, 0) is inside its edge, (50, 50) outside.
-  box.dispatchEvent(new window.MouseEvent("click", { bubbles: true, clientX: 0, clientY: 0 }) as unknown as Event);
+  press(window, box, { bubbles: true, clientX: 0, clientY: 0 });
   assert.equal(ask.open, "ask", "inside");
-  box.dispatchEvent(new window.MouseEvent("click", { bubbles: true, clientX: 50, clientY: 50 }) as unknown as Event);
+  press(window, box, { bubbles: true, clientX: 50, clientY: 50 });
   assert.equal(ask.open, null, "outside");
   assert.equal(runs.confirmed, 0);
 });
@@ -264,7 +271,9 @@ test("opening one closes the other, and close() shuts both", () => {
   assert.equal(ask.open, null);
 });
 
-test("the box's onShut (batch 3: the view's red put away) runs once however it closes: Cancel, Escape, Delete, a click outside, close()", () => {
+test("the box's onShut (batch 3: the view's red put away) runs once however it closes: Cancel, Escape, Delete, a click outside, close()", (t) => {
+  let clock = 0;
+  t.mock.method(performance, "now", () => (clock += 1000)); // each press well after it opened (backdrop.ts)
   const { ask, $, key, window } = setup();
   const shut: string[] = [];
   const open = (how: string) => ask.ask({ heading: "h", words: "w", goes: ["sketch-2"] }, () => shut.push(`${how}:confirmed`), () => shut.push(how));
@@ -275,7 +284,7 @@ test("the box's onShut (batch 3: the view's red put away) runs once however it c
   open("delete");
   $("delete-ask-confirm").click();
   open("outside");
-  $("delete-ask").dispatchEvent(new window.MouseEvent("click", { bubbles: true, clientX: 50, clientY: 50 }) as unknown as Event);
+  press(window, $("delete-ask"), { bubbles: true, clientX: 50, clientY: 50 });
   open("close");
   ask.close();
   // The red goes before the delete is recorded; a second close or click changes nothing.

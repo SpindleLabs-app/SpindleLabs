@@ -15,7 +15,7 @@ import { buildingItems, duplicatedBody, greyedBy, greyedItems, isChamferItem, is
 import { canEditFeature } from "./feature-edit.ts";
 import { moveKindOf } from "./move.ts";
 import { mirrorOf } from "./duplicate.ts";
-import { deleteItem, itemName, moveMarker, reorderItem, suppressItem, TIMELINE_STEPS } from "./timeline-edits.ts";
+import { deleteItem, itemName, lineUpsLetGo, moveMarker, reorderItem, suppressItem, TIMELINE_STEPS } from "./timeline-edits.ts";
 import { dragItem } from "./timeline-reorder.ts";
 import { hideCard, showCard } from "./timeline-card.ts";
 import type { Scene } from "./scene.ts";
@@ -219,7 +219,7 @@ export function playbackButtons(doc: DesignDocument, editing: string | null = nu
 
 /** An entry of an item's menu: what it does, its words, and why it is off (null when it can be chosen). */
 export interface MenuEntry {
-  action: "edit" | "edit-sketch" | "marker" | "suppress" | "unsuppress" | "rename" | "delete";
+  action: "edit" | "edit-sketch" | "new-face" | "marker" | "suppress" | "unsuppress" | "rename" | "delete";
   label: string;
   off: string | null;
 }
@@ -246,6 +246,13 @@ function sketchOff(doc: DesignDocument, at: number, editing: string | null): str
   return null;
 }
 
+/** Why Pick a new face is off for the sketch at place `at`: suppressed, or after the marker, where nothing shows it. One greyed can: its face's item may be what is off. */
+function newFaceOff(doc: DesignDocument, at: number): string | null {
+  const item = doc.timeline.features[at];
+  if (item.suppressed) return `${itemName(item)} is suppressed: unsuppress it first`;
+  return at >= timelineBarItems(doc).marker ? `${itemName(item)} is after the marker: move the marker past it first` : null;
+}
+
 /**
  * Why Edit feature is off for `item`, in words true of what it is; null
  * when it opens an editor (workspace.ts `openEdit`: a solid's sizes, a
@@ -268,7 +275,7 @@ export function editOff(item: Feature): string | null {
  * Item `id`'s menu (a right-click on it, or its ⋯ on a phone): Edit
  * feature (a solid feature's sizes, step 25a2; off with why for an item
  * with nothing to edit, `editOff`) or Edit Sketch (a sketch
- * opened again, step 25a3), Move the marker here, Suppress or Unsuppress,
+ * opened again, step 25a3) and Pick a new face (bug-reports #44), Move the marker here, Suppress or Unsuppress,
  * Rename (U0e2) and Delete. Edit Sketch is off for the sketch already open, a suppressed
  * one and one after the marker (`sketchOff`). Moving the marker is off
  * when it is already just after the item, or when it would put the sketch
@@ -284,6 +291,7 @@ export function itemMenu(doc: DesignDocument, id: string, editing: string | null
   const edit: MenuEntry = isSketchItem(item) ? { action: "edit-sketch", label: "Edit Sketch", off: sketchOff(doc, at, editing) } : { action: "edit", label: "Edit feature", off: editOff(item) };
   return [
     edit,
+    ...(isSketchItem(item) ? [{ action: "new-face", label: "Pick a new face", off: busy ?? newFaceOff(doc, at) } as const] : []),
     { action: "marker", label: "Move the marker here", off: marker === at + 1 ? "The marker is already here" : rollsBack(doc, editing, at + 1) },
     item.suppressed ? { action: "unsuppress", label: "Unsuppress", off: busy } : { action: "suppress", label: "Suppress", off: busy },
     { action: "rename", label: "Rename", off: busy },
@@ -321,7 +329,8 @@ export type BarAction =
  * with kept shapes settled) and which asks first when other items are
  * built from it; an item's Edit feature panel to open (step 25a2: nothing
  * changes until its OK); a sketch to open again (Edit Sketch, step 25a3:
- * nothing changes until something is drawn); an item's name to type
+ * nothing changes until something is drawn) or to put on another face
+ * (Pick a new face: nothing changes until its OK); an item's name to type
  * (Rename, U0e2: nothing changes until its box saves one); or refused,
  * with the message the bar shows.
  */
@@ -331,6 +340,7 @@ export type BarResult =
   | { kind: "delete"; step: string; doc: DesignDocument; ask: boolean }
   | { kind: "open"; id: string }
   | { kind: "sketch"; id: string }
+  | { kind: "new-face"; id: string }
   | { kind: "rename"; id: string }
   | { kind: "refused"; message: string };
 
@@ -370,9 +380,13 @@ export function barEdit(doc: DesignDocument, a: BarAction, editing: string | nul
   if (entry.off) return { kind: "refused", message: entry.off };
   if (a.action === "edit") return { kind: "open", id: a.id };
   if (a.action === "edit-sketch") return { kind: "sketch", id: a.id };
+  if (a.action === "new-face") return { kind: "new-face", id: a.id };
   if (a.action === "rename") return { kind: "rename", id: a.id };
   if (a.action === "marker") return markerTo(doc, k + 1, editing);
-  if (a.action === "delete") return { kind: "delete", step: TIMELINE_STEPS.delete(name), doc: deleteItem(doc, a.id), ask: features.some((f) => f.dependsOn.includes(a.id)) };
+  if (a.action === "delete") {
+    const { features } = lineUpsLetGo(doc, doc.sketches.map((s) => s.id), a.id).timeline; // a sketch only in line with it asks nothing
+    return { kind: "delete", step: TIMELINE_STEPS.delete(name), doc: deleteItem(doc, a.id), ask: features.some((f) => f.dependsOn.includes(a.id)) };
+  }
   const on = a.action === "suppress";
   return { kind: "edit", step: on ? TIMELINE_STEPS.suppress(name) : TIMELINE_STEPS.unsuppress(name), doc: suppressItem(doc, a.id, on) };
 }
@@ -589,6 +603,8 @@ export interface BarWiring {
   describe?: (summary: string) => string;
   /** 35d4: the failed items that took the kernel too long: "took too long" in their title, and a Retry beside the picked one's ⋯. */
   slow?: ReadonlySet<string>;
+  /** Those the kernel stopped on: a Retry too, their reason said as any other's. */
+  stopped?: ReadonlySet<string>;
   /** Retry pressed on item `id` (35d4). */
   onRetry?(id: string): void;
   /** 26e: the rebuild's warnings by item (a kept shape, a lost plane, a lost source): the item red, the words in its title. */
@@ -666,8 +682,12 @@ export function showTimelineBar(slot: HTMLElement, doc: DesignDocument, wiring: 
   const markerRow = () => {
     const li = document.createElement("li");
     li.className = "timeline-bar-marker";
-    li.setAttribute("role", "separator");
-    li.setAttribute("aria-label", "Rollback marker");
+    // The separator is inside its list item: a list holds items alone (bug-reports #52).
+    const line = document.createElement("span");
+    line.setAttribute("role", "separator");
+    line.setAttribute("aria-orientation", "vertical");
+    line.setAttribute("aria-label", "Rollback marker");
+    li.append(line);
     li.title = "Rollback marker: the items after it are not built. Drag it to roll back or forward";
     dragMarker(list, li, act, () => showTimelineBar(slot, doc, wiring), marker, (a) => wiring.onDragPreview?.(a));
     return li;
@@ -694,7 +714,13 @@ export function showTimelineBar(slot: HTMLElement, doc: DesignDocument, wiring: 
     li.title = words;
     // Its card (timeline-card.ts) says all this and shows its shape, so the app's own hover box holds the title back and shows nothing.
     li.dataset.ownTip = "";
-    li.tabIndex = 0;
+    // What takes the focus is a button filling the item, so a screen reader says it can be pressed (bug-reports #52). Not a
+    // <button>: Safari gives a clicked one no focus, and Delete is for the item that has it.
+    const press = document.createElement("span");
+    press.className = "timeline-bar-press";
+    press.setAttribute("role", "button");
+    press.tabIndex = 0;
+    if (wiring.picked === item.id) press.setAttribute("aria-current", "true"); // the picked one, said as well as shown
     li.addEventListener("pointerenter", (e) => {
       if (e.pointerType !== "touch" && e.buttons === 0) card(li, i);
     });
@@ -703,8 +729,8 @@ export function showTimelineBar(slot: HTMLElement, doc: DesignDocument, wiring: 
       pickedBy.set(slot, e.pointerType);
       if (e.pointerType !== "touch") hideCard(document); // a press may start a drag
     });
-    li.addEventListener("focus", () => card(li, i));
-    li.addEventListener("blur", () => hideCard(document));
+    press.addEventListener("focus", () => card(li, i));
+    press.addEventListener("blur", () => hideCard(document));
     li.addEventListener("contextmenu", (e) => {
       e.preventDefault();
       const m = e as MouseEvent;
@@ -721,17 +747,20 @@ export function showTimelineBar(slot: HTMLElement, doc: DesignDocument, wiring: 
       lastClicks.set(slot, { id: item.id, at, x: (e as MouseEvent).clientX, y: (e as MouseEvent).clientY });
       wiring.onPick?.(item.id);
     });
-    li.addEventListener("keydown", (e) => {
-      if ((e as KeyboardEvent).key === "Enter") wiring.onPick?.(item.id);
+    press.addEventListener("keydown", (e) => {
+      const { key } = e as KeyboardEvent;
+      if (key === " ") e.preventDefault(); // Space presses a button; it never scrolls the page
+      if (key === "Enter" || key === " ") wiring.onPick?.(item.id);
     });
     // 24f6: dragged to a new place; a finger drags it once it is picked (a tap), and scrolls the row elsewhere.
     if (wiring.picked === item.id) li.classList.add("timeline-reorder-picked");
     dragItem(row, list, li, { doc, id: item.id, editing: wiring.editing ?? null, picked: wiring.picked === item.id, act, cancel: () => showTimelineBar(slot, doc, wiring), preview: (a) => wiring.onDragPreview?.(a) });
-    li.innerHTML = `<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICONS[item.icon]}</svg>`;
+    press.innerHTML = `<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICONS[item.icon]}</svg>`;
     const name = document.createElement("span");
     name.className = "timeline-bar-name";
     name.textContent = words;
-    li.append(name);
+    press.append(name);
+    li.append(press);
     list.append(li);
     if (wiring.picked === item.id) {
       // The picked item's ⋯: its menu, opening upward from the bar.
@@ -759,7 +788,7 @@ export function showTimelineBar(slot: HTMLElement, doc: DesignDocument, wiring: 
         wiring.onMenu?.(item.id, { x: r.left, y: r.top });
       });
       slotLi.append(more);
-      if (item.failed && wiring.slow?.has(item.id)) {
+      if (item.failed && (wiring.slow?.has(item.id) || wiring.stopped?.has(item.id))) {
         // 35d4: the item took the kernel too long; Retry tries it again.
         const again = document.createElement("button");
         again.type = "button";
@@ -835,7 +864,7 @@ export function showTimelineBar(slot: HTMLElement, doc: DesignDocument, wiring: 
   const had = on !== null && slot.contains(on) && on.matches(":focus-visible") ? on.closest<HTMLElement>("[data-item]")?.dataset.item : undefined;
   slot.replaceChildren(row);
   list.scrollLeft = scroll;
-  if (had !== undefined) [...list.querySelectorAll<HTMLElement>("[data-item]")].find((el) => el.dataset.item === had)?.focus({ preventScroll: true });
+  if (had !== undefined) [...list.querySelectorAll<HTMLElement>("[data-item]")].find((el) => el.dataset.item === had)?.querySelector<HTMLElement>(".timeline-bar-press")?.focus({ preventScroll: true });
   const shown = list.querySelector<HTMLElement>(".timeline-bar-more-slot") ?? (markerWas !== undefined && markerWas !== marker ? list.querySelector<HTMLElement>(".timeline-bar-marker") : null);
   if (shown) {
     // The picked item and its ⋯ together; measured from the start of the scrolled row, as `barEdges` measures.

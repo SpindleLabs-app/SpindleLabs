@@ -43,7 +43,7 @@ test("#507: with Combine on the row is there and the words are not; a new body h
     const a = await app(doc);
     assert.equal(await a.menu(id, "edit"), null);
     await a.settle();
-    assert.equal((a.$("#edit-operation") as HTMLSelectElement).value, "cut");
+    assert.equal((a.$("#edit-operation input:checked") as HTMLInputElement).value, "cut");
     assert.equal(a.$("#edit-operation-words"), null);
   } finally {
     setCombineShown(null);

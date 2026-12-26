@@ -55,6 +55,8 @@ const off = await preview({ root, build: { outDir: offDist }, preview: { port: 4
 const on = await preview({ root, build: { outDir: onDist }, preview: { port: 4245, strictPort: true }, logLevel: "error" });
 const OFF_URL = "http://localhost:4244/";
 const ON_URL = "http://localhost:4245/";
+/** With the testers' switch for the test payment offers (src/payments-switch.ts), kept for the tab. */
+const PAY_URL = `${ON_URL}?payments`;
 const browser = await launch();
 
 /** The fake account service: Supabase's four auth requests, checked as the real one checks them. */
@@ -427,8 +429,42 @@ try {
     await context.close();
   });
 
+  // 23 Dec 2026: everyone signed in on the free plan was offered test payments. ?demo is the public tour, which turns ?all on.
+  for (const [asked, width, tap] of [["", 1280, false], ["", 375, true], ["?all", 1280, false], ["?demo", 1280, false], ["?payments=off", 1280, false]])
+    await check(`switch on: a free plan with ${asked || "no switch"} at ${width} px is offered no test payment and shown no price`, async () => {
+      const { page, svc, context } = await fresh(ON_URL + asked, width, tap);
+      await page.locator("#account-open").waitFor({ state: "attached" });
+      await page.evaluate(() => document.getElementById("account-open").click());
+      await page.locator("#account .account-google").click();
+      await page.waitForFunction(() => document.getElementById("account-open")?.textContent === "Ada");
+      // The preview password (?all) may have its own dialog open over the page.
+      await page.evaluate(() => { document.querySelectorAll("dialog[open]").forEach((d) => d.close()); document.getElementById("account-open").click(); });
+      await page.locator("#account .account-plan", { hasText: "free plan" }).waitFor();
+      assert.equal(await page.locator("#account .account-plan").textContent(), "You're on the free plan. There's nothing to pay for.");
+      assert.equal(await page.locator("#account .account-upgrade, #account .account-support-go, #account .account-test-tag").count(), 0);
+      assert.doesNotMatch(await page.locator("#account").textContent(), /US\$|A\$|4242|Test mode/);
+      assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true, "no sideways scroll");
+      if (shots && asked === "") await page.screenshot({ path: `${shots}/account-free-${width}.png` });
+      assert.deepEqual(svc.checkouts, []);
+      await context.close();
+    });
+
+  await check("switch on: someone already on Pro or Supporter keeps their plan and Manage without the switch", async () => {
+    for (const [plan, badge, manage] of [["pro", "Pro", "Manage or cancel Pro"], ["supporter", "Supporter", "Manage or cancel support"]]) {
+      const { page, svc, context } = await fresh(ON_URL);
+      svc.plan = { plan, renews_at: "2027-01-05T00:00:00Z", cancels_at_period_end: false };
+      await page.locator("#account-open").click();
+      await page.click("#account .account-google");
+      await page.waitForFunction(() => document.getElementById("account-open")?.textContent === "Ada");
+      await page.click("#account-open");
+      await page.locator("#account .account-plan strong", { hasText: badge }).waitFor();
+      assert.equal(await page.locator("#account .account-plan-action", { hasText: manage }).count(), 1);
+      await context.close();
+    }
+  });
+
   await check("switch on: Pro in test mode: Upgrade says test mode, pays through Stripe's page, comes back, and shows the Pro badge", async () => {
-    const { page, svc, context } = await fresh(ON_URL);
+    const { page, svc, context } = await fresh(PAY_URL);
     await page.locator("#account-open").waitFor();
     await page.click("#account-open");
     await page.click("#account .account-google");
@@ -452,7 +488,7 @@ try {
   });
 
   await check("switch on: Supporter in test mode: the offer says nothing is locked, pays through Stripe's page, comes back with the badge and thanks, and hides Pro", async () => {
-    const { page, svc, context } = await fresh(ON_URL);
+    const { page, svc, context } = await fresh(PAY_URL);
     await page.locator("#account-open").waitFor();
     await page.click("#account-open");
     await page.click("#account .account-google");
@@ -490,7 +526,7 @@ try {
   });
 
   await check("switch on: the Supporter offer fits at 375 px", async () => {
-    const { page, context } = await fresh(ON_URL, 375, true);
+    const { page, context } = await fresh(PAY_URL, 375, true);
     await page.locator("#account-open").waitFor({ state: "attached" });
     await page.tap("#menu-toggle");
     await page.tap("#account-open");
@@ -506,7 +542,7 @@ try {
   });
 
   await check("switch on: a cancelled checkout says nothing was charged; payments not set up yet says so; 375 px fits", async () => {
-    const { page, svc, context } = await fresh(ON_URL, 375, true);
+    const { page, svc, context } = await fresh(PAY_URL, 375, true);
     await page.locator("#account-open").waitFor({ state: "attached" });
     await page.tap("#menu-toggle");
     await page.tap("#account-open");

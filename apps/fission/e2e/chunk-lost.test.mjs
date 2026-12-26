@@ -8,7 +8,7 @@
 // The browser check is e2e/chunk-lost.mjs.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { CHUNK_FAILURES, isChunkLoadError } from "../src/chunk-error.ts";
+import { CHUNK_FAILURES, isChunkLoadError, lostFile } from "../src/chunk-error.ts";
 import { liveStarted } from "../src/live-switch.ts";
 
 // Each browser's message, as it words a module script whose download answered 404 (read off the browser, not the code):
@@ -81,4 +81,20 @@ test("a failure of any kind, not only a download, answers no session (there is n
   const reported = [];
   assert.equal(await liveStarted(Promise.reject(new Error("the kernel's release never came")), (e) => reported.push(e)), null);
   assert.equal(reported.length, 1);
+});
+
+test("the file that didn't load is read from the words that name it, and only when it is the app's own", () => {
+  const page = "https://spindlelabs.app/?demo#design";
+  const file = "https://spindlelabs.app/assets/live-BJKi1zXm.js";
+  assert.equal(lostFile(new TypeError(BROWSERS.chromium), page), file);
+  assert.equal(lostFile(new TypeError(BROWSERS.firefox), page), file);
+  assert.equal(lostFile(new Error(BROWSERS.viteCss), page), "https://spindlelabs.app/assets/live-Bzg5GURG.css");
+  assert.equal(lostFile(new Error("Unable to preload CSS for /app/assets/a.css"), "https://x.test/app/index.html"), "https://x.test/app/assets/a.css");
+  for (const words of [BROWSERS.webkit, BROWSERS.webkitPage]) assert.equal(lostFile(new TypeError(words), page), null, "WebKit names none");
+  const said = (address) => lostFile(new TypeError(`Failed to fetch dynamically imported module: ${address}`), page);
+  assert.equal(said("https://elsewhere.test/assets/a.js"), null, "another site's");
+  assert.equal(said("https://spindlelabs.app/privacy.html"), null, "not a part of the code");
+  assert.equal(said("https://spindlelabs.app/assets/../privacy.html"), null);
+  assert.equal(said("https://["), null, "no address at all");
+  assert.equal(lostFile(new Error("no such module: https://spindlelabs.app/assets/a.js"), page), null, "not a failed download");
 });

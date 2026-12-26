@@ -29,11 +29,12 @@ export interface Plant {
   edits: Edit[];
   /**
    * The checks to run, in order, until one fails: "timeline", Design's
-   * seeded sessions against the model (12 seeds × 150 steps); "history",
+   * seeded sessions against the model (12 seeds × 150 steps); "split",
+   * its sessions of bodies coming apart (`splitSession`); "history",
    * test/history-fuzz.test.ts; "naming", journeys/naming.journey.ts (step
    * 26c: Design against the naming model on the real kernel).
    */
-  run: ("timeline" | "history" | "naming" | "follow")[];
+  run: ("timeline" | "split" | "history" | "naming" | "follow")[];
   /** The timeline session's failing check, or text in history-fuzz's or the naming journey's failure. */
   caught: string;
   /** Why the check differs from the model's own, when it does. */
@@ -174,7 +175,7 @@ export const PLANTS: Record<ModelFault, Plant> = {
   // recorded on that kernel built locally with the sessions given MODEL_KNOWS, 2026-11-04.
   "combine-tool-kept": {
     what: "a Combine leaves its tools in the design though Keep tools is off",
-    edits: [{ file: REBUILD, find: "    for (const tool of step.keepTools ? [] : step.tools) delete work[tool];", replace: "    for (const tool of step.keepTools ? [] : step.tools.slice(0, 0)) delete work[tool];" }],
+    edits: [{ file: REBUILD, find: "    for (const tool of [...(step.keepTools ? (step.pieces ?? []) : step.tools), ...(step.uses ?? [])]) delete work[tool];", replace: "    for (const tool of step.keepTools ? (step.pieces ?? []) : step.tools.slice(0, 0)) delete work[tool];" }],
     run: ["timeline"],
     caught: "the rebuild differs from the model",
   },
@@ -259,7 +260,7 @@ export const PLANTS: Record<ModelFault, Plant> = {
   },
   "combine-copy-refused": {
     what: "a Duplicate of a Combine's result fails, as before 35f1f2c",
-    edits: [{ file: REBUILD, find: "  if (b.spec === null) {\n    // 35f1f2c:", replace: "  if (b.spec === null) {\n    if (Number(\"1\")) return { status: \"failed\", cause: \"error\", message: `${label} can't copy a Combine's result yet` };\n    // 35f1f2c:" }],
+    edits: [{ file: REBUILD, find: "  const motion = plane === undefined ? null : mirrorMotion(plane, answer);\n", replace: "  if (b.spec === null && Number(\"1\")) return { status: \"failed\", cause: \"error\", message: `${label} can't copy a Combine's result yet` };\n  const motion = plane === undefined ? null : mirrorMotion(plane, answer);\n" }],
     run: ["timeline"],
     caught: "the rebuild differs from the model",
   },
@@ -317,14 +318,14 @@ export const PLANTS: Record<ModelFault, Plant> = {
   },
   "lost-sketch-fails": {
     what: "settleKept never keeps a lost sketch's shape (the rule before 24d2)",
-    edits: [{ file: REBUILD, find: "    else if (was !== undefined && (await makesOutline(kernel, before, sketch, regionOf(f))))", replace: "    else if (false && was !== undefined && (await makesOutline(kernel, before, sketch, regionOf(f))))" }],
+    edits: [{ file: REBUILD, find: "    else if (was !== undefined && (await makesOutline(kernel, before, sketch, regionOf(f), made)))", replace: "    else if (false && was !== undefined && (await makesOutline(kernel, before, sketch, regionOf(f), made)))" }],
     run: ["timeline"],
     caught: "the rebuild differs from the model",
   },
   "kept-not-forgotten": {
     what: "settleKept never forgets a kept shape and extrudeSpec builds from it even when the sketch is whole again",
     edits: [
-      { file: REBUILD, find: "        if (await makesOutline(kernel, doc, sketch, regionOf(f))) {", replace: "        if (keptOf(doc, f) === undefined && (await makesOutline(kernel, doc, sketch, regionOf(f)))) {" },
+      { file: REBUILD, find: "        if (await makesOutline(kernel, doc, sketch, regionOf(f), made)) {", replace: "        if (keptOf(doc, f) === undefined && (await makesOutline(kernel, doc, sketch, regionOf(f), made))) {" },
       {
         file: REBUILD,
         find: "  const lost = (cause: LostCause, message: string, curves: string[]) => keptSpec(keptOf(doc, f), distance, flip, { cause, sketch: sketchId, message, curves }, kernel, region, both);",
@@ -343,7 +344,7 @@ export const PLANTS: Record<ModelFault, Plant> = {
   },
   "warning-dropped": {
     what: "an extrude built from its kept shape carries no warning",
-    edits: [{ file: REBUILD, find: "curves: idsOf(kept), warning, ...baseOf(kept.placement) };", replace: "curves: idsOf(kept), ...baseOf(kept.placement) };" }],
+    edits: [{ file: REBUILD, find: "curves: idsOf(kept), warning, ...(kept.origin === true", replace: "curves: idsOf(kept), ...(kept.origin === true" }],
     run: ["timeline"],
     caught: "the rebuild differs from the model",
   },
@@ -472,15 +473,27 @@ export const PLANTS: Record<ModelFault, Plant> = {
     run: ["timeline"],
     caught: "outcome differs from the model",
   },
+  "split-copied-in-half": {
+    what: "a Duplicate of a body that came apart copies only the part keeping the body's id (bug-reports #75 M2-6)",
+    edits: [{ file: REBUILD, find: "  for (const s of splits.here) copies.push(", replace: "  for (const s of splits.here.slice(0, 0)) copies.push(" }],
+    run: ["split"],
+    caught: "the rebuild differs from the model",
+  },
+  "split-combined-in-half": {
+    what: "a Combine of a body that came apart works on only the part keeping the body's id (bug-reports #75 M2-6)",
+    edits: [{ file: REBUILD, find: "splitSteps([target], tools, keepTools, operation, splits.here), operation, \"combine\", done, bodies, cache, false, splits.here);", replace: "splitSteps([target], tools, keepTools, operation, []), operation, \"combine\", done, bodies, cache, false, []);" }],
+    run: ["split"],
+    caught: "the rebuild differs from the model",
+  },
   "duplicate-no-body": {
     what: "a Duplicate builds but makes no copy (35e2)",
-    edits: [{ file: REBUILD, find: "  bodies[id] = { feature: f.id, handle: spec === b.spec ? b.handle : await cache.body(spec), spec, ...(b.curves ? { curves: b.curves } : {}), ...(b.base && { base: b.base }) };\n  return { status: \"built\", bodies: [id] };", replace: "  return { status: \"built\" };" }],
+    edits: [{ file: REBUILD, find: "  for (const [to, copy] of copies) bodies[to] = copy;", replace: "  if (Number(\"1\")) return { status: \"built\" };\n  for (const [to, copy] of copies) bodies[to] = copy;" }],
     run: ["timeline"],
     caught: "the rebuild differs from the model",
   },
   "duplicate-source-names": {
     what: "a copy's faces keep the names of the body it was copied from (35e2)",
-    edits: [{ file: REBUILD, find: "  bodies[id] = { feature: f.id, handle:", replace: "  bodies[id] = { feature: b.feature, handle:" }],
+    edits: [{ file: REBUILD, find: "      return { feature: f.id, handle: spec === b.spec", replace: "      return { feature: b.feature, handle: spec === b.spec" }],
     run: ["timeline"],
     caught: "two faces share a name",
   },
@@ -514,20 +527,14 @@ export const NAMING_PLANTS: Record<string, NamingPlant> = {
   "plane-stays-put": {
     fault: "plane-stays-put",
     what: "a face sketch stays on the plane it was drawn on, whatever its face does",
-    edits: [{ file: REBUILD, find: "const placement = { plane: frameNow(squared(p.frame)!, outward, view.face_centroids[face], carry), side: p.side };", replace: "const placement = { plane: squared(p.frame)!, side: p.side };" }],
+    edits: [{ file: REBUILD, find: "const at = frameNow(squared(p.frame)!, outward, view.face_centroids[face], carry);", replace: "const at = squared(p.frame)!;" }],
     run: ["naming"],
     caught: "Fusion answers",
   },
-  "normal-follows-face": {
-    fault: "normal-follows-face",
-    what: "a face sketch's side is worked out again from its face, so it flips with the face",
-    edits: [
-      {
-        file: REBUILD,
-        find: "const placement = { plane: frameNow(squared(p.frame)!, outward, view.face_centroids[face], carry), side: p.side };",
-        replace: "const placement = { plane: frameNow(squared(p.frame)!, outward, view.face_centroids[face], carry), side: frameNow(squared(p.frame)!, outward, view.face_centroids[face], carry).normal.reduce((a, x, k) => a + x * outward[k], 0) < 0 ? -1 : 1 };",
-      },
-    ],
+  "side-stays": {
+    fault: "side-stays",
+    what: "a face sketch keeps the side it was drawn from when its face turns round, as before Design data version 38",
+    edits: [{ file: REBUILD, find: "const faces = sideNow(at, outward);", replace: "const faces = p.side;" }],
     run: ["naming"],
     caught: "Fusion answers",
   },
@@ -549,7 +556,7 @@ export const NAMING_PLANTS: Record<string, NamingPlant> = {
   "lost-plane-silent": {
     fault: "lost-plane-silent",
     what: "a face sketch held at its last placement says nothing",
-    edits: [{ file: REBUILD, find: "side: p.side }, plane: { cause, face: plane, message: planeWords(cause, f.provenance.self.label) } });", replace: "side: p.side } });" }],
+    edits: [{ file: REBUILD, find: "side: p.side }, plane: { cause, face: plane, message: planeWords(cause, f.provenance.self.label) }, ...(unsolved", replace: "side: p.side }, ...(unsolved" }],
     run: ["naming"],
     caught: "hand-worked: a sketch on a cylinder's flat top",
     why: "the hand-worked file naming a cylinder's side comes before the Fusion answers",
@@ -629,7 +636,7 @@ export const NAMING_PLANTS: Record<string, NamingPlant> = {
   },
   "kept-lies-flat": {
     what: "an extrude keeping a deleted sketch that was not on XY keeps its points only, so it is laid on XY",
-    edits: [{ file: REBUILD, find: "        next[f.id] = placement ? { ...shape, placement } : shape;", replace: "        next[f.id] = shape;" }],
+    edits: [{ file: REBUILD, find: "        next[f.id] = placement ? { ...shape, placement, ...(!isPlacedSketch(item) && { origin: true as const }) } : shape;", replace: "        next[f.id] = shape;" }],
     run: ["naming"],
     caught: "hand-worked: the XZ sketch deleted",
     why: "the hand-worked XZ delete comes first in the journey; the seeded sessions catch it too (a face sketch deleted under its cylinder)",
@@ -750,7 +757,7 @@ export const NAMING_PLANTS: Record<string, NamingPlant> = {
   },
   "pin-never-greys": {
     what: "a sketch is greyed only by its face's feature, so one pinned to a suppressed body is built, its point lost, instead of greyed (rule 13)",
-    edits: [{ file: REBUILD, find: "  for (const id of sketchInputs(f, content)) {", replace: "  for (const id of sketchInputs(f, { projected: content.projected })) {" }],
+    edits: [{ file: REBUILD, find: "  for (const id of sketchNeeds(f, content)) {", replace: "  for (const id of sketchNeeds(f, { ...content, pins: undefined })) {" }],
     run: ["naming"],
     caught: "seeded",
     why: "no hand-worked case suppresses a pinned body (27a's suppress case is a projection's, 27d's); the seeded sessions' suppress-ref steps do",
@@ -758,15 +765,15 @@ export const NAMING_PLANTS: Record<string, NamingPlant> = {
   "greys-ignore-pins": {
     what: "the timeline's own reading of what is greyed (document.ts, for the bar, the browser and which bodies are shown) leaves pins out, so it disagrees with the rebuild about a sketch pinned to a suppressed body",
     edits: [
-      { file: DOCUMENT, find: "sketchInputs(f, a.contents.get(f.id))", replace: "sketchInputs(f, { projected: a.contents.get(f.id)?.projected })" },
-      { file: DOCUMENT, find: "sketchInputs(f, contents.get(f.id))", replace: "sketchInputs(f, { projected: contents.get(f.id)?.projected })" },
+      { file: DOCUMENT, find: "sketchNeeds(f, a.contents.get(f.id))", replace: "sketchNeeds(f, { ...a.contents.get(f.id), pins: undefined })" },
+      { file: DOCUMENT, find: "sketchNeeds(f, contents.get(f.id))", replace: "sketchNeeds(f, { ...contents.get(f.id), pins: undefined })" },
     ],
     run: ["naming"],
     caught: "seeded",
   },
   "own-face-targets-only": {
     what: "a sketch is offered only its own face's edges, as in 26f, so a centre can't be snapped onto another body or another face",
-    edits: [{ file: EDGES, find: "  const all = scene.bodies.filter((b) => before.has(madeBy(b))).flatMap((b) => placedTargets(b.view, b.names, plane, undefined, madeBy(b)));", replace: "  const facePlane = features[at].intent.parameters.plane;\n  const own = isFacePlane(facePlane) ? findInScene(faceReference(facePlane), scene) : null;\n  const all = own?.status === \"found\" ? scene.bodies.flatMap((b, k) => (k === sceneHit(scene, \"face\", own.index)!.body ? placedTargets(b.view, b.names, plane, sceneHit(scene, \"face\", own.index)!.index) : [])) : [];" }, { file: EDGES, find: 'import { findInScene, madeBy, type Scene } from "./scene.ts";', replace: 'import { findInScene, madeBy, sceneHit, type Scene } from "./scene.ts";' }],
+    edits: [{ file: EDGES, find: "  const maker = pinMaker(doc);\n  // A Pattern's copies share their names, so no point can follow one of them (bug-reports #60): lined up with, never pinned to.\n  const copied = patternCopyMakers(doc);\n  const all = scene.bodies.filter((b) => before.has(madeBy(b))).flatMap((b) => {\n    const by = madeBy(b);\n    // #43: each names the item its corner or edge comes from, not the last to change the body.\n    return placedTargets(b.view, b.names, plane, undefined, by).map((t) => ({ ...t, feature: maker(by, t.name, t.kind === \"endpoint\"), ...(onCopy(b.body, t.name, copied) && { shared: true as const }) }));\n  });", replace: "  const facePlane = features[at].intent.parameters.plane;\n  const own = isFacePlane(facePlane) ? findInScene(faceReference(facePlane), scene) : null;\n  const all = own?.status === \"found\" ? scene.bodies.flatMap((b, k) => (k === sceneHit(scene, \"face\", own.index)!.body ? placedTargets(b.view, b.names, plane, sceneHit(scene, \"face\", own.index)!.index) : [])) : [];" }, { file: EDGES, find: 'import { findInScene, madeBy, type Scene } from "./scene.ts";', replace: 'import { findInScene, madeBy, sceneHit, type Scene } from "./scene.ts";' }],
     run: ["naming"],
     caught: "Design offers no",
     why: "the naming harness snaps onto the target the model names, and finds none to snap onto before any check runs",
@@ -775,7 +782,7 @@ export const NAMING_PLANTS: Record<string, NamingPlant> = {
   "projection-stays-put": {
     fault: "projection-stays-put",
     what: "a projection is never followed: its curve stays where it was projected, whatever its edge does",
-    edits: [{ file: REBUILD, find: "    projected.push({ id: q.id, ...placesOf(content, q, shape, cornerOrder(body!.view, found.edge, corners) !== null) });", replace: "    projected.push({ id: q.id, points: [] });" }],
+    edits: [{ file: REBUILD, find: "    projected.push({ id: q.id, ...placesOf(content, q, shape, edgeEnds(body!.view, found.edge, corners)) });", replace: "    projected.push({ id: q.id, points: [] });" }],
     run: ["naming"],
     caught: "Fusion answers",
   },
@@ -839,7 +846,7 @@ export const NAMING_PLANTS: Record<string, NamingPlant> = {
   },
   "projection-never-greys": {
     what: "a sketch is greyed by its face's feature and its pins' only, so one projecting a suppressed body's edge is built, its projection lost, instead of greyed (rule 13)",
-    edits: [{ file: REBUILD, find: "  for (const id of sketchInputs(f, content)) {", replace: "  for (const id of sketchInputs(f, { pins: content.pins })) {" }],
+    edits: [{ file: REBUILD, find: "  for (const id of sketchNeeds(f, content)) {", replace: "  for (const id of sketchNeeds(f, { ...content, projected: undefined })) {" }],
     run: ["naming"],
     caught: "Fusion answers",
   },
@@ -853,13 +860,13 @@ export const NAMING_PLANTS: Record<string, NamingPlant> = {
   },
   "projection-ends-nearest": {
     what: "a followed line's ends always go to the nearer places, never by its corners' names, so a corner moved past the line's other end swaps them",
-    edits: [{ file: PROJECTION, find: "    const [a, b] = named || moved(shape.a, shape.b) <= moved(shape.b, shape.a) ? [shape.a, shape.b] : [shape.b, shape.a];", replace: "    const [a, b] = moved(shape.a, shape.b) <= moved(shape.b, shape.a) ? [shape.a, shape.b] : [shape.b, shape.a];" }],
+    edits: [{ file: PROJECTION, find: "    const straight = as !== turned ? as : (p.corners === undefined && ends?.ordered === true) || moved(shape.a, shape.b) <= moved(shape.b, shape.a);", replace: "    const straight = moved(shape.a, shape.b) <= moved(shape.b, shape.a);" }],
     run: ["naming"],
     caught: "projection-hunt: C3:",
   },
   "projection-ends-swap": {
     what: "a followed line's ends go in the shape's order with no least-move check, so a round edge seen edge on whose axis turns over swaps them",
-    edits: [{ file: PROJECTION, find: "    const [a, b] = named || moved(shape.a, shape.b) <= moved(shape.b, shape.a) ? [shape.a, shape.b] : [shape.b, shape.a];", replace: "    const [a, b] = [shape.a, shape.b];" }],
+    edits: [{ file: PROJECTION, find: "    const straight = as !== turned ? as : (p.corners === undefined && ends?.ordered === true) || moved(shape.a, shape.b) <= moved(shape.b, shape.a);", replace: "    const straight = true;" }],
     run: ["naming"],
     caught: "projection-hunt: C2:",
   },

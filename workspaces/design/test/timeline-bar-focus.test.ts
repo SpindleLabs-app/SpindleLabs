@@ -27,7 +27,7 @@ function setUp() {
 
 test("a redraw keeps focus on the bar item that had it, the same item on the new bar", () => {
   const { slot, doc, focused } = setUp();
-  slot.querySelector<HTMLElement>('[data-item="sketch-2"]')!.focus();
+  slot.querySelector<HTMLElement>('[data-item="sketch-2"] .timeline-bar-press')!.focus();
   assert.equal(focused(), "sketch-2");
   showTimelineBar(slot, doc);
   assert.equal(focused(), "sketch-2", "focus on the redrawn item");
@@ -40,7 +40,33 @@ test("a redraw takes no focus when the bar had none, and none for an item that i
   assert.equal(focused(), null, "nothing focused before: nothing after");
   assert.equal(window.document.activeElement, window.document.body);
   // Focus on the extrude, then a redraw of a document without it: nothing to give focus to.
-  slot.querySelector<HTMLElement>(`[data-item="${doc.timeline.features.at(-1)!.id}"]`)!.focus();
+  slot.querySelector<HTMLElement>(`[data-item="${doc.timeline.features.at(-1)!.id}"] .timeline-bar-press`)!.focus();
   showTimelineBar(slot, partDocument("box", 40, 30, 20));
   assert.equal(focused(), null);
+});
+
+test("the picked item says it is the current one, and only that one (bug-reports #52: it was told by its colour alone)", () => {
+  const { slot, doc } = setUp();
+  const current = () => [...slot.querySelectorAll<HTMLElement>("[aria-current]")].map((e) => e.closest<HTMLElement>("[data-item]")?.dataset.item);
+  assert.deepEqual(current(), []);
+  showTimelineBar(slot, doc, { picked: "sketch-2" } as never);
+  assert.deepEqual(current(), ["sketch-2"]);
+});
+
+test("each item is a button in a list of nothing but list items, and Space presses it as Enter does (bug-reports #52)", () => {
+  const { window, slot, doc } = setUp();
+  const presses: string[] = [];
+  showTimelineBar(slot, doc, { onPick: (id: string | null) => void presses.push(String(id)) } as never);
+  const list = slot.querySelector("ol")!;
+  assert.deepEqual([...new Set([...list.children].map((c) => c.tagName))], ["LI"], "the rollback marker too");
+  assert.deepEqual([...list.children].map((c) => c.getAttribute("role")), [null, null, null, null], "three items and the marker, each still a list item");
+  assert.equal(list.querySelectorAll('li > [role="separator"][aria-label="Rollback marker"]').length, 1);
+  const buttons = [...list.querySelectorAll<HTMLElement>("li[data-item] > [role=button]")];
+  assert.deepEqual(buttons.map((b) => [b.tabIndex, /\S/.test(b.textContent ?? "")]), [[0, true], [0, true], [0, true]]);
+  for (const key of ["Enter", " ", "x"]) {
+    const e = new window.KeyboardEvent("keydown", { key, bubbles: true, cancelable: true });
+    list.querySelector('[data-item="sketch-2"] [role=button]')!.dispatchEvent(e as never);
+    assert.equal(e.defaultPrevented, key === " ", `${JSON.stringify(key)}: only Space would scroll`);
+  }
+  assert.deepEqual(presses, ["sketch-2", "sketch-2"]);
 });

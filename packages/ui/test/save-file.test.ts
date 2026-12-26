@@ -157,7 +157,9 @@ test("a page driven by a test downloads under the suggested name, ignoring the p
   assert.equal(asks, 0);
 });
 
-test("without a picker the name box asks: the name typed is downloaded; Cancel, Escape and a tap outside cancel", async () => {
+test("without a picker the name box asks: the name typed is downloaded; Cancel, Escape and a tap outside cancel", async (t) => {
+  let clock = 0;
+  t.mock.method(performance, "now", () => clock);
   const { doc, downloads } = page();
   const pending = saveFile(doc, { suggestedName: "Plate", kind: PROJECT_KIND, bytes: "D" });
   const input = doc.querySelector<HTMLInputElement>(".save-name input")!;
@@ -176,7 +178,12 @@ test("without a picker the name box asks: the name typed is downloaded; Cancel, 
     const W = doc.defaultView as any;
     if (how === "cancel") doc.querySelector<HTMLButtonElement>(".save-name .cancel")!.click();
     else if (how === "escape") root.dispatchEvent(new W.KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
-    else root.dispatchEvent(new W.Event("pointerdown", { bubbles: true }));
+    else {
+      clock += 1000; // past the tail of the press that opened it (backdrop.ts)
+      root.dispatchEvent(new W.Event("pointerdown", { bubbles: true }));
+      assert.equal(root.isConnected, true, "still there while the finger is down (C5-2)");
+      root.dispatchEvent(new W.MouseEvent("click", { bubbles: true }));
+    }
     assert.deepEqual(await p, { status: "cancelled" }, how);
   }
   assert.deepEqual(downloads, ["Bracket v2.spindle"]); // the cancelled ones saved nothing

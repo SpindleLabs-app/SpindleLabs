@@ -137,7 +137,7 @@ async function newApp(width, serviceWorkers = "allow", allow = []) {
   watchErrors(page, [...OFFLINE_EXPECTED, ...allow]);
   return { context, page };
 }
-const kernelUp = (page) => page.waitForFunction(() => /kernel v/.test(document.querySelector("#version")?.textContent ?? ""), null, { timeout: 20000 });
+const kernelUp = (page) => page.waitForFunction(() => !!document.getElementById("topbar")?.dataset.kernel, null, { timeout: 20000 });
 /** Waits (up to 20 s) for an active worker: a failed install fails the check rather than waiting for ever. */
 const swReady = (page) =>
   page.evaluate(() => Promise.race([navigator.serviceWorker.ready.then(() => true), new Promise((done) => setTimeout(() => done(false), 20000))])).then((ok) => assert.ok(ok, "the worker installed and is active"));
@@ -494,6 +494,68 @@ try {
       site.hook = null;
       await context.close();
       if (!site.server.listening) await startServer();
+      site.root = DIST;
+    }
+  });
+
+  await check("the first copy failed to be kept (a file missing on the server): said so, and offline the page says to stay open, not that it still works", async () => {
+    const A = makeBuild(DIST, "first-fail");
+    writeFileSync(join(A.dir, "offline-sw.js"), serviceWorkerSource({ ...A.info, precache: [...A.info.precache, "assets/missing.js"] }));
+    site.root = A.dir;
+    const { context, page } = await newApp(1280);
+    try {
+      await page.goto(`${app}?test-hooks`);
+      await kernelUp(page);
+      if (!FOR_EVERYONE) {
+        await page.waitForSelector('#app-update[data-kind="notKept"]', { timeout: 20000 });
+        assert.match(await page.textContent("#app-update span"), /couldn't be kept on this device yet, so it still needs the internet to open/);
+        await page.click("#app-update-reload");
+      }
+      await context.setOffline(true);
+      await page.click("#offline-status");
+      assert.match(await page.textContent("#app-update span"), /isn't kept on this device, so keep this page open/);
+      await context.setOffline(false);
+      await page.waitForSelector("#app-update", { state: "detached" });
+    } finally {
+      await context.close();
+      site.root = DIST;
+    }
+  });
+
+  await check("too little storage for the first copy: the words say nothing is kept, not that this version stays", async () => {
+    const { context, page } = await newApp(1280);
+    try {
+      const cdp = await context.newCDPSession(page);
+      await cdp.send("Storage.overrideQuotaForOrigin", { origin: app.slice(0, -1), quotaSize: 300_000 });
+      await page.goto(`${app}?test-hooks`);
+      await page.waitForSelector('#app-update[data-kind="no-room"]', { timeout: 30000 });
+      assert.match(await page.textContent("#app-update span"), /enough storage on this device to keep SpindleLabs for offline use, so it still needs the internet/);
+    } finally {
+      await context.close();
+    }
+  });
+
+  await check("a kept copy whose page finds the site updated: Reload gives the new version at once, not the old one again", async () => {
+    const A = makeBuild(DIST, "reload-A");
+    // The next build's own script has another name, as every changed build's has.
+    const B = makeBuild(A.dir, "reload-B", (dir) => {
+      const html = readFileSync(join(dir, "index.html"), "utf8");
+      const entry = /assets\/(index-[^"/]+)\.js/.exec(html)[1];
+      cpSync(join(dir, "assets", `${entry}.js`), join(dir, "assets", `${entry}B.js`));
+      writeFileSync(join(dir, "index.html"), html.replaceAll(`${entry}.js`, `${entry}B.js`));
+    });
+    site.root = A.dir;
+    const { context, page } = await controlledApp();
+    try {
+      await page.mouse.click(640, 400); // the person has started: asked, never reloaded under them
+      site.root = B.dir;
+      await page.evaluate(() => window.dispatchEvent(Object.assign(new Event("vite:preloadError", { cancelable: true }), { payload: new TypeError("Failed to fetch dynamically imported module: /assets/gone.js") })));
+      await page.waitForSelector('#app-update[data-kind="updated"]', { timeout: 20000 });
+      await Promise.all([page.waitForNavigation(), page.click("#app-update-reload")]);
+      await kernelUp(page);
+      assert.equal(await buildMark(page), "reload-B");
+    } finally {
+      await context.close();
       site.root = DIST;
     }
   });

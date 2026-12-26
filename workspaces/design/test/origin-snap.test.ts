@@ -93,7 +93,7 @@ test("a body edge part way along wins over an axis, as an edge wins over lining 
   const { doc, sketch } = blank();
   // Reach 5 mm. An edge x = 3 from (3, −10) to (3, 10); the pointer (2.5, 8) is 0.5 from it, 2.5 off the y axis and √(6.25 + 64) ≈ 8.4 from the origin: on the edge at (3, 8).
   const body = { curves: [{ kind: "line" as const, a: [3, -10] as SketchXY, b: [3, 10] as SketchXY }], corners: [] };
-  assert.deepEqual(snapOnSketch(doc, line(sketch), [2.5, 8], [2.5, 8], 0.5, [], body), { kind: "on", at: [3, 8] });
+  assert.deepEqual(snapOnSketch(doc, line(sketch), [2.5, 8], [2.5, 8], 0.5, [], body), { kind: "on", at: [3, 8], edge: body.curves[0] });
 });
 
 test("the tool's own click on the origin is never a target, and lining up onto it is not a snap", () => {

@@ -5,8 +5,9 @@
 // kernel; the viewport is a stand-in that keeps the last mesh and the last
 // selection highlight it was asked to draw. Not a journey itself.
 import assert from "node:assert/strict";
-import { ActionRegistry, ChangeNotes, createHistory, createSelection, DependencyGraph, DownstreamRegistry, emptyProject, KernelError, ORIGIN_AT_FIRST, projectFromJson, projectToJson, RepresentationRegistry, type DisplayMesh, type AnalysisOverlay, type ExtrudePointer, type ExtrudeShow, type KernelCalls, type MountedWorkspace, type MoveHandlesShow, type MovePointer, type Command, type OriginPlane, type OriginShown, type Plane, type SharedViewport, type SketchDrawing, type SketchPointer, type ViewportHighlight, type ViewportPick, type WorkspaceContext, type WorkspacePlugin } from "@fission/core";
+import { type KernelClient, ActionRegistry, ChangeNotes, createHistory, createSelection, DependencyGraph, DownstreamRegistry, emptyProject, KernelError, ORIGIN_AT_FIRST, projectFromJson, projectToJson, RepresentationRegistry, type DisplayMesh, type AnalysisOverlay, type ExtrudePointer, type ExtrudeShow, type KernelCalls, type MountedWorkspace, type MoveHandlesShow, type MovePointer, type Command, type OriginPlane, type OriginShown, type Plane, type SharedViewport, type SketchDrawing, type SketchPointer, type ViewportHighlight, type ViewportPick, type WorkspaceContext, type WorkspacePlugin } from "@fission/core";
 import { designWorkspace, type DesignDocument } from "@fission/design";
+import { shellPresses } from "../../../apps/fission/src/shell-presses.ts";
 import { nodeKernel } from "../src/node-kernel.ts";
 
 export const kernel = nodeKernel();
@@ -52,7 +53,13 @@ export function chooseShape(a: { window: { document: unknown; Event: unknown } }
   choice.dispatchEvent(new (a.window.Event as typeof Event)("change", { bubbles: true }));
 }
 
-export async function app(start: DesignDocument, plugin: WorkspacePlugin = designWorkspace, options: { actions?: ActionRegistry } = {}) {
+/**
+ * `options.own`: a kernel client of the test's own in place of the shared kernel (stopping-kernel.ts, one that stops).
+ * `options.helper`: Design gets a helper kernel (the shell's second kernel for live previews), here the same node kernel
+ * behind a second handle, so the exact previews (Combine's result, a sketch's live bodies, a timeline drop, the AI's
+ * change) are built as in the app. Off by default: the journeys written before it run as they did.
+ */
+export async function app(start: DesignDocument, plugin: WorkspacePlugin = designWorkspace, options: { actions?: ActionRegistry; helper?: boolean; own?: KernelClient } = {}) {
   await previous?.close();
   const window = new Window({ width: 1280, height: 800 });
   const document = window.document as unknown as Document;
@@ -87,9 +94,10 @@ export async function app(start: DesignDocument, plugin: WorkspacePlugin = desig
         return Promise.reject(new KernelError({ kind: "internal", inputs: [], message: `injected kernel failure (${op})` }));
       }
       if (op === "body_build") builds++;
-      const call = () => (kernel.call as (op: string, ...a: unknown[]) => Promise<unknown>)(op, ...args);
+      const call = () => ((options.own ?? kernel).call.bind(options.own ?? kernel) as (op: string, ...a: unknown[]) => Promise<unknown>)(op, ...args);
       return gate ? gate.then(call) : call();
     }) as KernelCalls["call"],
+    ...(options.own && { onRestart: (listener: () => void) => options.own!.onRestart(listener) }),
   };
   const element = slot();
   const viewport: SharedViewport = {
@@ -149,6 +157,7 @@ export async function app(start: DesignDocument, plugin: WorkspacePlugin = desig
     changeNotes: new ChangeNotes(),
     openWorkspace() {},
     workspaceTitle: (id) => id,
+    ...(options.helper === true && { helperKernel: () => ({ call: ((op: string, ...args: unknown[]) => (kernel.call as (op: string, ...a: unknown[]) => Promise<unknown>)(op, ...args)) as KernelCalls["call"], close() {} }) }),
   };
   // The shell's restore: the snapshot read like an opened file, the workspace mounted afresh on it.
   const history = createHistory({
@@ -160,24 +169,11 @@ export async function app(start: DesignDocument, plugin: WorkspacePlugin = desig
     },
   });
   ctx.history = history;
-  // The shell's Undo and Redo presses (main.ts `undoRedo` and `undoRedoNow`), for `pressUndo` and `pressRedo` below.
-  let pressesWaiting = 0;
-  let pressed: Promise<void> = Promise.resolve();
-  const pressNow = (which: "undo" | "redo") => {
-    history[which]();
-    history.amend();
+  // The shell's own presses (apps/fission/src/shell-presses.ts), for `pressUndo` and `pressRedo` below; a refusal it would say in the top bar fails the test.
+  const say = (words: string) => {
+    throw new Error(words);
   };
-  const shellPress = (which: "undo" | "redo") => {
-    if (pressesWaiting === 0 && !history.busy()) return pressNow(which);
-    pressesWaiting++;
-    const calledOff = history.callsOff(); // as main.ts: a press that waited for work that recorded nothing is dropped
-    pressed = pressed
-      .then(() => history.whenIdle())
-      .then(() => {
-        pressesWaiting--;
-        if (history.callsOff() === calledOff) pressNow(which);
-      });
-  };
+  const shell = shellPresses({ history, openTool: () => view.openTool?.() ?? null, project: () => ctx.project, say, changed: () => {} });
   const startBodies = (await kernel.call("body_count")) as number;
   mount();
   const $ = (sel: string) => document.querySelector(sel) as HTMLElement | null;
@@ -330,10 +326,13 @@ export async function app(start: DesignDocument, plugin: WorkspacePlugin = desig
     changeDesign(doc: DesignDocument) {
       ctx.project = { ...ctx.project, workspaces: { ...ctx.project.workspaces, design: doc } };
     },
-    /** Another workspace shown, then Design again (X7: asleep, then woken). */
-    async away() {
+    /** Design put to sleep, as the shell does before it puts it away for another project. */
+    sleep: () => view.sleep?.(),
+    /** Another workspace shown, then Design again (X7: asleep, then woken); `there` is what is done in the other one. */
+    async away(there?: () => void) {
       view.sleep?.();
       await settle();
+      there?.();
       view.wake?.();
       await settle();
     },
@@ -342,14 +341,14 @@ export async function app(start: DesignDocument, plugin: WorkspacePlugin = desig
       await settle();
     },
     /**
-     * Undo or Redo pressed as the shell runs it (apps/fission/src/main.ts `undoRedo`, #503), not waited for: at once
+     * Undo or Redo pressed as the shell runs it (apps/fission/src/shell-presses.ts, #503), not waited for: at once
      * when no press waits and nothing is held in the history, else after the presses before it and the held work, in
      * the order pressed; then the defaults a mount filled in are taken in (`amend`), as `undoRedoNow` does.
      * `presses()` ends when every press so far has run.
      */
-    pressUndo: () => shellPress("undo"),
-    pressRedo: () => shellPress("redo"),
-    presses: () => pressed,
+    pressUndo: () => shell.undoRedo("undo"),
+    pressRedo: () => shell.undoRedo("redo"),
+    presses: () => history.presses.ask(() => {}),
     async undo() {
       const label = history.undo();
       await settle();

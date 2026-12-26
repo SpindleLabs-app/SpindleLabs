@@ -109,3 +109,15 @@ test("Edit feature: the sizes show in inches and OK reports millimetres", () => 
   panel.showError("Too long: 25.4 mm");
   assert.equal(slot.querySelector("#feature-edit-error")!.textContent, "Too long: 1 in");
 });
+
+test("bug-reports #52: the refusal and the status are heard, and the box says it is wrong and by which words", () => {
+  const { panel, box, slot } = extrudeSetup();
+  const error = slot.querySelector<HTMLElement>("#extrude-error")!;
+  assert.deepEqual([error.getAttribute("role"), slot.querySelector("#extrude-status")!.getAttribute("role")], ["alert", "status"]);
+  assert.equal(box.getAttribute("aria-describedby"), error.id);
+  assert.equal(box.getAttribute("aria-invalid"), null);
+  panel.showError("Type a distance.");
+  assert.deepEqual([box.getAttribute("aria-invalid"), error.hidden, error.textContent], ["true", false, "Type a distance."]);
+  panel.showError("");
+  assert.deepEqual([box.getAttribute("aria-invalid"), error.hidden], [null, true]);
+});

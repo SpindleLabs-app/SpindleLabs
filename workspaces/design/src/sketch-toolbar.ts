@@ -31,6 +31,8 @@ export interface SketchToolbarEvents {
   remove(): void;
   /** Construction pressed (47f): the picked curves become construction curves, or back. */
   construction(): void;
+  /** Separate pressed: the next drag of a corner pulls one line off it, or (pressed again) not. */
+  separate(): void;
 }
 
 /** One row of the Create menu: the tool's name and the key that chooses it (none for a tool without one). */
@@ -75,6 +77,9 @@ export const NOTHING_PICKED = "Delete: select a line, circle or arc first";
 /** Construction's tooltip while nothing is picked (47f). */
 export const NOTHING_TURNED = "Construction (X): select a line, circle or arc first";
 
+/** Separate's tooltip. */
+export const SEPARATE_TITLE = "Separate: pull one line's end off a corner. Press it, then drag the corner; let go on a point to join it again.";
+
 /** Finish Sketch's tooltip. */
 export const FINISH_TITLE = "Finish Sketch: back to modelling, with the camera at the home view. The sketch stays as drawn.";
 
@@ -103,6 +108,8 @@ export interface SketchToolbar {
   showType(on: boolean): void;
   /** How many sketch curves the Select tool has picked: Delete is on only for one or more. */
   showPicked(count: number): void;
+  /** Whether Separate is on: pressed until the next drag. */
+  showSeparate(on: boolean): void;
   /** Takes the sketch's toolbar away (the menu too). */
   hide(): void;
   /** Whether the Create menu is open (Escape closes it first). */
@@ -191,13 +198,24 @@ export function sketchToolbar(slot: HTMLElement, on: SketchToolbarEvents): Sketc
     closeMenu();
     on.construction();
   });
-  row.append(divider, withIcon(selectButton, "select", TOOL_ICON_SIZE), withIcon(deleteButton, "delete", TOOL_ICON_SIZE), withIcon(constructionButton, "construction", TOOL_ICON_SIZE));
+  // Separate (Ben, 2026-12-22): a corner stays together when dragged, and this is the way to part it on purpose.
+  const separateButton = button("Separate", "sketch-separate");
+  separateButton.title = SEPARATE_TITLE;
+  separateButton.setAttribute("aria-label", "Separate");
+  separateButton.setAttribute("aria-pressed", "false");
+  separateButton.className = "toolbar-group-tool";
+  separateButton.addEventListener("click", () => {
+    closeMenu();
+    on.separate();
+  });
+  row.append(divider, withIcon(selectButton, "select", TOOL_ICON_SIZE), withIcon(deleteButton, "delete", TOOL_ICON_SIZE), withIcon(constructionButton, "construction", TOOL_ICON_SIZE), withIcon(separateButton, "separate", TOOL_ICON_SIZE));
   // The constraint tools (step 47d2), after a divider in the same row, so at phone width they wrap with the rest.
   const constraintDivider = divider.cloneNode() as HTMLElement;
   const constraintButtons = CONSTRAINT_TOOLS.map((t) => {
     // Its words are its name and start its tooltip, as every toolbar button's (e2e/toolbar.mjs).
     const b = button(`${t.label} constraint`, `sketch-tool-${t.kind}`);
-    b.title = `${t.label} constraint`;
+    b.title = `${t.label} constraint${t.key ? ` (${t.key})` : ""}`;
+    if (t.key) b.setAttribute("aria-keyshortcuts", t.key);
     b.setAttribute("aria-label", `${t.label} constraint`);
     b.className = "toolbar-group-tool";
     b.addEventListener("click", () => {
@@ -408,6 +426,12 @@ export function sketchToolbar(slot: HTMLElement, on: SketchToolbarEvents): Sketc
       e.stopPropagation();
       closeMenu();
       menuButton.focus();
+    } else if (e.key === "Tab") closeMenu(); // the focus moves on as Tab says
+    else {
+      // No other key is a shortcut while the menu is open (C6-2: Ctrl+Z, Delete and E acted on the sketch behind it),
+      // nor the browser's own undo of a typed size. Enter and Space press the row by themselves.
+      if ((e.ctrlKey || e.metaKey) && ["z", "y"].includes(e.key.toLowerCase())) e.preventDefault();
+      e.stopPropagation();
     }
   });
 
@@ -435,6 +459,9 @@ export function sketchToolbar(slot: HTMLElement, on: SketchToolbarEvents): Sketc
       deleteButton.title = count === 0 ? NOTHING_PICKED : `Delete the ${count === 1 ? "selected curve" : `${count} selected curves`} (Delete or Backspace)`;
       constructionButton.disabled = count === 0;
       constructionButton.title = count === 0 ? NOTHING_TURNED : `Construction (X): make the ${count === 1 ? "selected curve a construction line, or turn it back" : `${count} selected curves construction lines, or turn them back`}`;
+    },
+    showSeparate(pressed) {
+      separateButton.setAttribute("aria-pressed", String(pressed));
     },
     hide() {
       closeMenu();

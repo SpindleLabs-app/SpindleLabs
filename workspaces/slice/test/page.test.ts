@@ -2,12 +2,15 @@
 // in a DOM (happy-dom). The real app in Chromium: apps/fission/e2e/slice-page.mjs.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { RepresentationRegistry, type WorkspaceContext } from "@fission/core";
+import { createHistory, RepresentationRegistry, type WorkspaceContext } from "@fission/core";
 import { leftOutWords, mountSlicePage, plateFiles, plateMesh, plateWords, previewWords, printPanel, readPlate, sliceWords, slicePageWorkspace } from "../src/index.ts";
 import { PRINT_DEFAULTS, SUPPORT_OPTIONS } from "@fission/print";
 import { LIVE_WORKING_WORDS } from "../src/print-panel.ts";
 
 const { Window } = await import("happy-dom");
+
+/** A history nothing is held in or recorded to. */
+const quietHistory = () => createHistory({ capture: () => "", restore: () => {} });
 
 test("hand-worked: one triangle (0,0,0), (1,0,0), (0,1,0) lies flat, so its normal is +z, at all three corners", () => {
   // u = (1,0,0), v = (0,1,0), u × v = (0·0−0·1, 0·0−1·0, 1·1−0·0) = (0,0,1).
@@ -72,7 +75,8 @@ test("the page is a working workspace that takes meshes, and lists the plate in 
   const registry = fakeRegistry();
   registry.registerLister("design", () => objects);
   const ctx = {
-    project: {},
+    project: { workspaces: {} },
+    history: quietHistory(),
     toolbar: slot(),
     browser: slot(),
     properties: slot(),
@@ -133,7 +137,7 @@ test("the preview's words: the slice for the heading, the thin-walls warning apa
   assert.match(said.words, /^155 layers, /);
   assert.match(said.words, /Body 2 floats\.$/);
   assert.doesNotMatch(said.words, /thinner/);
-  assert.equal(said.warning, "Some walls can't be printed full yet, so about 1.23 mm³ of the part won't print: walls under about 0.7 mm are left out, and some thicker ones (1 mm, say) keep a narrow gap down the middle. Walls 0.7 mm or 1.3 mm thick print full.");
+  assert.equal(said.warning, "Some walls can't be printed full yet, so about 1.23 mm³ of the part won't print: walls under about 0.7 mm are left out, and some thicker ones (1 mm, say) keep a narrow gap down the middle. Walls 0.7 mm or 3 mm thick print full, and 1.3 mm all but a hair.");
   // The two together say all sliceWords says (its words for the panel are unchanged).
   for (const part of [said.words.replace(" Body 2 floats.", ""), said.warning!, "Body 2 floats."]) assert.ok(sliceWords(thin).includes(part), part);
   // No warning under 0.005 mm³ (unprintedWords' own line): no key at all.
@@ -411,6 +415,27 @@ test("the bar shows while it slices, follows the engine's reports forward only, 
   assert.equal(stopped, 2);
 });
 
+test("bug-reports #52: each stage of a slice is said once, never its counts; those change on screen only", async () => {
+  let report: ((p: { fraction: number; stage: string; done: number; total: number }) => void) | null = null;
+  let release: () => void = () => {};
+  const held = new Promise<void>((r) => (release = r));
+  const { doc, panel } = panelIn(async () => (await held, { layers: 3, filamentMm: 1, filamentG: 1, printTimeS: 60, unprintedVolume: 0 }), objects, { onProgress: (l) => ((report = l as typeof report), () => {}) });
+  const stage = doc.querySelector(".slice-page-stage") as unknown as HTMLElement;
+  const said = () => [...doc.querySelectorAll("#said p")].map((p) => p.textContent);
+  assert.equal(stage.hasAttribute("role") || stage.hasAttribute("aria-live"), false);
+  const running = panel.slice();
+  await new Promise((r) => setTimeout(r, 0));
+  for (let i = 1; i <= 10; i++) report!({ fraction: i / 20, stage: "walls", done: i, total: 10 });
+  assert.equal(stage.textContent, "Walls: layer 10 of 10");
+  assert.deepEqual(said(), ["Walls…"]);
+  report!({ fraction: 0.6, stage: "infill", done: 1, total: 1 });
+  report!({ fraction: 0.7, stage: "paths", done: 3, total: 10 });
+  report!({ fraction: 0.8, stage: "paths", done: 4, total: 10 });
+  assert.deepEqual(said(), ["Walls…", "Infill and solid layers…", "Putting the paths in order…"]);
+  release();
+  await running;
+});
+
 test("a printer preset picked puts every setting in (the selects, ticks, file, plate and nozzle), and a change afterwards marks it changed", () => {
   const stored = new Map<string, string>();
   const settings = { layerHeight: 0.12, walls: 4, infill: 40, supports: "tree", warmUp: false, betterGrip: true, format: "p1s", plate: "smooth", nozzle: "high-flow" };
@@ -468,9 +493,12 @@ test("leftOutWords names the failed items and the hidden bodies, and says nothin
   assert.equal(leftOutWords({ failed: [], hidden: [], unfitted: ["Sketch 1", "Sketch 3"] }), "The holes and pegs tagged with + Fit in Sketch 1 and Sketch 3 print at the size drawn: fitting them to your printer is coming next, so draw them at the size you want printed.");
   assert.equal(leftOutWords({ failed: [], hidden: [], unfitted: [] }), "");
   assert.equal(leftOutWords({ failed: [], hidden: [] }), "");
-  assert.equal(leftOutWords({ failed: ["Extrude 2"], hidden: [] }), "Extrude 2 failed in Design, so the print is without what it makes. Fix it in the Design timeline (red) to include it.");
-  assert.equal(leftOutWords({ failed: ["Extrude 2", "Combine 1"], hidden: [] }), "Extrude 2 and Combine 1 failed in Design, so the print is without what they make. Fix them in the Design timeline (red) to include them.");
+  assert.equal(leftOutWords({ failed: ["Extrude 2"], hidden: [] }), "Extrude 2 failed in Design, so the print is without what it makes. Fix it in the Design timeline (red, marked failed) to include it.");
+  assert.equal(leftOutWords({ failed: ["Extrude 2", "Combine 1"], hidden: [] }), "Extrude 2 and Combine 1 failed in Design, so the print is without what they make. Fix them in the Design timeline (red, marked failed) to include them.");
   assert.equal(leftOutWords({ failed: ["A", "B", "C", "D"], hidden: [] }).slice(0, 25), "A, B and 2 more failed in");
+  assert.equal(leftOutWords({ failed: [], hidden: [], old: ["Extrude 2"] }), "Extrude 2 still has its old shape in Design, and so does the print. Fix it in the Design timeline (red, marked failed) to print your latest changes.");
+  assert.equal(leftOutWords({ failed: [], hidden: [], old: ["Extrude 2", "Extrude 3"] }), "Extrude 2 and Extrude 3 still have their old shapes in Design, and so does the print. Fix them in the Design timeline (red, marked failed) to print your latest changes.");
+  assert.equal(leftOutWords({ failed: [], hidden: [], old: [] }), "");
   assert.equal(leftOutWords({ failed: [], hidden: ["Body 2"] }), "Body 2 is hidden in Design, so it is not on the plate.");
   assert.equal(leftOutWords({ failed: [], hidden: ["Body 1", "Body 3"] }), "Body 1 and Body 3 are hidden in Design, so they are not on the plate.");
   assert.equal(leftOutWords({ failed: ["Extrude 2"], hidden: ["Body 1"] }).endsWith("Body 1 is hidden in Design, so it is not on the plate."), true);
@@ -686,7 +714,7 @@ test("a design change while another workspace was shown marks the last slice out
   const one = [{ type: "fake.body", id: "a", label: "Body a" }];
   registry.registerLister("design", () => one);
   const result = { layers: 100, filamentMm: 2730, filamentG: 8.1, printTimeS: 720, unprintedVolume: 0, package: new Uint8Array(0) };
-  const ctx = { project: {}, toolbar: slot(), browser: slot(), properties: slot(), representations: registry, kernel: { call: async () => result, stopSlicing: () => undefined }, viewport: { showBody: () => null, fit: () => null } } as unknown as WorkspaceContext;
+  const ctx = { project: { workspaces: {} }, history: quietHistory(), toolbar: slot(), browser: slot(), properties: slot(), representations: registry, kernel: { call: async () => result, stopSlicing: () => undefined }, viewport: { showBody: () => null, fit: () => null } } as unknown as WorkspaceContext;
   const page = mountSlicePage(ctx);
   await page.ready;
   const words = () => ctx.properties.querySelector(".slice-page-slice-words")!.textContent!;
@@ -855,7 +883,7 @@ test("Preview, Slice and download pressed the moment the page is back wait for t
     asked.push(layers);
     return { layers, filamentMm: 2730, filamentG: 8.1, printTimeS: 720, unprintedVolume: 0, package: new Uint8Array(0) };
   };
-  const ctx = { project: {}, toolbar: slot(), browser: slot(), properties: slot(), representations: registry, kernel: { call, stopSlicing: () => undefined }, viewport: { showBody: () => null, fit: () => null } } as unknown as WorkspaceContext;
+  const ctx = { project: { workspaces: {} }, history: quietHistory(), toolbar: slot(), browser: slot(), properties: slot(), representations: registry, kernel: { call, stopSlicing: () => undefined }, viewport: { showBody: () => null, fit: () => null } } as unknown as WorkspaceContext;
   const page = mountSlicePage(ctx);
   await page.ready;
   const words = () => ctx.properties.querySelector(".slice-page-slice-words")!.textContent!;
@@ -895,4 +923,52 @@ test("Preview, Slice and download pressed the moment the page is back wait for t
   await wait(20);
   assert.match(words(), /^250 layers/);
   page.unmount();
+});
+
+test("bug-reports #66 (D2-1): the file's name, words and print log are the settings at the press, whatever is picked while it slices, and the presets are off until it ends", async () => {
+  const window = new Window();
+  const doc = window.document as unknown as Document;
+  const storage = window.localStorage as unknown as Storage;
+  // Strong: 4 walls at 100 %; the press is made with 2 walls at 15 % (the defaults).
+  const strong = { id: "s", name: "Strong", printer: "bambu-p1s", updatedAt: 1, settings: { layerHeight: 0.28, walls: 4, infill: 100, format: "p1s", plate: "cool_plate", nozzle: "standard" } };
+  storage.setItem("spindlelabs.slice.presets", JSON.stringify({ version: 1, presets: [strong] }));
+  const asked: unknown[][] = [];
+  let finish = () => {};
+  const names: string[] = [];
+  const logged: { name: string; settings: string }[] = [];
+  let project = "Bracket";
+  const panel = printPanel(doc, {
+    kernel: { call: (...a: unknown[]) => (asked.push(a), new Promise((r) => (finish = () => r({ layers: 12, filamentMm: 1000, filamentG: 3, printTimeS: 600, unprintedVolume: 0, package: new Uint8Array([1]) })))), stopSlicing: () => undefined } as never,
+    registry: stlRegistry(),
+    objects: () => objects,
+    storage,
+    liveDelayMs: 60_000,
+    save: async (r) => (names.push(r.suggestedName), { status: "saved", name: r.suggestedName }),
+    log: (made) => (logged.push(made), true),
+    projectName: () => project,
+  });
+  doc.body.append(panel.element);
+  const list = doc.getElementById("slice-presets-list") as unknown as HTMLSelectElement;
+  assert.equal(list.disabled, false);
+  const { walls, infill, layerHeight } = panel.choices();
+  assert.deepEqual([walls, infill, layerHeight], [2, 15, 0.2], "the press's settings");
+  const done = panel.download();
+  await settle(doc);
+  assert.equal(asked.length, 1, "slicing");
+  for (const id of ["list", "save-as", "edit"]) assert.equal((doc.getElementById(`slice-presets-${id}`) as unknown as HTMLButtonElement).disabled, true, `${id} is off while it slices`);
+  // Even a pick that got through (a list already open when the slice began) is not the file's.
+  list.value = "s";
+  list.dispatchEvent(new (window as unknown as { Event: typeof Event }).Event("change"));
+  assert.equal(panel.choices().walls, 4, "the pick got through");
+  assert.equal((doc.getElementById("slice-presets-edit") as unknown as HTMLButtonElement).disabled, true, "a pick redraws the bar, still off");
+  project = "Next project";
+  finish();
+  await done;
+  assert.equal(names.length, 1);
+  assert.match(names[0], /^bracket-0\.2mm-2w-15pc-/i, "the name says what is in the file");
+  assert.equal(logged[0].name, "Bracket");
+  assert.match(logged[0].settings, /0\.2 mm layers, 2 walls, 15\s?% infill/);
+  assert.equal(list.disabled, false, "the presets are back");
+  assert.equal((doc.getElementById("slice-presets-edit") as unknown as HTMLButtonElement).disabled, false);
+  panel.destroy();
 });

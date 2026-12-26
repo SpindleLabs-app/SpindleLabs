@@ -24,8 +24,10 @@
     <link rel="apple-touch-icon" href="./icon-192.png" />
     <meta name="theme-color" content="#0f141c" />
     <script src="./theme-init.js"></script><!-- the theme, before the first paint -->
+    <script src="./start-lost.js"></script><!-- words and Reload when the app's own code can't start -->
     <script src="./landing-init.js"></script><!-- the landing page on a plain first visit, and its links, before the first paint (index.html #landing) -->
     <script src="./landing-arm.js" defer></script><!-- the landing page's live robot arm, only while the page shows -->
+    <link rel="stylesheet" href="/src/styles/start-lost.css" />
     <link rel="stylesheet" href="/src/styles/landing.css" />
     <link rel="stylesheet" href="/src/styles/landing-kernel.css" />
     <link rel="stylesheet" href="/src/styles/landing-status-preview.css" />
@@ -52,7 +54,7 @@
         <div class="landing-intro">
           <p class="landing-eyebrow">Free, exact CAD with the workflow built in</p>
           <h1 id="landing-title">CAD that opens in a browser tab.</h1>
-          <p class="landing-lede">Sketch it, pull it into 3D, change any number later and the rest follows. Nothing to install, no account.</p>
+          <p class="landing-lede">Sketch it, pull it into 3D, go back and change any number later. Nothing to install, no account.</p>
           <ol class="landing-actions" aria-label="Pick a place to start">
             <li>
               <a class="landing-action landing-action-main" href="#design" data-landing="start">
@@ -91,7 +93,7 @@
           </div>
           <figcaption><span>Six-axis robot arm</span><span>91 bodies</span><span>Modelled in SpindleLabs</span></figcaption>
         </figure>
-        <button type="button" class="landing-arm-pause" id="landing-arm-pause" aria-pressed="false" aria-label="Pause the robot arm's animation" title="Pause the robot arm's animation" hidden><svg viewBox="0 0 16 16" aria-hidden="true"><path class="landing-arm-pause-bars" d="M5 3.5v9M11 3.5v9" /><path class="landing-arm-play" d="M5 3.5v9l8-4.5z" /></svg></button>
+        <button type="button" class="landing-arm-pause" id="landing-arm-pause" data-paused="false" aria-label="Pause the robot arm's animation" title="Pause the robot arm's animation" hidden><svg viewBox="0 0 16 16" aria-hidden="true"><path class="landing-arm-pause-bars" d="M5 3.5v9M11 3.5v9" /><path class="landing-arm-play" d="M5 3.5v9l8-4.5z" /></svg></button>
       </section>
 
       <dl class="landing-specs" aria-label="What it is built on">
@@ -103,7 +105,7 @@
 
       <section class="landing-row" aria-labelledby="landing-steps">
         <div class="landing-copy">
-          <h2 id="landing-steps">Every step stays editable.</h2>
+          <h2 id="landing-steps">Go back and change a step.</h2>
           <p>Each sketch and extrude is kept in a timeline. Change the arm count of this drone frame from 4 to 6 and every hole, pocket and pad rebuilds to match.</p>
           <a class="landing-inline" href="./?demo" data-landing="tour">Watch it rebuild</a>
         </div>
@@ -125,15 +127,17 @@
         <div class="landing-depth-cards">
           <article class="landing-depth-card">
             <h3>A real feature history</h3>
-            <p>The robot arm is 91 bodies from 272 steps, and every one stays editable. Change a sketch's size and each part made from it rebuilds; a step that can't be built turns red and says why.</p>
+            <p>The robot arm is 91 bodies from 272 steps, all kept in the timeline. Change any of its 226 sketches, extrudes and moves and every part built from it rebuilds, patterns and joins included; a step that can't be built turns red and says why.</p>
           </article>
           <article class="landing-depth-card" data-preview="">
             <h3>Strength and heat tests <span class="landing-depth-tag">Preview</span></h3>
             <p>TestLab tests the exact part: hold faces, load them with forces, weights or pressures, run several load cases, and read stress, bend and a safety factor, or temperatures. 23 materials, each number with its source, and printed plastics weaker across their layers. A mesh check says whether the answer has settled. Every result is an estimate.</p>
+            <a class="landing-inline" href="./?demo" data-landing="tour">See a test in the tour</a>
           </article>
           <article class="landing-depth-card" data-preview="">
             <h3>Laser cutting <span class="landing-depth-tag">Preview</span></h3>
-            <p>LaserLab lays the design's flat shapes on the laser's bed, each set to cut, score or engrave, checks for overlaps exactly and saves SVG or DXF at true size. Edit the sketch and the part on the bed follows.</p>
+            <p>LaserLab lays the design's flat shapes on the laser's bed, each set to cut, score or engrave, checks for overlaps exactly and saves SVG or DXF at true size. Edit the sketch and the part on the bed follows. In the tour, pick LaserLab in the bar at the top.</p>
+            <a class="landing-inline" href="./?demo" data-landing="tour">Try it in the tour</a>
           </article>
           <article class="landing-depth-card">
             <h3>Measured, not promised</h3>
@@ -158,14 +162,14 @@
             <h3>Works now</h3>
             <ul>
               <li>Sketches with constraints and typed dimensions</li>
-              <li>Extrude to add, cut or intersect</li>
+              <li>Extrude a sketch into an exact solid</li>
               <li>Move, rotate, scale and mirror</li>
               <li>A timeline you can go back and change</li>
               <li>Print check, measure, STL, 3MF and OBJ export</li>
             </ul>
             <h3 class="landing-status-preview">In preview, in the tour</h3>
             <ul class="landing-status-preview-list">
-              <li>Combine: join, cut or intersect two bodies</li>
+              <li>Combine, and Extrude, to join, cut or intersect bodies</li>
               <li>Pattern, shell, and chamfer on straight edges</li>
               <li>Construction planes, axes and points</li>
               <li>TestLab: strength and heat estimates, with load cases and a mesh check</li>
@@ -208,16 +212,16 @@
       </div>
     </div>
     <header id="topbar">
-      <h1 class="save-mark">SpindleLabs <span id="version"></span></h1>
+      <h1 class="save-mark">SpindleLabs <button id="version" class="app-version" type="button" aria-haspopup="dialog" hidden></button></h1>
       <div id="file-bar" class="app-bar app-bar-file" role="group" aria-label="File"><!-- File ▾ goes first (src/main.ts, @fission/ui file-menu.ts) -->
         <button id="save" type="button" title="Save the whole project as a .spindle file">Save</button>
         <div id="undo-redo" class="undo-redo" role="group" aria-label="Undo and redo">
-          <button id="undo" type="button" aria-label="Undo" disabled></button>
-          <button id="redo" type="button" aria-label="Redo" disabled></button>
+          <button id="undo" type="button" aria-label="Undo" aria-disabled="true" data-greyed></button>
+          <button id="redo" type="button" aria-label="Redo" aria-disabled="true" data-greyed></button>
         </div>
       </div>
       <nav id="workspaces" class="workspace-tabs" aria-label="Workspaces"></nav>
-      <span id="save-status" role="status" aria-live="polite"></span>
+      <span id="save-status"></span><!-- no live region: src/save-said.ts says what matters -->
       <button id="menu-toggle" type="button" aria-expanded="false" aria-controls="topbar-actions" title="The AI assistant, the guide, Community and Settings">Menu</button>
       <div id="topbar-actions" class="app-bar app-bar-end">
         <button id="assistant-toggle" type="button" aria-pressed="false" title="The optional AI assistant. No AI provider is active: nothing is sent anywhere.">AI <span id="ai-status">off</span></button>
@@ -256,7 +260,7 @@
         <aside id="split-properties" aria-label="Properties of the second workspace"></aside>
         <div id="split-timeline" role="region" aria-label="Timeline of the second workspace"></div>
       </section>
-      <aside id="assistant" hidden></aside>
+      <aside id="assistant" aria-label="Assistant" hidden></aside>
       <!-- Shown while the app starts (@fission/ui skeleton.ts, styles/skeleton.css: invisible for its first 200 ms); src/loading.ts takes it away. -->
       <div id="app-skeleton" class="skeleton skeleton-app" role="status" aria-label="Loading SpindleLabs…"><div class="skeleton-toolbar"><div class="skeleton-tool-group"><span class="skeleton-bone skeleton-tool"></span><span class="skeleton-bone skeleton-tool"></span><span class="skeleton-bone skeleton-tool"></span><span class="skeleton-bone skeleton-tool-name"></span></div><div class="skeleton-tool-group"><span class="skeleton-bone skeleton-tool"></span><span class="skeleton-bone skeleton-tool"></span><span class="skeleton-bone skeleton-tool"></span><span class="skeleton-bone skeleton-tool-name"></span></div><div class="skeleton-tool-group"><span class="skeleton-bone skeleton-tool"></span><span class="skeleton-bone skeleton-tool"></span><span class="skeleton-bone skeleton-tool"></span><span class="skeleton-bone skeleton-tool-name"></span></div></div><div class="skeleton-browser"><span class="skeleton-bone skeleton-heading"></span><span class="skeleton-bone skeleton-row"></span><span class="skeleton-bone skeleton-row skeleton-row-short"></span><span class="skeleton-bone skeleton-row"></span><span class="skeleton-bone skeleton-row skeleton-row-short"></span><span class="skeleton-bone skeleton-row"></span></div><div class="skeleton-view"><span class="skeleton-bone skeleton-cube"></span><span class="skeleton-bone skeleton-card"></span><span class="skeleton-bone skeleton-pill"></span></div></div>
     </main>

@@ -115,8 +115,16 @@ export function navBar(actions: NavBarActions, signal?: AbortSignal): { element:
   fit.addEventListener("click", () => actions.fit());
   const look = button("Look at", "Look at: straight onto the sketch's plane (open a sketch first)", "look-at");
   look.dataset.view = "look-at";
-  look.disabled = true;
-  look.addEventListener("click", () => actions.lookAt());
+  // Off, it can still be reached with Tab, so its title is heard saying why (bug-reports #52); a tap on it shows the title (@fission/ui tooltip.ts).
+  const greyLook = (off: boolean) => {
+    look.toggleAttribute("data-greyed", off);
+    if (off) look.setAttribute("aria-disabled", "true");
+    else look.removeAttribute("aria-disabled");
+  };
+  greyLook(true);
+  look.addEventListener("click", () => {
+    if (!look.hasAttribute("data-greyed")) actions.lookAt();
+  });
   frame.append(fit, look);
 
   const views = group();
@@ -140,7 +148,7 @@ export function navBar(actions: NavBarActions, signal?: AbortSignal): { element:
     full.dataset.view = "full-screen";
     const show = () => {
       const on = document.fullscreenElement !== null;
-      full.setAttribute("aria-pressed", String(on));
+      full.dataset.on = String(on);
       full.setAttribute("aria-label", on ? "Exit full screen" : "Full screen");
       full.title = on ? "Exit full screen (Escape)" : "Full screen: the whole window for SpindleLabs";
       full.innerHTML = svg(on ? "exit-full-screen" : "full-screen");
@@ -160,7 +168,7 @@ export function navBar(actions: NavBarActions, signal?: AbortSignal): { element:
       place();
     },
     canLookAt(can) {
-      if (look.disabled === can) look.disabled = !can;
+      if (look.hasAttribute("data-greyed") === can) greyLook(!can);
     },
   };
 }

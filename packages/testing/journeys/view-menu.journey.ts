@@ -290,13 +290,13 @@ const WORKSPACE = new URL("../../../workspaces/design/src/workspace.ts", import.
 /** The planted bugs: each a text edit of workspace.ts. */
 const PLANTS: { name: string; find: string; replace: string }[] = [
   // Hide hides the first body, whichever was right-clicked.
-  { name: "hide-first-body", find: "? () => toggleHidden(target.row)", replace: "? () => toggleHidden(\"body-1\")" },
+  { name: "hide-first-body", find: "press.toggleHidden(target.row)", replace: "press.toggleHidden(\"body-1\")" },
   // Show only this body and Show all act on Body 1's row whatever body the menu is on (quick wins).
-  { name: "show-only-first-body", find: "showFrom(e.action as \"show-only\" | \"show-all\", target.row)", replace: "showFrom(e.action as \"show-only\" | \"show-all\", \"body-1\")" },
+  { name: "show-only-first-body", find: "press.showFrom(e.action, target.row)", replace: "press.showFrom(e.action, \"body-1\")" },
   // The right-click selects nothing.
-  { name: "selects-nothing", find: "if (!ctx.selection.items.some((r) => r.kind === target.item.kind && r.id === target.item.id)) ctx.selection.set([target.item]);", replace: "" },
+  { name: "selects-nothing", find: "if (!selected) pressPick(press.selectOnly(target.item));", replace: "" },
   // The right-click always selects what it is on alone, dropping a Shift-picked set.
-  { name: "drops-picked-set", find: "if (!ctx.selection.items.some((r) => r.kind === target.item.kind && r.id === target.item.id)) ctx.selection.set([target.item]);", replace: "ctx.selection.set([target.item]);" },
+  { name: "drops-picked-set", find: "if (!selected) pressPick(press.selectOnly(target.item));", replace: "pressPick(press.selectOnly(target.item));" },
   // The menu opens while a sketch is open.
   { name: "opens-in-sketch", find: "if (!doc || mode.kind !== \"none\" || extruding", replace: "if (!doc || extruding" },
   // An edge under the pointer is ignored.
@@ -304,7 +304,7 @@ const PLANTS: { name: string; find: string; replace: string }[] = [
   // The menu says it opened nothing (the browser's own menu would open over it).
   { name: "says-not-opened", find: "    deleting.menu(itemName(item), at, entries);\n    return true;", replace: "    deleting.menu(itemName(item), at, entries);\n    return false;" },
   // The menu's entries act on the sketch being edited, or none, rather than the body's item.
-  { name: "acts-on-first-item", find: "() => void chooseEntry(menuHost, target.feature, e.action as MenuEntry[\"action\"], editing)", replace: "() => void chooseEntry(menuHost, doc.timeline.features[0].id, e.action as MenuEntry[\"action\"], editing)" },
+  { name: "acts-on-first-item", find: "entryPressed(target.feature, e.action as MenuEntry[\"action\"]", replace: "entryPressed(doc.timeline.features[0].id, e.action as MenuEntry[\"action\"]" },
 ];
 
 /** Design with `plant` made: a copy of workspace.ts beside it (so its imports resolve), loaded, then deleted. */

@@ -11,6 +11,7 @@ import { ChangeNotes, DependencyGraph, emptyProject, RepresentationRegistry, typ
 import { mountTestLabPage, readTestLab, setHeatShown, situationOf } from "../src/index.ts";
 import { BAR_GAP, firstOpen, HEAT_STEPS, sheetBottom, heatSummary, heldSummary, madeSummary, meshSummary, phoneStepsSection, pickingStep, pushedSummary, STEP_TITLES, STRESS_STEPS, type PhoneStep, type StepId } from "../src/phone-steps.ts";
 import type { TestStudy } from "../src/study.ts";
+import { quietHistory } from "./quiet-history.ts";
 
 const { Window } = await import("happy-dom");
 
@@ -201,7 +202,7 @@ function context(width: number, shared?: { project: ReturnType<typeof emptyProje
   if (!shared) graph.set({ id: "feature-1", label: "Box 1", workspace: "design", cost: "cheap" });
   const steps = shared?.steps ?? [];
   const project = shared?.project ?? emptyProject();
-  const ctx = { project, projectChanged: (label?: string) => void steps.push(label ?? "Edit"), graph, changeNotes: new ChangeNotes(), toolbar: el(), browser: el(), properties: el(), viewport, representations: registry, kernel: {} } as unknown as WorkspaceContext;
+  const ctx = { project, projectChanged: (label?: string) => void steps.push(label ?? "Edit"), graph, history: quietHistory(), changeNotes: new ChangeNotes(), toolbar: el(), browser: el(), properties: el(), viewport, representations: registry, kernel: {} } as unknown as WorkspaceContext;
   const q = <T extends Element = HTMLElement>(sel: string) => ctx.properties.querySelector(sel) as unknown as T | null;
   const settle = async () => {
     for (let i = 0; i < 5; i++) await new Promise((r) => setTimeout(r, 0));
@@ -333,6 +334,7 @@ test("a phone: a situation set up opens Run, the steps say what it wrote", async
   for (const [i, step] of sit.steps.entries()) {
     if (step.kind === "pick") await c.tap(step.role === "held" ? 4 : 0);
     if (step.kind === "material") await c.choose("select[name=guide-material]", "pla");
+      if (step.kind === "down") await c.click("[data-testlab=guide-down-down]");
     if (i < sit.steps.length - 1) await c.click("[data-testlab=guide-next]");
   }
   await c.click("[data-testlab=guide-finish]");
@@ -398,6 +400,7 @@ test("R2c: on a phone every way picking starts leaves the sheet open; the view's
         await c.tap(step.role === "held" ? 4 : 0);
       }
       if (step.kind === "material") await c.choose("select[name=guide-material]", "pla");
+      if (step.kind === "down") await c.click("[data-testlab=guide-down-down]");
       if (i < sit.steps.length - 1) await c.click("[data-testlab=guide-next]");
     }
     await c.click("[data-testlab=guide-finish]");
@@ -562,4 +565,49 @@ test("the panel says so while a join check is under way too (its end draws the p
     for (const r of lent) r();
   }
   page.unmount();
+});
+
+test("A6-1 (app hunt 22 Dec): on a phone the sheet TestLab opened goes when TestLab sleeps, and only that one", async () => {
+  // The tour (or ?all) went TestLab -> DesignLab on a phone: TestLab had opened the Properties sheet and lifted it above
+  // the bar; asleep it dropped the lift but left the sheet open, covering all six of DesignLab's bar buttons.
+  // A stand-in shell answers as main.ts does: "opened" when the sheet was shut, and puts it away on "properties-conceal".
+  const run = async (shutBefore: boolean, shutByHand: boolean, reopenedByHand = false) => {
+    const c = context(375);
+    let open = !shutBefore;
+    let conceals = 0;
+    const sheet = (now: boolean) => {
+      open = now;
+      c.ctx.properties.dispatchEvent(new c.win.CustomEvent("properties-sheet", { detail: { open: now } }) as unknown as Event);
+    };
+    c.ctx.properties.addEventListener("properties-reveal", (e) => {
+      const asked = (e as CustomEvent<{ opened?: boolean } | null>).detail;
+      if (!open) {
+        if (asked) asked.opened = true;
+        sheet(true);
+      }
+    });
+    c.ctx.properties.addEventListener("properties-conceal", () => {
+      conceals++;
+      sheet(false);
+    });
+    const page = mountTestLabPage(c.ctx);
+    await page.ready;
+    await c.settle();
+    assert.equal(open, true, "on a phone TestLab opens its set-up sheet");
+    if (shutByHand) sheet(false);
+    if (reopenedByHand) sheet(true);
+    page.sleep();
+    await c.settle();
+    page.unmount();
+    return { conceals, open };
+  };
+  // Shut before TestLab: TestLab opened it, so it goes (one conceal, the sheet shut).
+  assert.deepEqual(await run(true, false), { conceals: 1, open: false });
+  // Already open before TestLab (the person opened it): not TestLab's to put away.
+  assert.deepEqual(await run(false, false), { conceals: 0, open: true });
+  // Shut by hand inside TestLab: nothing left to put away, no conceal.
+  assert.deepEqual(await run(true, true), { conceals: 0, open: false });
+  // Shut by hand, then opened again by hand (to read the probes' list): the person's sheet now, so it stays open into
+  // DesignLab, as the person left it (caught by the merge queue's 375 px probe check, which then types a height there).
+  assert.deepEqual(await run(true, true, true), { conceals: 0, open: true });
 });

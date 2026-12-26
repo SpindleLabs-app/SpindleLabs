@@ -95,7 +95,7 @@ test("a circle's centre still waiting, then Finish Sketch: once the centre lands
   assert.ok(await a.close(), "every body freed");
 });
 
-test("Escape still drops a click that waits for the kernel (it is a cancel)", async () => {
+test("Escape after a click that waits for the kernel ends the line it finishes, as pressed slowly: the line stays, the next one is dropped", async () => {
   const a = await app(partDocument("box", 40, 30, 20));
   a.$("#create-sketch")!.click();
   await a.settle();
@@ -106,6 +106,10 @@ test("Escape still drops a click that waits for the kernel (it is a cancel)", as
   await turns();
   a.press("clear-selection");
   await a.release();
-  assert.deepEqual(sketchLines(a.doc().sketches.at(-1)!), []);
+  // Pressed slowly, the click at (60, 0) draws the line from (50, 0) and Escape drops only the next, half-drawn one
+  // (decided 2026-12-22, private bug-reports #76: Escape right after a finished shape keeps that shape).
+  assert.deepEqual(sketchLines(a.doc().sketches.at(-1)!), [{ a: [50, 0], b: [60, 0] }]);
+  await a.click(70, 10); // starts afresh: a first click draws nothing
+  assert.equal(sketchLines(a.doc().sketches.at(-1)!).length, 1);
   assert.ok(await a.close(), "every body freed");
 });

@@ -1,9 +1,10 @@
 import * as THREE from "three";
+import { dropTapClick, Fingers } from "./fingers.ts";
 import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
 import { LineMaterial } from "three/examples/jsm/lines/LineMaterial.js";
 import { LineSegments2 } from "three/examples/jsm/lines/LineSegments2.js";
 import { LineSegmentsGeometry } from "three/examples/jsm/lines/LineSegmentsGeometry.js";
-import { NO_HIGHLIGHT, legendSwatch, worstSeverity, type AimArrow, type AimPointer, type AnalysisOverlay, type DisplayMesh, type ExtrudePointer, type ExtrudeShow, type Framing, type MoveHandle, type MoveHandlesShow, type MovePointer, type ImageRep, type OriginPlane, type OriginShown, type PickWants, type Plane, type SharedViewport, type SketchDrawing, type SketchPointer, type SketchXY, type ViewPin, type ViewportHighlight, type ViewportPick } from "@fission/core";
+import { CANVAS_BLOCKED, canvasReads, NO_HIGHLIGHT, PATTERN_SIDE, legendSwatch, worstSeverity, type AimArrow, type AimPointer, type AnalysisOverlay, type DisplayMesh, type ExtrudePointer, type ExtrudeShow, type Framing, type MoveHandle, type MoveHandlesShow, type MovePointer, type ImageRep, type OriginPlane, type OriginShown, type PickWants, type Plane, type SharedViewport, type SketchDrawing, type SketchPointer, type SketchXY, type ViewPin, type ViewportHighlight, type ViewportPick } from "@fission/core";
 import { beyondNeeded, clientToNdc, CORNER_PICK_PX, EDGE_PICK_PX, edgeOfSegment, edgeTakesPick, faceForTap, fanRays, faceOfTriangle, facesInDepth, HOLD_MS, isClick, ndcToClient, nearestWithin, planeOrFace, pointsNear, segmentsNear, SKETCH_GRAB_PX, tapsAgain, unhidden, type FaceTap } from "./picking.ts";
 import { fitDistance, keepAngleBasis, orbitSafeOffset, planeViewBasis, refitScale, viewBasis, type ViewName } from "./views.ts";
 import { ViewCube } from "./viewcube.ts";
@@ -63,7 +64,7 @@ interface ViewHost {
   corners(): readonly (readonly number[])[] | null;
   bodyFraming(): Framing;
   /** The body and the finished sketches drawn: what Fit and the standard views frame. */
-  fitFraming(): Framing;
+  fitFraming(edited?: boolean): Framing;
   /** The plane of the sketch being edited, while a workspace listens to the pointer on it; else null. */
   sketchPlane(): Plane | null;
   /** Which way the edited sketch faces against its plane's normal (SketchDrawing.side), for Look At. */
@@ -156,8 +157,8 @@ export class ViewportView {
   /** What a left drag does with no bar tool lit: orbit, or select (the Shift to look mouse preset, U2d). */
   private home: "orbit" | "select" = "orbit";
   private bar: ReturnType<typeof navBar>;
-  /** Extrude's arrow while it is held (UX1b): the pointer, how far along the arrow it grabbed, and the distance last handed on. */
-  private arrowDrag: { id: number; offset: number; last: number; at: { x: number; y: number } } | null = null;
+  /** Extrude's arrow while it is held (UX1b): the pointer, how far along the arrow it grabbed, the distance last handed on and the one at the press. */
+  private arrowDrag: { id: number; offset: number; last: number; from: number; at: { x: number; y: number } } | null = null;
   /**
    * A Move handle while it is held (35e2c): the pointer, the handle, its
    * centre at the press, where along the arrow (mm) or round the ring
@@ -176,6 +177,11 @@ export class ViewportView {
    * last turned.
    */
   private aimDrag: { id: number; arrow: string; foot: [number, number, number]; grip: number; front: boolean; last: [number, number, number] } | null = null;
+  /** The pointers down on this view's canvas (fingers.ts), and the press being heard now when it is the first of them. */
+  private fingers = new Fingers();
+  private firstPress: number | null = null;
+  /** The handle or sketch point being dragged, whichever: its pointer, and its drag's own end, to call it off (watchFingers). */
+  private held: { id: number; end: (e: PointerEvent) => void } | null = null;
   /** A sketch point pressed on (47d3): which (editing.grab), where the press was, whether it has moved past a click yet. */
   private pointDrag: { id: number; grab: number; start: { x: number; y: number }; moved: boolean; touch: boolean } | null = null;
   /** The camera gliding to a face (lookAtFace): from, to, and when it started (ms); any press, wheel or other framing stops it. */
@@ -237,6 +243,7 @@ export class ViewportView {
     // OrbitControls' own moves (an orbit, a finger's pinch) set the clipping range too: a pinch in kept the near plane
     // of the distance before and cut the part away close up.
     this.controls.addEventListener("change", () => this.clip());
+    this.watchFingers(); // first of all: what counts as a press on this view
     this.dragArrow(); // first, so a press on Extrude's arrow is a drag whatever the navigation mode
     this.dragMoveHandle(); // and a press on a Move handle (35e2c)
     this.dragAimArrow(); // and a press on a load's aim arrow (TestLab H5c3)
@@ -269,10 +276,10 @@ export class ViewportView {
       if (e.target !== canvas) this.lastClick = this.lastFaceTap = null;
     }, { capture: true, signal: this.listening.signal });
     canvas.addEventListener("pointerdown", (e) => {
-      down = e.isPrimary && e.button === 0 ? { x: e.clientX, y: e.clientY, id: e.pointerId } : null;
+      down = this.first(e) && e.button === 0 ? { x: e.clientX, y: e.clientY, id: e.pointerId } : null;
       endHold(); // a second finger (a pinch) is no hold
       held = heldUp = false;
-      if (e.pointerType !== "touch" || !e.isPrimary) return;
+      if (e.pointerType !== "touch" || !this.first(e)) return;
       const at = { x: e.clientX, y: e.clientY };
       hold = { ...at, id: e.pointerId, timer: setTimeout(() => ((hold = null), (held = menuAt(at.x, at.y))), HOLD_MS) };
     });
@@ -400,6 +407,11 @@ export class ViewportView {
    * the canvas keeps its drawing buffer until the next frame.
    */
   picture(): Promise<Blob | null> {
+    // A browser that answers with noise says nothing about it: the picture would be stripes (bug-reports #53).
+    const probe = document.createElement("canvas");
+    probe.width = probe.height = PATTERN_SIDE;
+    const c = probe.getContext("2d");
+    if (c && !canvasReads(c)) return Promise.reject(new Error(CANVAS_BLOCKED));
     this.controls.update();
     this.host.frame(this);
     paintBackdrop(this.renderer);
@@ -409,6 +421,9 @@ export class ViewportView {
   }
 
   private draw = () => {
+    // App hunt A6-7: the page's pixel ratio changed (the window moved to a sharper screen, zoom) with the view's size the
+    // same, so no resize ran and the canvas stayed blurry until a reload. One number compared a frame; resize sets it.
+    if (window.devicePixelRatio !== this.renderer.getPixelRatio()) this.resize();
     const gliding = this.glide !== null;
     this.stepGlide();
     this.controls.update();
@@ -704,6 +719,62 @@ export class ViewportView {
     return facesInDepth(hits.map((h) => ({ distance: h.distance, face: faceOfTriangle(mesh.triangle_faces, h.triangle) })), tapped);
   }
 
+  /** Whether this press (being heard now) is the only one on the view: what a click, a hold or a handle's grab starts from. */
+  private first(e: PointerEvent): boolean {
+    return this.firstPress === e.pointerId;
+  }
+
+  /**
+   * Counts the fingers, pens and mouse buttons down on this view's canvas before anything else hears them (touch hunt
+   * 22 Dec 2026; the rules are in fingers.ts), and carries out what the count says: a muted pointer is heard by nobody
+   * here until it lifts (a palm beside a pen made OrbitControls throw); a pinch that began on a handle gives both fingers
+   * to the camera, the handle put back as if never touched; a pen or mouse pressed beside resting fingers has the camera
+   * to itself.
+   */
+  private watchFingers() {
+    const canvas = this.renderer.domElement;
+    const signal = this.listening.signal;
+    const mute = (e: PointerEvent) => {
+      if (e.type === "pointerdown") e.preventDefault();
+      e.stopImmediatePropagation();
+    };
+    let handing = false;
+    this.element.addEventListener("pointerdown", (e) => {
+      if (e.target !== canvas || handing) return;
+      const held = this.held;
+      const kind = this.fingers.press(e, held?.id ?? null);
+      this.firstPress = kind === "first" || kind === "takeover" ? e.pointerId : null;
+      if (kind === "muted") return mute(e);
+      if (kind === "takeover") {
+        // OrbitControls forgets its fingers only by being taken off the canvas and put back.
+        this.controls.disconnect();
+        this.controls.connect(canvas);
+      }
+      const at = kind === "pinch" && held ? this.fingers.at(held.id) : null;
+      if (!held || !at) return;
+      const finger = { pointerId: held.id, pointerType: "touch", isPrimary: true, clientX: at.x, clientY: at.y };
+      held.end(new PointerEvent("pointercancel", finger));
+      // The camera never heard the first finger land: it hears it now, where it is, just before the second.
+      handing = true;
+      canvas.dispatchEvent(new PointerEvent("pointerdown", { ...finger, button: 0, buttons: 1 }));
+      handing = false;
+    }, { capture: true, signal });
+    this.element.addEventListener("pointermove", (e) => {
+      if (this.fingers.move(e)) mute(e);
+    }, { capture: true, signal });
+    for (const type of ["pointerup", "pointercancel"] as const) {
+      this.element.addEventListener(type, (e) => {
+        const { muted, tap } = this.fingers.release(e);
+        if (muted) return mute(e);
+        if (tap && type === "pointerup") dropTapClick(canvas);
+      }, { capture: true, signal });
+      // Let go anywhere else on the page: no longer down here.
+      document.addEventListener(type, (e) => {
+        if (!(e.target instanceof Node && this.element.contains(e.target))) this.fingers.forget(e.pointerId);
+      }, { capture: true, signal });
+    }
+  }
+
   /**
    * Dragging Extrude's arrow (UX1b): a press within ARROW_GRAB_PX of it
    * (more room for a finger) grabs it, whatever the navigation mode, and
@@ -715,7 +786,7 @@ export class ViewportView {
   private dragArrow() {
     const canvas = this.renderer.domElement;
     this.element.addEventListener("pointerdown", (e) => {
-      if (e.target !== canvas || this.arrowDrag || !e.isPrimary || e.button !== 0 || !this.host.extruding()) return;
+      if (e.target !== canvas || this.arrowDrag || !this.first(e) || e.button !== 0 || !this.host.extruding()) return;
       const arrow = this.host.extrude.state?.arrow;
       if (!arrow || !this.onArrow(e.clientX, e.clientY, e.pointerType === "touch" ? "touch" : "mouse")) return;
       const s = this.arrowAt(e.clientX, e.clientY);
@@ -725,7 +796,8 @@ export class ViewportView {
       e.stopImmediatePropagation();
       if (canvas.ownerDocument.activeElement instanceof HTMLElement) canvas.ownerDocument.activeElement.blur();
       canvas.setPointerCapture(e.pointerId);
-      this.arrowDrag = { id: e.pointerId, offset: s - arrow.distance, last: arrow.distance, at: { x: e.clientX, y: e.clientY } };
+      this.arrowDrag = { id: e.pointerId, offset: s - arrow.distance, last: arrow.distance, from: arrow.distance, at: { x: e.clientX, y: e.clientY } };
+      this.held = { id: e.pointerId, end };
       this.host.setExtrudeHover(null, true);
     }, { capture: true, signal: this.listening.signal });
     canvas.addEventListener("pointermove", (e) => {
@@ -740,10 +812,12 @@ export class ViewportView {
     const end = (e: PointerEvent) => {
       const drag = this.arrowDrag;
       if (!drag || drag.id !== e.pointerId) return;
-      this.arrowDrag = null;
+      this.arrowDrag = this.held = null;
       // Read by the e2e tests: once a drag's end is counted, every move it made has been heard.
       this.element.dataset.arrowDrags = String(Number(this.element.dataset.arrowDrags ?? 0) + 1);
-      this.host.extrudePointer({ kind: "drag", distance: drag.last, done: true });
+      // Called off by the browser, or a pinch that began on the arrow: the distance goes back to the one at the press, as Move's does.
+      const cancelled = e.type === "pointercancel";
+      this.host.extrudePointer({ kind: "drag", distance: cancelled ? drag.from : drag.last, done: true, ...(cancelled ? { cancelled: true as const } : {}) });
       // Chamfer's arrow (`pickBodies`) stands over the body: a press on it that never moved is a click on what is under it
       // (an edge picked, or a previewed chamfer's face taken out), as it would be with no arrow there.
       if (this.host.extrude.state?.pickBodies === true && this.host.picking() && isClick(drag.at, { x: e.clientX, y: e.clientY }) && e.type === "pointerup") this.pickBody(e);
@@ -766,15 +840,8 @@ export class ViewportView {
   private dragMoveHandle() {
     const canvas = this.renderer.domElement;
     this.element.addEventListener("pointerdown", (e) => {
-      // A second finger while a handle is held (phone hunt 11-01: it pinched the camera, or picked, mid-drag): nobody
-      // hears it, so the held handle stays the one thing the fingers do until it is let go.
-      if (this.moveDrag && e.target === canvas && e.pointerId !== this.moveDrag.id) {
-        e.preventDefault();
-        e.stopImmediatePropagation();
-        return;
-      }
       const centre = this.host.move.state?.centre;
-      if (e.target !== canvas || this.moveDrag || !e.isPrimary || e.button !== 0 || !this.host.moving() || !centre) return;
+      if (e.target !== canvas || this.moveDrag || !this.first(e) || e.button !== 0 || !this.host.moving() || !centre) return;
       this.pointerKind = e.pointerType === "touch" ? "touch" : "mouse";
       const handle = this.handleAt(e.clientX, e.clientY, this.pointerKind);
       const at = handle === null ? null : this.alongHandle(handle, centre, e.clientX, e.clientY);
@@ -785,6 +852,7 @@ export class ViewportView {
       if (canvas.ownerDocument.activeElement instanceof HTMLElement) canvas.ownerDocument.activeElement.blur();
       canvas.setPointerCapture(e.pointerId);
       this.moveDrag = { id: e.pointerId, handle, centre: [...centre], start: at, last: at, turned: 0, amount: 0 };
+      this.held = { id: e.pointerId, end };
       this.host.setMoveHot(handle);
     }, { capture: true, signal: this.listening.signal });
     canvas.addEventListener("pointermove", (e) => {
@@ -803,7 +871,7 @@ export class ViewportView {
     const end = (e: PointerEvent) => {
       const drag = this.moveDrag;
       if (!drag || drag.id !== e.pointerId) return;
-      this.moveDrag = null;
+      this.moveDrag = this.held = null;
       // Read by the e2e tests: once a drag's end is counted, every move it made has been heard.
       this.element.dataset.moveDrags = String(Number(this.element.dataset.moveDrags ?? 0) + 1);
       this.host.setMoveHot(null);
@@ -818,7 +886,7 @@ export class ViewportView {
   /**
    * Dragging a load's aim arrow (TestLab H5c3), as Move's handles are dragged: a press within AIM_GRAB_PX of one on
    * screen (more room for a finger) grabs it whatever the navigation mode, and neither the camera nor the click picker
-   * hears it; a second finger meanwhile is heard by nobody. Each move hands on the way the arrow points now
+   * hears it (a second finger: watchFingers). Each move hands on the way the arrow points now
    * (aim-arrows.ts aimOnSphere: the gripped point on its sphere about the foot, on the side it was at the press); a
    * move the pointer can't say is skipped. Let go, the last way is handed on as done; called off by the browser, as
    * cancelled.
@@ -826,12 +894,7 @@ export class ViewportView {
   private dragAimArrow() {
     const canvas = this.renderer.domElement;
     this.element.addEventListener("pointerdown", (e) => {
-      if (this.aimDrag && e.target === canvas && e.pointerId !== this.aimDrag.id) {
-        e.preventDefault();
-        e.stopImmediatePropagation();
-        return;
-      }
-      if (e.target !== canvas || this.aimDrag || !e.isPrimary || e.button !== 0 || !this.host.aiming()) return;
+      if (e.target !== canvas || this.aimDrag || !this.first(e) || e.button !== 0 || !this.host.aiming()) return;
       this.pointerKind = e.pointerType === "touch" ? "touch" : "mouse";
       const under = this.aimUnder(e.clientX, e.clientY, this.pointerKind);
       const arrow = under === null ? undefined : this.host.aims.state.find((a) => a.id === under.id);
@@ -843,6 +906,7 @@ export class ViewportView {
       canvas.setPointerCapture(e.pointerId);
       const front = facesCamera(arrow.foot, arrow.direction, this.camera.position.toArray());
       this.aimDrag = { id: e.pointerId, arrow: arrow.id, foot: [...arrow.foot], grip: gripShare(under.t), front, last: [...arrow.direction] };
+      this.held = { id: e.pointerId, end };
       this.host.setAimHot(arrow.id);
     }, { capture: true, signal: this.listening.signal });
     canvas.addEventListener("pointermove", (e) => {
@@ -860,7 +924,7 @@ export class ViewportView {
     const end = (e: PointerEvent) => {
       const drag = this.aimDrag;
       if (!drag || drag.id !== e.pointerId) return;
-      this.aimDrag = null;
+      this.aimDrag = this.held = null;
       // Read by the e2e tests: once a drag's end is counted, every move it made has been heard.
       this.element.dataset.aimDrags = String(Number(this.element.dataset.aimDrags ?? 0) + 1);
       this.host.setAimHot(null);
@@ -922,18 +986,13 @@ export class ViewportView {
    * Let go before it moves past a click, it is a click as usual; once it
    * has, the workspace hears a `grab` of the nearest point, a `drag` for
    * each move and a `drop` when it is let go (`cancelled` when the browser
-   * calls it off). A second finger while one is held is heard by nobody.
+   * calls it off). A second finger is watchFingers' to judge: a pinch before the point has moved, else heard by nobody.
    */
   private dragSketchPoint() {
     const canvas = this.renderer.domElement;
     const on = (e: PointerEvent, plane: Plane) => ({ ...this.pointerOn(e.clientX, e.clientY, plane), ...(e.pointerType === "touch" ? { touch: true as const } : {}) });
     this.element.addEventListener("pointerdown", (e) => {
-      if (this.pointDrag && e.target === canvas && e.pointerId !== this.pointDrag.id) {
-        e.preventDefault();
-        e.stopImmediatePropagation();
-        return;
-      }
-      if (e.target !== canvas || this.pointDrag || !e.isPrimary || e.button !== 0 || this.image) return;
+      if (e.target !== canvas || this.pointDrag || !this.first(e) || e.button !== 0 || this.image) return;
       const grab = this.host.sketchGrab();
       if (!grab) return;
       const rect = canvas.getBoundingClientRect();
@@ -947,6 +1006,7 @@ export class ViewportView {
       if (canvas.ownerDocument.activeElement instanceof HTMLElement) canvas.ownerDocument.activeElement.blur();
       canvas.setPointerCapture(e.pointerId);
       this.pointDrag = { id: e.pointerId, grab: index, start: { x: e.clientX, y: e.clientY }, moved: false, touch };
+      this.held = { id: e.pointerId, end };
     }, { capture: true, signal: this.listening.signal });
     canvas.addEventListener("pointermove", (e) => {
       const drag = this.pointDrag;
@@ -965,7 +1025,7 @@ export class ViewportView {
     const end = (e: PointerEvent) => {
       const drag = this.pointDrag;
       if (!drag || drag.id !== e.pointerId) return;
-      this.pointDrag = null;
+      this.pointDrag = this.held = null;
       const plane = this.host.sketchPlane();
       if (!plane) return;
       // Read by the e2e tests: once a press's end is counted, every move it made has been heard.
@@ -1352,15 +1412,17 @@ export class ViewportView {
   }
 
   /**
-   * Fit with nothing selected: frames the whole body (and sketches) from the direction this view already looks from,
+   * Fit with nothing selected: frames the whole body (and sketches, the one being drawn too) from the direction this view already looks from,
    * so only the pan and zoom change; Home (fit) is the one that turns the camera. While this view shows an image it
    * frames the image like every view. Returns what it framed (null if none).
    */
   fitKeepAngle(): Framing | null {
     if (this.image) return this.frameImage();
-    const framing = this.host.fitFraming();
-    // Nothing to frame (an empty project): no angle of a part to keep, so the home view of the printer's plate (framingOrPlate).
-    if (!(framing.radius > 0)) return this.setView("home");
+    const all = this.host.fitFraming(true);
+    // Nothing to frame (an empty project): no angle of a part to keep, so the home view of the printer's plate
+    // (framingOrPlate). In a sketch with nothing drawn yet the plate is framed as it is looked at: Fit never tips a sketch.
+    if (!(all.radius > 0) && this.host.sketchPlane() === null) return this.setView("home");
+    const framing = framingOrPlate(all);
     const towardCamera = this.camera.position.clone().sub(this.controls.target);
     const { position, target } = keepAngleBasis(towardCamera.toArray(), framing, this.camera.fov, this.camera.aspect);
     const up = new THREE.Vector3(0, 1, 0).applyQuaternion(this.camera.quaternion);
@@ -1554,6 +1616,8 @@ export class ViewportView {
     }
     this.controls.update();
     this.clip();
+    // A press before the next frame is drawn is read by this view, not by the one drawn last.
+    this.camera.updateMatrixWorld();
   }
 
   /**
@@ -1688,6 +1752,8 @@ export class ViewportView {
   }
 
   private resize() {
+    // A6-7: the canvas's pixels follow the page's ratio now (a sharper screen, zoom); set before setSize, which sizes by it.
+    if (this.renderer.getPixelRatio() !== window.devicePixelRatio) this.renderer.setPixelRatio(window.devicePixelRatio);
     const { clientWidth: w, clientHeight: h } = this.element;
     if (w === 0 || h === 0) return;
     const box = this.element.getBoundingClientRect();
@@ -1950,7 +2016,7 @@ export class Viewer implements SharedViewport {
       setHover: (face, edge, corner) => this.setHover(face, edge, corner ?? null),
       corners: () => (this.picker ? this.cornerPoints : null),
       bodyFraming: () => this.bodyFraming(),
-      fitFraming: () => this.fitFraming(),
+      fitFraming: (edited) => this.fitFraming(edited),
       sketchPlane: () => (this.sketchHandler ? this.editedPlane : null),
       sketchSide: () => this.editedSide,
       sketchPointer: (pointer) => this.sketchHandler?.(pointer),
@@ -2793,8 +2859,8 @@ export class Viewer implements SharedViewport {
    * (hunt 26h). Not what a change must keep in view (bodyFraming): finishing
    * a sketch never moves the camera.
    */
-  fitFraming(): Framing {
-    return partFraming([...this.bodyCorners(), ...this.finishedWorld, ...this.areaCorners]);
+  fitFraming(edited = false): Framing {
+    return partFraming([...this.bodyCorners(), ...this.finishedWorld, ...(edited ? this.editedWorld : []), ...this.areaCorners]);
   }
 
   private bodyCorners(): number[][] {

@@ -15,12 +15,16 @@
 //   change is (extrude.ts `setExtrudeOperation`).
 
 import type { Feature } from "@fission/core";
-import { bodyItem, bodyNumbers, chamferOf, combineBodies, extrudeOperation, isChamferItem, isCombineItem, isDuplicateItem, isMoveItem, isPatternItem, isPiece, isShellItem, isSketchItem, shellOf, sketchInputs, type DesignDocument } from "./document.ts";
+import { bodyItem, bodyNumbers, chamferOf, combineBodies, endItems, extrudeOperation, isChamferItem, isCombineItem, isDuplicateItem, isMoveItem, isPatternItem, isPiece, isShellItem, isSketchItem, shellOf, sketchInputs, type DesignDocument } from "./document.ts";
 import { faceFeature, isFacePlane } from "./face-sketch.ts";
 import { listWords } from "./misses.ts";
+import { withSplits } from "./splits.ts";
 
-/** The bodies item `f` works on, by body id: a Move's, a Combine's target and tools, a Duplicate's (Combine bug hunt 11-08), a Pattern's (step 61b), an extrude's operation's. */
-export function bodiesUsed(f: Feature): string[] {
+/** The bodies item `f` works on, by body id (`bodiesGiven`), with the pieces that came off them since (splits.ts). */
+export const bodiesUsed = (f: Feature): string[] => withSplits(f, bodiesGiven(f));
+
+/** The bodies item `f` was given, by body id: a Move's, a Combine's target and tools, a Duplicate's (Combine bug hunt 11-08), a Pattern's (step 61b), an extrude's operation's. */
+export function bodiesGiven(f: Feature): string[] {
   if (isDuplicateItem(f)) return typeof f.intent.parameters.body === "string" ? [f.intent.parameters.body] : [];
   if (isChamferItem(f)) return [chamferOf(f).body];
   if (isShellItem(f)) return [shellOf(f).body];
@@ -42,11 +46,11 @@ export function bodiesChanged(f: Feature): string[] {
   if (isMoveItem(f) || isChamferItem(f) || isShellItem(f)) return bodiesUsed(f);
   if (isCombineItem(f)) {
     const c = combineBodies(f);
-    return c.keepTools ? [c.target] : [c.target, ...c.tools];
+    return withSplits(f, c.keepTools ? [c.target] : [c.target, ...c.tools]);
   }
   if (isDuplicateItem(f)) return [];
   if (isPatternItem(f)) return f.intent.parameters.join === true ? bodiesUsed(f) : [];
-  return extrudeOperation(f)?.bodies ?? [];
+  return bodiesUsed(f);
 }
 
 /** One item shaping a body a later item works on. */
@@ -118,16 +122,23 @@ export function bodyWords(doc: DesignDocument, body: string): string {
   return isPiece(body) ? `a piece of ${name}` : name;
 }
 
+/**
+ * The bodies that come out of item `f` holding faces it made or its other
+ * bodies' (`sketchHolds`): those it changes, but of a Combine only its
+ * target, its tools being used up; none for a Move, which makes no face.
+ */
+const comesOut = (f: Feature): string[] => (isMoveItem(f) ? [] : isCombineItem(f) ? withSplits(f, [combineBodies(f).target]) : bodiesChanged(f));
+
 /** How a sketch hangs on a body (SL #676 item 3): drawn on one of its faces, or following one of its edges (a pin or a projection). */
-export type SketchHold = "drawn on" | "following an edge of";
+export type SketchHold = "drawn on" | "following an edge of" | "going up to a face of";
 
 /**
  * The bodies sketch `f` lies on or follows, at its place in `doc`'s
  * timeline (SL #676 item 3), for reordering only: the body of its face's
  * item and of each item a pin or projection names, then, through each
- * Combine or operation extrude before it that takes one of those bodies
- * in, the body that comes out (its target, its picked bodies) and its
- * pieces. The rebuild finds the face and edges on those bodies as the items
+ * item before it that takes one of those bodies in (a Combine, an
+ * operation extrude, a Chamfer, a Shell, a joined Pattern), the body that
+ * comes out (`comesOut`) and its pieces. The rebuild finds the face and edges on those bodies as the items
  * before the sketch leave them, so a Move or Combine of one of them passing
  * the sketch would quietly put the sketch somewhere else. A sketch on an
  * origin or construction plane with no pins or projections holds none.
@@ -135,11 +146,13 @@ export type SketchHold = "drawn on" | "following an edge of";
  * one it misses changes the part with none.
  */
 export function sketchHolds(doc: DesignDocument, f: Feature): ((body: string) => SketchHold | null) | null {
-  if (!isSketchItem(f)) return null;
+  // An extrude going up to a face (version 37) ends where that face is at its place in the timeline, so it hangs on the face's body as a sketch does.
+  const ends = endItems(f);
+  if (!isSketchItem(f) && ends.length === 0) return null;
   const content = doc.sketches.find((s) => s.id === f.id);
   const plane = f.intent.parameters.plane;
   const face = isFacePlane(plane) ? faceFeature(plane) : null;
-  const inputs = sketchInputs(f, content);
+  const inputs = isSketchItem(f) ? sketchInputs(f, content) : ends;
   if (inputs.length === 0) return null;
   // Per hold: the items whose bodies and pieces it is on, and the bodies taken in since.
   const chains = new Map<SketchHold, { items: Set<string>; bodies: Set<string> }>();
@@ -148,14 +161,15 @@ export function sketchHolds(doc: DesignDocument, f: Feature): ((body: string) =>
     c.items.add(item);
     chains.set(hold, c);
   };
-  for (const id of inputs) add(id === face ? "drawn on" : "following an edge of", id);
+  for (const id of inputs) add(ends.length > 0 ? "going up to a face of" : id === face ? "drawn on" : "following an edge of", id);
   const inChain = (c: { items: Set<string>; bodies: Set<string> }, b: string) => c.bodies.has(b) || (bodyItem(b) !== null && c.items.has(bodyItem(b)!));
   for (const g of doc.timeline.features) {
     if (g === f) break;
-    const into = isCombineItem(g) ? [combineBodies(g).target] : (extrudeOperation(g)?.bodies ?? []);
+    const into = comesOut(g);
     if (into.length === 0) continue;
     for (const c of chains.values()) {
-      if (!c.items.has(g.id) && !bodiesUsed(g).some((b) => inChain(c, b))) continue;
+      // A Pattern's copies hold none of its body's own faces, so only a sketch on what the Pattern made is taken through it.
+      if (!c.items.has(g.id) && (isPatternItem(g) || !bodiesUsed(g).some((b) => inChain(c, b)))) continue;
       c.items.add(g.id);
       for (const b of into) c.bodies.add(b);
     }

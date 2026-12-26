@@ -2,12 +2,16 @@
 // page in a DOM (happy-dom). The real app in Chromium: apps/fission/e2e/laser-page.mjs.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { createSelection, RepresentationRegistry, type Outline, type WorkspaceContext } from "@fission/core";
+import { createHistory, createSelection, RepresentationRegistry, type Outline, type WorkspaceContext } from "@fission/core";
+import { boxNumber, readBox } from "../src/page.ts";
 import { emptyBedNote, flatScene, laserWorkspace, layOut, LEFT_EACH, LEFT_NAMED, leftWords, listMm, layoutWords, mountLaserPage, OUTLINES_LISTER, pairWords, readLaserData, readParts, setLaserShown, sheetSvg, type PartsRelation, type Relate, type SaveText } from "../src/index.ts";
 import { nodeKernel } from "../../../packages/testing/src/node-kernel.ts";
 import { partsRelation } from "../src/overlap.ts";
 
 const { Window } = await import("happy-dom");
+
+/** A history nothing is held in or recorded to. */
+const quietHistory = () => createHistory({ capture: () => "", restore: () => {} });
 
 const rect = (w: number, h: number): Outline => ({ outer: { path: { corners: [0, 0, w, 0, w, h, 0, h], bulges: [] } }, holes: [] });
 
@@ -195,6 +199,7 @@ function mount(save?: SaveText, laser?: unknown, relate?: Relate, realKernel?: u
     browser: slot(),
     properties: slot(),
     representations: registry,
+    history: quietHistory(),
     selection,
     viewport: { element, showImage: (image: unknown) => viewport.push(`showImage(${image})`), clearImage: () => viewport.push("clearImage"), showBody: refuse("showBody"), setView: refuse("setView"), fit: refuse("fit") },
   } as unknown as WorkspaceContext;
@@ -282,6 +287,41 @@ test("a bed size typed in is kept; one that can't be used is refused in words an
   mounted.unmount();
 });
 
+test("bug-reports #53: a decimal comma is a decimal in every box, one that could be thousands is refused, and nothing is stored for it", async () => {
+  const { ctx, changes, project, mounted } = mount();
+  await mounted.ready;
+  const field = (n: string) => ctx.properties.querySelector<HTMLInputElement>(`input[name="${n}"]`)!;
+  for (const n of ["width", "height", "gap", "x", "y", "angle"]) assert.deepEqual([field(n).type, field(n).inputMode], ["text", "decimal"], n); // a browser's number box dropped the comma
+  const change = (n: string, v: string) => {
+    field(n).value = v;
+    field(n).dispatchEvent(new ctx.properties.ownerDocument.defaultView!.Event("change"));
+  };
+  const bed = () => (project.workspaces.laser as { bed: unknown }).bed;
+  const words = () => ctx.properties.querySelector(".laser-page-words")!.textContent!;
+  change("width", "300,5");
+  assert.deepEqual(bed(), { width: 300.5, height: 400 });
+  for (const [typed, says] of [["1,000", /could mean thousands or a decimal/], ["5 kg", /^"5 kg" isn't a number/], ["", /^Type a number of mm in each box/]] as const) {
+    change("width", typed);
+    assert.match(words(), says);
+    assert.equal(field("width").value, typed, "kept, to be put right");
+    assert.ok([...ctx.properties.querySelectorAll<HTMLButtonElement>("button[data-save]")].every((b) => b.disabled));
+  }
+  assert.deepEqual(bed(), { width: 300.5, height: 400 });
+  assert.equal(changes.length, 1);
+  mounted.unmount();
+});
+
+test("bug-reports #53: readBox and boxNumber, by hand", () => {
+  assert.equal(readBox("22,5"), 22.5);
+  assert.equal(readBox(" -3.25 "), -3.25);
+  assert.ok(Number.isNaN(readBox("")));
+  assert.match(String(readBox("1,000")), /thousands/);
+  // 11.1 three times over is 33.3 with a last bit wrong (33.300000000000004); the box shows 33.3, and a size of 0.0001 mm stays.
+  assert.equal(boxNumber(11.1 + 11.1 + 11.1), "33.3");
+  assert.equal(boxNumber(33.30000000000001), "33.3");
+  assert.equal(boxNumber(100.0001), "100.0001");
+});
+
 test("the sheet thickness has no box while nothing uses it, and a thickness a project already holds is kept through a change", async () => {
   const { ctx, project, mounted } = mount(undefined, { version: 2, bed: { width: 300, height: 200 }, gap: 2, thickness: 6, off: [], placed: {} });
   await mounted.ready;
@@ -364,7 +404,7 @@ test("without ?laser the workspace is the placeholder; with it, the page", async
   const slot = () => doc.body.appendChild(doc.createElement("div"));
   const registry = fakeRegistry();
   registry.registerLister(OUTLINES_LISTER, () => []);
-  const ctx = { project: { workspaces: {} }, projectChanged: () => {}, kernel, toolbar: slot(), browser: slot(), properties: slot(), representations: registry, selection: createSelection(), viewport: { element: slot(), showImage: () => {}, clearImage: () => {} } } as unknown as WorkspaceContext;
+  const ctx = { project: { workspaces: {} }, projectChanged: () => {}, history: quietHistory(), kernel, toolbar: slot(), browser: slot(), properties: slot(), representations: registry, selection: createSelection(), viewport: { element: slot(), showImage: () => {}, clearImage: () => {} } } as unknown as WorkspaceContext;
   setLaserShown(false);
   const off = laserWorkspace.mount(ctx);
   assert.equal(ctx.browser.querySelector(".laser-page"), null);
@@ -461,7 +501,7 @@ test("hand-worked: a picked part shows its place; a typed X moves it there, ever
   assert.equal(box.querySelector("legend")!.textContent, "Sketch b");
   assert.deepEqual([field("x").value, field("y").value, field("angle").value], ["66", "3", "0"]);
   assert.equal(partWords(), "In the rows. Move or turn it and every part stays where it is.");
-  assert.equal(ctx.properties.querySelector<HTMLElement>("button[data-arrange]")!.hidden, true); // nothing placed by hand yet
+  assert.equal(ctx.properties.querySelector<HTMLButtonElement>("button[data-arrange]")!.disabled, true); // nothing placed by hand yet
   assert.equal(placed(), undefined); // picking changes nothing in the project
   assert.deepEqual(changes, []);
   type("x", "100");
@@ -470,7 +510,7 @@ test("hand-worked: a picked part shows its place; a typed X moves it there, ever
   assert.deepEqual(changes, ["Move Sketch b on the laser bed"]);
   assert.deepEqual(drawn(), ["M3 -3L63 -3L63 -43L3 -43Z", "M100 -3L130 -3L130 -13L100 -13Z"]);
   assert.equal(partWords(), "");
-  assert.equal(ctx.properties.querySelector<HTMLElement>("button[data-arrange]")!.hidden, false);
+  assert.equal(ctx.properties.querySelector<HTMLButtonElement>("button[data-arrange]")!.disabled, false);
   press("button[data-save=svg]");
   await new Promise((r) => setTimeout(r, 0));
   assert.match(saved, /<path id="part-b" d="M100 -3L130 -3L130 -13L100 -13Z"/);
@@ -509,6 +549,26 @@ test("hand-worked: Turn left turns the part a quarter turn about its middle; rea
   // And left again: 270° + 90° is a whole turn, 0°, back at (100, 10).
   press('button[data-turn="90"]');
   assert.deepEqual(placed(), { a: { x: 3, y: 3, angle: 0 }, b: { x: 100, y: 10, angle: 0 } });
+  mounted.unmount();
+});
+
+test("bug-reports #52: a part off the bed is heard once, from the bed's own words; a number refused is heard too; the bed is no image", async () => {
+  const { ctx, element, type, press, words, partWords, mounted } = await withPicked();
+  const doc = ctx.properties.ownerDocument;
+  const said = () => [...doc.querySelectorAll("#said p")].map((p) => p.textContent);
+  type("x", "100");
+  press('button[data-turn="90"]');
+  assert.match(words()!, /Sketch b is off the bed/);
+  assert.match(partWords()!, /Sketch b is off the bed/);
+  const live = [...ctx.properties.querySelectorAll('[role="status"], [role="alert"], [aria-live]')].filter((e) => /off the bed/.test(e.textContent ?? ""));
+  assert.deepEqual(live.map((e) => e.className), ["laser-page-words"]);
+  assert.deepEqual(said(), []);
+  type("x", "20000");
+  assert.deepEqual(said(), ["A part can be put at most 10000 mm from the bed's corner."]);
+  type("angle", "");
+  assert.equal(said().at(-1), "A part's place and angle must be numbers.");
+  // An image hides what is in it; the parts are buttons.
+  assert.equal(element.querySelector(".laser-flat svg")!.getAttribute("role"), "group");
   mounted.unmount();
 });
 
@@ -572,7 +632,7 @@ test("hand-worked: Back in the rows gives one part back to the rows, round the p
   assert.deepEqual(placed(), {});
   assert.equal(changes.at(-1), "Arrange the laser parts in rows");
   assert.deepEqual(drawn(), ["M3 -3L63 -3L63 -43L3 -43Z", "M66 -3L96 -3L96 -13L66 -13Z"]);
-  assert.equal(ctx.properties.querySelector<HTMLElement>("button[data-arrange]")!.hidden, true);
+  assert.equal(ctx.properties.querySelector<HTMLButtonElement>("button[data-arrange]")!.disabled, true);
   mounted.unmount();
 });
 

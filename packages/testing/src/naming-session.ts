@@ -339,7 +339,6 @@ export async function runNaming(subject: NamingSubject, setup: Setup, steps: rea
     last = renamed(first, mod);
     const d = namingDiff(want, last);
     if (d) throw fail("rebuild", d);
-    const faces = namingFaces(model.doc);
     for (const item of model.doc.items) {
       const res = want.results[item.id];
       if (res.kind === "suppressed" || res.kind === "greyed") {
@@ -367,9 +366,8 @@ export async function runNaming(subject: NamingSubject, setup: Setup, steps: rea
         if (item.pin && was && (was[0] !== item.centre[0] || was[1] !== item.centre[1])) count(counts, "pin:moved");
         centres.set(item.id, item.centre);
         const p = res.placement;
-        const face = faces.find((f) => faceKeyOf(f.name) === faceKeyOf(item.face));
         if (!res.warning && !vecClose(p.x, item.drawn.x)) count(counts, "sketch:turned");
-        if (!res.warning && face && p.side * (p.normal[0] * face.outward[0] + p.normal[1] * face.outward[1] + p.normal[2] * face.outward[2]) < 0) count(counts, "sketch:facing-in");
+        if (!res.warning && p.side !== item.side) count(counts, "sketch:turned-round");
       }
       if (res.kind !== "sketch" && res.warning) count(counts, res.warning.cause === "source-lost" ? `${res.kind}:source-lost` : `${res.kind}:kept`);
       if (item.kind === "extrude" && item.distance < 0) count(counts, "extrude:flipped");
@@ -1053,16 +1051,15 @@ export const FUSION_CASES: readonly FusionCase[] = [
   },
   {
     answer: "2",
-    title: "the first extrude flipped downward: the cut finds no target body and the body stays",
+    title: "the first extrude flipped downward: the sketch turns round with its cap and the cut still goes into the body",
     cuts: true,
     setup: BEN,
     steps: [op({ op: "set-distance", item: "extrude-2", value: -20 }, "done")],
     // The body is now z from −20 to 0 and its end cap is the bottom, at −20.
-    // The sketch follows the end cap down but keeps facing +Z, the side it
-    // was drawn from, so the cut goes from −20 down to −30: it only touches
-    // the body's bottom, no height in common, "no target body". The body is
-    // whole: 40 · 30 · 20 = 24000.
-    expect: { order: FULL, sketch: { id: "sketch-3", origin: [0, 0, -20], side: 1 }, cut: { id: "cut-4", failed: true }, bodies: { "extrude-2": 24000 } },
+    // The sketch follows the end cap down and looks out of it, −Z, so the
+    // cut goes from −20 up to −10, all inside: 40 · 30 · 20 = 24000 less
+    // 250π.
+    expect: { order: FULL, sketch: { id: "sketch-3", origin: [0, 0, -20], side: -1 }, cut: { id: "cut-4", removed: 250 * PI }, bodies: { "extrude-2": 24000 - 250 * PI } },
   },
   {
     answer: "3",
@@ -1193,18 +1190,17 @@ export const FUSION_CASES: readonly FusionCase[] = [
   },
   {
     answer: "2",
-    title: "new body: the first extrude flipped, the sketch follows the end cap down and still faces up",
+    title: "new body: the first extrude flipped, the sketch follows the end cap down and looks out of it",
     cuts: false,
     setup: BEN,
     steps: [op({ op: "set-distance", item: "extrude-2", value: -20 }, "done")],
-    // The sketch at z = −20 facing +Z; its body goes up from −20 to −10,
-    // middle (20, 15, −15), inside the base (−20 to 0, middle at −10;
-    // bodies may overlap until booleans join them).
+    // The sketch at z = −20 facing −Z; its body goes down from −20 to −30,
+    // middle (20, 15, −25), out of the base (−20 to 0, middle at −10).
     expect: {
       order: NEW,
-      sketch: { id: "sketch-3", origin: [0, 0, -20], side: 1 },
+      sketch: { id: "sketch-3", origin: [0, 0, -20], side: -1 },
       bodies: { "extrude-2": 24000, "extrude-4": 250 * PI },
-      solids: { "extrude-2": { centroid: [20, 15, -10] }, "extrude-4": { centroid: [20, 15, -15] } },
+      solids: { "extrude-2": { centroid: [20, 15, -10] }, "extrude-4": { centroid: [20, 15, -25] } },
     },
   },
   {

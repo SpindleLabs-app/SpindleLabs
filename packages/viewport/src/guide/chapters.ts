@@ -59,6 +59,11 @@ export interface Chapter {
   /** The sky colour behind this chapter's scene. */
   tint: string;
 }
+export const escapeHtml = (s: string) => s.replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]!);
+
+/** A card's plain words as HTML. "guided tour" is a link to it (the words promised a tour with no way to it), in a tab of its own: the tour opens its own design, so the one open here stays. */
+export const cardText = (c: Pick<Chapter, "text">): string =>
+  c.text.map((t) => `<p>${escapeHtml(t).replace("guided tour", '<a href="./?demo" target="_blank" rel="noopener">guided tour</a>')}</p>`).join("");
 
 export const CHAPTERS: Chapter[] = [
   {
@@ -135,7 +140,7 @@ export const CHAPTERS: Chapter[] = [
     title: "The timeline: the recipe, in order",
     status: "partly",
     text: [
-      "Every step you take is a feature, kept in order on the timeline: Sketch 1, Extrude 1 and so on. Change an early feature and everything after it replays to match.",
+      "Every step you take is a feature, kept in order on the timeline: Sketch 1, Extrude 1 and so on. Change an early feature and everything after it is built again.",
       "The hard part: a later step might put a hole on the top side, but after an edit, which side is the top? Side names that survive a rebuild are topological naming.",
       "Sides made by sketches, extrudes and flat joins and cuts keep their names today. Names for every side of round shapes are being built.",
     ],
@@ -378,7 +383,7 @@ export const CHAPTERS: Chapter[] = [
     status: "partly",
     text: [
       "A boolean combines two solids. Join keeps both. Cut takes one away from the other, which is how a hole is drilled. Intersect keeps only the part they share. Scroll through all three.",
-      "Booleans are the hardest part of any kernel: the two skins must be cut exactly where they cross, and the pieces stitched back into one valid skin. Joins and cuts of flat-sided solids work today, through Extrude. Round shapes are being built: some cases work, and the rest are refused with a reason.",
+      "Booleans are the hardest part of any kernel: the two skins must be cut exactly where they cross, and the pieces stitched back into one valid skin. Joining and cutting flat-sided solids is built and can be tried in the guided tour, but is not open to everyone yet. Round shapes are being built: some cases work, and the rest are refused with a reason.",
     ],
     terms: [{ term: "boolean", meaning: "Combining two solids by join, cut or intersect." }],
     scene: "boolean",
@@ -430,7 +435,7 @@ export const CHAPTERS: Chapter[] = [
     status: "built",
     text: [
       "TestLab pushes on a part in the computer and shows where it is most stressed, how far it bends and its safety factor. It is built, but not open to everyone yet.",
-      "Every answer is an estimate of one kind: a linear static test. The load comes on slowly and stays, and the part bends only a little. Buckling, fatigue, contact between parts, big bends and impacts are left out.",
+      "Every answer is an estimate of one kind: a linear static test. The load comes on slowly and stays, and the part bends only a little. The part's own weight, buckling, fatigue, contact between parts, big bends and impacts are left out.",
       "Printed parts are weaker across their layers, and the stress at sharp inside corners and held edges reads higher the finer the mesh. For a part that matters, test a real print too.",
     ],
     detail: [

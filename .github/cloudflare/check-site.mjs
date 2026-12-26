@@ -1,15 +1,15 @@
 // Checks a deployed copy of the app in a real browser, by its address:
-//   node .github/cloudflare/check-site.mjs https://spindlelabs.<account>.workers.dev/
-// Run before the domain moves to Cloudflare (the workers.dev copy), after it
-// moves (https://spindlelabs.app/), and against `wrangler dev` while changing
-// _headers, _redirects or wrangler.jsonc. It is not one of the app's browser
+//   node .github/cloudflare/check-site.mjs https://spindlelabs.app/
+// Run against the live site (https://spindlelabs.app/), and against
+// `wrangler dev` while changing _headers, _redirects, wrangler.jsonc or missing.js. It is not one of the app's browser
 // checks (those serve the build themselves); it checks what the host does:
 // - the plain address, ?demo and ?all open with no error and the kernel starts,
 //   at 1280 px with a mouse and 375 px with taps; a box is modelled (24,000 mm³);
 // - the root, index.html and privacy.html are answered at once, never redirected
 //   (the offline worker can't use a redirected answer for a page load);
 // - the kernel's .wasm comes as application/wasm, kept a year; index.html and the
-//   offline worker are asked about on every load; a missing file is a real 404;
+//   offline worker are asked about on every load; a missing file is a real 404,
+//   kept by nobody and with the same security headers;
 // - _headers and _redirects are never served;
 // - every page carries the security headers (hunt 2026-12-11 E4; the same list as
 //   .github/scripts/test_cloudflare.py SECURITY): no framing, opener cut off,
@@ -24,7 +24,7 @@ import { assertNoErrors, launch, watchErrors } from "../../apps/fission/e2e/brow
 import { startWithBox } from "../../apps/fission/e2e/start.mjs";
 
 const site = new URL(process.argv[2] ?? "http://127.0.0.1:8788/").href;
-const kernelUp = (page) => page.waitForFunction(() => /kernel v/.test(document.querySelector("#version")?.textContent ?? ""), null, { timeout: 30000 });
+const kernelUp = (page) => page.waitForFunction(() => !!document.getElementById("topbar")?.dataset.kernel, null, { timeout: 30000 });
 const failures = [];
 async function check(name, fn) {
   try {
@@ -71,6 +71,7 @@ await check("the host's answers: no redirects, types, caching, 404s, rules files
   for (const path of ["assets/no-such-file.js", "no-such-page", "_headers", "_redirects"]) {
     const r = await head(path);
     assert.equal(r.status, 404, `/${path} answered ${r.status}`);
+    assert.equal(r.headers.get("cache-control"), "no-store", `/${path} is kept by nobody`);
   }
   const security = {
     "x-content-type-options": "nosniff",
@@ -82,7 +83,7 @@ await check("the host's answers: no redirects, types, caching, 404s, rules files
     "permissions-policy": "camera=(), microphone=(), geolocation=(), payment=(), browsing-topics=()",
     "strict-transport-security": "max-age=31536000",
   };
-  for (const path of ["", "index.html", "privacy.html", "offline-sw.js"]) {
+  for (const path of ["", "index.html", "privacy.html", "offline-sw.js", "assets/no-such-file.js"]) {
     const h = (await head(path)).headers;
     for (const [name, value] of Object.entries(security)) assert.equal(h.get(name), value, `/${path} ${name}`);
   }

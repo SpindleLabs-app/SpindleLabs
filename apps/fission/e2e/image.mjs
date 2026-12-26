@@ -289,7 +289,7 @@ try {
   await check("a file the browser can't decode, and one that is not an image, each show their message", async () => {
     await page.setInputFiles("#image-file", { name: "broken.png", mimeType: "image/png", buffer: broken });
     await page.waitForFunction(() => document.querySelector("#image-error")?.textContent !== "");
-    assert.equal(await page.textContent("#image-error"), "The headers look right, but the browser could not decode the picture in this PNG file.");
+    assert.equal(await page.textContent("#image-error"), "The picture in this PNG file is damaged or cut short, so it can't be opened.");
     await page.setInputFiles("#image-file", { name: "notes.txt", mimeType: "text/plain", buffer: Buffer.from("hello") });
     await page.waitForFunction(() => document.querySelector("#image-error")?.textContent === "This file is not a PNG or JPEG image.");
     // The image that was open stays open.
@@ -400,14 +400,14 @@ try {
   /** Tabs from the top bar; gives the regions in the order focus visits them, and each stop's control. */
   const focusOrder = async (p, last) => {
     // Start from the top bar's first control, wherever focus was before (a tap leaves it in the browser).
-    await p.focus("#topbar button");
+    await p.focus("#topbar button:not(#version)");
     const regions = ["topbar"];
     const stops = [];
     for (let i = 0; i < 120 && !(regions.at(-1) === "properties" && stops.at(-1) === last); i++) {
       await p.keyboard.press("Tab");
       const stop = await p.evaluate(() => {
         const el = document.activeElement;
-        return { region: el?.closest("#topbar, #toolbar, #panel-toggles, #browser, #view-controls, #split-toggle, #properties")?.id ?? "other", id: el?.id || el?.className || el?.tagName };
+        return { region: (el?.closest("#topbar") ?? el?.closest("#toolbar, #panel-toggles, #undo-redo, #browser, #view-controls, #split-toggle, #properties"))?.id ?? "other", id: el?.id || el?.className || el?.tagName };
       });
       stops.push(stop.id);
       if (stop.region !== regions.at(-1)) regions.push(stop.region);
@@ -501,7 +501,8 @@ try {
       await openPanel(p, "properties");
       await p.$eval("#workspace", (el) => el.scrollTo(0, 0));
       const { regions } = await focusOrder(p, "image-brightness");
-      assert.deepEqual(regions, ["topbar", "toolbar", "panel-toggles", "view-controls", "properties"]);
+      // Undo and Redo, with nothing to do yet, are stops too: they say why they are off (bug-reports #52).
+      assert.deepEqual(regions, ["topbar", "toolbar", "panel-toggles", "undo-redo", "view-controls", "properties"]);
     } finally {
       await p.close();
     }

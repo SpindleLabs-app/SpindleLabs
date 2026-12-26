@@ -3,13 +3,15 @@
 import io
 import os
 import random
+import re
 import urllib.error
 import sys
 import unittest
+from pathlib import Path
 
 sys.path.insert(0, os.path.dirname(__file__))
 import automerge  # noqa: E402
-from automerge import ci_state, decide, decide_queue  # noqa: E402
+from automerge import GATES_WHEN_RUN, REQUIRED_CHECKS, ci_state, decide, decide_queue  # noqa: E402
 
 
 def pr(number, **kw):
@@ -80,6 +82,39 @@ class CiState(unittest.TestCase):
         self.assertEqual(ci_state(rest + [check("accounts database")]), "none")
         self.assertEqual(ci_state(rest + [check("accounts database"), check("kernel")]), "success")
         self.assertEqual(ci_state(rest + [check("accounts database", conclusion="skipped"), check("kernel")]), "success")
+
+    def test_the_accounts_database_parts_gate_like_the_one_job_did(self):
+        rest = [check("app"), check("baseline"), check("mutants-in-diff"), check("e2e")]
+        one, two = "accounts database (1/2)", "accounts database (2/2)"
+        self.assertEqual(ci_state(rest + [check(one), check(two, "in_progress", None)]), "pending")
+        self.assertEqual(ci_state(rest + [check(one), check(two, "queued", None)]), "pending")
+        # Both passed, kernel not reported yet: not a pass.
+        self.assertEqual(ci_state(rest + [check(one), check(two)]), "none")
+        for bad in ("failure", "cancelled", "timed_out"):
+            self.assertEqual(ci_state(rest + [check(one, conclusion=bad), check(two)]), "failure")
+            self.assertEqual(ci_state(rest + [check(one), check(two, conclusion=bad), check("kernel", conclusion="failure")]), "failure")
+        self.assertEqual(ci_state(rest + [check(one), check(two), check("kernel")]), "success")
+        # Docs only: one skipped check, named with the unexpanded matrix text.
+        self.assertEqual(ci_state(rest + [check("accounts database (${{ matrix.part }}/2)", conclusion="skipped"), check("kernel")]), "success")
+
+    def test_a_replaced_runs_accounts_database_checks_do_not_block_a_later_green_run(self):
+        # A head whose first run was cancelled as one job (before the split) or as parts, and whose later run names
+        # them differently: the later kernel passed, so its own accounts database did, and the old ones are settled.
+        def at(hour, *names, first=0, **kw):
+            return [check(n, started=f"2026-12-24T{hour:02}:00:00Z", id=100 * hour + first + i, **kw) for i, n in enumerate(names)]
+        rest = at(2, "app", "baseline", "mutants-in-diff", "e2e")
+        parts = at(2, "accounts database (1/2)", "accounts database (2/2)", first=10)
+        kernel = at(3, "kernel")
+        for old in (at(1, "accounts database", conclusion="cancelled"),
+                    at(1, "accounts database (1/3)", "accounts database (3/3)", conclusion="cancelled")):
+            self.assertEqual(ci_state(old + rest + parts + kernel), "success")
+            # Only a kernel that passed settles them: not one that failed, was skipped or is still to come.
+            self.assertEqual(ci_state(old + rest + parts), "failure")
+            for ended in ("failure", "skipped", "cancelled"):
+                self.assertEqual(ci_state(old + rest + parts + at(3, "kernel", conclusion=ended)), "failure")
+        # A part newer than the kernel that passed (a rerun) still decides.
+        self.assertEqual(ci_state(rest + parts + kernel + at(4, "accounts database (2/2)", conclusion="failure")), "failure")
+        self.assertEqual(ci_state(rest + parts + kernel + at(4, "accounts database (2/2)", status="in_progress")), "pending")
 
     def test_a_strangers_run_on_the_same_commit_does_not_count(self):
         # Check runs belong to a commit, not a pull request: a fork pull request
@@ -179,9 +214,8 @@ class CiState(unittest.TestCase):
                                    check("mutants-shard (0)", "in_progress", None)]), "pending")
         self.assertEqual(ci_state([check("kernel"), check("app"), check("e2e"), check("baseline"),
                                    check("mutants-shard (0)", conclusion="failure")]), "failure")
-        # Other matrix jobs still don't count: CI's browsers (reported only)
-        # and the nightly fuzzing's kernel targets, whatever their name starts with.
-        self.assertEqual(ci_state(both + [check("browsers (firefox)", "in_progress", None),
+        # Other matrix jobs still don't count: the nightly fuzzing's kernel targets, whatever their name starts with.
+        self.assertEqual(ci_state(both + [check("kernel (sketch)", "in_progress", None),
                                           check("kernel (extrude)", conclusion="failure")]), "success")
         # The phone check (WebKit, on pull requests that change the app)
         # gates the merge once it has run, and its absence is no gap.
@@ -203,6 +237,29 @@ class CiState(unittest.TestCase):
         self.assertEqual(ci_state(both + [check("test (0)", "in_progress", None),
                                           check("merge", conclusion="failure")]), "success")
         self.assertEqual(ci_state([check("test (0)")]), "none")
+
+    def test_a_red_browser_check_is_never_queued(self):
+        # 22 Dec 2026: #1090's and #1093's Firefox check was red on a real fault and both were queued all the same.
+        green = [check(n) for n in REQUIRED_CHECKS] + [check("phone")]
+        for name, other in (("browsers (firefox)", "browsers (webkit)"), ("browsers (webkit)", "browsers (firefox)")):
+            def state(conclusion, status="completed"):
+                return ci_state(green + [check(other), check(name, status, conclusion)], quick_ok=True)
+            self.assertEqual(state("failure"), "failure")
+            self.assertEqual(state("cancelled"), "failure")
+            self.assertEqual(state(None, "in_progress"), "pending")
+            self.assertEqual(state("success"), "success")
+            for conclusion, status, queued in (("failure", "completed", None), (None, "in_progress", None), ("success", "completed", ("enqueue", 7))):
+                green_now = state(conclusion, status) == "success"  # as gather() reads a pull request's own run
+                self.assertEqual(decide_queue([qpr(7, green=green_now)]), queued)
+        # A run that leaves them out (docs only, nothing of the app changed) names the skipped job without its engine.
+        self.assertEqual(ci_state(green + [check("browsers (${{ matrix.browser }})", conclusion="skipped")]), "success")
+
+    def test_the_browser_checks_named_are_ci_ymls(self):
+        text = (Path(__file__).parents[1] / "workflows" / "ci.yml").read_text(encoding="utf-8")
+        job = text[text.index("\n  browsers:\n"):]
+        self.assertIn("name: browsers (${{ matrix.browser }})", job)
+        engines = re.search(r"browser: \[([^\]]+)\]", job).group(1).split(", ")
+        self.assertEqual({n for n in GATES_WHEN_RUN if n.startswith("browsers (")}, {f"browsers ({e})" for e in engines})
 
 
 class HandWorked(unittest.TestCase):

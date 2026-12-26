@@ -193,11 +193,14 @@ test("the shape changed, then a height typed before the kernel has answered, the
   a.hold();
   chooseShape(a, "Cylinder");
   await turns();
-  type(a, "#height", "25"); // a second edit, while the first still settles: recorded at once, its own step
+  type(a, "#height", "25"); // a second edit, while the first still settles: its own step, after it
   await turns();
-  assert.equal(a.history.undoLabel(), "Change height", "the height is recorded at once, after the shape (#627: it waited outside the project)");
-  assert.deepEqual(a.history.steps().slice(-2).map((s) => s.label), ["Change shape to Cylinder", "Change height"]);
+  // It waits its turn in line, held, so leaving the page asks first (#627: it waited where nothing knew of it).
+  assert.equal(a.history.undoLabel(), "Change shape to Cylinder");
+  assert.equal(a.history.presses.waiting(), 1);
+  assert.equal(a.history.waitingToRecord(), true);
   await a.release();
+  assert.deepEqual(a.history.steps().slice(-2).map((s) => s.label), ["Change shape to Cylinder", "Change height"]);
   assert.equal(a.history.busy(), false);
   assert.equal(a.history.undoLabel(), "Change height");
   assert.deepEqual(drawn(a), LOST_AT_60);
@@ -223,7 +226,8 @@ test("the shape changed, a height typed and then Undo pressed, all before the ke
   type(a, "#height", "25");
   a.pressUndo(); // pressed after the height was typed: it takes back the height, once both are settled
   await turns();
-  assert.equal(a.history.undoLabel(), "Change height", "the height is recorded at once; the Undo waits");
+  assert.equal(a.history.undoLabel(), "Change shape to Cylinder", "the height waits its turn, and the Undo behind it");
+  assert.equal(a.history.waitingToRecord(), true, "held: leaving the page asks first");
   assert.equal(a.history.redoLabel(), null);
   await a.release();
   await a.presses();

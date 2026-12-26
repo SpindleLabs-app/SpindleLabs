@@ -169,7 +169,7 @@ const PLANTS: { name: string; find: string; replace: string }[] = [
   // A lost sketch drawn like any other.
   { name: "lost-not-red", find: "const lostSketches = () => new Set(warningsNow.flatMap((w) => (w.lost ? [w.item] : [])));", replace: "const lostSketches = () => new Set<string>();" },
   // The panel shows only the last warning, as before 26e.
-  { name: "panel-last-warning", find: 'panel.showWarning(shown.map((w) => w.words).join(" "));', replace: 'panel.showWarning(shown.at(-1)?.words ?? "");' },
+  { name: "panel-last-warning", find: 'panel.showWarning(shown.map((w) => w.words).join(" "),', replace: 'panel.showWarning(shown.at(-1)?.words ?? "",' },
   // The bar is never told of warnings.
   { name: "bar-unwarned", find: "      warnings: warnedRows(),\n", replace: "" },
   // An extrude whose source is lost says nothing.

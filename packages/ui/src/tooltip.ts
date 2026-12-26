@@ -54,6 +54,9 @@ export interface Tooltips {
 const GAP = 8;
 const EDGE = 6;
 
+/** A finger moved further than this swiped or scrolled. */
+const TAP_PX = 10;
+
 /** Starts the tooltips on `doc`. Returns a handle to hide the box or stop. */
 export function startTooltips(doc: Document): Tooltips {
   const win = doc.defaultView;
@@ -204,6 +207,22 @@ export function startTooltips(doc: Document): Tooltips {
     pinned = true;
     show(button, text, true);
   };
+  // A finger has no hover and a greyed button takes no press, so a tap on one said nothing: its title says why it is off
+  // (private bug-reports #68), until the next touch. Touch events, since a browser gives a disabled button no others.
+  let from: { x: number; y: number } | null = null;
+  const onTouch = (e: Event) => {
+    const t = (e as TouchEvent).changedTouches?.[0];
+    if (!t) return;
+    if (e.type === "touchstart") return void (from = { x: t.clientX, y: t.clientY });
+    const button = (e.target as Element | null)?.closest?.("button:disabled[title], button[data-greyed][title]") as HTMLElement | null;
+    if (!button || from === null || Math.hypot(t.clientX - from.x, t.clientY - from.y) > TAP_PX) return;
+    if (on) hide();
+    const text = hold(button);
+    if (!text) return;
+    show(button, text, true); // the whole title: the reason may come after its first words
+    box.classList.remove("pinned");
+    key.hidden = true;
+  };
   const dismiss = (e: Event) => {
     if (box.hidden) return;
     if (e.type === "pointerdown" && box.contains(e.target as Node)) return;
@@ -219,6 +238,8 @@ export function startTooltips(doc: Document): Tooltips {
   doc.addEventListener("pointerdown", dismiss, true);
   doc.addEventListener("keydown", onKey, true);
   doc.addEventListener("scroll", dismiss, true);
+  doc.addEventListener("touchstart", onTouch, { passive: true });
+  doc.addEventListener("touchend", onTouch, { passive: true });
   win.addEventListener("blur", hide);
   win.addEventListener("resize", hide);
   return {
@@ -231,6 +252,8 @@ export function startTooltips(doc: Document): Tooltips {
       doc.removeEventListener("pointerdown", dismiss, true);
       doc.removeEventListener("keydown", onKey, true);
       doc.removeEventListener("scroll", dismiss, true);
+      doc.removeEventListener("touchstart", onTouch);
+      doc.removeEventListener("touchend", onTouch);
       win.removeEventListener("blur", hide);
       win.removeEventListener("resize", hide);
       box.remove();

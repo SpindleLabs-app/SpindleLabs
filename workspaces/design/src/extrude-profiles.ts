@@ -13,7 +13,9 @@
 // body holding the first profile keeps the extrude's own id
 // (`body:<extrude>`), the others are its pieces (`body:<extrude>/piece:k`),
 // numbered when built and remembered by their faces as a Combine's are.
-// Join, Cut and Intersect take one profile until the next substep.
+// Join, Cut and Intersect take several too (version 36: the four screw holes
+// of a plate are one Cut): what the profiles make as a new body is what is
+// joined, cut out or kept (rebuild.ts `operationRun`).
 
 import type { Feature } from "@fission/core";
 import type { RegionRef } from "./regions.ts";

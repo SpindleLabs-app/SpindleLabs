@@ -29,7 +29,7 @@
 
 import { releaseShared } from "../release.ts";
 import * as THREE from "three";
-import { CHAPTERS, blendAt, playStep, chapterAt, chapterForKey, glideAt, glideDuration, glossary, restingScroll, stageLayout, type Chapter } from "./chapters.ts";
+import { cardText, escapeHtml, CHAPTERS, blendAt, playStep, chapterAt, chapterForKey, glideAt, glideDuration, glossary, restingScroll, stageLayout, type Chapter } from "./chapters.ts";
 import { GUIDE_FOV, aimCamera, buildScene, type GuideScene } from "./scenes.ts";
 
 const SPIN = 0.07; // radians a second when motion is allowed
@@ -38,7 +38,6 @@ const NARROW_TOP = 0.35; // where a scene is framed above the words when no card
 const NARROW_MIN_TOP = 0.2; // on a narrow screen a card starts no higher than this far down (the words are short enough to sit lower with the usual fonts; a wide font may need the room)
 const WORDS_TOP = 72; // px below the top where the last chapter's long, unpinned list comes to rest (just under the bar)
 
-const escapeHtml = (s: string) => s.replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]!);
 
 const STATUS_NOTE: Record<Chapter["status"], string> = { built: "", partly: "Partly built", planned: "Not built yet" };
 
@@ -74,7 +73,7 @@ function contentsHtml(): string {
 
 function chapterHtml(c: Chapter, i: number): string {
   const status = STATUS_NOTE[c.status] ? `<span class="guide-status" data-status="${c.status}">${STATUS_NOTE[c.status]}</span>` : "";
-  const text = c.text.map((t) => `<p>${escapeHtml(t)}</p>`).join("");
+  const text = cardText(c);
   // The last chapter is the full list; every other card keeps its technical side and its words behind More.
   const label = moreLabel(c);
   const body =
@@ -134,7 +133,7 @@ export function openGuide(opener?: HTMLElement | null, start?: string): GuideDia
     </nav>
     <div class="guide-nav">
       <button type="button" class="guide-contents-open" aria-expanded="false" aria-controls="guide-contents">Contents</button>
-      <button type="button" class="guide-play" aria-pressed="false" aria-label="Play">Play</button>
+      <button type="button" class="guide-play" aria-label="Play">Play</button>
       <button type="button" class="guide-prev" aria-label="Previous chapter">↑</button>
       <button type="button" class="guide-next">Next ↓</button>
     </div>
@@ -321,7 +320,6 @@ export function openGuide(opener?: HTMLElement | null, start?: string): GuideDia
     stopGlide();
     play = { y: scroller.scrollTop, last: performance.now() };
     dialog.dataset.playing = "";
-    playButton.setAttribute("aria-pressed", "true");
     playButton.textContent = "Pause";
     playButton.setAttribute("aria-label", "Pause");
     delete hint.dataset.shown;
@@ -330,7 +328,6 @@ export function openGuide(opener?: HTMLElement | null, start?: string): GuideDia
     if (!play) return;
     play = null;
     delete dialog.dataset.playing;
-    playButton.setAttribute("aria-pressed", "false");
     playButton.textContent = "Play";
     playButton.setAttribute("aria-label", "Play");
   }
@@ -515,7 +512,7 @@ export function openGuide(opener?: HTMLElement | null, start?: string): GuideDia
   // The guide is modal: keys and the clipboard stay inside it.
   dialog.addEventListener("keydown", (e) => {
     e.stopPropagation();
-    if (e.key === "Enter" && (e.target as Element).closest("button")) return; // Enter presses a focused button
+    if (e.key === "Enter" && (e.target as Element).closest("button, a")) return; // Enter presses a focused button or link
     if ((e.target as Element).closest(".guide-more, .guide-contents")) return; // a panel's own keys scroll it and move between its buttons
     // Space always plays or pauses, even with a button focused (that button is not pressed: Enter does that).
     if (e.key === " " && !e.altKey && !e.ctrlKey && !e.metaKey && !e.shiftKey) {

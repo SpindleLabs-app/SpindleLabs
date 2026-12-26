@@ -34,10 +34,16 @@ export type EditPreviewWay = "in-place" | "see-through";
 
 /**
  * How an edited item's preview is drawn, and the line under its sizes. `operation` is an extrude's (null: a
- * Box, Cylinder or Sphere, or an extrude making a new body); `later`, whether a later item changes its body.
+ * Box, Cylinder or Sphere, or an extrude making a new body); `later`, whether a later item changes its body;
+ * `item`, whether any of its bodies is on screen, whether `all` are, and `bodiless` for a built Join, Cut or Intersect,
+ * which has none of its own to be on screen.
  */
-export function editPreviewPlan(operation: ExtrudeOperation | null, later: boolean): { way: EditPreviewWay; words: string } {
+export function editPreviewPlan(operation: ExtrudeOperation | null, later: boolean, item: { drawn: boolean; all?: boolean; bodiless?: boolean } = { drawn: true }): { way: EditPreviewWay; words: string } {
   if (later) return { way: "see-through", words: LATER_WORDS };
+  // App hunt A2-4: the body isn't on screen (suppressed, hidden, after the marker), so nothing could be drawn in its place.
+  if (item.bodiless && (operation === null || operation === "new")) return { way: "see-through", words: NEW_BODY_WORDS };
+  if (!item.drawn && !item.bodiless) return { way: "see-through", words: NOT_DRAWN_WORDS };
+  if (item.all === false && (operation === null || operation === "new")) return { way: "see-through", words: SOME_HIDDEN_WORDS };
   if (operation === null || operation === "new") return { way: "in-place", words: EXACT_WORDS };
   return { way: "see-through", words: OPERATION_WORDS[operation] };
 }
@@ -52,8 +58,30 @@ export const OPERATION_WORDS: Record<Exclude<ExtrudeOperation, "new">, string> =
   cut: "Preview: the red shape is what OK cuts away from the bodies ticked.",
   intersect: "Preview: OK keeps only where the see-through shape overlaps the bodies ticked.",
 };
+/** The edited item's body is not drawn (suppressed, hidden or past the marker): its shape at the new sizes is drawn see-through. */
+export const NOT_DRAWN_WORDS = "Preview: the see-through shape is this item at the new sizes. It is suppressed, hidden or after the marker, so its body isn't drawn.";
+/** A Join, Cut or Intersect made a new body: there is no body of its own on screen to draw it in place of. */
+export const NEW_BODY_WORDS = "Preview: the see-through shape is the new body OK makes.";
+/** An extrude of several bodies with some of them hidden: every one at the new sizes is drawn see-through, so none is left out. */
+export const SOME_HIDDEN_WORDS = "Preview: the see-through shape is all of this item's bodies at the new sizes. Some of them are hidden.";
 /** Sizes the kernel can't build (or can't read): nothing drawn, the old body shown. */
 export const NO_BUILD_WORDS = "No preview: these sizes don't make a body. OK says why.";
+
+/**
+ * The edited item's bodies as they are (`own`, its body ids in the order the last build numbered them) with the previewed
+ * ones, `views`, in their places, each id kept so the body keeps its colour: an extrude of several profiles apart makes
+ * several (app hunt A2-1). `bodies` is every body drawn, in its order; a previewed body with no place among them (hidden)
+ * is left out, one past those built is drawn last under the first one's id.
+ */
+export function bodiesInPlace<V>(bodies: readonly { body: string; view: V }[], own: readonly string[], views: readonly V[]): { body: string; view: V }[] {
+  const now = new Map(own.map((id, k) => [id, views[k]] as const));
+  const swapped = bodies.flatMap((b): { body: string; view: V }[] => {
+    if (!now.has(b.body)) return [b];
+    const view = now.get(b.body);
+    return view === undefined ? [] : [{ body: b.body, view }];
+  });
+  return [...swapped, ...views.slice(own.length).map((view) => ({ body: own[0], view }))];
+}
 
 /** Display meshes drawn as one (a Shell's pieces, see-through): positions and normals one after another, indices moved on. */
 export function joinMeshes(meshes: readonly DisplayMesh[]): DisplayMesh {

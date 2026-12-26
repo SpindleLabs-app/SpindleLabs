@@ -37,28 +37,37 @@
 import type { ItemTiming } from "./build-times.ts";
 import { extrudeSketches, hasMoreProfiles, moreProfiles, profileParts, sameProfile, type ProfileRef } from "./extrude-profiles.ts";
 import { contactGroups, mergedOutline } from "./extrude-merge.ts";
-import { KERNEL_TOOK_TOO_LONG, KernelError, type BodyHandle, type BodySpec, type BodyView, type BooleanOp, type BooleanResult, type ChamferResult, type ChamferSize, type ConstructGiven, type ConstructMake, type ShellResult, SHELL_INSIDE, type Motion, type KernelTouch, type KernelThin, type Feature, type KernelCalls, type KernelInput, type Outline, type Plane, type SketchXY } from "@fission/core";
-import { CONSTRUCT_KINDS, constructPlaneItem, isConstructPlane, readConstructRef, sameAnswer, type ConstructAnswer } from "./construct-data.ts";
-import { bodyIdOf, bodyItem, bodyNumbers, buildingItems, chamferOf, constructOf, isChamferItem, isConstructItem, insideWallName, isShellItem, shellOf, isPatternItem, isPiece, numberPieces, combineBodies, duplicatedBody, extrudeOperation, isCombineItem, isDuplicateItem, isOperationExtrude, isMoveItem, isSketchExtrude, isSketchItem, keptOf, ownShape, profileSizeRefused, sketchInputs, specOf, type CombineOperation, type DesignDocument, type KeptShape, type Sketch, type SketchPlane } from "./document.ts";
+import { KERNEL_RESTARTED, KERNEL_TOOK_TOO_LONG, KernelError, type BodyHandle, type BodySpec, type BodyView, type BooleanOp, type BooleanResult, type ChamferResult, type ChamferSize, type ConstructGiven, type ConstructMake, type ShellResult, SHELL_INSIDE, type Motion, type KernelTouch, type KernelThin, type Feature, type KernelCalls, type KernelInput, type Outline, type Plane, type SketchRegion, type SketchXY } from "@fission/core";
+import { chamferSided, sideOf, sideTurned } from "./chamfer-sides.ts";
+import { ownPoints } from "./own-points.ts";
+import { laidOnPlane } from "./construct-lay.ts";
+import { CONSTRUCT_KINDS, constructPlaneItem, isConstructPlane, readConstructRef, sameAnswer, sameBase, sameWay, type ConstructAnswer, type ConstructBase, type ConstructParams, type LineWay } from "./construct-data.ts";
+import { bodyIdOf, bodyItem, bodyNumbers, buildingItems, chamferOf, constructOf, isChamferItem, isConstructItem, insideWallName, isShellItem, shellOf, isPatternItem, isPiece, numberPieces, combineBodies, duplicatedBody, endItems, extrudeOperation, isCombineItem, isDuplicateItem, isOperationExtrude, isMoveItem, isSketchExtrude, isSketchItem, keepsSplits, keptOf, ownShape, profileSizeRefused, sketchNeeds, specOf, type CombineOperation, type DesignDocument, type KeptShape, type Sketch, type SketchPlane } from "./document.ts";
 import { centredSpec, isSymmetricParams } from "./extrude-symmetric.ts";
 import { isThroughParams, throughDistance, throughWords, withDistance } from "./extrude-through.ts";
-import { carried, faceFeature, faceReference, frameNow, frameOf, isFaceSketch, movedFrame, offBase, onBase, planeWords, sketchMiddle, squared, type BodyFrame, type PlaneWarning, type SketchPlacement } from "./face-sketch.ts";
-import { pinNow, pointWords, vertexNames, type PinNow, type PointWarning } from "./face-edges.ts";
+import { endIsFound, endOfParams, endWords } from "./extrude-end.ts";
+import { foundLength } from "./found-end.ts";
+import { bareFrame, carried, faceFeature, faceReference, frameNow, frameOf, isFaceSketch, movedFrame, offBase, offChamfer, onChamfer, chamferFrame, onBase, planeWords, sideNow, sketchMiddle, squared, worldFrame, type BodyFrame, type PlaneWarning, type SketchPlacement } from "./face-sketch.ts";
+import { inSketch, pinNow, pointWords, vertexNames, type PinNow, type PointWarning, type SketchPin } from "./face-edges.ts";
+import { cornerByFaces, edgeByFaces, facePairs, type FoundAt } from "./pin-maker.ts";
 import type { BodyNames } from "./naming.ts";
 import { combineNames, designNames, resolveFaceName, shownFaces, type DesignNames, type FaceNames, type NamedBody } from "./boolean-names.ts";
 import { DESIGN_EDGE, heldEdgeAt, isHeldDesignName, pinNameNow, withHeldEdges } from "./design-edges.ts";
 import { copiedNames, frameOfFace, framesOfResult, namedBody, namedFrame, namesOfBody, originFrameNow, reversedOfResult } from "./built-body.ts";
 import { pieceIds } from "./boolean-names.ts";
-import { cornerOrder, edgeNamed, edgeShape, madeKind, madePoints, profileCurves, placesOf, projectedOpen, projectionWords, type HeldCause, type ProjectionWarning } from "./projection.ts";
+import { edgeEnds, edgeNamed, edgeShape, madeKind, profileCurves, placesOf, projectedOpen, projectionWords, type HeldCause, type ProjectionWarning, type SketchProjection } from "./projection.ts";
 import { changedMove, movedBodies, moveMotions, movedSpec, moveValues } from "./move.ts";
 import { mirrorMotion, mirrorOf } from "./duplicate.ts";
+import { splitParameters, splitsFrom, splitsOf, withSplits, type Split } from "./splits.ts";
+import { bodiesGiven, bodiesUsed } from "./body-uses.ts";
 import { copyIds, CURVED_JOIN, KERNEL_INPUT_WORDS, patternRequest, patternValuesOf, turnAxisItem, type PatternRequest } from "./pattern-values.ts";
 import { readDesignReference, resolveReference, sharedBy } from "./references.ts";
 import { planeOf, plainOutline, sketchCurves } from "./sketch.ts";
-import { curveWord, readAnswer, shrunk, solvedPoints, solverRequest } from "./constraints.ts";
+import { carriedAlong } from "./follow-start.ts";
+import { curveWord, followingPoints, readAnswer, shrunk, solvedPoints, solverRequest } from "./constraints.ts";
 import { cornerTurned, HELD_STILL, turnedOver } from "./point-drag.ts";
-import { findRegion, refusalReason, regionCurveIds, regionName, regionNow, regionOutline, regionRef, sameLoop, type RegionRef } from "./regions.ts";
-import { joinsInside, leavesNoFace, listWords, mayJoinInside, missedTools, missWords, type Miss } from "./misses.ts";
+import { findRegion, refusalReason, regionAfter, regionCurveIds, regionName, regionNow, regionOutline, regionRef, sameLoop, type RegionList, type RegionRef } from "./regions.ts";
+import { cutBodies, joinedWith, joinsInside, leavesNoFace, listWords, mayJoinInside, missedTools, missWords, type Miss } from "./misses.ts";
 
 /** Why an extrude's sketch gives it no outline (the model's causes). */
 export type LostCause = "deleted-input" | "open-outline" | "invalid-outline";
@@ -97,7 +106,7 @@ export type FeatureResult =
       pinned?: { point: string; at: SketchXY }[];
       points?: PointWarning;
       /** Step 27d: each projection that found its edge, where its points are now (and a circle's radius), and why the others are held. */
-      projected?: { id: string; points: { point: string; at: SketchXY }[]; radius?: number }[];
+      projected?: { id: string; points: { point: string; at: SketchXY }[]; radius?: number; corners?: [string, string] }[];
       projections?: ProjectionWarning;
       /**
        * Step 47d4: a sketch with constraints whose followed points moved, solved
@@ -111,14 +120,26 @@ export type FeatureResult =
       unmark?: true;
       /** A face sketch marked as drawn before version 30 (`SketchFace.unbased`): its body frame as today's rule records it, which carries it as before (SL #759 item 4); `followedDoc` writes it and takes the mark off. */
       rebased?: BodyFrame;
+      /** A face sketch whose face turned round since it was last built (an extrude flipped): the side of its plane it is on now; `followedDoc` keeps it. */
+      side?: 1 | -1;
+      /** A face sketch marked as drawn before version 38 (`SketchFace.sided`) whose face is still the way it was: `followedDoc` takes the mark off. */
+      unsided?: true;
       /** A Move's (35e2): the bodies it moved, as they were before it, kept so the next rebuild needn't build them again. */
       holds?: BodyHandle[];
       /** A construction's (step 59a1): where it is now, made again from its names, or held at its last answer (`held`). */
       construct?: ConstructAnswer;
+      /** A construction's line made on a straight edge (bug-reports #75 M2-3): which way its line runs, by the corners and faces there now; `followedDoc` keeps it. */
+      way?: LineWay;
+      /** A construction's made from a body (bug-reports #75 M2-7): that body's frame now, and `of` its id when it is made from that body alone; `followedDoc` keeps the frame. */
+      base?: ConstructBase & { of?: string };
+      /** A sketch on a construction plane that goes with a body, drawn before that was kept (version 35): its frame as it lies now and that body's; `followedDoc` writes them, and it goes with the body from there. */
+      drawnOn?: Required<Pick<Sketch, "drawn" | "drawnOn">>;
       /** A construction held at its last answer (step 59a1): a name of what it is made from found nowhere now ("lost") or twice ("ambiguous"), the slot and the row's words. */
       held?: { cause: "lost" | "ambiguous"; slot: string; message: string };
-      /** A Chamfer's (44a-app3): the kernel's edges it cut on the body it holds, and the body it made, so Edit feature previews a new size on the same body. */
-      chamfered?: { edges: number[]; body: BodyHandle };
+      /** A Chamfer's (44a-app3): the kernel's edges it cut on the body it holds, and the body it made, so Edit feature previews a new size on the same body; and, when an edge has turned round since it was made, which have (chamfer-sides.ts). */
+      chamfered?: { edges: number[]; body: BodyHandle; turned?: boolean[] };
+      /** A Chamfer's: for each edge it lists, the face its first distance is along when not flipped, by name (bug-reports #75 M2-5); `followedDoc` keeps them. */
+      sides?: string[];
       /** A Shell's (35h2c): the kernel's faces it opened on the body it holds, for the tool's preview of a new thickness on the same body. */
       shelled?: { open: number[]; bodies: BodyHandle[] };
       /**
@@ -129,6 +150,8 @@ export type FeatureResult =
       patterned?: { from: BodyHandle[] };
       /** A Move's (SL #583 item 2): the pieces it moved that it doesn't hold yet, new pieces of a body it holds; `followedDoc` adds them to it. */
       takes?: string[];
+      /** A Duplicate's, Pattern's, Combine's or operation extrude's: the pieces it took that it doesn't keep yet, new pieces of a body it works on (splits.ts); `followedDoc` adds them to it. */
+      splits?: Split[];
       /** A Combine's or an operation extrude's pieces (35f1) by id, each with the shown names of its faces as the item made them: what the data remembers a piece by when it is first numbered (hunt 11-06). */
       pieceFaces?: Record<string, string[]>;
       /** Each new body the item made (a piece, an Extrude Join's own body, a Pattern's copy) by id, with the body it came from: what it takes its colour from when first numbered (step 66b3, `builtPieceSources`). */
@@ -153,7 +176,7 @@ export type FeatureResult =
    */
   | {
       status: "failed";
-      cause: LostCause | "failed-input" | "error" | "timed-out";
+      cause: LostCause | "failed-input" | "error" | "timed-out" | "stopped";
       input?: string;
       message: string;
       curves?: string[];
@@ -175,9 +198,21 @@ export type FeatureResult =
  * sketches. A rebuild fails such an item at once, without asking the
  * kernel, while that is unchanged; an edit to it or to anything before it,
  * or `retry`, lets the next rebuild try it again.
+ *
+ * The items the kernel stopped on (out of memory, say) are kept the same
+ * way (private bug-reports #73: each fresh kernel was sent the same item
+ * again, and after three the whole design was gone). One stop may be the
+ * moment's, so an item is left out from its second stop on the same
+ * input; once one is, any other is from its first. From `STOPS_TOLD` of
+ * them on, the design is more than the device can hold: every solid after
+ * the first is left out, with words of its own.
  */
 export class SlowItems {
   private items = new Map<string, string>();
+  /** The items the kernel stopped on, each with what it was built from; `out` once it is left out. */
+  private stops = new Map<string, { from: string; out: boolean }>();
+  /** The solids after them left out of the last rebuild too. */
+  private rest: ReadonlySet<string> = new Set();
 
   /** `f` took too long, built as `doc` has it. */
   note(doc: DesignDocument, f: Feature): void {
@@ -192,7 +227,42 @@ export class SlowItems {
 
   /** The next rebuild tries `id` again; false when it hadn't taken too long. */
   retry(id: string): boolean {
-    return this.items.delete(id);
+    if (this.rest.has(id)) {
+      this.stops.clear();
+      return true;
+    }
+    return [this.items.delete(id), this.stops.delete(id)].includes(true);
+  }
+
+  /** The kernel stopped on `f`, built as `doc` has it. */
+  noteStop(doc: DesignDocument, f: Feature): void {
+    const from = builtFrom(doc, f.id);
+    const out = this.stops.get(f.id)?.from === from || this.left(doc).length > 0;
+    this.stops.set(f.id, { from, out });
+  }
+
+  /** `build` of `doc` was drawn: a stop before on an item it built was the moment's. */
+  drawn(build: TimelineBuild): void {
+    for (const id of this.stops.keys()) if (build.results[id]?.status === "built") this.stops.delete(id);
+  }
+
+  /** The items left out of `doc` because the kernel stopped on them, in timeline order. */
+  left(doc: DesignDocument): Feature[] {
+    return doc.timeline.features.filter((f) => {
+      const was = this.stops.get(f.id);
+      return was !== undefined && was.out && was.from === builtFrom(doc, f.id);
+    });
+  }
+
+  /** Why each item of `doc` that a stop leaves out of its rebuild is not built, by id. */
+  leftOut(doc: DesignDocument): Map<string, string> {
+    const left = this.left(doc);
+    const out = new Map(left.map((f) => [f.id, stoppedOn(f.provenance.self.label)]));
+    const { features } = doc.timeline;
+    const rest = left.length < STOPS_TOLD ? [] : features.slice(features.indexOf(left[0])).filter((f) => !out.has(f.id) && !isSketchItem(f) && !isConstructItem(f));
+    for (const f of rest) out.set(f.id, tooMuch(f.provenance.self.label, left[0].provenance.self.label));
+    this.rest = new Set(rest.map((f) => f.id));
+    return out;
   }
 
   /** The ids noted, in the order they were. */
@@ -211,6 +281,18 @@ function builtFrom(doc: DesignDocument, id: string): string {
 
 /** A failed item's words when it took the kernel too long (35d4). */
 export const tookTooLong = (label: string) => `${label} took too long: ${KERNEL_TOOK_TOO_LONG} Retry on its row tries it again.`;
+
+/** From this many items the kernel stopped on, the solids after the first are not tried (`SlowItems`). */
+const STOPS_TOLD = 3;
+
+/** A failed item's words when the kernel stopped on it. */
+export const stoppedOn = (label: string) => `${label} stopped the geometry kernel: it may need more memory than this device has. Retry on its row tries it again.`;
+
+/** A solid's words when the design is more than the kernel could hold from `first` on. */
+const tooMuch = (label: string, first: string) => `${label} is not built: from ${first} on, this design seems to need more memory than this device has. Nothing is lost from the file. Retry on its row tries again.`;
+
+/** Whether `e` is the kernel call the kernel stopped in the middle of (its mark, never its words). */
+export const stoppedKernel = (e: unknown): boolean => e instanceof KernelError && e.stoppedKernel === true;
 
 /** Whether `e` is a kernel call that ran past its time limit (its kind, never its words). */
 export const timedOut = (e: unknown): boolean => e instanceof KernelError && e.kind === "timed-out";
@@ -514,18 +596,18 @@ export class BodyCache {
   }
 
   /**
-   * `body_chamfer(handle, edges, size, flip)` once for the same body, edges,
-   * size and flip (step 44a): the chamfered body is kept like built ones,
+   * The chamfer of `edges` once for the same body, edges, size and flips,
+   * one for each edge (step 44a; chamfer-sides.ts `chamferSided`): the chamfered body is kept like built ones,
    * freed by `keepOnly` when no rebuild holds it. Asked again once either
    * body is gone. A refusal is not kept.
    */
-  async chamfered(handle: BodyHandle, edges: readonly number[], size: ChamferSize, flip: boolean): Promise<ChamferResult> {
+  async chamfered(handle: BodyHandle, edges: readonly number[], size: ChamferSize, flips: readonly boolean[]): Promise<ChamferResult> {
     if (this.closed) throw new Error(CLOSED);
-    const key = JSON.stringify(["chamfered", handle, edges, size, flip]);
+    const key = JSON.stringify(["chamfered", handle, edges, size, flips]);
     const hit = this.chamfers.get(key);
     if (hit && this.keys.has(hit.from) && this.keys.has(hit.to.body)) return hit.to;
     return this.once(key, async () => {
-      const to = await this.kernel.call("body_chamfer", handle, [...edges], size, flip);
+      const to = await chamferSided(this.kernel, handle, edges, size, flips);
       if (this.closed) {
         void this.kernel.call("body_free", to.body).catch(() => {});
         throw new Error(CLOSED);
@@ -561,7 +643,7 @@ export class BodyCache {
 
   /**
    * What a boolean step's names (`NamedStep`) are worked out from, but the meshes, as one string: the item, the
-   * operation, each input's body id, handle, place in made order, kept id, frames and turned faces, and what its
+   * operation, each input's body id, handle, place in made order, kept id, frames, base frame and turned faces, and what its
    * names come from (a Combine's result's kept names, by identity; else its item and curves: the handle stands for
    * its spec, `body`'s key), the first piece number and the extrude's own body (the pieces remembered are matched
    * after every step, `pieceIds`, so they are no part of a step's names). A mesh is the
@@ -576,7 +658,7 @@ export class BodyCache {
     return JSON.stringify([
       feature,
       op,
-      inputs.map(({ id, handle, b, place, keepsId }) => [id, handle, place, keepsId ?? null, b.frames ?? null, b.reversed ?? null, b.named === undefined ? [b.feature, b.curves ?? null] : [idOf(b.named.faces), idOf(b.named.made)]]),
+      inputs.map(({ id, handle, b, place, keepsId }) => [id, handle, place, keepsId ?? null, b.frames ?? null, b.base ?? null, b.reversed ?? null, b.named === undefined ? [b.feature, b.curves ?? null] : [idOf(b.named.faces), idOf(b.named.made)]]),
       firstPiece,
       own ?? null,
     ]);
@@ -774,10 +856,11 @@ export const REGION_GONE = "no longer has the region this extrude uses (the curv
  * What a sketch's points and curves make (its projected ones only where
  * they join, 27d): the outline, or why there is none, from the kernel's
  * fields. With `region` (step 48), the region of that name instead
- * (`findRegion`), or why it can't be had; `refused` marks words to show
+ * (`regionAfter`, `was` the sketch's points and curves when it last made
+ * that region, when that isn't now), or why it can't be had; `refused` marks words to show
  * as they are, never after "has no closed outline:".
  */
-async function outlineOf(kernel: KernelCalls, content: KeptShape & Pick<Sketch, "projected">, region?: RegionRef): Promise<{ outline: Outline } | { lost: "open-outline" | "invalid-outline"; message: string; curves: string[]; refused?: true }> {
+async function outlineOf(kernel: KernelCalls, content: SketchShape, region?: RegionRef, was?: SketchShape): Promise<{ outline: Outline } | { lost: "open-outline" | "invalid-outline"; message: string; curves: string[]; refused?: true }> {
   const ids = idsOf(content);
   const none = projectedOpen(content);
   if (none !== null) return { lost: "open-outline", message: none, curves: [] };
@@ -785,7 +868,7 @@ async function outlineOf(kernel: KernelCalls, content: KeptShape & Pick<Sketch, 
   try {
     if (region !== undefined) {
       const answer = await kernel.call("sketch_regions", c.lines, c.circles, c.arcs);
-      const found = findRegion(answer.regions, ids, region);
+      const found = await regionIn(kernel, { regions: answer.regions, ids }, region, was);
       if (found === undefined) return { lost: "open-outline", message: answer.regions.length === 0 && answer.why !== undefined ? answer.why : REGION_GONE, curves: [] };
       if (found.extrudes) return { outline: regionOutline(found) };
       return { lost: "invalid-outline", message: found.refused ?? "this region can't be extruded", curves: namedCurves(found.invalid ?? [], ids) };
@@ -801,15 +884,28 @@ async function outlineOf(kernel: KernelCalls, content: KeptShape & Pick<Sketch, 
   }
 }
 
+/** What a sketch's outline and regions are made from: a sketch's content, or a kept shape. */
+type SketchShape = Pick<Sketch, "points" | "curves" | "projected">;
+
+/** Region `region` among a sketch's regions `now` (`regionAfter`), `was` what the sketch was when it last made it (undefined: not known, or as it is now). */
+const regionIn = (kernel: KernelCalls, now: RegionList, region: RegionRef, was?: SketchShape): Promise<SketchRegion | undefined> =>
+  regionAfter(now, region, async () => {
+    if (was === undefined || projectedOpen(was) !== null) return undefined;
+    const c = sketchCurves(was);
+    return { regions: (await kernel.call("sketch_regions", c.lines, c.circles, c.arcs)).regions, ids: idsOf(was) };
+  });
+
 /**
  * Region `region` of a sketch as its points and curves make it now
  * (regions.ts `regionNow`): `region` itself when it already says so, or
  * when it is not found. Asked of the kernel as `outlineOf` asks, so a
  * settle that asked for the outline already has the answer.
  */
-async function regionToday(kernel: KernelCalls, content: KeptShape & Pick<Sketch, "projected">, region: RegionRef): Promise<RegionRef> {
+async function regionToday(kernel: KernelCalls, content: SketchShape, region: RegionRef, was?: SketchShape): Promise<RegionRef> {
   const c = sketchCurves(content);
-  return regionNow((await kernel.call("sketch_regions", c.lines, c.circles, c.arcs)).regions, idsOf(content), region) ?? region;
+  const { regions } = await kernel.call("sketch_regions", c.lines, c.circles, c.arcs);
+  const found = await regionIn(kernel, { regions, ids: idsOf(content) }, region, was);
+  return found === undefined ? region : (regionNow(regions, idsOf(content), region, found) ?? region);
 }
 
 /** A sketch's content as it is now, or undefined when it is gone. */
@@ -927,9 +1023,9 @@ function withMoreRegions(f: Feature, regions: ReadonlyMap<number, RegionRef> | u
 }
 
 /** Whether a sketch makes an outline now, or the extrude's region (suppression and the marker don't count): the owner's "lost" is its opposite. */
-async function makesOutline(kernel: KernelCalls, doc: DesignDocument, sketchId: string, region?: RegionRef): Promise<boolean> {
+async function makesOutline(kernel: KernelCalls, doc: DesignDocument, sketchId: string, region?: RegionRef, was?: SketchShape): Promise<boolean> {
   const content = contentOf(doc, sketchId);
-  return content !== undefined && "outline" in (await outlineOf(kernel, content, region));
+  return content !== undefined && "outline" in (await outlineOf(kernel, content, region, was));
 }
 
 /**
@@ -980,6 +1076,20 @@ export async function settleKept(calls: KernelCalls, before: DesignDocument, aft
   const own = cache === undefined;
   const settling = bodies.using(async () => {
     const beforeItems = indexOf(before).items;
+    // Each profile as it was before the edit and as the edit left it, by its kept shape's key: `lastMade` compares the two.
+    const partsOf = (d: DesignDocument) => new Map(d.timeline.features.filter(isSketchExtrude).flatMap((x) => profileParts(x).map((part) => [part.id, part] as const)));
+    const [wasParts, isParts] = [partsOf(before), partsOf(after)];
+    /**
+     * The sketch of profile `f` when it last made the region `f` extrudes (bug-reports #61 L4-2), so no region that was
+     * beside it then is taken for it: the shape kept in `before` when it was lost there already, else the sketch in
+     * `before`; undefined for an extrude that is new or was given another region by this edit, which holds a region of
+     * the sketch as it is.
+     */
+    const lastMade = (f: Feature): SketchShape | undefined => {
+      const old = wasParts.get(f.id);
+      const same = old !== undefined && old.intent.parameters.sketch === f.intent.parameters.sketch && JSON.stringify(regionOf(old)) === JSON.stringify(regionOf(isParts.get(f.id)!));
+      return same ? (keptOf(before, old) ?? contentOf(before, f.intent.parameters.sketch as string)) : undefined;
+    };
     /**
      * `doc` (`after`, its pinned points and projected edges followed so far)
      * with its kept shapes settled: judged on the points as they now lie, so a
@@ -999,9 +1109,10 @@ export async function settleKept(calls: KernelCalls, before: DesignDocument, aft
       const parts = doc.timeline.features.filter(isSketchExtrude).flatMap((x) => profileParts(x).map((part, k) => ({ part, k: k - 1, item: x.id })));
       for (const { part: f, k, item } of parts) {
         const sketch = f.intent.parameters.sketch as string;
-        if (await makesOutline(kernel, doc, sketch, regionOf(f))) {
+        const made = lastMade(f);
+        if (await makesOutline(kernel, doc, sketch, regionOf(f), made)) {
           const region = regionOf(f);
-          const now = region && (await regionToday(kernel, contentOf(doc, sketch)!, region));
+          const now = region && (await regionToday(kernel, contentOf(doc, sketch)!, region, made));
           if (now && now !== region) {
             if (k < 0) regions.set(item, now);
             else moreRegions.set(item, new Map([...(moreRegions.get(item) ?? []), [k, now]]));
@@ -1018,11 +1129,11 @@ export async function settleKept(calls: KernelCalls, before: DesignDocument, aft
         // Lost by this edit (it made its outline in `before`): its shape in `before`, even when a shape is filed for it
         // already (a version 18 file's shape shared with another profile of its sketch, copied to each when read, SL #632);
         // lost before it: the shape it keeps.
-        else if (was !== undefined && (await makesOutline(kernel, before, sketch, regionOf(f)))) {
+        else if (was !== undefined && (await makesOutline(kernel, before, sketch, regionOf(f), made))) {
           const item = beforeItems.get(sketch)!;
           const placement = isPlacedSketch(item) ? await wasAt(sketch) : (originPlacement(item) ?? undefined);
           const shape = keptCurves(was);
-          next[f.id] = placement ? { ...shape, placement } : shape;
+          next[f.id] = placement ? { ...shape, placement, ...(!isPlacedSketch(item) && { origin: true as const }) } : shape;
         } else if (had !== undefined) next[f.id] = had;
       }
       const moved = regions.size > 0 || moreRegions.size > 0;
@@ -1172,18 +1283,28 @@ async function buildTimeline(doc: DesignDocument, cache: BodyCache, calls: Kerne
   const kernel = outlinesAtOnce(calls, [doc], timing);
   const index = indexOf(doc);
   // 35d4: an item that took too long is failed below without asking the kernel, so nothing of it is asked ahead either.
-  const skipped = new Set(slow ? doc.timeline.features.filter((f) => slow.has(doc, f)) : []);
-  const aheadSlow = bodiesAtOnce(doc, cache, kernel, index, skipped, timing);
+  const leftOut = slow?.leftOut(doc) ?? new Map<string, string>(); // and one the kernel stopped on
+  const skipped = new Set(slow ? doc.timeline.features.filter((f) => leftOut.has(f.id) || slow.has(doc, f)) : []);
+  const ahead = bodiesAtOnce(doc, cache, kernel, index, skipped, timing);
   // No prototype: every id is an entry, even one named like an object's own (results["__proto__"], re-check N1).
   const results: Record<string, FeatureResult> = Object.create(null);
   const bodies: Bodies = Object.create(null);
   const { features, marker } = doc.timeline;
   let rolled = marker === "start";
+  // The kernel stopped under this build: its bodies are gone and the design is built again (`SlowItems`), so nothing
+  // more is asked of the fresh kernel here, which the next item would only stop too.
+  let over = false;
+  let stop: Feature | null = null;
   for (const f of features) {
     if (rolled) results[f.id] = { status: "rolled-back" };
     else if (f.suppressed) results[f.id] = { status: "suppressed" };
+    else if (leftOut.has(f.id)) results[f.id] = { status: "failed", cause: "stopped", message: leftOut.get(f.id)! };
     else if (skipped.has(f)) results[f.id] = { status: "failed", cause: "timed-out", message: tookTooLong(f.provenance.self.label) };
-    else if (aheadSlow.has(f)) {
+    else if (ahead.stopped.has(f)) {
+      over = slow !== undefined;
+      results[f.id] = { status: "failed", cause: "stopped", message: stoppedOn(f.provenance.self.label) };
+    } else if (over) results[f.id] = { status: "failed", cause: "error", message: KERNEL_RESTARTED };
+    else if (ahead.slow.has(f)) {
       // Its body, asked ahead, took too long while an item before it was built: asked again it would stop the fresh kernel too.
       slow?.note(doc, f);
       results[f.id] = { status: "failed", cause: "timed-out", message: tookTooLong(f.provenance.self.label) };
@@ -1192,6 +1313,7 @@ async function buildTimeline(doc: DesignDocument, cache: BodyCache, calls: Kerne
       try {
         const r = await buildFeature(doc, f, results, bodies, cache, kernel, index);
         if (r.status === "failed" && r.cause === "timed-out") slow?.note(doc, f);
+        if (r.status === "failed" && r.cause === "stopped") [stop, over] = [f, slow !== undefined];
         results[f.id] = r;
       } finally {
         timing?.leave();
@@ -1199,6 +1321,8 @@ async function buildTimeline(doc: DesignDocument, cache: BodyCache, calls: Kerne
     }
     if (marker === f.id) rolled = true;
   }
+  for (const f of ahead.stopped) stop = f; // one kernel, one stop
+  if (stop !== null) slow?.noteStop(doc, stop);
   return { order: features.map((f) => f.id), results, bodies };
 }
 
@@ -1212,12 +1336,13 @@ const words = (e: unknown) => (e instanceof Error ? e.message : String(e));
  * very bodies `buildFeature` asks for, so nothing extra is built; the loop
  * then finds each one asked or answered (`BodyCache.body`). A refusal is
  * read there, with its words. Returns the items whose ask took too long
- * (35d4), filled as the answers come: such an ask is gone from the cache
+ * (35d4) and those the kernel stopped on, filled as the answers come: such an ask is gone from the cache
  * by the time the loop reaches its item, and asked again would run on the
  * fresh kernel, as long.
  */
-function bodiesAtOnce(doc: DesignDocument, cache: BodyCache, kernel: KernelCalls, index: DocIndex, skipped: ReadonlySet<Feature>, timing?: ItemTiming): Set<Feature> {
+function bodiesAtOnce(doc: DesignDocument, cache: BodyCache, kernel: KernelCalls, index: DocIndex, skipped: ReadonlySet<Feature>, timing?: ItemTiming): { slow: Set<Feature>; stopped: Set<Feature> } {
   const slow = new Set<Feature>();
+  const stopped = new Set<Feature>();
   const building = buildingItems(doc);
   for (const f of doc.timeline.features) {
     // A profile size outside the limits is never asked for (the kernel built a negative one mirrored): `buildFeature` fails it.
@@ -1225,8 +1350,8 @@ function bodiesAtOnce(doc: DesignDocument, cache: BodyCache, kernel: KernelCalls
     // A sketch on a face is placed on its face as built, and a pinned point (27c) follows its body, so its extrude waits for the loop.
     const on = isSketchExtrude(f) ? index.items.get(f.intent.parameters.sketch as string) : undefined;
     if (on !== undefined && (isPlacedSketch(on) || follows(index.sketches.get(on.id)))) continue;
-    // Through all (version 23): its length is the bodies' before it, known only in the loop.
-    if (isThroughParams(f.intent.parameters)) continue;
+    // Through all (version 23), through one wall or up to a face (version 37): its length is the bodies' before it, known only in the loop.
+    if (isSketchExtrude(f) && endIsFound(f.intent.parameters)) continue;
     // Each body asked for is put down to its item's build time (build-times.ts), whenever its answer comes.
     const asked = (spec: BodySpec) => {
       timing?.owns(spec, f.id);
@@ -1235,9 +1360,9 @@ function bodiesAtOnce(doc: DesignDocument, cache: BodyCache, kernel: KernelCalls
     const ask = isSketchExtrude(f)
       ? extrudeSpec(kernel, doc, f, index, on && originPlacement(on)).then((made) => ("status" in made ? undefined : asked(made.spec)))
       : Promise.resolve().then(() => asked(specOf(doc, f)));
-    ask.catch((e) => void (timedOut(e) && slow.add(f)));
+    ask.catch((e) => void (timedOut(e) ? slow.add(f) : stoppedKernel(e) && stopped.add(f)));
   }
-  return slow;
+  return { slow, stopped };
 }
 
 /** Whether sketch item `f` is placed by the rebuild: on a face (26c) or on a construction plane (59a3), never on an origin plane. */
@@ -1247,32 +1372,6 @@ export const isPlacedSketch = (f: Feature): boolean => isFaceSketch(f) || (isSke
 const originPlacement = (item: Feature): SketchPlacement | null => (item.intent.parameters.plane === "XY" ? null : { plane: planeOf(item.intent.parameters.plane as SketchPlane), side: 1 });
 
 const XY_PLACEMENT: SketchPlacement = { plane: planeOf("XY"), side: 1 };
-
-/**
- * A sketch's points that are its own (SL #539), so only an edit of the sketch moves them: neither pinned to an edge or
- * corner nor made by a projection, nor tied to one of those through any chain of constraints or arcs (SL #641 item 1),
- * which the solve after a followed point moved (`solvedAgain`) moves too, so that a middle of them would move with every
- * rebuild. The ties are the solver's own equations (constraints.ts `solverRequest`): an arc ties its centre and ends, a
- * constraint the points it names (a diameter none).
- */
-export function ownPoints(content: Sketch): Sketch["points"] {
-  const followed = new Set([...(content.pins ?? []).map((p) => p.point), ...(content.projected ?? []).flatMap((p) => madePoints(content, p))]);
-  if (followed.size === 0) return content.points;
-  const parent = new Map<string, string>();
-  const root = (p: string): string => {
-    let r = p;
-    while (parent.has(r)) r = parent.get(r)!;
-    return r;
-  };
-  const tie = (ids: readonly string[]) => {
-    const [first, ...rest] = ids.map(root);
-    for (const r of rest) if (r !== first) parent.set(r, first);
-  };
-  for (const c of content.curves) if (c.kind === "arc") tie([c.centre, c.start, c.end]);
-  for (const c of content.constraints) tie(c.kind === "fix" ? [c.point] : c.kind === "diameter" ? [] : [c.a, c.b]);
-  const tied = new Set([...followed].map(root));
-  return content.points.filter((p) => !followed.has(p.id) && !tied.has(root(p.id)));
-}
 
 /**
  * A sketch item's result: where it lies. On an origin plane, that plane.
@@ -1320,8 +1419,8 @@ function profileCapNamed(list: readonly NamedBody[], name: string, tag: readonly
 async function placeSketch(f: Feature, done: Record<string, FeatureResult>, bodies: Bodies, cache: BodyCache, index: DocIndex, kernel: KernelCalls): Promise<FeatureResult> {
   const content = index.sketches.get(f.id)!;
   const featureId = isFaceSketch(f) ? faceFeature(f.intent.parameters.plane as string)! : null;
-  // Q3 and rule 13: the face's feature first, then each a pin names, then each a projection names (27d), in order.
-  for (const id of sketchInputs(f, content)) {
+  // Q3 and rule 13: the face's feature first, then each a pin names, then each a projection names (27d), in order; not one only lined up with (`sketchNeeds`).
+  for (const id of sketchNeeds(f, content)) {
     const on = done[id];
     if (on?.status === "suppressed") return { status: "greyed", by: id };
     if (on?.status === "greyed") return { status: "greyed", by: on.by };
@@ -1340,8 +1439,17 @@ async function placeSketch(f: Feature, done: Record<string, FeatureResult>, bodi
   let cause: PlaneWarning["cause"] = "plane-lost";
   // SL #759 item 4: a sketch drawn before version 30 recorded its body frame without the base its face's body frame
   // starts from now, so it is carried by that frame without it, exactly as before (`offBase`).
-  const carriedBy = (now: BodyFrame | null): BodyFrame | null => (now !== null && p.unbased === true ? offBase(now) : now);
-  const held = (): FeatureResult => ({ status: "built", placement: { plane: squared(p.held ?? p.frame)!, side: p.side }, plane: { cause, face: plane, message: planeWords(cause, f.provenance.self.label) } });
+  // Bug-reports #61 L3-4: likewise one drawn on a Chamfer's face before version 33, by the Moves after the Chamfer alone.
+  const carriedBy = (at: BodyFrame | null): BodyFrame | null => {
+    const now = at?.chamfer !== undefined && p.unchamfered === true ? offChamfer(at) : at;
+    return now !== null && p.unbased === true ? offBase(now) : now;
+  };
+  // Its points follow nothing while it is held, but its constraints are judged as on any plane, so a sketch left unsolved
+  // keeps saying so when its body is deleted (bug-reports #75 M8-3).
+  const held = async (): Promise<FeatureResult> => {
+    const unsolved = hasSolving(content) ? await stillSolved(kernel, content, f.provenance.self.label) : null;
+    return { status: "built", placement: { plane: squared(p.held ?? p.frame)!, side: p.side }, plane: { cause, face: plane, message: planeWords(cause, f.provenance.self.label) }, ...(unsolved && { constraints: unsolved }) };
+  };
   const place = async (on: BuiltBody, view: BodyView, face: number, split: boolean, whole = false, name?: string): Promise<FeatureResult> => {
     // 35e2h: carried first by what the Moves before it did to the body since the sketch was drawn (not known before 35e2h: not carried);
     // SL #539: a change of size since by a Scale carries the middle of its own points (not those pinned or projected, which follow
@@ -1358,7 +1466,11 @@ async function placeSketch(f: Feature, done: Record<string, FeatureResult>, bodi
     const anchor = sketchMiddle(squared(p.frame)!, ownPoints(content));
     const carry = p.body === undefined ? null : carried(p.body, carriedBy(now) ?? undefined, anchor);
     const outward = view.face_normals[face]!;
-    const placement = { plane: frameNow(squared(p.frame)!, outward, view.face_centroids[face], carry), side: p.side };
+    const at = frameNow(squared(p.frame)!, outward, view.face_centroids[face], carry);
+    // Its face turned round since (an extrude flipped, bug-reports #75): it turns with it, but for one from before version 38.
+    const faces = sideNow(at, outward);
+    const placement = { plane: at, side: p.sided === true ? p.side : faces };
+    const turned = faces === p.side ? p.sided === true && { unsided: true as const } : p.sided !== true && { side: faces };
     const warn = split ? { plane: { cause: "plane-split" as const, face: plane, message: planeWords("plane-split", f.provenance.self.label, whole) } } : {};
     // SL #759 item 2: the mark from before version 22 changes nothing while no face built holds the sketch's name as an
     // input face that is not its first, so `followedDoc` takes it off (`unmark`) and a later merge carries the sketch by
@@ -1368,9 +1480,14 @@ async function placeSketch(f: Feature, done: Record<string, FeatureResult>, bodi
     // SL #759 item 4: the mark from before version 30 goes once its body frame can be written as today's rule records it
     // (`onBase`), carrying it the same way: always, but for a change of size the sketch's anchor doesn't take (no points
     // of its own, or drawn before SL #539), which today's rule would take about the base's origin; then it keeps the mark.
-    const base = now?.base;
-    const rebased = p.unbased !== true || p.body === undefined ? undefined : base === undefined ? p.body : (anchor !== undefined && p.body.size !== undefined) || (now?.size ?? 1) === (p.body.size ?? 1) ? onBase(p.body, base) : undefined;
-    return { status: "built", placement, ...warn, ...(unmark && { unmark: true as const }), ...(rebased && { rebased }), ...(await follow(f, index, done, bodies, cache, placement.plane, featureId, kernel)) };
+    // The mark from before version 33 goes the same way, from the chamfered body's frame (`onChamfer`), which holds that
+    // body's own base already.
+    const chamfer = p.unchamfered === true ? now?.chamfer : undefined;
+    const base = chamfer === undefined && p.unbased === true ? now?.base : undefined;
+    const sized = (anchor !== undefined && p.body?.size !== undefined) || (carriedBy(now)?.size ?? 1) === (p.body?.size ?? 1);
+    const marked = p.unbased === true || p.unchamfered === true;
+    const rebased = !marked || p.body === undefined ? undefined : chamfer === undefined && base === undefined ? p.body : !sized ? undefined : chamfer !== undefined ? onChamfer(p.body, chamfer) : onBase(p.body, base!);
+    return { status: "built", placement, ...warn, ...(unmark && { unmark: true as const }), ...(rebased && { rebased }), ...turned, ...(await follow(f, index, done, bodies, cache, placement.plane, featureId, kernel)) };
   };
   // SL #430: a reference made on a piece (it holds a tag) is read by rule 3 even when no Combine is built now (the one
   // that split its face suppressed, or no longer touching): found on the face whole again, with a warning when that face
@@ -1417,7 +1534,8 @@ async function placeSketch(f: Feature, done: Record<string, FeatureResult>, bodi
 /**
  * Sketch `content` with each of its pinned points where `r` (its result in
  * a rebuild) found it (26f), and each projection that found its edge where
- * that edge is seen now, a circle's radius too (27d); `content` itself
+ * that edge is seen now, a circle's radius too (27d), and a line's corners
+ * as they are named now (bug-reports #75 M2-2); `content` itself
  * when nothing moved; and its mark from before version 22 taken off when it changes nothing (`unmark`, SL #759 item 2).
  */
 export function followedSketch(content: Sketch, r: FeatureResult | undefined): Sketch {
@@ -1426,11 +1544,20 @@ export function followedSketch(content: Sketch, r: FeatureResult | undefined): S
     const { first: _, ...face } = content.face;
     content = { ...content, face };
   }
-  if (r.rebased && content.face?.unbased === true) {
-    const { unbased: _, ...face } = content.face;
+  if (r.unsided && content.face?.sided === true) {
+    const { sided: _, ...face } = content.face;
+    content = { ...content, face };
+  }
+  if (r.side !== undefined && content.face !== undefined && content.face.side !== r.side) content = { ...content, face: { ...content.face, side: r.side } };
+  if (r.drawnOn && content.drawn !== undefined && content.drawnOn === undefined) content = { ...content, ...r.drawnOn };
+  if (r.rebased && (content.face?.unbased === true || content.face?.unchamfered === true)) {
+    const { unbased: _, unchamfered: __, ...face } = content.face;
     content = { ...content, face: { ...face, body: r.rebased } };
   }
   if (!r.pinned && !r.projected) return content;
+  const corners = new Map((r.projected ?? []).flatMap((q) => (q.corners ? [[q.id, q.corners] as const] : [])));
+  const other = (p: SketchProjection) => corners.has(p.id) && corners.get(p.id)!.some((n, k) => n !== p.corners?.[k]);
+  if (content.projected?.some(other)) content = { ...content, projected: content.projected.map((p) => (other(p) ? { ...p, corners: corners.get(p.id)! } : p)) };
   return movedTo(content, [...(r.pinned ?? []), ...(r.projected ?? []).flatMap((q) => q.points), ...(r.solved ?? [])], (r.projected ?? []).flatMap((q) => (q.radius === undefined ? [] : [{ projection: q.id, radius: q.radius }])));
 }
 
@@ -1465,7 +1592,7 @@ export function followedDoc(doc: DesignDocument, build: TimelineBuild): DesignDo
   });
   const sketched = moved ? { ...doc, sketches } : doc;
   // A construction made again keeps that answer as its last (step 59a1), where it is held should a name go later.
-  const followed = withAnswers(sketched, build);
+  const followed = withTakenSplits(withSides(withAnswers(sketched, build), build), build);
   // A Move that moved new pieces of a body it holds (SL #583 item 2) holds them from now on, numbered first as the
   // workspace numbers them (`numberPieces`; its own call after this one gives them their remembered faces), so they
   // stay moved after this rebuild.
@@ -1500,15 +1627,87 @@ export function followedDoc(doc: DesignDocument, build: TimelineBuild): DesignDo
   return next;
 }
 
-/** `doc` with each construction's last answer as `build` made it again (not held); `doc` itself when none changed. */
+/** `doc` with each construction's last answer, which way its line runs and the body it goes with, as `build` made it again (not held); `doc` itself when none changed. */
 function withAnswers(doc: DesignDocument, build: TimelineBuild): DesignDocument {
   let changed = false;
   const features = doc.timeline.features.map((f) => {
     const r = build.results[f.id];
     if (!isConstructItem(f) || r?.status !== "built" || r.construct === undefined || r.held !== undefined) return f;
-    if (sameAnswer(r.construct, f.intent.parameters.answer)) return f;
+    const way = r.way !== undefined && !sameWay(r.way, constructOf(f).way) ? r.way : undefined;
+    const { of: _, ...base } = r.base ?? { of: undefined };
+    const moved = r.base !== undefined && !sameBase(base as ConstructBase, constructOf(f).base) ? { base: base as ConstructBase } : null;
+    if (way === undefined && moved === null && sameAnswer(r.construct, f.intent.parameters.answer)) return f;
     changed = true;
-    return { ...f, intent: { ...f.intent, parameters: { ...f.intent.parameters, answer: { ...r.construct } } } };
+    return { ...f, intent: { ...f.intent, parameters: { ...f.intent.parameters, answer: { ...r.construct }, ...(way && { way: { ...way } }), ...moved } } };
+  });
+  return changed ? { ...doc, timeline: { ...doc.timeline, features } } : doc;
+}
+
+/**
+ * `doc` with each item that works on whole bodies (`keepsSplits`) keeping
+ * the new pieces of them it took in `build` (splits.ts). One that is off
+ * takes them too, made by an item before it, as a Move does: once this
+ * rebuild has numbered a piece it can't be told from one left unpicked.
+ */
+function withTakenSplits(doc: DesignDocument, build: TimelineBuild): DesignDocument {
+  const place = new Map(doc.timeline.features.map((f, i) => [f.id, i] as const));
+  let changed = false;
+  const features = doc.timeline.features.map((f, at) => {
+    if (!keepsSplits(f)) return f;
+    const r = build.results[f.id];
+    const before = () => Object.fromEntries(Object.entries(build.bodies).filter(([id]) => (place.get(bodyItem(id) ?? "") ?? Infinity) < at));
+    const fresh = r?.status === "built" ? (r.splits ?? []) : newSplits(doc, f, before());
+    if (fresh.length === 0) return f;
+    changed = true;
+    return { ...f, intent: { ...f.intent, parameters: splitParameters(f.intent.parameters, [...splitsOf(f), ...fresh]) } };
+  });
+  return changed ? { ...doc, timeline: { ...doc.timeline, features } } : doc;
+}
+
+/**
+ * The pieces in `bodies` that came off a body item `f` works on since it
+ * was made: one split (`from`) off it, or off such a piece, that the design
+ * hasn't numbered yet, as a Move takes them (`moveBodies`).
+ */
+function newSplits(doc: DesignDocument, f: Feature, bodies: Readonly<Bodies>): Split[] {
+  if (doc.bodies === undefined) return [];
+  const numbered = new Set(doc.bodies.map((b) => b.id));
+  const has = new Set(bodiesUsed(f));
+  const fresh: Split[] = [];
+  for (let grew = true; grew; ) {
+    grew = false;
+    for (const [piece, b] of Object.entries(bodies)) {
+      if (b.from === undefined || numbered.has(piece) || has.has(piece) || !has.has(b.from)) continue;
+      has.add(piece);
+      fresh.push({ piece, of: b.from });
+      grew = true;
+    }
+  }
+  return fresh;
+}
+
+/** The pieces item `f` works on beside its bodies: every one it keeps or takes now (`all`, a kept one's place in it never changing), those that are here (`here`: still off a body or a piece it works on; its body whole again, there is none), and the new ones. */
+function splitsNow(doc: DesignDocument, f: Feature, bodies: Readonly<Bodies>): { all: Split[]; here: Split[]; fresh: Split[] } {
+  const fresh = newSplits(doc, f, bodies);
+  const all = [...splitsOf(f), ...fresh];
+  const works = new Set([...bodiesGiven(f), ...all.map((s) => s.piece)]);
+  const here = new Map(all.flatMap((s) => (bodies[s.piece]?.from !== undefined && works.has(bodies[s.piece].from!) ? [[s.piece, bodies[s.piece].from!] as const] : [])));
+  // Off the nearest one it works on: a piece off a piece that has gone since is off what that one came off.
+  const off = (b: string): string => {
+    const s = here.has(b) ? undefined : all.find((x) => x.piece === b);
+    return s === undefined ? b : off(s.of);
+  };
+  return { all, here: all.filter((s) => here.has(s.piece)).map((s) => ({ piece: s.piece, of: off(here.get(s.piece)!) })), fresh };
+}
+
+/** `doc` with each Chamfer holding the faces its first distances are along, as `build` first found them (`sides`); `doc` itself when all do. */
+function withSides(doc: DesignDocument, build: TimelineBuild): DesignDocument {
+  let changed = false;
+  const features = doc.timeline.features.map((f) => {
+    const r = build.results[f.id];
+    if (!isChamferItem(f) || r?.status !== "built" || r.sides === undefined || f.intent.parameters.sides !== undefined) return f;
+    changed = true;
+    return { ...f, intent: { ...f.intent, parameters: { ...f.intent.parameters, sides: [...r.sides] } } };
   });
   return changed ? { ...doc, timeline: { ...doc.timeline, features } } : doc;
 }
@@ -1516,23 +1715,31 @@ function withAnswers(doc: DesignDocument, build: TimelineBuild): DesignDocument 
 /**
  * Where a sketch on construction plane `construct` lies (step 59a3), its
  * greying already decided by its inputs: the frame it was drawn with laid
- * on the plane as the construction answers in this build (face-sketch.ts
- * `frameNow`: its side kept, x turned the shortest way, the origin the
- * plane's nearest point to the world's origin), held answers included (the
+ * on the plane as the construction answers in this build, going with the
+ * body the plane is made from (construct-lay.ts `laidOnPlane`: its side
+ * kept, x turned the shortest way), held answers included (the
  * construction warns of its own). One not built in this build (failed, or
  * past the marker) lies on the plane the design keeps for it, and one
  * deleted where it was drawn, each with its plane lost, never moved onto
  * anything else.
  */
-function constructPlacement(f: Feature, content: Sketch, construct: string, done: Record<string, FeatureResult>, index: DocIndex): { placement: SketchPlacement; plane?: PlaneWarning } {
+function constructPlacement(f: Feature, content: Sketch, construct: string, done: Record<string, FeatureResult>, index: DocIndex): { placement: SketchPlacement; plane?: PlaneWarning; drawnOn?: Required<Pick<Sketch, "drawn" | "drawnOn">> } {
   const drawn = squared(content.drawn ?? XY_PLACEMENT.plane)!;
   const r = done[construct];
-  const on = (a: ConstructAnswer | undefined) => (a?.kind === "plane" ? frameNow(drawn, a.normal, a.point) : drawn);
-  if (r?.status === "built" && r.construct?.kind === "plane") return { placement: { plane: on(r.construct), side: 1 } };
+  const on = (a: ConstructAnswer, base: ConstructBase | undefined) => (a.kind === "plane" ? laidOnPlane({ ...content, drawn }, a, base) : drawn);
+  if (r?.status === "built" && r.construct?.kind === "plane") {
+    const { construct: a, base } = r;
+    const plane = on(a, base);
+    // Drawn before its body's frame was kept (version 35): it lies where it did, and goes with the body from here.
+    const against = plane.normal.reduce((sum, x, k) => sum + x * a.normal[k], 0) < 0;
+    const now = base !== undefined && content.drawnOn === undefined ? { drawnOn: { drawn: plane, drawnOn: { body: base.body, ...(against && { against: true as const }) } } } : {};
+    return { placement: { plane, side: 1 }, ...now };
+  }
   const item = index.items.get(construct);
+  const kept = item === undefined ? null : constructOf(item);
   const plane = f.intent.parameters.plane as string;
   const message = `${f.provenance.self.label}'s construction plane ${item === undefined ? "was deleted" : "is not built"}, so its plane is lost: it stays where it was`;
-  return { placement: { plane: item === undefined ? drawn : on(constructOf(item).answer), side: 1 }, plane: { cause: "plane-lost", face: plane, message } };
+  return { placement: { plane: kept === null ? drawn : on(kept.answer, kept.base), side: 1 }, plane: { cause: "plane-lost", face: plane, message } };
 }
 
 /**
@@ -1562,17 +1769,36 @@ async function follow(f: Feature, index: DocIndex, done: Record<string, FeatureR
   };
   // 35f1f2b (design-edges.ts): a pin or projection on a Combine's result holds rule 5's name, found over every body
   // built so far, as the screen names them, on whichever body has it now; its item (the Combine) must have built.
-  let design: { ids: string[]; names: DesignNames; seen: Map<number, Seen> } | undefined;
-  const designBody = async (feature: string, name: string): Promise<{ body: Seen; name: string } | { cause: "point-lost" | "point-ambiguous" }> => {
-    if (done[feature]?.status !== "built") return { cause: "point-lost" };
+  let design: { list: NamedBody[]; names: DesignNames; seen: Seen[] } | undefined;
+  const designNow = async () => {
     if (design === undefined) {
       const ids = Object.keys(built);
       const list = await Promise.all(ids.map((k) => namedOf(k, built[k], cache, 0)));
       const names = designNames(list);
-      design = { ids, names, seen: new Map(list.map((n, k) => [k, { key: `${DESIGN_EDGE}${k}`, view: n.view, names: withHeldEdges(namesOfBody(built[ids[k]], n.view), names, k) }])) };
+      design = { list, names, seen: list.map((n, k) => ({ key: `${DESIGN_EDGE}${k}`, view: n.view, names: withHeldEdges(namesOfBody(built[ids[k]], n.view), names, k) })) };
     }
-    const now = pinNameNow(name, design.names);
-    return "cause" in now ? now : { body: design.seen.get(now.body)!, name: now.name };
+    return design;
+  };
+  const designBody = async (feature: string, name: string): Promise<{ body: Seen; name: string } | { cause: "point-lost" | "point-ambiguous" }> => {
+    if (done[feature]?.status !== "built") return { cause: "point-lost" };
+    const { names, seen } = await designNow();
+    const now = pinNameNow(name, names);
+    return "cause" in now ? now : { body: seen[now.body], name: now.name };
+  };
+  // #43 (pin-maker.ts): a plain body's own name on a body a Combine, Cut, Chamfer or Shell put in before the sketch has
+  // changed since: its corners and edges have none of those names now, so it is found by the faces meeting there.
+  const changedSince = (feature: string, name: string) => !isHeldDesignName(name) && done[feature]?.status === "built" && built[bodyIdOf(feature)]?.spec === null;
+  const pinByFaces = async (feature: string, pin: SketchPin): Promise<PinNow> => {
+    const pairs = facePairs(pin.name, feature);
+    if (pairs === null) return { cause: "point-lost" };
+    const { list } = await designNow();
+    const at = pin.kind === "endpoint" ? cornerByFaces(list, pairs) : edgeByFaces(list, pairs[0]);
+    if ("cause" in at) return at;
+    const { view } = list[at.body];
+    if (pin.kind === "endpoint") return { at: inSketch(view.vertex_points[at.index], plane) };
+    const [v0, v1] = view.edge_vertices[at.index];
+    const p = pin.kind === "centre" ? view.edge_centres[at.index] : v0 === v1 ? null : view.edge_middles[at.index];
+    return p ? { at: inSketch(p, plane) } : { cause: "point-lost" };
   };
   const pinned: { point: string; at: SketchXY }[] = [];
   const held = { "point-lost": 0, "point-ambiguous": 0 };
@@ -1582,6 +1808,13 @@ async function follow(f: Feature, index: DocIndex, done: Record<string, FeatureR
     if (feature !== null && isHeldDesignName(pin.name)) {
       const on = await designBody(feature, pin.name);
       now = "cause" in on ? on : pinNow({ ...pin, name: on.name }, on.body.view, on.body.names, plane);
+      // A corner of a face cut in pieces since, or whole again, holds the name it had then: found by the faces that meet there.
+      if ("cause" in now && pin.kind === "endpoint" && done[feature]?.status === "built") {
+        const corner = await pinByFaces(feature, pin);
+        if ("at" in corner) now = corner;
+      }
+    } else if (feature !== null && changedSince(feature, pin.name)) {
+      now = await pinByFaces(feature, pin);
     } else {
       const body = feature === null ? null : await bodyOf(feature);
       now = body === null ? { cause: "point-lost" } : pinNow(pin, body.view, body.names, plane);
@@ -1590,16 +1823,25 @@ async function follow(f: Feature, index: DocIndex, done: Record<string, FeatureR
     else held[now.cause]++;
   }
   // Step 27d (rule 12): each projection where its edge is seen now, when it is still seen as what it made; else held.
-  const projected: { id: string; points: { point: string; at: SketchXY }[]; radius?: number }[] = [];
+  const projected: { id: string; points: { point: string; at: SketchXY }[]; radius?: number; corners?: [string, string] }[] = [];
   const lost: { id: string; cause: HeldCause }[] = [];
   const cornersOf = new Map<string, (string | null)[]>();
   for (const q of content.projected ?? []) {
     let body: Seen | null;
     let found: { edge: number } | { cause: HeldCause };
+    let byFaces = false;
     if (isHeldDesignName(q.edge)) {
       const on = await designBody(q.feature, q.edge);
       body = "cause" in on ? null : on.body;
       found = "cause" in on ? { cause: on.cause === "point-lost" ? "projection-lost" : "projection-ambiguous" } : edgeNamed(on.body.names, on.body.view.edges, on.name);
+    } else if (changedSince(q.feature, q.edge)) {
+      const pairs = facePairs(q.edge, q.feature);
+      const { list, seen } = await designNow();
+      const at: FoundAt = pairs === null ? { cause: "point-lost" } : edgeByFaces(list, pairs[0]);
+      body = "cause" in at ? null : seen[at.body];
+      found = "cause" in at ? { cause: at.cause === "point-lost" ? "projection-lost" : "projection-ambiguous" } : { edge: at.index };
+      // Its corners' names are not the ones its line's ends were put in order by, so each end goes to the nearer place.
+      byFaces = true;
     } else {
       body = await bodyOf(q.feature);
       found = body === null ? ({ cause: "projection-lost" } as const) : edgeNamed(body.names, body.view.edges, q.edge);
@@ -1609,13 +1851,13 @@ async function follow(f: Feature, index: DocIndex, done: Record<string, FeatureR
       continue;
     }
     if (!cornersOf.has(body!.key)) cornersOf.set(body!.key, vertexNames(body!.view, body!.names).vertices);
-    const corners = cornersOf.get(body!.key)!;
+    const corners = byFaces ? undefined : cornersOf.get(body!.key)!;
     const shape = edgeShape(body!.view, found.edge, plane, corners);
     if ("refused" in shape || shape.kind !== madeKind(content, q)) {
       lost.push({ id: q.id, cause: "projection-changed" });
       continue;
     }
-    projected.push({ id: q.id, ...placesOf(content, q, shape, cornerOrder(body!.view, found.edge, corners) !== null) });
+    projected.push({ id: q.id, ...placesOf(content, q, shape, edgeEnds(body!.view, found.edge, corners)) });
   }
   const label = f.provenance.self.label;
   const followed = movedTo(content, [...pinned, ...projected.flatMap((q) => q.points)], projected.flatMap((q) => (q.radius === undefined ? [] : [{ projection: q.id, radius: q.radius }])));
@@ -1623,8 +1865,7 @@ async function follow(f: Feature, index: DocIndex, done: Record<string, FeatureR
   // circle now; the solver bug hunt, 2026-11-06: an arc with no constraint in the sketch was left off its circle, unsaid).
   // #545 item 2: one whose followed points stayed is judged as stored, on every rebuild, so a sketch an earlier edit left
   // unsolved keeps saying so; nothing is moved then (the edit that left it so already decided where its points are).
-  const solving = content.constraints.length > 0 || content.curves.some((c) => c.kind === "arc");
-  const again = !solving ? null : followed !== content ? await solvedAgain(kernel, followed, content, label) : await stillSolved(kernel, content, label);
+  const again = !hasSolving(content) ? null : followed !== content ? await solvedAgain(kernel, followed, content, label) : await stillSolved(kernel, content, label);
   const settled = again !== null && "solved" in again ? movedTo(followed, again.solved, []) : followed;
   if (settled !== content) index.sketches.set(f.id, settled);
   const n = held["point-lost"] + held["point-ambiguous"];
@@ -1637,6 +1878,9 @@ async function follow(f: Feature, index: DocIndex, done: Record<string, FeatureR
     ...(again === null ? {} : "solved" in again ? (again.solved.length > 0 ? { solved: again.solved } : {}) : { constraints: { message: again.message } }),
   };
 }
+
+/** Whether a sketch has anything for the solver to hold: a constraint, or an arc (its ends on its circle). */
+const hasSolving = (content: Sketch): boolean => content.constraints.length > 0 || content.curves.some((c) => c.kind === "arc");
 
 /** Why a sketch's constraints can't hold where its followed points are now (47d4), `label` the sketch's name. */
 export const constraintsWords = (label: string, why: string): string => `${label}'s constraints can't all hold where its points on the body are now (${why}), so only the points on the body moved`;
@@ -1657,7 +1901,19 @@ export const constraintsWords = (label: string, why: string): string => `${label
  * rather than taken.
  */
 async function solvedAgain(kernel: KernelCalls, followed: Sketch, before: Sketch, label: string): Promise<{ solved: { point: string; at: SketchXY }[] } | { message: string }> {
-  const got = await solvedOnce(kernel, followed, label);
+  // From the sketch's own points carried along with the followed ones, so a distance keeps the side it was drawn on
+  // (follow-start.ts); only when that can't be solved, from where they are, as before.
+  const start = followed === before ? followed : carriedAlong(before, followed, followingPoints(followed));
+  if (start !== followed) {
+    const got = await solvedFrom(kernel, start, followed, before, label);
+    if ("solved" in got) return got;
+  }
+  return solvedFrom(kernel, followed, followed, before, label);
+}
+
+/** `followed` solved from where `start` has its points (solvedAgain): the points it moved and where to, or why it can't hold. */
+async function solvedFrom(kernel: KernelCalls, start: Sketch, followed: Sketch, before: Sketch, label: string): Promise<{ solved: { point: string; at: SketchXY }[] } | { message: string }> {
+  const got = await solvedOnce(kernel, start, label);
   if ("message" in got) return got;
   const { at } = got;
   const was = new Map(before.points.map((p) => [p.id, [p.x, p.y] as const]));
@@ -1714,7 +1970,7 @@ async function buildFeature(doc: DesignDocument, f: Feature, done: Record<string
     if (isSketchItem(f)) return await placeSketch(f, done, bodies, cache, index, kernel);
     if (isMoveItem(f)) return await moveBodies(doc, f, done, bodies, cache);
     if (isCombineItem(f)) return await combineRun(doc, f, done, bodies, cache);
-    if (isDuplicateItem(f)) return await copyBody(f, done, bodies, cache);
+    if (isDuplicateItem(f)) return await copyBody(doc, f, done, bodies, cache);
     if (isChamferItem(f)) return await chamferRun(doc, f, done, bodies, cache);
     if (isConstructItem(f)) return await constructRun(f, done, bodies, cache, kernel);
     if (isPatternItem(f)) return await patternRun(doc, f, done, bodies, cache);
@@ -1728,6 +1984,9 @@ async function buildFeature(doc: DesignDocument, f: Feature, done: Record<string
     }
     // Each profile as a one-profile extrude (version 18: several, `profileParts`; the first is the extrude itself).
     const parts: { self: Omit<BuiltBody, "feature">; rest: Partial<Extract<FeatureResult, { status: "built" }>> }[] = [];
+    // The kernel bodies its length was found from (version 37), held so the next rebuild finds them.
+    const found: BodyHandle[] = [];
+    const holding = (r: FeatureResult): FeatureResult => (found.length > 0 && (r.status === "built" || r.status === "failed") ? { ...r, holds: [...(r.holds ?? []), ...found] } : r);
     for (const part of profileParts(f)) {
       const sketchId = part.intent.parameters.sketch as string;
       const item = index.items.get(sketchId);
@@ -1740,9 +1999,16 @@ async function buildFeature(doc: DesignDocument, f: Feature, done: Record<string
       const placed = item !== undefined && isPlacedSketch(item) && input?.status === "built" ? input.placement : undefined;
       const asked = await extrudeSpec(kernel, doc, part, index, placed);
       if ("status" in asked) return asked;
-      // Through all (version 23): as long as the bodies it works on reach now, worked out on every rebuild, never stored.
-      const spec = isThroughParams(f.intent.parameters) ? await throughNow(f, asked, bodies, cache) : asked;
-      if ("status" in spec) return spec;
+      // Up to a face (version 37), greyed with the item whose face it is, as a sketch on it is.
+      for (const id of endItems(f)) {
+        const r = done[id];
+        if (r?.status === "suppressed") return { status: "greyed", by: id };
+        if (r?.status === "greyed") return { status: "greyed", by: r.by };
+        if (r?.status === "failed") return { status: "failed", cause: "failed-input", input: id, message: `${index.items.get(id)!.provenance.self.label} is not built` };
+      }
+      // Through all (version 23), through one wall or up to a face (version 37): as long as the bodies say now, worked out on every rebuild, never stored.
+      const spec = endIsFound(f.intent.parameters) ? await endNow(doc, f, asked, bodies, cache, found) : asked;
+      if ("status" in spec) return holding(spec);
       // 35f1e: a sketch placed on a piece of its split face is not held, so its extrude's source is not lost.
       const lost = input?.status === "built" && input.plane?.cause !== "plane-split" ? input.plane : undefined;
       const source = lost && { ...lost, sketch: sketchId, message: `${f.provenance.self.label}'s source is lost: ${item!.provenance.self.label}'s plane is ${lost.cause === "plane-lost" ? "lost" : "ambiguous"}, so it stays where it was` };
@@ -1752,11 +2018,12 @@ async function buildFeature(doc: DesignDocument, f: Feature, done: Record<string
     // The first warning and lost source of any profile is the item's (one each per item).
     const rest = Object.assign({}, ...parts.map((p) => p.rest).reverse()) as Partial<Extract<FeatureResult, { status: "built" }>>;
     const self = parts[0].self;
-    if (isOperationExtrude(f)) return await operationRun(doc, f, self, rest, done, bodies, cache);
+    if (isOperationExtrude(f)) return holding(await operationRun(doc, f, parts.map((p) => p.self), rest, done, bodies, cache));
     if (parts.length > 1) return await unitedRun(doc, f, parts.map((p) => p.self), rest, done, bodies, cache);
     return made(self, rest);
   } catch (e) {
     if (timedOut(e)) return { status: "failed", cause: "timed-out", message: tookTooLong(f.provenance.self.label) };
+    if (stoppedKernel(e)) return { status: "failed", cause: "stopped", message: stoppedOn(f.provenance.self.label) };
     return { status: "failed", cause: "error", message: words(e) };
   }
 }
@@ -1809,7 +2076,13 @@ async function moveBodies(doc: DesignDocument, f: Feature, done: Record<string, 
     if (r === undefined) gone.push({ body, said: `${label(id)} was deleted`, failed: { status: "failed", cause: "deleted-input", input: id, message: `${label(id)} was deleted, so ${name} has nothing to move` } });
     else if (r.status !== "built") gone.push({ body, said: `${label(id)} is not built`, failed: { status: "failed", cause: "failed-input", input: id, message: `${label(id)} is not built, so ${name} can't move it` } });
     // A piece its item no longer makes, split from a body this Move holds that is here: that body holds it again (SL #583 item 2).
-    else if (b === undefined && isPiece(body) && !r.bodies?.includes(body) && splitBy(doc, id).some((t) => held.includes(t) && bodies[t] !== undefined)) continue;
+    else if (b === undefined && isPiece(body) && !r.bodies?.includes(body) && splitBy(doc, id, body).some((t) => held.includes(t) && bodies[t] !== undefined)) continue;
+    // A piece an earlier item working on the whole of a body this Move holds took in with it (a Join of its halves): it is
+    // in that body again (bug-reports #75 M2-6).
+    else if (b === undefined && isPiece(body) && takenBack(doc, f, body, done).some((t) => held.includes(t) && bodies[t] !== undefined)) continue;
+    // An operation extrude's own body (its part that touched nothing), not made now because it touches: it is part of the
+    // bodies the extrude works on. Quiet only when the Move holds every one of those still here (bug-reports #61, L3-6).
+    else if (b === undefined && isOwnLump(doc, body) && !r.bodies?.includes(body) && mergedInto(splitBy(doc, id, body), bodies, held)) continue;
     // Built, but gone from here on: an earlier Combine or extrude used it up, or left no such piece (as `booleanSteps` says it; hunts 11-06, 11-08).
     else if (b === undefined) gone.push({ body, said: `an earlier Combine or extrude used up ${what} or left no such piece`, failed: { status: "failed", cause: "failed-input", input: id, message: `${name} can't move ${body === bodyIdOf(id) ? label(id) : "a piece"}: an earlier Combine or extrude used it up or left no such piece` } });
     else from.push([body, b]);
@@ -1860,12 +2133,54 @@ async function moveBodies(doc: DesignDocument, f: Feature, done: Record<string, 
   return { status: "built", holds, ...missing, ...(takes.length > 0 ? { takes } : {}) };
 }
 
-/** The bodies item `id`'s booleans split pieces from (SL #583 item 2): a Combine's target, an operation extrude's bodies. */
-function splitBy(doc: DesignDocument, id: string): string[] {
+/** The bodies `piece` is a part of to a built item before `f` that changes them: what it left of the piece is in them, or a part of theirs. */
+function takenBack(doc: DesignDocument, f: Feature, piece: string, done: Record<string, FeatureResult>): string[] {
+  const before = doc.timeline.features.slice(0, doc.timeline.features.indexOf(f));
+  return before.flatMap((x) => {
+    const r = done[x.id];
+    if (r?.status !== "built") return [];
+    const splits = [...splitsOf(x), ...(r.splits ?? [])];
+    const changes = splits.length === 0 ? [] : isCombineItem(x) ? [combineBodies(x).target] : (extrudeOperation(x)?.bodies ?? []);
+    return changes.filter((t) => splitsFrom(splits, [t]).some((s) => s.piece === piece));
+  });
+}
+
+/** Whether `body` is an operation extrude's own body: the part of it that touched none of the bodies it works on. */
+function isOwnLump(doc: DesignDocument, body: string): boolean {
+  const item = doc.timeline.features.find((x) => bodyIdOf(x.id) === body);
+  return item !== undefined && isOperationExtrude(item);
+}
+
+/** Whether some of these bodies are still here, and `held` has every one that is. */
+function mergedInto(targets: readonly string[], bodies: Bodies, held: readonly string[]): boolean {
+  const here = targets.filter((t) => bodies[t] !== undefined);
+  return here.length > 0 && here.every((t) => held.includes(t));
+}
+
+/** For a copy `body` that Duplicate or Pattern `item` makes of a piece it keeps, the copy of the body that piece came off, in the same place; none for any other copy. */
+function copiedOff(item: Feature, body: string): string[] {
+  const n = isPiece(body) ? Number(body.slice(body.lastIndexOf(":") + 1)) : 0;
+  const splits = splitsOf(item);
+  if (n === 0 || splits.length === 0) return [];
+  if (isDuplicateItem(item)) return splits[n - 1] === undefined ? [] : [splits[n - 1].of === duplicatedBody(item) ? bodyIdOf(item.id) : copyOfPiece(item.id, splits.findIndex((s) => s.piece === splits[n - 1].of))];
+  const v = patternValuesOf(item.intent.parameters);
+  const each = v.count * (v.kind === "linear" ? (v.count2 ?? 1) : 1) - 1;
+  const sources = bodiesUsed(item);
+  const split = splits.find((s) => s.piece === sources[Math.floor((n - 1) / each)]);
+  return split === undefined ? [] : [copyIds(item.id, sources.length, each)[sources.indexOf(split.of) * each + ((n - 1) % each)]];
+}
+
+/** The body id of a Duplicate's copy of the piece at place `k` in its `splits`. */
+const copyOfPiece = (duplicate: string, k: number): string => `${bodyIdOf(duplicate)}/piece:${k + 1}`;
+
+/** The bodies item `id` splits pieces from (SL #583 item 2): a Combine's target, an operation extrude's bodies, the body a Shell hollows; for `body`, a copy of a piece (splits.ts), the copy of the body it came off. */
+function splitBy(doc: DesignDocument, id: string, body: string): string[] {
   const item = doc.timeline.features.find((x) => x.id === id);
   if (item === undefined) return [];
-  if (isCombineItem(item)) return [combineBodies(item).target];
-  return isOperationExtrude(item) ? [...extrudeOperation(item)!.bodies] : [];
+  if (isCombineItem(item)) return withSplits(item, [combineBodies(item).target]);
+  if (isShellItem(item)) return [shellOf(item).body];
+  if (isDuplicateItem(item) || isPatternItem(item)) return copiedOff(item, body);
+  return isOperationExtrude(item) ? bodiesUsed(item) : [];
 }
 
 /**
@@ -1879,9 +2194,11 @@ function splitBy(doc: DesignDocument, id: string): string[] {
  * costs nothing to build; a Combine's result is copied so too (35f1f2c),
  * its faces named by the Duplicate from its Combine's names. A Mirror (Mirror body) is built
  * anew, the source's spec mirrored across its plane (duplicate.ts
- * `mirrorMotion`), its faces named as the source's.
+ * `mirrorMotion`), its faces named as the source's. A body that came apart
+ * since is copied piece by piece (splits.ts): each new piece's copy is
+ * `body:<the Duplicate>/piece:<k>`, k its place among the pieces it keeps.
  */
-async function copyBody(f: Feature, done: Record<string, FeatureResult>, bodies: Bodies, cache: BodyCache): Promise<FeatureResult> {
+async function copyBody(doc: DesignDocument, f: Feature, done: Record<string, FeatureResult>, bodies: Bodies, cache: BodyCache): Promise<FeatureResult> {
   const [maker] = f.dependsOn;
   const r = done[maker];
   if (r?.status === "suppressed") return { status: "greyed", by: maker };
@@ -1907,20 +2224,28 @@ async function copyBody(f: Feature, done: Record<string, FeatureResult>, bodies:
     if (c.status !== "built" || c.construct?.kind !== "plane") return { status: "failed", cause: "failed-input", input: across, message: `${called} is not built, so ${label} has no plane to mirror across` };
     answer = c.construct;
   }
-  if (b.spec === null) {
+  const motion = plane === undefined ? null : mirrorMotion(plane, answer);
+  const copied = async (b: BuiltBody): Promise<BuiltBody> => {
+    if (b.spec !== null) {
+      const spec = motion === null ? b.spec : movedSpec(b.spec, [motion]);
+      return { feature: f.id, handle: spec === b.spec ? b.handle : await cache.body(spec), spec, ...(b.curves ? { curves: b.curves } : {}), ...(b.base && { base: b.base }) };
+    }
     // 35f1f2c: a Combine's result copied as it is (the same kernel body), or mirrored by the kernel's body_move; its faces the
     // Duplicate's, each keeping its role with the feature it came from (built-body.ts `copiedFaceName`; the source's own as a
     // plain copy's, SL #538 item 5), in the same order
     // (a move or a mirror keeps every face and its order), each frame carried across the plane with it.
-    const motions = plane === undefined ? [] : [mirrorMotion(plane, answer)];
-    const handle = motions.length === 0 ? b.handle : await cache.moved(b.handle, motions);
-    const frames = motions.length === 0 ? b.frames : b.named!.faces.map((_, k) => movedFrame(b.frames?.[k] ?? null, motions));
-    bodies[id] = { feature: f.id, handle, spec: null, named: copiedNames(b.named!, f.id, b.feature, (id) => Object.hasOwn(done, id)), ...(frames && { frames }), ...(b.reversed && { reversed: b.reversed }) };
-    return { status: "built", bodies: [id] };
-  }
-  const spec = plane === undefined ? b.spec : movedSpec(b.spec, [mirrorMotion(plane, answer)]);
-  bodies[id] = { feature: f.id, handle: spec === b.spec ? b.handle : await cache.body(spec), spec, ...(b.curves ? { curves: b.curves } : {}), ...(b.base && { base: b.base }) };
-  return { status: "built", bodies: [id] };
+    const handle = motion === null ? b.handle : await cache.moved(b.handle, [motion]);
+    const frames = motion === null ? b.frames : b.named!.faces.map((_, k) => movedFrame(b.frames?.[k] ?? null, [motion]));
+    return { feature: f.id, handle, spec: null, named: copiedNames(b.named!, f.id, b.feature, (id) => Object.hasOwn(done, id)), ...(frames && { frames }), ...(b.reversed && { reversed: b.reversed }) };
+  };
+  // The pieces that came off its body since (splits.ts), each copied as a body of its own, off the copy of what it came off.
+  const splits = splitsNow(doc, f, bodies);
+  const copies: [string, BuiltBody][] = [[id, await copied(b)]];
+  const copyOf = new Map([[duplicatedBody(f), id], ...splits.all.map((s, k) => [s.piece, copyOfPiece(f.id, k)] as const)]);
+  for (const s of splits.here) copies.push([copyOf.get(s.piece)!, { ...(await copied(bodies[s.piece])), from: copyOf.get(s.of)! }]);
+  for (const [to, copy] of copies) bodies[to] = copy;
+  const pieceSources = Object.fromEntries(copies.flatMap(([to, copy]) => (copy.from === undefined ? [] : [[to, copy.from] as const])));
+  return { status: "built", bodies: copies.map(([to]) => to), ...(splits.here.length > 0 && { pieceSources }), ...(splits.fresh.length > 0 && { splits: splits.fresh }) };
 }
 
 /**
@@ -1961,15 +2286,18 @@ async function patternRun(doc: DesignDocument, f: Feature, done: Record<string, 
     if (bodies[body] === undefined) return { status: "failed", cause: "failed-input", input: maker, message: `${label} can't copy ${what}: an earlier Combine or extrude used it up or left no such piece` };
   }
   // Its bodies as it copies them, held with whatever it answers, so Edit feature previews new values on them (`patterned`).
-  const from = sources.map((b) => bodies[b].handle);
-  const answer = await patternBuilt(f, sources, done, bodies, cache, doc, label, nameOf);
+  // With each body, the pieces that came off it since (splits.ts), after the bodies it was given, so no copy's number changes.
+  const splits = splitsNow(doc, f, bodies);
+  const from = [...sources, ...splits.here.map((s) => s.piece)].map((b) => bodies[b].handle);
+  const answer = await patternBuilt(f, sources, splits, done, bodies, cache, doc, label, nameOf);
   if (answer.status !== "built" && answer.status !== "failed") return answer;
-  return { ...answer, holds: [...from, ...(answer.holds ?? [])], patterned: { from } };
+  return { ...answer, ...(answer.status === "built" && splits.fresh.length > 0 && { splits: splits.fresh }), holds: [...from, ...(answer.holds ?? [])], patterned: { from } };
 }
 
 /** `patternRun` once its bodies are found: the copies made, kept as bodies of their own or joined. */
-async function patternBuilt(f: Feature, sources: string[], done: Record<string, FeatureResult>, bodies: Bodies, cache: BodyCache, doc: DesignDocument, label: string, nameOf: (id: string) => string): Promise<FeatureResult> {
+async function patternBuilt(f: Feature, given: string[], splits: { all: Split[]; here: Split[] }, done: Record<string, FeatureResult>, bodies: Bodies, cache: BodyCache, doc: DesignDocument, label: string, nameOf: (id: string) => string): Promise<FeatureResult> {
   const values = patternValuesOf(f.intent.parameters);
+  const sources = [...given, ...splits.here.map((s) => s.piece)];
   // 59a3b: round a construction axis, as the rebuild answered it (held at its last answer too); greyed with it above,
   // failed in words when it is deleted or not built.
   const around = values.kind === "circular" ? turnAxisItem(values.axis) : null;
@@ -2014,16 +2342,35 @@ async function patternBuilt(f: Feature, sources: string[], done: Record<string, 
     throw e;
   }
   if (!values.join) {
-    const ids = copyIds(f.id, sources.length, motions.length);
-    made.flatMap((m) => m.copies).forEach((c, k) => (bodies[ids[k]] = { feature: f.id, ...c }));
-    // Each copy with the body it copies (step 66b3), each body's copies in turn as `copyIds` numbers them.
-    const pieceSources = Object.fromEntries(made.flatMap((m) => m.copies.map(() => m.source)).map((source, k) => [ids[k], source] as const));
-    return { status: "built", bodies: ids, pieceSources };
+    // Numbered by each body's place among all it copies, a piece that is not there now (its body whole again) keeping its numbers.
+    const places = [...given, ...splits.all.map((s) => s.piece)];
+    const ids = copyIds(f.id, places.length, motions.length);
+    const idOf = (source: string, k: number) => ids[places.indexOf(source) * motions.length + k];
+    const off = new Map(splits.here.map((s) => [s.piece, s.of] as const));
+    const kept: string[] = [];
+    // Each copy with the body it copies (step 66b3), each body's copies in turn as `copyIds` numbers them; a piece's copy
+    // came off the copy of what the piece came off, in the same place.
+    const pieceSources: Record<string, string> = {};
+    for (const { source, copies } of made)
+      copies.forEach((c, k) => {
+        const id = idOf(source, k);
+        const from = off.get(source);
+        bodies[id] = { feature: f.id, ...c, ...(from !== undefined && { from: idOf(from, k) }) };
+        pieceSources[id] = from === undefined ? source : idOf(from, k);
+        kept.push(id);
+      });
+    return { status: "built", bodies: kept, pieceSources };
   }
   // Join: each body's copies are tools of one Join of it, under ids of their own until the Join numbers what is left.
   const temp = made.map((m, i) => m.copies.map((_, k) => `${bodyIdOf(f.id)}#copy:${i + 1}:${k + 1}`));
   made.forEach((m, i) => m.copies.forEach((c, k) => (bodies[temp[i][k]] = { feature: f.id, ...c })));
-  const r = await booleanSteps(doc, f, made.map((m, i) => ({ target: m.source, tools: temp[i], keepTools: false })), "join", "join", done, bodies, cache);
+  // A body that came apart since is joined with its pieces and all their copies at once, as they were one body: a copy of one may meet another.
+  const steps = given.map((target) => {
+    const pieces = splitsFrom(splits.here, [target]).map((s) => s.piece);
+    const copies = made.flatMap((m, i) => (m.source === target || pieces.includes(m.source) ? temp[i] : []));
+    return { target, tools: [...copies, ...pieces], keepTools: false, pieces };
+  });
+  const r = await booleanSteps(doc, f, steps, "join", "join", done, bodies, cache);
   for (const id of temp.flat()) delete bodies[id];
   if (r.status !== "built") {
     // A sphere face anywhere among the inputs: the kernel's booleans join balls only in some ways yet (kernel 0.33.102:
@@ -2049,10 +2396,11 @@ async function patternBuilt(f: Feature, sources: string[], done: Record<string, 
  * by its name across the design (design-edges.ts `heldEdgeAt`, over every
  * body built so far as the screen names them), or is on another body now;
  * else the kernel's chamfer of those edges (its refusal in its own words,
- * no body changed). The chamfered body is held under the body's own id in
+ * no body changed), each edge's first distance along the face it was made
+ * along (`sides`, chamfer-sides.ts). The chamfered body is held under the body's own id in
  * place of the body as it was, as a Move's is, with no spec (only the
  * kernel's store holds it): each face kept from the body keeps the names,
- * frame and turn it had there, and the new face of the k-th edge listed is
+ * frame and turn it had there, and the new face (its frame the body's, `chamferFrame`) of the k-th edge listed is
  * `face:<the Chamfer>/chamfer:<k>`, counted from 1, made after every name
  * before it; two held edges an edit before the Chamfer made one are
  * chamfered once, the face named after the first. The chamfered body is
@@ -2084,17 +2432,22 @@ async function chamferRun(doc: DesignDocument, f: Feature, done: Record<string, 
   // that edge is chamfered once, its face named after the first of them (app bug hunt 2026-11-18, A-3).
   const edges: number[] = [];
   const ks: number[] = [];
+  const found: number[] = [];
   for (const [k, held] of c.edges.entries()) {
     const now = heldEdgeAt(held, names);
     const nth = c.edges.length === 1 ? "its edge" : `its edge ${k + 1}`;
     if ("cause" in now) return { status: "failed", cause: "error", message: now.cause === "point-lost" ? `${label} can't find ${nth} on ${what} any more: an edit before it changed or removed that edge` : `${label} can't tell which edge of ${what} is ${nth} any more: an edit before it made two edges alike` };
     if (now.body !== on) return { status: "failed", cause: "error", message: `${label}'s ${nth.slice(4)} is no longer on ${what}: an edit before it moved that edge onto another body` };
+    found.push(now.edge);
     if (edges.includes(now.edge)) continue;
     edges.push(now.edge);
     ks.push(k);
   }
-  const out = await cache.chamfered(b.handle, edges, c.size, c.flip);
   const input = list[on];
+  // Each edge's first distance stays on the face it was made along (bug-reports #75 M2-5), by its name.
+  const turned = edges.map((e, i) => sideTurned(input.view, input.faces, e, c.sides?.[ks[i]]));
+  const sides = c.edges.map((_, k) => c.sides?.[k] ?? sideOf(input.view, input.faces, found[k], turned[edges.indexOf(found[k])]));
+  const out = await cache.chamfered(b.handle, edges, c.size, turned.map((t) => t !== c.flip));
   const place = doc.timeline.features.findIndex((x) => x.id === f.id);
   const made = new Map(input.made);
   const faces = out.faces.map((from) => {
@@ -2104,7 +2457,23 @@ async function chamferRun(doc: DesignDocument, f: Feature, done: Record<string, 
     made.set(fresh, [place, k]);
     return { names: [fresh] };
   });
-  const frames = out.faces.map((from) => (from.from === "face" ? frameOfFace(b, from.face) : null));
+  // A sloping face moves with the body it was cut on (bug-reports #61 L3-4), as the face beside its edge made first does
+  // (on a Combine's result the two can have moved apart before it), found by its names so an edit never swaps the two.
+  const madeAt = (face: number) => (input.faces[face].names.length === 0 ? undefined : input.made.get(input.faces[face].names[0]));
+  const beside = (edge: number): number | null => {
+    const pair = input.view.edge_faces[edge];
+    if (pair === null) return null;
+    const [i, j] = pair;
+    const [a, c] = [madeAt(i), madeAt(j)];
+    if (a === undefined || c === undefined) return a === undefined && c !== undefined ? j : i;
+    const at = a.findIndex((x, k) => x !== c[k]);
+    return at >= 0 && (c[at] ?? -1) < a[at] ? j : i;
+  };
+  const frames = out.faces.map((from) => {
+    const face = from.from === "face" ? from.face : beside(from.edge);
+    if (face === null) return null;
+    return from.from === "face" ? frameOfFace(b, face) : chamferFrame(frameOfFace(b, face));
+  });
   const reversed = b.reversed === undefined ? undefined : out.faces.map((from) => from.from === "face" && b.reversed![from.face] === true);
   bodies[c.body] = {
     feature: b.feature,
@@ -2116,7 +2485,7 @@ async function chamferRun(doc: DesignDocument, f: Feature, done: Record<string, 
     by: f.id,
     ...(b.from !== undefined && { from: b.from }),
   };
-  return { status: "built", holds: [b.handle], chamfered: { edges, body: out.body } };
+  return { status: "built", holds: [b.handle], chamfered: { edges, body: out.body, ...(turned.includes(true) && { turned }) }, ...(sides.every((x) => x !== undefined) && { sides: sides as string[] }) };
 }
 
 /**
@@ -2166,7 +2535,7 @@ async function shellRun(doc: DesignDocument, f: Feature, done: Record<string, Fe
   try {
     out = await cache.shelled(b.handle, open, s.thickness);
   } catch (e) {
-    if (timedOut(e)) throw e;
+    if (timedOut(e) || stoppedKernel(e)) throw e;
     if (e instanceof KernelError && (e.kind === "invalid-input" || e.kind === "non-manifold-result" || e.kind === "thin-result")) return { status: "failed", cause: "error", message: `${label} can't be made: ${e.message}`, ...(e.touches.length > 0 ? { touches: e.touches } : {}), ...(e.thin.length > 0 ? { thin: e.thin } : {}) };
     throw e;
   }
@@ -2204,7 +2573,9 @@ async function shellRun(doc: DesignDocument, f: Feature, done: Record<string, Fe
       named: { faces: nb.faces, made: nb.made },
       ...(frames && { frames }),
       ...(reversed && { reversed }),
-      ...(piece ? { by: f.id, from: s.body } : { ...(b.by !== undefined && { by: b.by }), ...(b.from !== undefined && { from: b.from }) }),
+      // The Shell's, as a Chamfer's result is the Chamfer's: a point snapped to it must name an item that can give its names (bug-reports #60).
+      by: f.id,
+      ...(piece ? { from: s.body } : b.from !== undefined && { from: b.from }),
     };
     if (piece) {
       pieceFaces[nb.id] = shownFaces(nb.faces);
@@ -2249,7 +2620,8 @@ export function givenOf(a: ConstructAnswer): ConstructGiven {
  * the kernel's `body_construct` asked, its answer the item's now. A name found
  * nowhere or twice holds the item at its last answer (`held`), never moved
  * onto something else; a construction the kernel refuses (planes now
- * parallel) fails the item in the kernel's words.
+ * parallel) fails the item in the kernel's words. A line on a straight edge
+ * runs the way it did (`wayRound`).
  */
 async function constructRun(f: Feature, done: Record<string, FeatureResult>, bodies: Bodies, cache: BodyCache, kernel: KernelCalls): Promise<FeatureResult> {
   for (const id of f.dependsOn) {
@@ -2259,7 +2631,7 @@ async function constructRun(f: Feature, done: Record<string, FeatureResult>, bod
   }
   const label = f.provenance.self.label;
   const c = constructOf(f);
-  const held = (cause: "lost" | "ambiguous", slot: string, message: string): FeatureResult => ({ status: "built", construct: c.answer, held: { cause, slot, message } });
+  const held = (cause: "lost" | "ambiguous", slot: string, message: string): FeatureResult => ({ status: "built", construct: c.answer, ...(c.base && { base: c.base }), held: { cause, slot, message } });
   const lostWords = (slot: string) => `${label} can't find its ${slot} any more: an edit before it changed or removed it, so it stays where it was`;
   const twiceWords = (slot: string) => `${label} can't tell which is its ${slot} any more: an edit before it made two alike, so it stays where it was`;
   // Every body built so far, named as the screen names them (as a Chamfer's edges and a pin's are found).
@@ -2273,13 +2645,26 @@ async function constructRun(f: Feature, done: Record<string, FeatureResult>, bod
     return named;
   };
   const make: Record<string, unknown> = { kind: c.make };
+  let line: EdgeLine | null = null;
+  // The body it goes with (`ConstructBase`): the first one a slot is made on, and whether every slot is on it.
+  const bases: (NonNullable<Extract<FeatureResult, { status: "built" }>["base"]> | null)[] = [];
+  const baseAt = (list: readonly NamedBody[], body: number, faces: readonly number[], name?: string) => {
+    // Of the faces there, the one whose name comes first, so an edit never swaps them: on a Combine's result each has its own frame.
+    const nameOf = (face: number) => list[body].faces[face].names[0] ?? "";
+    const [face] = [...faces].sort((a, b) => (nameOf(a) < nameOf(b) ? -1 : nameOf(a) > nameOf(b) ? 1 : 0));
+    const frame = face === undefined ? null : namedFrame(bodies[ids[body]], face, name ?? nameOf(face));
+    bases.push({ body: { ...bareFrame(frame ?? worldFrame()), size: frame?.size ?? 1 }, of: ids[body] });
+  };
   for (const slot of CONSTRUCT_KINDS[c.make].slots as readonly string[]) {
     const ref = readConstructRef(c.inputs[slot])!;
-    if (ref.kind === "origin") make[slot] = ORIGIN_GIVEN[ref.name];
-    else if (ref.kind === "construct") {
+    if (ref.kind === "origin") {
+      make[slot] = ORIGIN_GIVEN[ref.name];
+      bases.push(null);
+    } else if (ref.kind === "construct") {
       const r = done[ref.item];
       if (r?.status !== "built" || r.construct === undefined) return held("lost", slot, r === undefined ? `${label}'s ${slot} was deleted, so it stays where it was` : `${label}'s ${slot} is not built, so it stays where it was`);
       make[slot] = givenOf(r.construct);
+      bases.push(r.base ?? null);
     } else if (ref.kind === "face") {
       const { list, names: n } = await names();
       const found = resolveFaceName(list, n, { name: ref.name });
@@ -2287,6 +2672,7 @@ async function constructRun(f: Feature, done: Record<string, FeatureResult>, bod
       // A face split in two (or found whole on one piece of two) is never guessed between.
       if ("ambiguous" in found || found.warning !== null) return held("ambiguous", slot, twiceWords(slot));
       make[slot] = { pick: { body: bodies[ids[found.body]].handle, face: found.index } };
+      baseAt(list, found.body, [found.index], ref.name);
     } else {
       const { list, names: n } = await names();
       const edges = (ref.kind === "edge" ? [ref.held] : ref.edges).map((e) => heldEdgeAt(e, n));
@@ -2295,7 +2681,14 @@ async function constructRun(f: Feature, done: Record<string, FeatureResult>, bod
       const found = edges as { body: number; edge: number }[];
       const body = found[0].body;
       if (found.some((e) => e.body !== body)) return held("lost", slot, lostWords(slot));
-      if (ref.kind === "edge") make[slot] = { pick: { body: bodies[ids[body]].handle, edge: found[0].edge } };
+      baseAt(list, body, found.flatMap((e) => list[body].view.edge_faces[e.edge] ?? []));
+      if (ref.kind === "edge") {
+        const { view } = list[body];
+        const { edge } = found[0];
+        const given = { pick: { body: bodies[ids[body]].handle, edge } };
+        make[slot] = given;
+        if (slot === "line" && view.edge_types[edge] === "line") line = { given, body: list[body], edge, corners: vertexNames(view, withHeldEdges(namesOfBody(bodies[ids[body]], view), n, body)).vertices };
+      }
       else {
         // The corner where every one of its edges ends: exactly one, or it is lost (they no longer meet) or ambiguous.
         const view = list[body].view;
@@ -2309,8 +2702,98 @@ async function constructRun(f: Feature, done: Record<string, FeatureResult>, bod
   }
   if (c.distance !== undefined) make.distance = c.distance;
   if (c.angle !== undefined) make.angle = c.angle;
-  const answer = await kernel.call("body_construct", make as ConstructMake);
-  return { status: "built", construct: answer as ConstructAnswer };
+  const answer = (await kernel.call("body_construct", make as ConstructMake)) as ConstructAnswer;
+  const first = bases.find((b) => b !== null);
+  const alone = first !== undefined && bases.every((b) => b !== null && b.loose !== true && (bases.length === 1 || (b.of !== undefined && b.of === first.of)));
+  const base = first && { body: first.body, ...(!alone ? { loose: true as const } : first.of !== undefined && { of: first.of }) };
+  if (line === null || answer.kind === "point") return { status: "built", construct: answer, ...(base && { base }) };
+  return { status: "built", ...(base && { base }), ...(await wayRound(c, answer, make, line, kernel)) };
+}
+
+/** A construction's line that is a straight edge: the kernel's pick, the named body it is on, its index there and that body's corners' names. */
+interface EdgeLine {
+  given: ConstructGiven;
+  body: NamedBody;
+  edge: number;
+  corners: readonly (string | null)[];
+}
+
+/**
+ * Whether the two faces beside straight edge `e` turn the right-handed way
+ * round `along` in the order the kernel lists them: +1 when the first's
+ * normal × the second's is along it, −1 when against, 0 when it can't be
+ * told. Of a curved face, or two that run on into each other, it is by
+ * where the middles of the faces lie from the edge's.
+ */
+function handed(view: BodyView, e: number, along: readonly number[]): number {
+  const [f, g] = view.edge_faces[e] ?? [];
+  if (f === undefined || g === undefined || f === g) return 0;
+  const round = (u: readonly number[], v: readonly number[]) => (u[1] * v[2] - u[2] * v[1]) * along[0] + (u[2] * v[0] - u[0] * v[2]) * along[1] + (u[0] * v[1] - u[1] * v[0]) * along[2];
+  const [n, m] = [view.face_normals[f], view.face_normals[g]];
+  if (n && m) {
+    const t = round(n, m);
+    // Two flat faces with an edge between them never lie within the kernel's angle limit of one plane, so this is no near miss.
+    return Math.sign(t);
+  }
+  const from = (face: number) => view.face_centroids[face].map((x, k) => x - view.edge_middles[e][k]);
+  // Seen from inside the body the first face lies on one side and the second on the other; the same way round every time.
+  return Math.sign(round(from(f), from(g)));
+}
+
+/**
+ * A construction whose line is a straight edge of a body, its line running
+ * the way it did (bug-reports #75 M2-3). The kernel runs a line the way its
+ * edge runs, which goes with the loop of the edge's face, so a cut reaching
+ * the edge's corner can turn it over: an axis then points the other way (a
+ * Pattern round it turned the other way) and a plane at 30° about it stood
+ * at −30°. So the item keeps its line's `way` (Design data version 35): the
+ * corners it runs from and to, either one still there saying which way that
+ * is (as a projected line's do, projection.ts `placesOf`), and the faces
+ * beside it, saying it by their normals. Both turn with the body when a Move
+ * does. They differ when an extrude is flipped (an upright edge's corners
+ * change places, a cap's normal turns over), which turns nothing round: then,
+ * and with neither there or none kept yet (just made, or an older file), it
+ * runs whichever way answers nearer the last answer, so a file opens as it
+ * was saved. `answer` is the kernel's to `make`, its line the edge's own way.
+ */
+async function wayRound(c: ConstructParams, answer: Exclude<ConstructAnswer, { kind: "point" }>, make: Readonly<Record<string, unknown>>, line: EdgeLine, kernel: KernelCalls): Promise<{ construct: ConstructAnswer; way?: LineWay }> {
+  const facing = (a: ConstructAnswer) => (a.kind === "plane" ? a.normal : a.kind === "axis" ? a.direction : [0, 0, 0]);
+  const dot = (a: readonly number[], b: readonly number[]) => a.reduce((sum, x, k) => sum + x * b[k], 0);
+  // The same construction with its line run the other way: an axis and a plane through the line and a point turn over
+  // (normal d × (p − a)), and a plane turned about the line turns as far the other way.
+  const over = async (): Promise<ConstructAnswer> => {
+    const back = (v: readonly number[]) => v.map((x) => -x + 0) as [number, number, number];
+    if (c.make === "angle_plane") return (await kernel.call("body_construct", { ...make, angle: -c.angle! } as ConstructMake)) as ConstructAnswer;
+    return answer.kind === "axis" ? { ...answer, direction: back(answer.direction) } : { ...answer, normal: back(answer.normal) };
+  };
+  const { view, faces } = line.body;
+  // The edge's ends and the faces beside it in the order the kernel runs it.
+  const along = facing((await kernel.call("body_construct", { kind: "axis_along", line: line.given })) as ConstructAnswer);
+  const [v0, v1] = view.edge_vertices[line.edge];
+  const [p, q] = [view.vertex_points[v0], view.vertex_points[v1]];
+  const [from, to] = dot(along, [0, 1, 2].map((k) => q[k] - p[k])) >= 0 ? [v0, v1] : [v1, v0];
+  const [a, b] = [line.corners[from], line.corners[to]];
+  const hand = handed(view, line.edge, along);
+  const beside = (view.edge_faces[line.edge] ?? []).map((f) => faces[f].names);
+  const [f, g] = hand > 0 ? beside : [beside[1], beside[0]];
+  // +1 when the names say it runs as it did, −1 the other way, 0 when they don't say.
+  const said = (first: boolean, second: boolean, firstBack: boolean, secondBack: boolean) => Number(first || second) - Number(firstBack || secondBack);
+  const { ends, faces: kept } = c.way ?? {};
+  const byEnds = ends === undefined ? 0 : said(a === ends[0], b === ends[1], a === ends[1], b === ends[0]);
+  const byFaces = kept === undefined || hand === 0 ? 0 : said(f.includes(kept[0]), g.includes(kept[1]), f.includes(kept[1]), g.includes(kept[0]));
+  let turned = byEnds + byFaces < 0;
+  let other: ConstructAnswer | null = null;
+  if (byEnds + byFaces === 0) {
+    other = await over();
+    turned = dot(facing(other), facing(c.answer)) > dot(facing(answer), facing(c.answer));
+  }
+  const construct = turned ? (other ?? (await over())) : answer;
+  const inOrder = (x: string, y: string): [string, string] => (turned ? [y, x] : [x, y]);
+  const way: LineWay = {
+    ...(a !== null && b !== null && a !== b && { ends: inOrder(a, b) }),
+    ...(hand !== 0 && f.length > 0 && g.length > 0 && f[0] !== g[0] && { faces: inOrder(f[0], g[0]) }),
+  };
+  return { construct, ...((way.ends !== undefined || way.faces !== undefined) && { way }) };
 }
 
 /** Combine's operations as the kernel names them. */
@@ -2380,7 +2863,46 @@ async function combineRun(doc: DesignDocument, f: Feature, done: Record<string, 
     if (r?.status === "greyed") return { status: "greyed", by: r.by };
   }
   const { target, tools, operation, keepTools } = combineBodies(f);
-  return await booleanSteps(doc, f, [{ target, tools, keepTools }], operation, "combine", done, bodies, cache);
+  const splits = splitsNow(doc, f, bodies);
+  const r = await booleanSteps(doc, f, splitSteps([target], tools, keepTools, operation, splits.here), operation, "combine", done, bodies, cache, false, splits.here);
+  return r.status === "built" && splits.fresh.length > 0 ? { ...r, splits: splits.fresh } : r;
+}
+
+/**
+ * Whether a Cut or Intersect the kernel refused was refused because it
+ * leaves nothing of `target`, told from the bodies themselves, never from
+ * the kernel's sentence: the tools one at a time, each piece left so far cut
+ * by the tool. Intersect keeps nothing of a piece the tool's Cut takes
+ * nothing from (misses.ts); Cut leaves nothing of one that is the same
+ * piece once intersected with the tool. Anything refused on the way
+ * answers false, so the first refusal is said as it is.
+ */
+async function nothingLeft(cache: BodyCache, operation: CombineOperation, target: BodyHandle, tools: readonly BodyHandle[]): Promise<boolean> {
+  if (operation === "join") return false;
+  const ask = async (a: BodyHandle, b: BodyHandle, op: BooleanOp): Promise<BooleanResult | null> => {
+    try {
+      return await cache.boolean(a, [b], op);
+    } catch (e) {
+      if (timedOut(e) || stoppedKernel(e) || !(e instanceof KernelError)) throw e;
+      return null;
+    }
+  };
+  let left: BodyHandle[] = [target];
+  for (const tool of tools) {
+    const next: BodyHandle[] = [];
+    for (const piece of left) {
+      const cut = await ask(piece, tool, "subtract");
+      const apart = cut !== null && missedTools("cut", piece, [tool], cut).length > 0;
+      if (operation === "cut" && cut !== null) next.push(...cut.bodies);
+      if (operation === "intersect" ? apart : cut !== null) continue;
+      const both = await ask(piece, tool, "intersect");
+      if (both === null) return false;
+      if (operation === "intersect") next.push(...both.bodies);
+      else if (!leavesNoFace(tool, both) && !joinsInside(piece, (await cache.view(piece)).faces, tool, both)) return false;
+    }
+    left = next;
+  }
+  return left.length === 0;
 }
 
 /** One boolean of a target body with tools (body ids), in an item's run: the target keeps its id, the tools are used up unless kept. */
@@ -2388,6 +2910,33 @@ interface BooleanStep {
   target: string;
   tools: readonly string[];
   keepTools: boolean;
+  /** A Join's: those of its tools that came off its target since (splits.ts), always used up, each keeping its id where it is in no piece with an earlier one. */
+  pieces?: readonly string[];
+  /** An Intersect's with another part of a tool that came apart: its target is this body again, as it was before the item, `target` an id of its own no body has. */
+  again?: string;
+  /** Used up once this step is done, whatever its own tools. */
+  uses?: readonly string[];
+}
+
+/**
+ * The booleans of `targets` with `tools`, each body with the pieces that
+ * came off it since (`splits`, splits.ts), so the answer is the one the
+ * whole bodies would give: a Join takes a target's pieces in with it; a Cut
+ * cuts each piece with every tool and its pieces; an Intersect keeps what
+ * each piece shares with every tool, a tool in parts one part at a time
+ * (its parts never meet, so neither do the answers).
+ */
+function splitSteps(targets: readonly string[], tools: readonly string[], keepTools: boolean, operation: CombineOperation, splits: readonly Split[]): BooleanStep[] {
+  const whole = (b: string) => [b, ...splitsFrom(splits, [b]).map((s) => s.piece)];
+  const all = tools.flatMap(whole);
+  if (operation === "join") return targets.map((target, i) => ({ target, tools: [...all, ...whole(target).slice(1)], keepTools: keepTools || i < targets.length - 1, pieces: whole(target).slice(1) }));
+  const cuts = targets.flatMap(whole);
+  if (operation === "cut" || all.length === tools.length) return cuts.map((target, i) => ({ target, tools: all, keepTools: keepTools || i < cuts.length - 1 }));
+  // One part of each tool at a time, every choice of them.
+  const choices = tools.map(whole).reduce<string[][]>((sets, parts) => sets.flatMap((set) => parts.map((p) => [...set, p])), [[]]);
+  const steps = cuts.flatMap((target) => choices.map((set, k): BooleanStep => ({ target: k === 0 ? target : `${target}#again:${k}`, tools: set, keepTools: true, ...(k > 0 && { again: target }) })));
+  if (!keepTools) steps[steps.length - 1].uses = all;
+  return steps;
 }
 
 /**
@@ -2397,13 +2946,21 @@ interface BooleanStep {
  * gone (used up by an earlier item), or with the kernel's refusal, or a
  * result with nothing left, and then no body changes (all or none).
  * `verb` words a body with nothing to work on. The inputs are held.
+ * `splits` are the pieces that came off its bodies since (splits.ts), among
+ * the steps' bodies already: a body and its pieces are one body to the
+ * person, so nothing left of one of them is no failure while another part
+ * is left (the first left takes the body's id), and a tool that reaches one
+ * part reaches the body.
+ * `parts` are the ids an operation extrude's own bodies go by, its own body's first (version 36: several profiles may
+ * make several), each looked at by itself for one that changes nothing (misses.ts `idle`).
  */
-async function booleanSteps(doc: DesignDocument, f: Feature, steps: readonly BooleanStep[], operation: CombineOperation, verb: string, done: Record<string, FeatureResult>, bodies: Bodies, cache: BodyCache, grouped = false): Promise<FeatureResult> {
+async function booleanSteps(doc: DesignDocument, f: Feature, steps: readonly BooleanStep[], operation: CombineOperation, verb: string, done: Record<string, FeatureResult>, bodies: Bodies, cache: BodyCache, grouped = false, splits: readonly Split[] = [], parts: readonly string[] = []): Promise<FeatureResult> {
   const label = f.provenance.self.label;
   const nameOf = (id: string) => f.provenance.from.find((x) => x.id === id)?.label ?? id;
   const places = new Map(doc.timeline.features.map((x, i) => [x.id, i] as const));
   // Worked on a copy, so a step refused leaves every body as it was.
   const work: Bodies = Object.assign(Object.create(null), bodies);
+  const had = new Set(Object.keys(bodies));
   const holds: BodyHandle[] = [];
   const made: BodyHandle[] = []; // the bodies of its own an equal pick needed (below)
   const ids: string[] = [];
@@ -2425,11 +2982,14 @@ async function booleanSteps(doc: DesignDocument, f: Feature, steps: readonly Boo
   // never gives one, and were it ever to, the item fails here and no body changes.
   const clash = (id: string): FeatureResult => ({ status: "failed", cause: "error", message: `${label} can't be made: two of its bodies would both be ${id}, so one would be lost (a fault in SpindleLabs, not in the design)`, ...(made.length > 0 ? { holds: made } : {}) });
   const misses: Miss[] = [];
+  /** Those of its `parts` that changed something, or whose body a Cut left nothing of. */
+  const busy = new Set<string>();
   for (const step of steps) {
     // Each input as it goes in: named (meshed) only when its step's names are not kept (`BodyCache.naming`).
     const pending: StepInput[] = [];
     const built = new Map<BodyHandle, BuiltBody>();
-    const joined = joins ? [step.target, ...step.tools].filter((b) => bodyItem(b) !== f.id).sort((a, b) => madeKey(a)[0] - madeKey(b)[0] || madeKey(a)[1] - madeKey(b)[1]) : [];
+    const joined = step.pieces !== undefined && !joins ? [step.target, ...step.pieces] : joins ? [step.target, ...step.tools].filter((b) => (bodyItem(b) ?? f.id) !== f.id).sort((a, b) => madeKey(a)[0] - madeKey(b)[0] || madeKey(a)[1] - madeKey(b)[1]) : [];
+    if (step.again !== undefined && bodies[step.again] !== undefined) work[step.target] = bodies[step.again];
     for (const body of [step.target, ...step.tools]) {
       // A profile's prism of the item's own (`unitedRun`: no body id of the design) is the item's.
       const maker = bodyItem(body) ?? f.id;
@@ -2456,6 +3016,8 @@ async function booleanSteps(doc: DesignDocument, f: Feature, steps: readonly Boo
     // A grouped join needs each input's bounds, so its inputs are named first.
     let inputs = grouped ? await namedInputs(pending, cache) : undefined;
     let result: BooleanResult;
+    // Nothing left of one part of a body that came apart: said below when no part of the body is left.
+    let nothing = false;
     try {
       // An extrude of several profiles (`unitedRun`): only the groups that may share a face are joined (SL #611 C1).
       if (grouped) result = await groupedJoin(cache, inputs!, new Set(Object.values(work).filter((b) => !pending.some((x) => x.handle === b.handle)).map((b) => b.handle)));
@@ -2467,8 +3029,10 @@ async function booleanSteps(doc: DesignDocument, f: Feature, steps: readonly Boo
       for (let copy = 1; result.bodies.some((h) => taken.has(h)); copy++) result = await cache.boolean(t.handle, ts.map((x) => x.handle), op, copy);
       }
     } catch (e) {
-      if (timedOut(e)) throw e;
-      if (e instanceof KernelError && (e.kind === "invalid-input" || e.kind === "non-manifold-result" || e.kind === "thin-result")) {
+      if (timedOut(e) || stoppedKernel(e)) throw e;
+      if (splits.length > 0 && e instanceof KernelError && e.kind === "invalid-input") nothing = await nothingLeft(cache, operation, t.handle, ts.map((x) => x.handle));
+      if (nothing) result = { bodies: [], history: [] };
+      else if (e instanceof KernelError && (e.kind === "invalid-input" || e.kind === "non-manifold-result" || e.kind === "thin-result")) {
         // Refused, it still holds the bodies it made for an equal pick, so the next rebuild needn't build them again
         // (a body cut by its own Duplicate, then joined with it: SL #360's seed 11).
         // SL #677 item 1, as curved booleans grew (37df: flat faces and cylinders): a body with a sphere face is refused
@@ -2489,7 +3053,13 @@ async function booleanSteps(doc: DesignDocument, f: Feature, steps: readonly Boo
         const where = who !== null && words.length >= 2 ? `where ${listWords(words)} meet, ` : "";
         return { status: "failed", cause: "error", message: `${label} can't be made: ${who === null ? e.message : where + roundWords(who, where !== "")}`, ...(isCombineItem(f) && named.length > 0 ? { bodies: named } : {}), ...(e.touches.length > 0 ? { touches: e.touches } : {}), ...(e.thin.length > 0 ? { thin: e.thin } : {}), ...(made.length > 0 ? { holds: made } : {}) };
       }
-      throw e;
+      else throw e;
+    }
+    if (nothing) {
+      for (const p of parts) busy.add(p);
+      holds.push(...pending.map((x) => x.handle));
+      for (const b of [step.target, ...(step.keepTools ? [] : step.tools), ...(step.uses ?? [])]) delete work[b];
+      continue;
     }
     const missed = missedTools(operation, t.handle, ts.map((x) => x.handle), result);
     // SL #583 item 3: a Join's tool none of whose faces is left lies wholly inside, so its words never say it doesn't reach.
@@ -2503,7 +3073,36 @@ async function booleanSteps(doc: DesignDocument, f: Feature, steps: readonly Boo
           missed.push(i);
           inside.push(step.tools[i]);
         }
-    if (missed.length > 0) misses.push({ target: step.target, tools: missed.map((i) => step.tools[i]), ...(inside.length > 0 && { inside }) });
+    for (const [i, tool] of step.tools.entries()) if (!missed.includes(i)) busy.add(tool);
+    // An extrude joined to several bodies: which of them it is one body with, as it may reach only some.
+    let reach: Pick<Miss, "joined" | "apart"> = {};
+    if (joins && !grouped && parts.length > 1 && missed.length > 0) {
+      // Its own bodies are several: it is one body with those any of them is one body with, and adds nothing when none does.
+      const mine = ts.filter((x) => parts.includes(x.id));
+      const others = [t, ...ts.filter((x) => !parts.includes(x.id))];
+      for (const p of mine) {
+        const at = joinedWith(p.handle, others.map((x) => x.handle), result);
+        if (at.length === 0 || inside.includes(p.id)) busy.delete(p.id);
+        else busy.add(p.id);
+      }
+      const at = new Set(mine.flatMap((p) => joinedWith(p.handle, others.map((x) => x.handle), result)));
+      const none = !parts.some((p) => busy.has(p));
+      const apart = others.filter((_, i) => !at.has(i)).map((x) => x.id);
+      if (none || apart.length > 0) {
+        const within = none && parts.some((p) => inside.includes(p));
+        misses.push({ target: step.target, tools: others.length === 1 ? [own!] : [...apart.filter((b) => b !== step.target), own!], ...(within && { inside: [own!] }), ...(others.length > 1 && { joined: others.filter((_, i) => at.has(i)).map((x) => x.id), apart }) });
+      }
+      missed.length = 0; // said above
+    } else if (joins && !grouped && step.tools.length > 1 && missed.length > 0) {
+      const mine = ts[ts.length - 1].handle;
+      const others = [t, ...ts.slice(0, -1)];
+      const at = joinedWith(mine, others.map((x) => x.handle), result);
+      reach = { joined: at.map((i) => others[i].id), apart: others.filter((_, i) => !at.includes(i)).map((x) => x.id) };
+      // Wholly inside one of the others and flush with it: it adds nothing there either (the first body is asked above).
+      for (const i of at)
+        if (i > 0 && !inside.includes(own!) && mayJoinInside(others[i].handle, mine, result) && joinsInside(others[i].handle, (await cache.view(others[i].handle)).faces, mine, result)) inside.push(own!);
+    }
+    if (missed.length > 0) misses.push({ target: step.target, tools: missed.map((i) => step.tools[i]), ...(inside.length > 0 && { inside }), ...reach });
     // The same step's names for this very answer, else worked out from the meshes and kept (SL #677 item 2).
     const key = cache.namingKey(f.id, op, pending, firstPiece, own);
     let named = cache.naming(result, key);
@@ -2514,16 +3113,21 @@ async function booleanSteps(doc: DesignDocument, f: Feature, steps: readonly Boo
     }
     if ("failed" in named) return { status: "failed", cause: "error", message: `${label} can't be made: ${named.failed}`, ...(made.length > 0 ? { holds: made } : {}) };
     const targetFeature = work[step.target].feature;
+    // What each input came off itself: it is still off it (a later item takes it by that, `newSplits`).
+    const cameOff = new Map([step.target, ...step.tools].flatMap((b) => (work[b].from !== undefined ? [[b, work[b].from!] as const] : [])));
     // Each input's item, for a piece keeping its id (an Extrude join's other bodies, hunt 11-08).
     const featureOf = new Map([step.target, ...step.tools].map((b) => [b, work[b].feature] as const));
-    for (const tool of step.keepTools ? [] : step.tools) delete work[tool];
+    for (const tool of [...(step.keepTools ? (step.pieces ?? []) : step.tools), ...(step.uses ?? [])]) delete work[tool];
     delete work[step.target];
     const twice = named.bodies.find((nb, i) => nb.id in work || named.bodies.findIndex((x) => x.id === nb.id) !== i);
     if (twice !== undefined) return clash(twice.id);
-    for (const nb of named.bodies) {
+    // The part of a body kept again is a piece of the item, numbered after the step's others.
+    const again = step.again === undefined ? undefined : `${bodyIdOf(f.id)}/piece:${firstPiece + named.bodies.length - 1}`;
+    for (const { id: was, ...rest } of named.bodies) {
+      const nb = { ...rest, id: was === step.target && again !== undefined ? again : was };
       const { faces, frames, reversed } = nb;
       const piece = !featureOf.has(nb.id) || nb.id === own;
-      work[nb.id] = { feature: nb.id === step.target ? targetFeature : (featureOf.get(nb.id) ?? f.id), handle: nb.handle, spec: null, named: { faces, made: nb.made }, by: f.id, ...(frames && { frames }), ...(piece && { from: step.target }), ...(reversed && { reversed }) };
+      work[nb.id] = { feature: nb.id === step.target ? targetFeature : (featureOf.get(nb.id) ?? f.id), handle: nb.handle, spec: null, named: { faces, made: nb.made }, by: f.id, ...(frames && { frames }), ...(piece ? { from: step.again ?? step.target } : cameOff.has(nb.id) && { from: cameOff.get(nb.id)! }), ...(reversed && { reversed }) };
       if (!ids.includes(nb.id)) ids.push(nb.id);
       if (piece) {
         firstPiece++;
@@ -2531,6 +3135,36 @@ async function booleanSteps(doc: DesignDocument, f: Feature, steps: readonly Boo
       }
     }
     holds.push(...pending.map((x) => x.handle));
+  }
+  // A body with nothing left of the part keeping its id, but another part still here, is that part now, and what came
+  // off that part is off the body. First each piece it was in, with what this item made of it (an Intersect with a tool
+  // in parts); one with nothing left at all is gone, and what came off it is off what it came off.
+  const become = (left: string, target: string, from: string | undefined) => {
+    const { from: _from, ...part } = work[left];
+    // It is that body's item's from here on, as every other part keeping its id is.
+    work[target] = { ...part, feature: bodies[target].feature, ...(from !== undefined && { from }) };
+    delete work[left];
+    delete pieceFaces[left];
+    ids.splice(0, ids.length, ...new Set(ids.map((id) => (id === left ? target : id))));
+    offNow(left, target);
+  };
+  const offNow = (gone: string, onto: string) => {
+    for (const [id, b] of Object.entries(work)) if (b.from === gone && id !== onto) work[id] = { ...b, from: onto };
+  };
+  const targets = [...new Set(steps.map((s) => s.again ?? s.target))];
+  for (const { piece, of } of splits) {
+    if (piece in work || !targets.includes(piece)) continue;
+    const left = ids.find((id) => id in work && work[id].from === piece);
+    if (left !== undefined) become(left, piece, of);
+    else offNow(piece, of);
+  }
+  for (const target of splits.length === 0 ? [] : targets.filter((t) => !splits.some((s) => s.piece === t))) {
+    if (target in work) continue;
+    const parts = splitsFrom(splits, [target]).map((s) => s.piece);
+    // Its other parts first, then the pieces this item made of it.
+    const left = parts.find((p) => p in work) ?? ids.find((id) => id in work && work[id].from === target);
+    if (left === undefined) return { status: "failed", cause: "error", message: `${label} can't be made: it would leave nothing of ${bodyWords(doc, f, target)}`, ...(made.length > 0 ? { holds: made } : {}) };
+    become(left, target, undefined);
   }
   // One numbering for the whole item (docs/document-model.md section 8, "one feature, one renaming"): each remembered
   // piece stays on the piece with its faces, whichever boolean made it, and the others take the numbers no piece has.
@@ -2553,10 +3187,13 @@ async function booleanSteps(doc: DesignDocument, f: Feature, steps: readonly Boo
   for (const id of Object.keys(bodies)) if (!(id in work)) delete bodies[id];
   Object.assign(bodies, work);
   const kept = ids.filter((id) => id in work);
+  if (splits.length > 0) misses.splice(0, misses.length, ...missedWhole(misses, splits, steps, isOperationExtrude(f) ? bodyIdOf(f.id) : undefined));
+  const idle = parts.filter((p) => !busy.has(p)).length;
+  if (operation !== "intersect" && idle > 0 && idle < parts.length) misses.push({ target: parts[0], tools: [parts[0]], idle });
   const faces = Object.fromEntries(Object.entries(pieceFaces).filter(([id]) => id in work));
-  // Each body of its own it made (a piece, an Extrude Join's own body), with the target it came from (step 66b3): only
-  // those carry `from` here, as every body a boolean leaves is written afresh above.
-  const sources = Object.fromEntries(kept.flatMap((id) => (work[id].from !== undefined ? [[id, work[id].from] as const] : [])));
+  // Each body of its own it made (a piece, an Extrude Join's own body), with the target it came from (step 66b3):
+  // a body it was given keeps what it came off itself (`cameOff`), which the item that made it names.
+  const sources = Object.fromEntries(kept.flatMap((id) => ((id === own || !had.has(id)) && work[id].from !== undefined ? [[id, work[id].from] as const] : [])));
   // By the numbers the browser shows them with ("Body 5"); a remembered piece always has one.
   const shown = renumbered.map((id) => `Body ${doc.bodies!.find((b) => b.id === id)!.number}`);
   const warn = shown.length === 0 ? {} : { pieces: { renumbered, message: `${label}'s pieces changed since they were numbered, so ${shown.join(" and ")} may now be ${shown.length === 1 ? "another piece" : "other pieces"}: check the items that use ${shown.length === 1 ? "it" : "them"}, then edit ${label} to keep its pieces as they are now` } };
@@ -2564,6 +3201,35 @@ async function booleanSteps(doc: DesignDocument, f: Feature, steps: readonly Boo
   // Extrude Join that reaches nothing still warns (#521).
   const missing = misses.length === 0 || operation === "intersect" || (operation === "join" && !isOperationExtrude(f)) ? {} : { misses: { list: misses, operation, message: missesMessage(doc, f, misses, operation) } };
   return { status: "built", bodies: kept, holds, ...(Object.keys(faces).length > 0 ? { pieceFaces: faces } : {}), ...(Object.keys(sources).length > 0 ? { pieceSources: sources } : {}), ...warn, ...missing };
+}
+
+/**
+ * `misses` with each body and the pieces that came off it (`splits`) as the
+ * one body they were: a tool misses a body only when no part of the one
+ * reaches any part of the other, said of the bodies the item was given.
+ */
+function missedWhole(misses: readonly Miss[], splits: readonly Split[], steps: readonly BooleanStep[], own: string | undefined): Miss[] {
+  const rootOf = (b: string): string => {
+    const s = splits.find((x) => x.piece === b);
+    return s === undefined ? b : rootOf(s.of);
+  };
+  const roots = (bodies: readonly string[]) => [...new Set(bodies.map(rootOf))];
+  return roots(misses.map((m) => m.target)).flatMap((target): Miss[] => {
+    const mine = misses.filter((m) => rootOf(m.target) === target);
+    const m = mine[0];
+    if (m.joined !== undefined && m.apart !== undefined) {
+      // An extrude's Join, one step.
+      const joined = roots(m.joined);
+      const apart = roots(m.apart).filter((b) => !joined.includes(b));
+      if (apart.length === 0 && !m.inside?.includes(own!)) return [];
+      return [{ target, tools: roots(m.tools).filter((b) => b !== target), ...(m.inside && { inside: roots(m.inside) }), joined, apart }];
+    }
+    // A Cut: missed only by the tools whose every part misses every part of the target cut.
+    const cut = steps.filter((s) => rootOf(s.target) === target);
+    const all = [...new Set(cut.flatMap((s) => s.tools))];
+    const tools = roots(all).filter((tool) => cut.every((s) => s.tools.filter((t) => rootOf(t) === tool).every((t) => mine.some((x) => x.target === s.target && x.tools.includes(t)))));
+    return tools.length === 0 ? [] : [{ target, tools }];
+  });
 }
 
 /**
@@ -2579,7 +3245,7 @@ export function missesMessage(doc: DesignDocument, f: Feature, misses: readonly 
   const nameOf = (id: string) => f.provenance.from.find((x) => x.id === id)?.label ?? id;
   const numbers = bodyNumbers(doc);
   const bodyWords = (b: string) => (numbers.has(b) ? `Body ${numbers.get(b)}` : bodyItem(b) === f.id ? label : nameOf(bodyItem(b)!));
-  return missWords(label, operation, misses, bodyWords, isOperationExtrude(f) ? bodyIdOf(f.id) : undefined);
+  return missWords(label, operation, misses, bodyWords, isOperationExtrude(f) ? bodyIdOf(f.id) : undefined, isOperationExtrude(f) ? cutBodies(extrudeOperation(f)!.bodies, misses) : []);
 }
 
 /**
@@ -2635,9 +3301,18 @@ export function builtPieceFaces(build: Pick<TimelineBuild, "results">): Map<stri
  * is not there (deleted, used up) counts for nothing here, and the boolean
  * says so as for any extrude; with none there the spec is left as it is.
  * Refused in words when the bodies all lie behind its sketch.
+ *
+ * Through this wall only and Up to a face (version 37) are found by
+ * found-end.ts, the kernel bodies made for it added to `holds`.
  */
-async function throughNow(f: Feature, asked: ExtrudeSpec, bodies: Bodies, cache: BodyCache): Promise<ExtrudeSpec | Extract<FeatureResult, { status: "failed" }>> {
-  const picked = (extrudeOperation(f)?.bodies ?? []).map((id) => bodies[id]).filter((b) => b !== undefined);
+async function endNow(doc: DesignDocument, f: Feature, asked: ExtrudeSpec, bodies: Bodies, cache: BodyCache, holds: BodyHandle[]): Promise<ExtrudeSpec | Extract<FeatureResult, { status: "failed" }>> {
+  const picked = [...(extrudeOperation(f)?.bodies ?? []), ...(isOperationExtrude(f) ? splitsNow(doc, f, bodies).here.map((s) => s.piece) : [])].map((id) => bodies[id]).filter((b) => b !== undefined);
+  if (!isThroughParams(f.intent.parameters)) {
+    const got = await foundLength(endOfParams(f.intent.parameters), asked.spec, bodies, picked.map((b) => b.handle), cache);
+    if (got === null) return asked;
+    holds.push(...got.holds);
+    return "why" in got ? { status: "failed", cause: "error", message: endWords(f.provenance.self.label, got.why) } : { ...asked, spec: withDistance(asked.spec, got.distance) };
+  }
   if (picked.length === 0) return asked;
   const boxes = await Promise.all(picked.map(async (b) => (await cache.view(b.handle)).bounds));
   const d = throughDistance(asked.spec, boxes);
@@ -2653,8 +3328,15 @@ async function throughNow(f: Feature, asked: ExtrudeSpec, bodies: Bodies, cache:
  * picked and Intersect keeps what each shares with it (one boolean each,
  * in the order picked), its own body used up at the end. All or none, as
  * a Combine.
+ *
+ * Of several profiles (version 36), what they make as a new body (`asNewBody`)
+ * takes the place of its own body, so a Cut takes out exactly what New body
+ * would have made, whichever way the profiles touch or overlap. When that is
+ * several bodies, they are parts of the one own body, as the pieces of a
+ * body that came apart are (`splitSteps`): Intersect keeps what a body
+ * shares with any of them.
  */
-async function operationRun(doc: DesignDocument, f: Feature, self: Omit<BuiltBody, "feature">, rest: Partial<Extract<FeatureResult, { status: "built" }>>, done: Record<string, FeatureResult>, bodies: Bodies, cache: BodyCache): Promise<FeatureResult> {
+async function operationRun(doc: DesignDocument, f: Feature, built: readonly Omit<BuiltBody, "feature">[], rest: Partial<Extract<FeatureResult, { status: "built" }>>, done: Record<string, FeatureResult>, bodies: Bodies, cache: BodyCache): Promise<FeatureResult> {
   const { operation, bodies: picked } = extrudeOperation(f)!;
   for (const id of f.dependsOn.slice(1)) {
     const r = done[id];
@@ -2662,16 +3344,40 @@ async function operationRun(doc: DesignDocument, f: Feature, self: Omit<BuiltBod
     if (r?.status === "greyed") return { status: "greyed", by: r.by };
   }
   const own = bodyIdOf(f.id);
-  const steps: BooleanStep[] =
-    operation === "join" ? [{ target: picked[0], tools: [...picked.slice(1), own], keepTools: false }] : picked.map((target, i) => ({ target, tools: [own], keepTools: i < picked.length - 1 }));
-  bodies[own] = { feature: f.id, ...self };
-  const r = await booleanSteps(doc, f, steps, operation, operation === "join" ? "join to" : operation, done, bodies, cache);
+  // With each body, the pieces that came off it since (splits.ts).
+  const splits = splitsNow(doc, f, bodies);
+  const made = await asNewBody(doc, f, built, done, cache);
+  if ("status" in made) return made;
+  const parts = made.bodies.map((b, k) => ({ id: k === 0 ? own : `${own}#part:${k + 1}`, b }));
+  const partSplits: Split[] = [...splits.here, ...parts.slice(1).map(({ id }) => ({ piece: id, of: own }))];
+  const steps = operation === "join" ? [{ target: picked[0], tools: [...picked.slice(1), ...splits.here.map((s) => s.piece), ...parts.map((p) => p.id)], keepTools: false }] : splitSteps(picked, [own], false, operation, partSplits);
+  for (const { id, b } of parts) bodies[id] = b;
+  const r = await booleanSteps(doc, f, steps, operation, operation === "join" ? "join to" : operation, done, bodies, cache, false, operation === "join" ? splits.here : partSplits, parts.map((p) => p.id));
   // Refused: its own body is no body of the design (the bodies picked stay as they were).
   if (r.status !== "built") {
-    delete bodies[own];
-    return r;
+    for (const { id } of parts) delete bodies[id];
+    return made.holds.length === 0 ? r : { ...r, ...(r.status === "failed" && { holds: [...(r.holds ?? []), ...made.holds] }) };
   }
-  return { ...r, ...rest };
+  if (made.holds.length > 0) r.holds = [...(r.holds ?? []), ...made.holds];
+  return { ...r, ...(splits.fresh.length > 0 && { splits: splits.fresh }), ...rest };
+}
+
+/**
+ * The bodies an operation extrude's profiles make as a new body, each named
+ * (`unitedRun` on bodies of its own, none of them the design's), the one
+ * holding the first profile first, with what they were built from (`holds`);
+ * one profile's prism as it is. Or why they can't be made, in the extrude's
+ * words.
+ */
+async function asNewBody(doc: DesignDocument, f: Feature, built: readonly Omit<BuiltBody, "feature">[], done: Record<string, FeatureResult>, cache: BodyCache): Promise<{ bodies: BuiltBody[]; holds: BodyHandle[] } | Exclude<FeatureResult, { status: "built" }>> {
+  if (built.length === 1) return { bodies: [{ feature: f.id, ...built[0] }], holds: [] };
+  const { operation: _o, bodies: _b, splits: _s, ...parameters } = f.intent.parameters;
+  const alone: Bodies = Object.create(null);
+  // No numbered pieces: the design's are what the operation leaves, not these.
+  const r = await unitedRun({ ...doc, bodies: [] }, { ...f, intent: { ...f.intent, parameters } }, built, {}, done, alone, cache);
+  if (r.status !== "built") return r;
+  // Parts of one body here, not pieces that came off it.
+  return { bodies: r.bodies!.map((id) => (({ from: _from, ...b }) => b)(alone[id])), holds: [...built.map((b) => b.handle), ...(r.holds ?? [])] };
 }
 
 /**
@@ -2912,7 +3618,8 @@ export async function extrudeSpec(
   // The extrude's provenance names the sketch it was made from, so a deleted one is still called by its label.
   if (item === undefined) return await lost("deleted-input", `${f.provenance.from.find((r) => r.id === sketchId)?.label ?? sketchId} was deleted`, []);
   const content = index.sketches.get(sketchId)!;
-  const out = await outlineOf(kernel, content, region);
+  // A shape is kept only while the sketch doesn't make the region (`settleKept`): what lay beside it in that shape is not it.
+  const out = await outlineOf(kernel, content, region, keptOf(doc, f));
   // A curve the kernel refused is named in its own words ("line 1 must be …"), as before 24d2; an outline that doesn't close says whose.
   const name = item.provenance.self.label;
   // A region gone from a sketch that still has others says so; from one that has none, why it has none (a line deleted: "not joined"), as before regions.
@@ -2960,7 +3667,7 @@ async function keptSpec(kept: KeptShape | undefined, distance: number, flip: boo
   const out = await outlineOf(kernel, kept, region);
   // A kept shape made an outline when it was kept; one that doesn't (a hand-edited file) fails the extrude with the kernel's words.
   if (!("outline" in out)) return { status: "failed", cause: "error", message: `the kept shape makes no outline: ${out.message}` };
-  return { spec: placedSpec(out.outline, distance, kept.placement ?? null, flip, symmetric), curves: idsOf(kept), warning, ...baseOf(kept.placement) };
+  return { spec: placedSpec(out.outline, distance, kept.placement ?? null, flip, symmetric), curves: idsOf(kept), warning, ...(kept.origin === true ? {} : baseOf(kept.placement)) };
 }
 
 /**

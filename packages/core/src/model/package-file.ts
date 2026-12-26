@@ -8,7 +8,7 @@
 // author, remix sources, view, add-on parts, unknown manifest fields) are carried into the next save of it.
 
 import {
-  decodeMeshCache, encodeMeshCache, FORMAT_NAME, FormatError, identify, MESH_DATA_PATH, MeshCacheError, MAX_TITLE, PLAIN_MEDIA_TYPE, READER_VERSION, readPackage, sha256Hex, UNITS, writePackage,
+  decodeMeshCache, encodeMeshCache, FORMAT_NAME, FormatError, identify, MESH_DATA_PATH, MeshCacheError, MAX_TITLE, PLAIN_MEDIA_TYPE, READER_VERSION, readPackage, sha256Hex, UNITS, unknownIn, withoutUnknown, writePackage,
   type FormatErrorCode, type Manifest, type MeshBody, type PartEntry, type ReadMeshCache, type ReadResult,
 } from "@fission/open-format";
 
@@ -33,7 +33,7 @@ export const REFUSAL_WORDS: Readonly<Record<FormatErrorCode, string>> = {
   "header-mismatch": "its zip headers disagree with each other, so it is damaged",
   "overlapping-entries": "parts of the zip overlap, so it is damaged or made to trick a reader",
   "too-many-entries": "it holds more than 10,000 files",
-  "part-too-large": "one part of it is over 256 MB unpacked",
+  "part-too-large": "one part of it is over the size SpindleLabs opens (256 MB unpacked, or 64 MB for the design itself)",
   "total-too-large": "it unpacks to over 1 GB",
   "zip-bomb": "a part unpacks to over 1000 times its packed size",
   "size-mismatch": "a part's size differs from what the zip says, so it is damaged",
@@ -90,6 +90,11 @@ export interface ProjectFileRead {
   history: Uint8Array;
   /** What the package holds beside its design that only this tab carries into a save (the browser's kept copy holds the design only), in plain words; empty for a plain file. */
   notKept: string[];
+  /**
+   * What it holds that this app doesn't know, in words, which a save hands on to whoever gets the file: the shell asks
+   * whether to leave it out (`leaveOutUnknown`).
+   */
+  unknown: string[];
   /** What a save of this design carries from the package it came from; null for a plain file. */
   carry: PackageCarry | null;
   /**
@@ -127,13 +132,37 @@ function notKeptBySave(read: ReadResult): string[] {
   return out;
 }
 
+/** A name from inside a file, safe to put in a sentence: plain characters only, cut short. */
+const shown = (name: string) => {
+  const plain = name.replace(/[^\w .:[\]/-]/g, "?");
+  return plain.length > 40 ? `${plain.slice(0, 39)}…` : plain;
+};
+/** "a part SpindleLabs doesn't know (track.bin)", "5 parts … (a, b, c and 2 more)". */
+function unknownWords(what: string, names: readonly string[]): string {
+  const first = names.slice(0, 3).map(shown).join(", ");
+  return `${names.length === 1 ? `a ${what}` : `${names.length} ${what}s`} SpindleLabs doesn't know (${first}${names.length > 3 ? ` and ${names.length - 3} more` : ""})`;
+}
+/** What a save would carry from the package that isn't part of the format this app knows, in words; empty when there is none. */
+function unknownKept(carry: PackageCarry): string[] {
+  const { parts, fields } = unknownIn(carry.manifest);
+  // A save writes its own "generator", so nothing of the old one goes on.
+  const kept = fields.filter((f) => !f.startsWith("generator."));
+  return [...(parts.length > 0 ? [unknownWords("part", parts)] : []), ...(kept.length > 0 ? [unknownWords("detail", kept)] : [])];
+}
+
+/** `carry` without the parts and details this app doesn't know (ProjectFileRead `unknown`): the next save leaves them out. */
+export function leaveOutUnknown(carry: PackageCarry): PackageCarry {
+  // The history part is listed in the manifest but not held in `parts`, so it stays listed.
+  return withoutUnknown({ manifest: carry.manifest, parts: new Map(carry.parts) });
+}
+
 /**
  * Reads a project file's bytes, either flavour: a plain file is handed back untouched (projectFromJson refuses it in its
  * own words, as before); a package is read by the reference reader and refused, as a PackageRefused naming its code,
  * when it breaks any rule. Never half-reads: a package either gives its whole history or throws.
  */
 export async function readProjectFile(bytes: Uint8Array): Promise<ProjectFileRead> {
-  if (identify(bytes) === "plain") return { kind: "plain", history: bytes, notKept: [], carry: null, mesh: null, dropped: [] };
+  if (identify(bytes) === "plain") return { kind: "plain", history: bytes, notKept: [], unknown: [], carry: null, mesh: null, dropped: [] };
   let read: ReadResult;
   try {
     read = await readPackage(bytes);
@@ -145,7 +174,9 @@ export async function readProjectFile(bytes: Uint8Array): Promise<ProjectFileRea
   const parts = new Map<string, Uint8Array>();
   for (const p of read.manifest.parts) if (p.role !== "history" && !CACHE_PARTS.includes(p.role)) parts.set(p.path, read.parts.get(p.path)!);
   const manifest = { ...read.manifest, parts: read.manifest.parts.filter((p) => p.role === "history" || parts.has(p.path)) };
-  return { kind: "package", history: read.parts.get(part.path)!, notKept: notKeptBySave(read), carry: { manifest, parts }, mesh: meshOf(read), dropped: read.warnings.map((w) => w.message) };
+  const carry: PackageCarry = { manifest, parts };
+  const unknown = unknownKept(carry);
+  return { kind: "package", history: read.parts.get(part.path)!, notKept: notKeptBySave(read), unknown, carry, mesh: meshOf(read), dropped: read.warnings.map((w) => w.message) };
 }
 
 /** The mesh cache readPackage kept (fresh, and checked), read; null when it kept none. */
@@ -270,6 +301,11 @@ export async function writeProjectFile(text: string, carry: PackageCarry | null,
 
 /** "A", "A and B", "A, B and C" (never given an empty list). */
 const andList = (items: readonly string[]) => (items.length === 1 ? items[0] : `${items.slice(0, -1).join(", ")} and ${items[items.length - 1]}`);
+
+/** What Open asks about the things in a package this app doesn't know (`unknown`, never empty). */
+export function unknownQuestion(unknown: readonly string[]): string {
+  return `This file also holds ${andList(unknown)}. Save keeps such things, so they go to whoever you give the file to. Leave them out?`;
+}
 
 /** What Open says about an opened package's things beside the design, or "" when it has none: Save keeps them, the browser's own copy doesn't. */
 export function notKeptWords(notKept: readonly string[]): string {

@@ -19,6 +19,7 @@
 // its last answer with a warning, never moving it onto something else.
 
 import { ruleFiveName } from "./design-edges.ts";
+import type { BodyFrame } from "./face-sketch.ts";
 
 /** What a construction makes. */
 export type ConstructShape = "plane" | "axis" | "point";
@@ -145,6 +146,54 @@ export type ConstructAnswer =
   | { kind: "axis"; point: [number, number, number]; direction: [number, number, number]; near: [number, number, number] }
   | { kind: "point"; point: [number, number, number] };
 
+/**
+ * Which way a construction's line runs, when it is a straight edge of a body (Design data version 35), so it keeps running
+ * that way (rebuild.ts `wayRound`): the names of the corners it runs from and to (face-edges.ts `vertexNames`), and of the
+ * two faces beside it, in the order that turns the right-handed way round it (first normal × second along the line). Each
+ * is left out when it couldn't be told.
+ */
+export interface LineWay {
+  ends?: [string, string];
+  faces?: [string, string];
+}
+
+/** Why a construction's kept `way` can't be one, in words, or null. */
+export function wayProblem(w: unknown): string | null {
+  if (typeof w !== "object" || w === null || Array.isArray(w)) return "it is not the way a line runs";
+  const keys = Object.keys(w);
+  if (keys.length === 0) return "it names nothing";
+  for (const k of keys) {
+    if (k !== "ends" && k !== "faces") return `it has ${JSON.stringify(k)}, which the way a line runs doesn't have`;
+    const two: unknown = (w as Record<string, unknown>)[k];
+    if (!Array.isArray(two) || two.length !== 2 || !two.every((n) => typeof n === "string" && n.length > 0) || two[0] === two[1]) return `its ${k} are not two different names`;
+  }
+  return null;
+}
+
+/** Whether two ways are the same, name for name. */
+export const sameWay = (a: LineWay | undefined, b: LineWay | undefined): boolean => (["ends", "faces"] as const).every((k) => a?.[k]?.[0] === b?.[k]?.[0] && a?.[k]?.[1] === b?.[k]?.[1]);
+
+/**
+ * The body a construction goes with (Design data version 35; construct-lay.ts): that body's own frame where the Moves put
+ * it (face-sketch.ts `BodyFrame`), of the first face, edge or corner it is made from, itself or through an earlier
+ * construction; and `loose` when it is made from anything else too (another body, the origin), so may not turn with it.
+ */
+export interface ConstructBase {
+  body: BodyFrame;
+  loose?: true;
+}
+
+/** A construction item's parts (document.ts `constructOf`). */
+export interface ConstructParams {
+  make: ConstructKind;
+  inputs: Record<string, string>;
+  distance?: number;
+  angle?: number;
+  answer: ConstructAnswer;
+  way?: LineWay;
+  base?: ConstructBase;
+}
+
 /** How far a unit normal or direction may be from length 1 and still be kept (the kernel's are unit to a few ulps). */
 export const UNIT_SLACK = 1e-9;
 
@@ -172,4 +221,10 @@ export function sameAnswer(a: ConstructAnswer, b: unknown): boolean {
   const keys = Object.keys(a) as (keyof ConstructAnswer)[];
   if (Object.keys(r).length !== keys.length) return false;
   return keys.every((k) => (k === "kind" ? a.kind === r.kind : Array.isArray(r[k]) && (a[k] as unknown as number[]).every((x, i) => Object.is(x, (r[k] as unknown[])[i]))));
+}
+
+/** Whether two bases are the same, number for number. */
+export function sameBase(a: ConstructBase, b: ConstructBase | undefined): boolean {
+  if (b === undefined || a.loose !== b.loose || (a.body.size ?? 1) !== (b.body.size ?? 1)) return false;
+  return (["origin", "xAxis", "normal"] as const).every((k) => a.body[k].every((x, i) => Object.is(x, b.body[k][i])));
 }

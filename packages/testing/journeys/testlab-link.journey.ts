@@ -10,6 +10,7 @@ import { ChangeNotes, DependencyGraph, emptyProject, RepresentationRegistry, typ
 import { changePreset, partDocument, registerDesign, syncGraph, type DesignDocument } from "@fission/design";
 import { HELD_OVERLAY, loadOverlay, mountTestLabPage, readTestLab, setTestLabShown, simulateWorkspace, studyNode } from "@fission/simulate";
 import { nodeKernel } from "../src/node-kernel.ts";
+import { quietHistory } from "../../../workspaces/simulate/test/quiet-history.ts";
 
 const { Window } = await import("happy-dom");
 const kernel = nodeKernel();
@@ -41,7 +42,7 @@ function setUp(start: DesignDocument) {
     clearOverlay: (id: string) => void overlays.delete(id),
   };
   const steps: string[] = [];
-  const ctx = { project, projectChanged: (l?: string) => void steps.push(l ?? "Edit"), graph, changeNotes: notes, toolbar: el(), browser: el(), properties: el(), viewport, representations: registry, kernel } as unknown as WorkspaceContext;
+  const ctx = { project, projectChanged: (l?: string) => void steps.push(l ?? "Edit"), graph, changeNotes: notes, history: quietHistory(), toolbar: el(), browser: el(), properties: el(), viewport, representations: registry, kernel } as unknown as WorkspaceContext;
   /** Design's edit, as its workspace records one: the data, then the graph and the notes. */
   const edit = (next: DesignDocument) => {
     const before = project.workspaces.design as DesignDocument;

@@ -368,6 +368,44 @@ export const randomSession = (seed: bigint, steps: number, landed: ReadonlySet<s
   return Array.from({ length: steps }, () => randomOp(r, landed));
 };
 
+/**
+ * A seeded session aimed at bodies coming apart (bug-reports #75 M2-6),
+ * which `randomSession` hardly ever reaches with anything after them: the
+ * first body with a groove cut in it by a blade a Move holds, a few items
+ * after that (boxes, Copies, Combines, Moves), then more of the same with
+ * the blade slid along, right through or lifted, every other step or so.
+ */
+export function splitSession(seed: bigint, steps: number): SessionOp[] {
+  const r = seeded(seed);
+  const blade = (): SessionOp => ({ op: "set-move", pick: 0, shift: [int(r, -4, 40), -20, r.next() < 0.6 ? -20 : int(r, 2, 18)], turnZ: 0, pivot: [0, 0], swap: null });
+  const later = (): SessionOp => {
+    const x = r.next();
+    if (x < 0.25) return { op: "add-duplicate", pick: r.next() };
+    if (x < 0.55) return { op: "add-combine", target: r.next() * 0.8, tool: r.next() * 0.8, operation: pick(r, BOOLEAN_KINDS), keep: r.next() < 0.5 };
+    if (x < 0.75) return { op: "add-preset", kind: "box", sizes: [int(r, 10, 60), int(r, 5, 40), int(r, 4, 30)] };
+    const m = moveNumbers(r);
+    return { op: "add-move", pick: r.next(), other: r.next() < 0.3 ? r.next() : null, ...m, turnZ: m.turnZ % 90 === 0 ? m.turnZ : 0 };
+  };
+  // The bar cut is the first body there is: Design's own first box, 40 × 30 × 20, or this one on the model alone.
+  const out: SessionOp[] = [
+    { op: "add-preset", kind: "box", sizes: [40, 30, 20] },
+    { op: "add-preset", kind: "box", sizes: [int(r, 1, 6), 80, 60] },
+    { op: "add-move", pick: 0.99, other: null, shift: [int(r, 5, 30), -20, int(r, 2, 18)], turnZ: 0, pivot: [0, 0] },
+    { op: "add-combine", target: 0, tool: 0.79, operation: "cut", keep: r.next() < 0.7 },
+    ...Array.from({ length: int(r, 2, 6) }, later),
+  ];
+  while (out.length < steps) {
+    const x = r.next();
+    if (x < 0.45) out.push(blade());
+    else if (x < 0.65) out.push(later());
+    else if (x < 0.72) out.push({ op: "set-combine", pick: r.next(), operation: pick(r, BOOLEAN_KINDS) });
+    else if (x < 0.8) out.push({ op: "suppress", pick: r.next() });
+    else if (x < 0.86) out.push({ op: "marker", pick: r.next() });
+    else out.push({ op: pick(r, ["undo", "undo", "redo", "save-open"] as const) });
+  }
+  return out;
+}
+
 // ---------------------------------------------------------------- resolving steps
 
 type Resolved = { kind: "edit"; op: ConcreteOp } | { kind: "save-open" } | { kind: "hold-ref"; name: FaceName } | null;
@@ -742,10 +780,10 @@ function dependents(doc: ModelDoc, id: string): Set<string> {
     for (const i of doc.items) {
       const reached = [
         ...(!out.has(i.id) && dependsOn(i).some((d) => out.has(d)) ? [i.id] : []),
-        ...(i.kind === "combine" && out.has(i.id) ? [i.target, i.tool].filter((x) => !out.has(x)) : []),
+        ...(i.kind === "combine" && out.has(i.id) ? [i.target, i.tool, ...(i.splits ?? []).map((s) => s.piece.slice(0, s.piece.lastIndexOf("#")))].filter((x) => !out.has(x)) : []),
         // SL #482: each body's row shows it where the Move put it, so an edit that makes a Move fail, move fewer
         // bodies (one used up, SL #506 item 4) or build again reaches every body it moves.
-        ...(i.kind === "move" && out.has(i.id) ? i.bodies.filter((x) => !out.has(x)) : []),
+        ...(i.kind === "move" && out.has(i.id) ? [...i.bodies, ...(i.pieces ?? []).map((p) => p.slice(0, p.lastIndexOf("#")))].filter((x) => !out.has(x)) : []),
       ];
       for (const x of reached) {
         out.add(x);

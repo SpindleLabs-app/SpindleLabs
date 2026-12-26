@@ -12,6 +12,7 @@ export const HELPERS = [
   "backdrop.mjs",
   "big-project.mjs",
   "browser.mjs",
+  "click-guard-lib.mjs",
   "kernel-cap.mjs",
   "live-site.mjs",
   "monkey-core.mjs",

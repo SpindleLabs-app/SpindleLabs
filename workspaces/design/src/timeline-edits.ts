@@ -14,10 +14,12 @@
 
 import { bodiesChanged, bodyWords, readings, shapings, sketchHolds } from "./body-uses.ts";
 import type { Feature } from "@fission/core";
-import { bodyIdOf, bodyItem, combineBodies, isCombineItem, EYE_ROWS, eyeOrder, isExtrudeJoin, isHidden, isOperationExtrude, isPiece, isDuplicateItem, isMoveItem, isSketchItem, isConstructItem, makesBody, NAME_LIMIT, numberBodies, numberedWhenBuilt, operationMakers, ORIGIN_PLANES, nameKey, relabelled, shown, takenNames, type DesignDocument } from "./document.ts";
+import { bodyIdOf, holdsIn, bodyItem, combineBodies, constructOf, endItems, isCombineItem, EYE_ROWS, eyeOrder, isExtrudeJoin, isHidden, isOperationExtrude, isPiece, isDuplicateItem, isMoveItem, isSketchItem, isConstructItem, makesBody, NAME_LIMIT, numberBodies, numberedWhenBuilt, operationMakers, ORIGIN_PLANES, nameKey, relabelled, shown, takenNames, type DesignDocument, type Sketch } from "./document.ts";
 import { faceFeature, isFacePlane } from "./face-sketch.ts";
 import { renamedSummary } from "./summary-names.ts";
 import { constructPlaneItem } from "./construct-data.ts";
+import { laidOnPlane } from "./construct-lay.ts";
+import { deleteCurves } from "./sketch-select.ts";
 
 /** The undo step each timeline edit is recorded as, from the item's name ("Delete Sketch 1"). */
 export const TIMELINE_STEPS = {
@@ -27,6 +29,7 @@ export const TIMELINE_STEPS = {
   unsuppress: (name: string) => `Unsuppress ${name}`,
   marker: "Move the rollback marker",
   edit: (name: string) => `Edit ${name}`,
+  newFace: (name: string) => `Pick a new face for ${name}`,
   rename: (name: string) => `Rename ${name}`,
   hide: (name: string) => `Hide ${name}`,
   show: (name: string) => `Show ${name}`,
@@ -71,7 +74,9 @@ export function deleteItem(doc: DesignDocument, id: string): DesignDocument {
 }
 
 /** `deleteItem` before its body's number goes. */
-function deletedItem(doc: DesignDocument, id: string): DesignDocument {
+function deletedItem(was: DesignDocument, id: string): DesignDocument {
+  // A sketch only in line with its body lets that go and stays as it is; a point snapped to it is kept, and says it is lost.
+  const doc = lineUpsLetGo(was, was.sketches.map((s) => s.id), id);
   const item = itemIn(doc, id);
   const all = doc.timeline.features;
   const k = all.indexOf(item);
@@ -80,7 +85,7 @@ function deletedItem(doc: DesignDocument, id: string): DesignDocument {
   const next = withTimeline(doc, features, marker === id ? (k === 0 ? "start" : all[k - 1].id) : marker);
   const used = new Set(features.flatMap((f) => f.dependsOn));
   const profiles = doc.profiles.filter((p) => !item.dependsOn.includes(p.id) || used.has(p.id));
-  const sketches = isSketchItem(item) ? doc.sketches.filter((s) => s.id !== id) : doc.sketches;
+  const sketches = isSketchItem(item) ? doc.sketches.filter((s) => s.id !== id) : isConstructItem(item) ? leftOnPlane(doc, item) : doc.sketches;
   // A Combine's pieces ("body:<combine>/piece:k") go from the eyes with it, as its own body id does (hunt 11-06).
   const pieces = (doc.hidden ?? []).filter((h) => isPiece(h) && bodyItem(h) === id);
   // And their colours (step 66b): its own body's and every piece's of it.
@@ -92,6 +97,22 @@ function deletedItem(doc: DesignDocument, id: string): DesignDocument {
   if (old === undefined || !Object.keys(old).some(mine)) return { ...left, profiles, sketches };
   const kept = Object.fromEntries(Object.entries(old).filter(([k]) => !mine(k)));
   return Object.keys(kept).length === 0 ? { ...rest, profiles, sketches } : { ...rest, profiles, sketches, kept };
+}
+
+/**
+ * The sketches of `doc` once construction `item` is deleted (bug-reports #61 L3-3): each one on it is drawn from then on
+ * in the frame it lies in now, on the plane as it last answered, so it stays where it was. A lost plane's sketch lies
+ * where it was drawn (rebuild.ts `constructPlacement`), which was where the plane had been when the sketch was started.
+ */
+function leftOnPlane(doc: DesignDocument, item: Feature): Sketch[] {
+  const { answer, base } = constructOf(item);
+  const on = new Set(doc.timeline.features.filter((f) => isSketchItem(f) && constructPlaneItem(f.intent.parameters.plane) === item.id).map((f) => f.id));
+  if (answer.kind !== "plane" || on.size === 0) return doc.sketches;
+  return doc.sketches.map((s) => {
+    if (!on.has(s.id) || !s.drawn) return s;
+    const { drawnOn: _, ...rest } = s;
+    return { ...rest, drawn: laidOnPlane(s, answer, base) };
+  });
 }
 
 /** The document with `ids` (an item's, a body's) no longer hidden; `hidden` left out once it lists none. */
@@ -119,7 +140,7 @@ export function checkBodyOf(doc: DesignDocument, bodyId: string, verb: string): 
   } else if (isSketchItem(item)) throw new Error(`${itemName(item)} is a sketch, which has no body to ${verb}`);
   else if (isConstructItem(item)) throw new Error(`${itemName(item)} is a construction, which has no body to ${verb}`);
   else if (isOperationExtrude(item)) throw new Error(`${itemName(item)} joins, cuts or intersects other bodies, so it has no body of its own to ${verb}`);
-  else if (!makesBody(item)) throw new Error(`${itemName(item)} is a move, which has no body of its own to ${verb}`);
+  else if (!makesBody(item)) throw new Error(`${itemName(item)} is a ${item.intent.type}, which has no body of its own to ${verb}`);
 }
 
 /** The document with `ids` (body ids) given no colour (step 66b); `colours` left out once it holds none. */
@@ -198,7 +219,7 @@ export function usedSketchHidden(doc: DesignDocument, id: string): DesignDocumen
 function link(doc: DesignDocument, f: Feature, on: Feature): string {
   if (isMoveItem(f)) return "a move of";
   if (isDuplicateItem(f)) return isConstructItem(on) ? "mirrored across" : "a copy of";
-  if (!isSketchItem(f)) return "built from";
+  if (!isSketchItem(f)) return endItems(f).includes(on.id) && !operationMakers(f).includes(on.id) ? "going up to a face of" : "built from";
   const plane = f.intent.parameters.plane;
   if (isFacePlane(plane) && faceFeature(plane) === on.id) return "drawn on a face of";
   if (constructPlaneItem(plane) === on.id) return "drawn on";
@@ -224,6 +245,32 @@ function link(doc: DesignDocument, f: Feature, on: Feature): string {
  * item 2), for the items that made its target and its tools.
  */
 export function reorderItem(doc: DesignDocument, id: string, to: number): Reordered {
+  const asked = reordered(doc, id, to);
+  if ("doc" in asked) return asked;
+  // In the way only because a sketch is in line with a body (snap-holds.ts): nobody asked for that in words, so it is let go,
+  // those of the sketch dragged or of the ones dragged past.
+  const all = doc.timeline.features;
+  const k = all.findIndex((f) => f.id === id);
+  const passed = to < k ? all.slice(to, k + 1) : all.slice(k, to + 1);
+  const free = lineUpsLetGo(doc, isSketchItem(all[k]) ? [id] : passed.map((f) => f.id));
+  const got = free === doc ? asked : reordered(free, id, to);
+  return "doc" in got ? got : asked;
+}
+
+/** The document with the sketches `sketches` no longer held in line with a body (snap-holds.ts), or with what `feature` made only; itself when none is. */
+export function lineUpsLetGo(doc: DesignDocument, sketches: readonly string[], feature?: string): DesignDocument {
+  let next = doc;
+  for (const s of doc.sketches) {
+    if (!sketches.includes(s.id) || s.pins === undefined) continue;
+    const plane = doc.timeline.features.find((f) => f.id === s.id)?.intent.parameters.plane;
+    const on = new Map(s.pins.map((p) => [p.point, p.feature ?? (isFacePlane(plane) ? faceFeature(plane) : null)]));
+    const ids = holdsIn(s).filter((h) => feature === undefined || on.get(h.point) === feature).map((h) => h.constraint);
+    if (ids.length > 0) next = deleteCurves(next, s.id, ids);
+  }
+  return next;
+}
+
+function reordered(doc: DesignDocument, id: string, to: number): Reordered {
   const item = itemIn(doc, id);
   const features = doc.timeline.features.filter((f) => f !== item);
   if (!Number.isInteger(to) || to < 0 || to > features.length) throw new Error(`${itemName(item)} can't go to place ${shown(to)} of a timeline of ${features.length + 1} items`);

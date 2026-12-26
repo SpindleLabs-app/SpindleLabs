@@ -91,9 +91,7 @@ test("C: a new Extrude Cut through the bar, made with the marker rolled back to 
   a.$("#extrude")!.click();
   await a.settle();
   await a.extrudePointer({ kind: "pick", profile: s.id });
-  const op = a.$("#extrude-operation") as unknown as HTMLSelectElement;
-  op.value = "cut";
-  op.dispatchEvent(new a.window.Event("change", { bubbles: true }) as never);
+  (a.$('#extrude-operation input[value="cut"]') as HTMLElement).click();
   await a.settle();
   await setBox(a, "#extrude-distance", "30");
   (a.$("#extrude-ok") as HTMLButtonElement).click();

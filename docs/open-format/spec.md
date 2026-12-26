@@ -120,6 +120,7 @@ A reader MUST refuse a file with an entry breaking any of these rules. These rul
 |---|---|---|
 | entries in the archive (all, including `mimetype`, `manifest.json` and directory entries) | 10,000 | refuse |
 | one entry, unpacked | 256 MiB (268,435,456 bytes) | refuse |
+| `manifest.json` and the history part, unpacked | 64 MiB (67,108,864 bytes) each | refuse |
 | all entries together, unpacked | 1 GiB (1,073,741,824 bytes) | refuse |
 | compression ratio of one entry (unpacked size divided by packed size) | 1000 : 1 | refuse when above |
 | thumbnail part | 32 KiB (32,768 bytes) | refuse the file (its manifest is invalid) |
@@ -714,8 +715,9 @@ A reader validates the structure only: every index in range, every name starting
 - `min`, `max`: the body's bounding box in mm, so a viewer can frame it without reading the data. SpindleLabs writes the box of the stored (32-bit) positions, the first of equal values kept, and `[0, 0, 0]` for both when a body has no vertices.
 - Layout as SpindleLabs writes it: for each body in turn its positions, then its indices, then its triangles' faces, with no gaps. A reader MUST NOT rely on this: it follows the offsets.
 - Offsets are multiples of 4.
+- No two ranges share a byte, within a body or between bodies.
 
-A reader MUST check: every range inside the data part; every index below the body's vertex count; every face index below the length of `faces`; every float finite. It MUST drop both mesh parts with a warning when any check fails. The mesh-data part is stale whenever its mesh part is.
+A reader MUST check: every range inside the data part, and no two overlapping (checked before reading any numbers); every index below the body's vertex count; every face index below the length of `faces`; every float finite. It MUST drop both mesh parts with a warning when any check fails. The mesh-data part is stale whenever its mesh part is.
 
 32-bit floats keep about seven significant digits: enough for display, not for measuring. A reader that measures uses the B-rep cache or a rebuild.
 

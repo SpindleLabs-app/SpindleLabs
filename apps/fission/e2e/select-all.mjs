@@ -90,7 +90,7 @@ try {
     if (shots) await page.screenshot({ path: `${shots}/select-all-ctrl-a-1280.png` });
     await page.keyboard.press("Escape");
     await selected(page, [], "Escape clears again");
-    const button = page.locator('#browser details[data-node="bodies"] > summary .select-all-bodies');
+    const button = page.locator('#browser .browser-folder:has(> details[data-node="bodies"]) > .select-all-bodies');
     assert.equal(await button.textContent(), "Select all");
     assert.match((await button.getAttribute("title")) ?? "", /^Select all bodies \(Ctrl\+A\)$/);
     await button.click();
@@ -164,7 +164,7 @@ try {
     await fourBodies(page, true);
     await openPanel(page, "browser", true);
     await openFolders(page);
-    const button = page.locator('#browser details[data-node="bodies"] > summary .select-all-bodies');
+    const button = page.locator('#browser .browser-folder:has(> details[data-node="bodies"]) > .select-all-bodies');
     const r = await button.boundingBox();
     assert.ok(r && r.width >= 44 && r.height >= 44, `Select all is ${r?.width} × ${r?.height} px`);
     await button.tap();

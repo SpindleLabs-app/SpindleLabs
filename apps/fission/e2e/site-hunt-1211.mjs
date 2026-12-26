@@ -233,7 +233,7 @@ try {
         });
         const note = page.locator("#print-preview-warning");
         await note.waitFor({ state: "visible" });
-        assert.match(await note.textContent(), /^Some walls can't be printed full yet, so about \d+\.\d\d mm³ of the part won't print: walls under about 0\.7 mm are left out, .* Walls 0\.7 mm or 1\.3 mm thick print full\.$/);
+        assert.match(await note.textContent(), /^Some walls can't be printed full yet, so about \d+\.\d\d mm³ of the part won't print: walls under about 0\.7 mm are left out, .* Walls 0\.7 mm or 3 mm thick print full, and 1\.3 mm all but a hair\.$/);
         assert.doesNotMatch(await page.textContent("#print-preview-words"), /thinner/, "the heading keeps the slice's own words");
         const fits = await note.evaluate((e) => {
           const r = e.getBoundingClientRect();

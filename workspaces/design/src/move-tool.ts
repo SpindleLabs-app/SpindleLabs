@@ -9,14 +9,16 @@
 // move.ts.
 
 import type { BodySpec, DisplayMesh, Feature, GeometryReference, KernelCalls, MoveHandle, StlFile } from "@fission/core";
-import { actsOnBodies, bodyIdOf, bodyItem, constructOf, isDuplicateItem, isMoveItem, isOperationExtrude, kernelHeld, MOVE_PARAMS, type DesignDocument, type SketchPlane } from "./document.ts";
+import { actsOnBodies, bodyIdOf, bodyItem, constructOf, isDuplicateItem, isMoveItem, isOperationExtrude, isSketchExtrude, kernelHeld, MOVE_PARAMS, type DesignDocument, type SketchPlane } from "./document.ts";
 import { mirrorOf, type MirrorPlane } from "./duplicate.ts";
 import { constructPlaneItem } from "./construct-data.ts";
 import { featureSpec } from "./extrude.ts";
+import { endIsFound } from "./extrude-end.ts";
 import { factorOf, madeAfter, movedBodies, moveValues, type MoveBox, type MoveValues } from "./move.ts";
 import { BodyCache, rebuildTimeline } from "./rebuild.ts";
 import { bodyOf, type Scene } from "./scene.ts";
 import { itemName } from "./timeline-edits.ts";
+import { namesOf } from "./timeline-preview.ts";
 
 type Point = [number, number, number];
 type Box3 = readonly [readonly [number, number, number], readonly [number, number, number]];
@@ -194,6 +196,42 @@ export function mirrorMap(doc: DesignDocument, plane: MirrorPlane): PointMap | n
     const d = vector ? p[0] * n[0] + p[1] * n[1] + p[2] * n[2] : (p[0] - q[0]) * n[0] + (p[1] - q[1]) * n[1] + (p[2] - q[2]) * n[2];
     return [p[0] - 2 * d * n[0], p[1] - 2 * d * n[1], p[2] - 2 * d * n[2]];
   };
+}
+
+/**
+ * An edited Move's preview (app hunt A2-6; Ben, 16 Dec 2026: every change shows its end result before it is committed).
+ * At once, with no kernel call, its own bodies and later Moves and Duplicates of them (`editedMoveMesh`), so a drag never
+ * waits; and once the values rest, with items after it that build on the moved bodies, the whole design as OK leaves it,
+ * built on the helper kernel. These say which is drawn. `ghost`: no helper kernel on this computer.
+ */
+export type MovePreviewState = { kind: "exact"; failed: readonly string[] } | { kind: "working" } | { kind: "slow" } | { kind: "refused"; why: string } | { kind: "ghost" };
+
+export const MOVE_EXACT_WORDS = "Preview: the bodies as OK leaves them.";
+export const MOVE_WORKING_WORDS = "Working out the items after this Move…";
+export const MOVE_LATER_WORDS = "Preview: only this Move is shown at the new values. Items after it are drawn as they are now; OK builds them again on the moved bodies.";
+export const MOVE_SLOW_WORDS = `Too big to work out the items after it here. ${MOVE_LATER_WORDS}`;
+
+/** The line under an edited Move's boxes for how far its preview got, naming the items of `next` that would fail and don't now. */
+export function movePreviewWords(next: DesignDocument, failedNow: ReadonlySet<string>, state: MovePreviewState): string {
+  if (state.kind === "working") return MOVE_WORKING_WORDS;
+  if (state.kind === "slow") return MOVE_SLOW_WORDS;
+  if (state.kind === "ghost") return MOVE_LATER_WORDS;
+  if (state.kind === "refused") return `No full preview: ${state.why}`;
+  const newly = state.failed.filter((id) => !failedNow.has(id));
+  return newly.length === 0 ? MOVE_EXACT_WORDS : `${MOVE_EXACT_WORDS} ${namesOf(next, newly)} would fail.`;
+}
+
+/**
+ * Whether a later item that builds is not carried by an edited Move's instant preview (app hunt A2-6: an extrude on the
+ * moved box's top stayed behind while the Move was typed, and OK then moved it), so its end result needs a rebuild.
+ * One that failed counts too: the new values may bring it back.
+ */
+export function laterBuilds(doc: DesignDocument, results: Readonly<Record<string, { status: string }>>, id: string): boolean {
+  const features = doc.timeline.features;
+  const at = features.findIndex((f) => f.id === id);
+  if (at < 0) return false;
+  const runs = (f: Feature) => !f.suppressed && (results[f.id]?.status === "built" || results[f.id]?.status === "failed");
+  return features.slice(at + 1).some((f) => runs(f) && !isMoveItem(f) && !isDuplicateItem(f));
 }
 
 /**
@@ -376,7 +414,7 @@ export async function refusedMove(kernel: KernelCalls, next: DesignDocument, id:
 /**
  * The body solid feature `f` ends as in `doc`: what the STL download and
  * other workspaces are handed. A body no Move moves is its feature's own
- * (`featureSpec`); one a Move moves is the rebuild's (on a body store of
+ * (`featureSpec`); one a Move moves, or that ends on a face, is the rebuild's (on a body store of
  * its own), so it is where the timeline put it, or refused with the
  * rebuild's words when it is not built (35e2b's browser check: the STL of a
  * moved box came out where the box was made).
@@ -387,14 +425,15 @@ export async function endSpec(kernel: KernelCalls, doc: DesignDocument, f: Featu
 
 /**
  * `endSpec` of each of `features`, in order, with one rebuild for all the
- * moved ones (clumsy hunt 2026-11-04: the STL of 50 moved bodies rebuilt the
+ * ones it must place or measure (clumsy hunt 2026-11-04: the STL of 50 moved bodies rebuilt the
  * whole design 50 times, minutes with nothing on screen). Throws for the
  * first one that is not built, as `endSpec` does.
  */
 export async function endSpecs(kernel: KernelCalls, doc: DesignDocument, features: readonly Feature[]): Promise<BodySpec[]> {
   // Moved, or used by a Combine (35f1): only a rebuild says where it ends.
   // A Duplicate's copy (35e2) too: only the rebuild makes it.
-  const moved = (f: Feature) => isDuplicateItem(f) || doc.timeline.features.some((m) => (actsOnBodies(m) || isOperationExtrude(m)) && m.dependsOn.includes(f.id));
+  // So is an extrude up to a face (version 37), whose length only the rebuild finds.
+  const moved = (f: Feature) => isDuplicateItem(f) || (isSketchExtrude(f) && endIsFound(f.intent.parameters)) || doc.timeline.features.some((m) => (actsOnBodies(m) || isOperationExtrude(m)) && m.dependsOn.includes(f.id));
   let build: Awaited<ReturnType<typeof rebuildTimeline>> | null = null;
   if (features.some(moved)) {
     const cache = BodyCache.ofItsOwn(kernel);

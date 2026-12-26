@@ -106,15 +106,15 @@ export function refusedEdges(inputs: readonly KernelInput[], picked: readonly nu
  * triangle P, P + d1·a, P + d2·b carried from the edge's start to its end),
  * as a display mesh the viewport draws see-through: two end triangles and
  * three sides, wound outwards, with the wedge's nine edges as lines. Edges
- * it can't place (curved, unknown) are left out; null when none is left.
+ * it can't place (`flip` for all of them or by edge; curved, unknown) are left out; null when none is left.
  */
-export function wedgeMesh(view: ChamferFacts, edges: readonly number[], size: ChamferSize, flip: boolean): DisplayMesh | null {
+export function wedgeMesh(view: ChamferFacts, edges: readonly number[], size: ChamferSize, flip: boolean | ((edge: number) => boolean)): DisplayMesh | null {
   const positions: number[] = [];
   const normals: number[] = [];
   const indices: number[] = [];
   const lines: number[] = [];
   for (const e of edges) {
-    const f = edgeFrame(view, e, flip);
+    const f = edgeFrame(view, e, typeof flip === "boolean" ? flip : flip(e));
     if (f === null) continue;
     const d = chamferDistances(size, f.a, f.b) ?? (["equal" in size ? size.equal : "two" in size ? size.two[0] : size.angle[0], "equal" in size ? size.equal : "two" in size ? size.two[0] : size.angle[0]] as [number, number]);
     const ring = (p: Vec3): Vec3[] => [p, add(p, scale(f.a, d[0])), add(p, scale(f.b, d[1]))];

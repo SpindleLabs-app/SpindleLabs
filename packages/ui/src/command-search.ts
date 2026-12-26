@@ -9,6 +9,7 @@
 // SL #891), then the shell's own (Undo,
 // Save, Settings…: shellCommands, issue #523). Styles:
 // src/styles/command-search.css.
+import { closeOnBackdrop } from "./backdrop.ts";
 
 export interface Command {
   id: string;
@@ -81,7 +82,7 @@ export function commandSearch(doc: Document, commands: () => readonly Command[])
     list.setAttribute("aria-label", "Commands");
     const empty = doc.createElement("p");
     empty.className = "command-search-none";
-    empty.textContent = "No command by that name.";
+    empty.setAttribute("role", "status");
     box.append(input, list, empty);
     root.append(box);
     let shown: Command[] = [];
@@ -140,11 +141,12 @@ export function commandSearch(doc: Document, commands: () => readonly Command[])
           return li;
         }),
       );
-      empty.hidden = shown.length > 0;
+      empty.textContent = shown.length > 0 ? "" : "No command by that name."; // the box stays, so a screen reader hears its words come
       mark();
     };
     input.addEventListener("input", show);
     input.addEventListener("keydown", (e) => {
+      if (e.isComposing) return e.stopPropagation(); // Enter choosing a Japanese word, say, runs no command
       if (e.key === "ArrowDown" || e.key === "ArrowUp") {
         e.preventDefault();
         if (shown.length === 0) return;
@@ -166,9 +168,7 @@ export function commandSearch(doc: Document, commands: () => readonly Command[])
     box.addEventListener("mousedown", (e) => {
       if (e.target !== input) e.preventDefault();
     });
-    root.addEventListener("pointerdown", (e) => {
-      if (e.target === root) close();
-    });
+    closeOnBackdrop(root, close);
     doc.body.append(root);
     show();
     input.focus();

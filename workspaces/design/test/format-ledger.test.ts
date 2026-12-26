@@ -76,17 +76,34 @@ export function propertyNames(source: string, name: string): string[] {
 // carried as before until a rebuild writes its frame by today's rule; a version 29 reader would carry a new one wrong.
 // Design data version 31 (step 66b): a body may have its own colour (`colours`, by body id, "#rrggbb" in lower case),
 // which a version 30 reader would drop on its next save.
-const LEDGER_VERSION = 31;
+// Design data version 32 (bug-reports #43): a pin or projection on a body names the item its corner or edge comes from, not
+// the last to change the body, in fields already listed; a version 31 reader refuses a design-wide name on a plain item.
+// Design data version 33 (bug-reports #61): an extrude's kept shape says when it lay on an origin plane (`origin`), so
+// what is drawn on it stays put, and a sketch on a Chamfer's sloping face records the frame of the body it was cut on;
+// one drawn before is marked `unchamfered` as it is read and carried as before until a rebuild writes its frame by
+// today's rule. A version 32 reader would move what is drawn on either.
+// Design data version 34 (bug-reports #75): a projected line names the corners its two ends are on (`corners`), so a side
+// drawn again beside its edge leaves them where they were; a version 33 reader would drop the names and swap the ends.
+// Design data version 35 (bug-reports #75): a construction keeps the way its line runs (`way`) and its body's frame (`base`),
+// a sketch on its plane that body's frame (`drawnOn`), a Chamfer the faces its distances are along (`sides`), and an item
+// working on whole bodies the pieces that came off them since (`splits`); a version 34 reader would drop them and turn,
+// swap or leave out what they hold.
+// Design data version 36: an extrude with an `operation` may hold more profiles (`more`); a version 35 reader would refuse it as broken.
+// Design data version 37: an extrude may go up to a face (`to`) or through the first wall only (`wall`); a version 36 reader would build it at the distance last typed.
+// Design data version 38 (bug-reports #75): a face sketch turns round with its face when an extrude is flipped; one drawn
+// before is marked `sided` as it is read and keeps its side; a version 37 reader would leave its extrude inside the body.
+const LEDGER_VERSION = 38;
 const LEDGER: { file: string; type: string; names: string[] }[] = [
   { file: "workspaces/design/src/document.ts", type: "DesignDocument", names: ["version", "nextId", "profiles", "sketches", "timeline", "kept", "bodies", "nextBody", "hidden", "shownPlanes", "colours"] },
-  { file: "workspaces/design/src/document.ts", type: "Sketch", names: ["id", "points", "curves", "constraints", "face", "drawn", "pins", "projected"] },
-  { file: "workspaces/design/src/document.ts", type: "KeptShape", names: ["points", "curves", "placement"] },
+  { file: "workspaces/design/src/document.ts", type: "Sketch", names: ["id", "points", "curves", "constraints", "face", "drawn", "drawnOn", "pins", "projected"] },
+  { file: "workspaces/design/src/document.ts", type: "KeptShape", names: ["points", "curves", "placement", "origin"] },
   { file: "workspaces/design/src/document.ts", type: "SketchLineCurve", names: ["id", "kind", "start", "end", "construction"] },
   { file: "workspaces/design/src/document.ts", type: "SketchCircleCurve", names: ["id", "kind", "centre", "radius", "construction", "fit"] },
   { file: "workspaces/design/src/document.ts", type: "SketchArcCurve", names: ["id", "kind", "start", "end", "centre", "construction"] },
   { file: "workspaces/design/src/document.ts", type: "SketchDistance", names: ["id", "kind", "a", "b", "value"] },
   { file: "workspaces/design/src/document.ts", type: "SketchDiameter", names: ["id", "kind", "circle", "value"] },
-  { file: "workspaces/design/src/face-sketch.ts", type: "SketchFace", names: ["frame", "side", "held", "body", "reversed", "first", "unbased"] },
+  { file: "workspaces/design/src/face-sketch.ts", type: "SketchFace", names: ["frame", "side", "held", "body", "reversed", "first", "unbased", "unchamfered", "sided"] },
+  { file: "workspaces/design/src/projection.ts", type: "SketchProjection", names: ["id", "feature", "edge", "made", "corners"] },
   { file: "workspaces/design/src/regions.ts", type: "RegionRef", names: ["outer", "centroid"] },
   { file: "workspaces/design/src/regions.ts", type: "RegionPiece", names: ["curve", "reversed"] },
   { file: "workspaces/design/src/document.ts", type: "BodyRecord", names: ["id", "number", "faces"] },

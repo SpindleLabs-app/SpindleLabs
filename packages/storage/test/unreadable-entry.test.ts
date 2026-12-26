@@ -81,3 +81,16 @@ test("control: text that is not a project at all (damaged) is still removed, as 
   assert.match(said[0], /couldn't be read, so the project is as it was last saved \(/);
   assert.equal(j.map.size, 0);
 });
+
+test("two tabs' unread changes written in the same millisecond keep a place each, and the same one met again its own (bug-reports #72)", async () => {
+  const j = journal();
+  const refuses = [{ id: "design" as const, readData: () => { throw new Error("v2"); } }];
+  const s = projectStore(memoryKeyValue(), [], () => new Date(1000));
+  const entry = (n: string, tab: string) => journalEntry(projectToJson({ ...emptyProject(n), workspaces: { design: { version: 2 } } }), new Date(5000), false, new Date(1000), tab);
+  for (const e of [entry("A", "one"), entry("B", "two"), entry("B", "two")]) {
+    j.setItem(unsavedKey("p"), e);
+    await recoverUnsaved(s, j, refuses);
+  }
+  // Hand-worked: A at its time, 5000; B, finding that taken, at 5001, and there again the second time.
+  assert.deepEqual([...j.map], [[`${UNREADABLE_PREFIX}p/5000`, entry("A", "one")], [`${UNREADABLE_PREFIX}p/5001`, entry("B", "two")]]);
+});

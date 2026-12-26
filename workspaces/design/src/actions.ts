@@ -8,7 +8,7 @@ import { outlineToSvg, type Action, type ActionOutcome, type ActionRegistry, typ
 import { saveFile, STL_KIND } from "@fission/ui";
 import { nameLead, printLead } from "@fission/print";
 import { planeSeenAs } from "@fission/viewport";
-import { designBodies } from "./browser.ts";
+import { designBodies, oldShapes } from "./browser.ts";
 import { bodiesChanged } from "./body-uses.ts";
 import { bodyHidden, bodyIdOf, bodyNumbers, isDuplicateItem, makesPieces, partFeature, shapeOf, type DesignDocument } from "./document.ts";
 import { endStls } from "./move-tool.ts";
@@ -90,9 +90,12 @@ export const NO_BODY_STL = "There is no body to download: nothing in the timelin
 /** Why the whole design's STL has nothing in it when every body built is hidden by its eye (U0f3). */
 export const ALL_HIDDEN_STL = "There is no body to download: every body is hidden. Show one with its eye in the browser.";
 
+/** The same when the timeline is stepped back before every step that makes a body: they are there, only not shown. */
+export const STEPS_HIDDEN_STL = "There is no body to download: the steps that make your part are not shown. Press Go to the end in the timeline to bring them back.";
+
 /** Why the whole design's STL is empty (`shownBodyRefs` lists none): every body built is hidden, or nothing builds. */
 export const noBodyWords = (doc: DesignDocument, failed: ReadonlySet<string> = NONE_FAILED): string =>
-  designBodies(doc, failed).length > 0 ? ALL_HIDDEN_STL : NO_BODY_STL;
+  designBodies(doc, failed).length > 0 ? ALL_HIDDEN_STL : doc.timeline.marker !== undefined && designBodies({ ...doc, timeline: { features: doc.timeline.features } }, failed).length > 0 ? STEPS_HIDDEN_STL : NO_BODY_STL;
 
 /** The reference to the part's body (the last solid feature that builds); null for a design with no body (24f4). */
 export function partBody(doc: DesignDocument): Selected | null {
@@ -122,11 +125,11 @@ export function hiddenStlNote(doc: DesignDocument, failed: ReadonlySet<string> =
 
 /**
  * What Slice for printing and its preview say the print leaves out (SL #675 item 3): the failed timeline items
- * (`failedItemsNote`), then the bodies their eyes hide (`hiddenStlNote`), in the print's words; the print takes the
+ * (`failedItemsNote`), those that still have their old shape (`oldShapesNote`), then the bodies their eyes hide (`hiddenStlNote`), in the print's words; the print takes the
  * shown bodies only, as the whole design's STL does. Empty when nothing is left out.
  */
 export function printMissingNote(doc: DesignDocument, failed: ReadonlySet<string> = NONE_FAILED): string {
-  return [failedItemsNote(doc, failed, "print"), hiddenStlNote(doc, failed, "print")].filter(Boolean).join(" ");
+  return [failedItemsNote(doc, failed, "print"), oldShapesNote(doc, failed, "print"), hiddenStlNote(doc, failed, "print")].filter(Boolean).join(" ");
 }
 
 /** "Extrude 1", "Extrude 1 and Combine 2", "Extrude 1, Extrude 2 and Combine 3", "Extrude 1, Extrude 2, Extrude 3 and 2 more". */
@@ -148,7 +151,19 @@ export function failedItemsNote(doc: DesignDocument, failed: ReadonlySet<string>
   if (names.length === 0) return "";
   const they = names.length === 1 ? "it" : "them";
   const made = what === "print" ? `the part is printed without ${they}` : `the part is saved without ${they}`;
-  return `${namesWords(names)} failed, so ${names.length === 1 ? "it is" : "they are"} not in the ${what}: ${made}. Fix ${they} in the timeline (red) to include ${they}.`;
+  return `${namesWords(names)} failed, so ${names.length === 1 ? "it is" : "they are"} not in the ${what}: ${made}. Fix ${they} in the timeline (red, marked failed) to include ${they}.`;
+}
+
+/**
+ * What an export or the print says of the items that keep their last shape (browser.ts `oldShapes`: a sketch that no
+ * longer makes a closed outline, or was deleted): the file holds that old shape, not the latest changes. It was saved
+ * byte for byte as before, "Checked solid", with no word (beginner run 22 Dec 2026). Empty when there are none.
+ */
+export function oldShapesNote(doc: DesignDocument, failed: ReadonlySet<string> = NONE_FAILED, what: "STL" | "3MF" | "OBJ" | "print" = "STL"): string {
+  const names = oldShapes(doc, failed);
+  if (names.length === 0) return "";
+  const one = names.length === 1;
+  return `${namesWords(names)} still ${one ? "has its old shape" : "have their old shapes"}, and so does the ${what}. Fix ${one ? "it" : "them"} in the timeline (red, marked failed) to ${what === "print" ? "print" : "export"} your latest changes.`;
 }
 
 /**
@@ -156,26 +171,29 @@ export function failedItemsNote(doc: DesignDocument, failed: ReadonlySet<string>
  * the 3MF and OBJ, written beside the STL, missed its words for failed items and touching bodies): the touching words
  * when every body is solid alone but they cross (`touching`, how many bodies; `separate`, each its own object in the
  * file), else the check's own title, "What was
- * built is checked solid." when timeline items failed (`missing`), or why the check could not run (`unchecked`).
+ * built is checked solid." when timeline items failed or are out of date (`missing`), or why the check could not run (`unchecked`).
  */
 export function checkWords(solid: SolidReport | undefined, unchecked: string, missing: string, touching: number | undefined, separate = false): string {
   if (touching !== undefined) {
     const between = touchingWords(touching, separate);
-    return `${between.title}: ${between.detail.charAt(0).toLowerCase()}${between.detail.slice(1)}`;
+    return `${between.title}. ${between.detail}`;
   }
   if (!solid) return unchecked;
   return missing && solid.verdict === "solid" ? "What was built is checked solid." : `${badgeFor(solid).title}.`;
 }
 
-/** The export card's notes beyond the file's check (`ExportNotes`), shared by the three exports; undefined when none. */
-export function exportNotes(missing: string, touching: number | undefined, separate = false): ExportNotes | undefined {
-  const notes: ExportNotes = { ...(missing && { missing }), ...(touching !== undefined && { touching, ...(separate && { separate }) }) };
+/** The export card's notes beyond the file's check (`ExportNotes`), shared by the three exports; undefined when none. `failed` and `old`: `failedItemsNote`'s and `oldShapesNote`'s words. */
+export function exportNotes(failed: string, old: string, touching: number | undefined, separate = false): ExportNotes | undefined {
+  const missing = [failed, old].filter(Boolean).join(" ");
+  const notes: ExportNotes = { ...(missing && { missing }), ...(old && !failed && { old: true as const }), ...(touching !== undefined && { touching, ...(separate && { separate }) }) };
   return Object.keys(notes).length > 0 ? notes : undefined;
 }
 
 /** What Download STL returns in Design (35f1 export hunt D): the outcome, with what its export badge says beyond the file's check (`ExportNotes`), when anything. */
 export interface DesignOutcome extends ActionOutcome {
   notes?: ExportNotes;
+  /** The one thing to say is that bodies touch or overlap: the file is whole and saved, so its words are amber like its card, not red. */
+  mild?: true;
 }
 
 /**
@@ -293,8 +311,10 @@ export function designActions(save: SaveFile = download, copy: CopySvg = copyToC
           if (alone.every((v) => v === "solid")) touching = files.length;
         }
         // Timeline items that failed are not in the file: never stamped or said "checked solid" as if it were the design.
-        const missing = failedItemsNote(doc, failed, "STL");
-        const notes = exportNotes(missing, touching);
+        // Nor are items that keep their old shape the design as it is now.
+        const [without, old] = [failedItemsNote(doc, failed, "STL"), oldShapesNote(doc, failed, "STL")];
+        const missing = [without, old].filter(Boolean).join(" ");
+        const notes = exportNotes(without, old, touching);
         const saved = await save(solid?.verdict === "solid" && !missing ? stampChecked(bytes, name) : bytes, file);
         if (saved === false) return { message: "Export STL cancelled: nothing was saved.", bad: false };
         const marked = solid ? solidOverlay(solid, touching !== undefined) : null;
@@ -310,7 +330,7 @@ export function designActions(save: SaveFile = download, copy: CopySvg = copyToC
         // Touching bodies: their own words in place of the badge's and the several-bodies note (which they say again).
         const badge = checkWords(solid, unchecked, missing, touching);
         const message = [`Exported ${typeof saved === "string" && saved !== "" ? saved : file}.`, missing, badge, ...warnings, touching !== undefined ? "" : manyBodiesStlNote(features.length)].filter(Boolean).join(" "); // the person sees that it happened, and what the file is called
-        const outcome: DesignOutcome = { message, bad: warned.length > 0 || solid?.verdict !== "solid" || missing !== "", ...(solid && { solid }), ...(notes && { notes }) };
+        const outcome: DesignOutcome = { message, bad: warned.length > 0 || solid?.verdict !== "solid" || missing !== "", ...(solid && { solid }), ...(notes && { notes }), ...(touching !== undefined && !missing && warned.length === 0 && { mild: true as const }) };
         return outcome;
       } catch (e) {
         return { message: e instanceof Error ? e.message : String(e), bad: true };

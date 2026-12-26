@@ -5,6 +5,7 @@ import assert from "node:assert/strict";
 import { ChangeNotes, DependencyGraph, emptyProject, RepresentationRegistry, type BodyReference, type DisplayMesh, type FaceFound, type FaceReference, type StableId, type ViewportPick, type WorkspaceContext } from "@fission/core";
 import { mountTestLabPage } from "../src/index.ts";
 import { isEmptyStudy } from "../src/situations.ts";
+import { quietHistory } from "./quiet-history.ts";
 import { asRun, type PartRecord } from "../src/test-file.ts";
 import {
   addCase,
@@ -296,7 +297,7 @@ async function page() {
   graph.set({ id: "feature-1", label: "Box 1", workspace: "design", cost: "cheap" });
   const steps: string[] = [];
   const project = emptyProject();
-  const ctx = { project, projectChanged: (label?: string) => void steps.push(label ?? "Edit"), graph, changeNotes: new ChangeNotes(), toolbar: el(), browser: el(), properties: el(), viewport, representations: registry, kernel: {} } as unknown as WorkspaceContext;
+  const ctx = { project, projectChanged: (label?: string) => void steps.push(label ?? "Edit"), graph, history: quietHistory(), changeNotes: new ChangeNotes(), toolbar: el(), browser: el(), properties: el(), viewport, representations: registry, kernel: {} } as unknown as WorkspaceContext;
   const q = <T extends Element = HTMLElement>(sel: string) => ctx.properties.querySelector(sel) as unknown as T | null;
   const all = (sel: string) => [...ctx.properties.querySelectorAll(sel)] as unknown as HTMLElement[];
   const settle = async () => {

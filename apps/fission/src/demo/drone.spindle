@@ -14,21 +14,21 @@
           "number": 1
         },
         {
-          "id": "body:feature-32",
+          "id": "body:feature-28",
           "number": 2
         },
         {
-          "id": "body:feature-119",
+          "id": "body:feature-103",
           "number": 3
         }
       ],
       "colours": {
-        "body:feature-119": "#f28c28",
+        "body:feature-103": "#f28c28",
         "body:feature-18": "#2b2b2e",
-        "body:feature-32": "#2b2b2e"
+        "body:feature-28": "#2b2b2e"
       },
       "nextBody": 4,
-      "nextId": 123,
+      "nextId": 107,
       "profiles": [],
       "sketches": [
         {
@@ -137,22 +137,22 @@
               "start": "point-20"
             },
             {
-              "end": "point-24",
-              "id": "line-25",
+              "end": "point-23",
+              "id": "line-24",
+              "kind": "line",
+              "start": "point-21"
+            },
+            {
+              "end": "point-25",
+              "id": "line-26",
               "kind": "line",
               "start": "point-23"
             },
             {
-              "end": "point-27",
-              "id": "line-28",
+              "end": "point-20",
+              "id": "line-27",
               "kind": "line",
-              "start": "point-26"
-            },
-            {
-              "end": "point-30",
-              "id": "line-31",
-              "kind": "line",
-              "start": "point-29"
+              "start": "point-25"
             }
           ],
           "id": "sketch-19",
@@ -169,33 +169,13 @@
             },
             {
               "id": "point-23",
-              "x": 82.02438661763952,
-              "y": 70.71067811865476
-            },
-            {
-              "id": "point-24",
               "x": 70.71067811865476,
               "y": 82.02438661763952
             },
             {
-              "id": "point-26",
-              "x": 70.71067811865476,
-              "y": 82.02438661763952
-            },
-            {
-              "id": "point-27",
+              "id": "point-25",
               "x": -5.656854249492381,
               "y": 5.656854249492381
-            },
-            {
-              "id": "point-29",
-              "x": -5.656854249492381,
-              "y": 5.656854249492381
-            },
-            {
-              "id": "point-30",
-              "x": 5.656854249492381,
-              "y": -5.656854249492381
             }
           ]
         },
@@ -203,10 +183,22 @@
           "constraints": [],
           "curves": [
             {
+              "end": "point-31",
+              "id": "line-32",
+              "kind": "line",
+              "start": "point-30"
+            },
+            {
+              "end": "point-33",
+              "id": "line-34",
+              "kind": "line",
+              "start": "point-31"
+            },
+            {
               "end": "point-35",
               "id": "line-36",
               "kind": "line",
-              "start": "point-34"
+              "start": "point-33"
             },
             {
               "end": "point-37",
@@ -257,83 +249,71 @@
               "start": "point-49"
             },
             {
-              "end": "point-53",
-              "id": "line-54",
+              "end": "point-30",
+              "id": "line-53",
               "kind": "line",
               "start": "point-51"
-            },
-            {
-              "end": "point-55",
-              "id": "line-56",
-              "kind": "line",
-              "start": "point-53"
-            },
-            {
-              "end": "point-34",
-              "id": "line-57",
-              "kind": "line",
-              "start": "point-55"
             }
           ],
-          "id": "sketch-33",
+          "id": "sketch-29",
           "points": [
             {
-              "id": "point-34",
+              "id": "point-30",
               "x": 94.19595949289332,
               "y": 79.19595949289332
             },
             {
-              "id": "point-35",
+              "id": "point-31",
               "x": 92.1863405496599,
               "y": 86.69595949289332
             },
             {
-              "id": "point-37",
+              "id": "point-33",
               "x": 86.69595949289332,
               "y": 92.1863405496599
             },
             {
-              "id": "point-39",
+              "id": "point-35",
               "x": 79.19595949289332,
               "y": 94.19595949289332
             },
             {
-              "id": "point-41",
+              "id": "point-37",
               "x": 71.69595949289332,
               "y": 92.1863405496599
             },
             {
-              "id": "point-43",
+              "id": "point-39",
               "x": 66.20557843612674,
               "y": 86.69595949289332
             },
             {
-              "id": "point-45",
+              "id": "point-41",
               "x": 64.19595949289332,
               "y": 79.19595949289332
             },
             {
-              "id": "point-47",
+              "id": "point-43",
               "x": 66.20557843612674,
               "y": 71.69595949289332
             },
             {
-              "id": "point-49",
+              "id": "point-45",
               "x": 71.69595949289331,
               "y": 66.20557843612674
             },
             {
-              "id": "point-51",
+              "id": "point-47",
               "x": 79.19595949289332,
               "y": 64.19595949289332
             },
             {
-              "id": "point-53",
+              "id": "point-49",
               "x": 86.69595949289332,
               "y": 66.20557843612674
             },
             {
-              "id": "point-55",
+              "id": "point-51",
               "x": 92.1863405496599,
               "y": 71.69595949289331
             }
@@ -342,24 +322,36 @@
         {
           "constraints": [
             {
-              "a": "point-61",
-              "b": "point-63",
-              "id": "constraint-72",
+              "a": "point-57",
+              "b": "point-59",
+              "id": "constraint-68",
               "kind": "horizontal"
             },
             {
-              "a": "point-67",
-              "b": "point-69",
-              "id": "constraint-73",
+              "a": "point-63",
+              "b": "point-65",
+              "id": "constraint-69",
               "kind": "horizontal"
             }
           ],
           "curves": [
             {
+              "end": "point-57",
+              "id": "line-58",
+              "kind": "line",
+              "start": "point-56"
+            },
+            {
+              "end": "point-59",
+              "id": "line-60",
+              "kind": "line",
+              "start": "point-57"
+            },
+            {
               "end": "point-61",
               "id": "line-62",
               "kind": "line",
-              "start": "point-60"
+              "start": "point-59"
             },
             {
               "end": "point-63",
@@ -374,53 +366,41 @@
               "start": "point-63"
             },
             {
-              "end": "point-67",
-              "id": "line-68",
+              "end": "point-56",
+              "id": "line-67",
               "kind": "line",
               "start": "point-65"
-            },
-            {
-              "end": "point-69",
-              "id": "line-70",
-              "kind": "line",
-              "start": "point-67"
-            },
-            {
-              "end": "point-60",
-              "id": "line-71",
-              "kind": "line",
-              "start": "point-69"
             }
           ],
-          "id": "sketch-59",
+          "id": "sketch-55",
           "points": [
             {
-              "id": "point-60",
+              "id": "point-56",
               "x": 83.19595949289332,
               "y": 79.19595949289332
             },
             {
-              "id": "point-61",
+              "id": "point-57",
               "x": 81.19595949289332,
               "y": 82.66006110803107
             },
             {
-              "id": "point-63",
+              "id": "point-59",
               "x": 77.19595949289332,
               "y": 82.66006110803107
             },
             {
-              "id": "point-65",
+              "id": "point-61",
               "x": 75.19595949289332,
               "y": 79.19595949289332
             },
             {
-              "id": "point-67",
+              "id": "point-63",
               "x": 77.19595949289332,
               "y": 75.73185787775557
             },
             {
-              "id": "point-69",
+              "id": "point-65",
               "x": 81.19595949289332,
               "y": 75.73185787775557
             }
@@ -430,71 +410,51 @@
           "constraints": [],
           "curves": [
             {
+              "end": "point-73",
+              "id": "line-74",
+              "kind": "line",
+              "start": "point-72"
+            },
+            {
+              "end": "point-75",
+              "id": "line-76",
+              "kind": "line",
+              "start": "point-73"
+            },
+            {
               "end": "point-77",
               "id": "line-78",
               "kind": "line",
-              "start": "point-76"
+              "start": "point-75"
             },
             {
-              "end": "point-80",
-              "id": "line-81",
+              "end": "point-72",
+              "id": "line-79",
               "kind": "line",
-              "start": "point-79"
-            },
-            {
-              "end": "point-83",
-              "id": "line-84",
-              "kind": "line",
-              "start": "point-82"
-            },
-            {
-              "end": "point-86",
-              "id": "line-87",
-              "kind": "line",
-              "start": "point-85"
+              "start": "point-77"
             }
           ],
-          "id": "sketch-75",
+          "id": "sketch-71",
           "points": [
             {
-              "id": "point-76",
+              "id": "point-72",
               "x": 28.284271247461902,
               "y": 28.284271247461902
+            },
+            {
+              "id": "point-73",
+              "x": 47.02260094890541,
+              "y": 40.65863991822649
+            },
+            {
+              "id": "point-75",
+              "x": 59.396969619669996,
+              "y": 59.396969619669996
             },
             {
               "id": "point-77",
-              "x": 47.02260094890541,
-              "y": 40.65863991822649
-            },
-            {
-              "id": "point-79",
-              "x": 47.02260094890541,
-              "y": 40.65863991822649
-            },
-            {
-              "id": "point-80",
-              "x": 59.396969619669996,
-              "y": 59.396969619669996
-            },
-            {
-              "id": "point-82",
-              "x": 59.396969619669996,
-              "y": 59.396969619669996
-            },
-            {
-              "id": "point-83",
               "x": 40.65863991822649,
               "y": 47.02260094890541
-            },
-            {
-              "id": "point-85",
-              "x": 40.65863991822649,
-              "y": 47.02260094890541
-            },
-            {
-              "id": "point-86",
-              "x": 28.284271247461902,
-              "y": 28.284271247461902
             }
           ]
         },
@@ -502,14 +462,66 @@
           "constraints": [],
           "curves": [
             {
-              "end": "point-93",
-              "id": "line-94",
+              "end": "point-85",
+              "id": "line-86",
               "kind": "line",
-              "start": "point-92"
+              "start": "point-84"
             },
             {
-              "end": "point-96",
-              "id": "line-97",
+              "end": "point-87",
+              "id": "line-88",
+              "kind": "line",
+              "start": "point-85"
+            },
+            {
+              "end": "point-89",
+              "id": "line-90",
+              "kind": "line",
+              "start": "point-87"
+            },
+            {
+              "end": "point-84",
+              "id": "line-91",
+              "kind": "line",
+              "start": "point-89"
+            }
+          ],
+          "id": "sketch-83",
+          "points": [
+            {
+              "id": "point-84",
+              "x": -18,
+              "y": -16
+            },
+            {
+              "id": "point-85",
+              "x": 18,
+              "y": -16
+            },
+            {
+              "id": "point-87",
+              "x": 18,
+              "y": -12
+            },
+            {
+              "id": "point-89",
+              "x": -18,
+              "y": -12
+            }
+          ]
+        },
+        {
+          "constraints": [],
+          "curves": [
+            {
+              "end": "point-95",
+              "id": "line-96",
+              "kind": "line",
+              "start": "point-94"
+            },
+            {
+              "end": "point-97",
+              "id": "line-98",
               "kind": "line",
               "start": "point-95"
             },
@@ -517,128 +529,36 @@
               "end": "point-99",
               "id": "line-100",
               "kind": "line",
-              "start": "point-98"
+              "start": "point-97"
             },
             {
-              "end": "point-102",
-              "id": "line-103",
+              "end": "point-94",
+              "id": "line-101",
               "kind": "line",
-              "start": "point-101"
+              "start": "point-99"
             }
           ],
-          "id": "sketch-91",
+          "id": "sketch-93",
           "points": [
             {
-              "id": "point-92",
+              "id": "point-94",
               "x": -18,
-              "y": -16
-            },
-            {
-              "id": "point-93",
-              "x": 18,
-              "y": -16
+              "y": 12
             },
             {
               "id": "point-95",
               "x": 18,
-              "y": -16
+              "y": 12
             },
             {
-              "id": "point-96",
+              "id": "point-97",
               "x": 18,
-              "y": -12
-            },
-            {
-              "id": "point-98",
-              "x": 18,
-              "y": -12
+              "y": 16
             },
             {
               "id": "point-99",
               "x": -18,
-              "y": -12
-            },
-            {
-              "id": "point-101",
-              "x": -18,
-              "y": -12
-            },
-            {
-              "id": "point-102",
-              "x": -18,
-              "y": -16
-            }
-          ]
-        },
-        {
-          "constraints": [],
-          "curves": [
-            {
-              "end": "point-107",
-              "id": "line-108",
-              "kind": "line",
-              "start": "point-106"
-            },
-            {
-              "end": "point-110",
-              "id": "line-111",
-              "kind": "line",
-              "start": "point-109"
-            },
-            {
-              "end": "point-113",
-              "id": "line-114",
-              "kind": "line",
-              "start": "point-112"
-            },
-            {
-              "end": "point-116",
-              "id": "line-117",
-              "kind": "line",
-              "start": "point-115"
-            }
-          ],
-          "id": "sketch-105",
-          "points": [
-            {
-              "id": "point-106",
-              "x": -18,
-              "y": 12
-            },
-            {
-              "id": "point-107",
-              "x": 18,
-              "y": 12
-            },
-            {
-              "id": "point-109",
-              "x": 18,
-              "y": 12
-            },
-            {
-              "id": "point-110",
-              "x": 18,
               "y": 16
-            },
-            {
-              "id": "point-112",
-              "x": 18,
-              "y": 16
-            },
-            {
-              "id": "point-113",
-              "x": -18,
-              "y": 16
-            },
-            {
-              "id": "point-115",
-              "x": -18,
-              "y": 16
-            },
-            {
-              "id": "point-116",
-              "x": -18,
-              "y": 12
             }
           ]
         }
@@ -718,7 +638,7 @@
             "dependsOn": [
               "sketch-19"
             ],
-            "id": "feature-32",
+            "id": "feature-28",
             "intent": {
               "parameters": {
                 "distance": 5,
@@ -736,7 +656,7 @@
                 }
               ],
               "self": {
-                "id": "feature-32",
+                "id": "feature-28",
                 "label": "Arm",
                 "workspace": "design"
               }
@@ -745,7 +665,7 @@
           },
           {
             "dependsOn": [],
-            "id": "sketch-33",
+            "id": "sketch-29",
             "intent": {
               "parameters": {
                 "plane": "XY"
@@ -756,7 +676,7 @@
             "provenance": {
               "from": [],
               "self": {
-                "id": "sketch-33",
+                "id": "sketch-29",
                 "label": "Pad sketch",
                 "workspace": "design"
               }
@@ -765,18 +685,18 @@
           },
           {
             "dependsOn": [
-              "sketch-33",
-              "feature-32"
+              "sketch-29",
+              "feature-28"
             ],
-            "id": "feature-58",
+            "id": "feature-54",
             "intent": {
               "parameters": {
                 "bodies": [
-                  "body:feature-32"
+                  "body:feature-28"
                 ],
                 "distance": 8,
                 "operation": "join",
-                "sketch": "sketch-33"
+                "sketch": "sketch-29"
               },
               "summary": "Extrude Pad sketch by 8 mm, joined to Arm",
               "type": "extrude"
@@ -784,18 +704,18 @@
             "provenance": {
               "from": [
                 {
-                  "id": "sketch-33",
+                  "id": "sketch-29",
                   "label": "Pad sketch",
                   "workspace": "design"
                 },
                 {
-                  "id": "feature-32",
+                  "id": "feature-28",
                   "label": "Arm",
                   "workspace": "design"
                 }
               ],
               "self": {
-                "id": "feature-58",
+                "id": "feature-54",
                 "label": "Motor pad",
                 "workspace": "design"
               }
@@ -804,7 +724,7 @@
           },
           {
             "dependsOn": [],
-            "id": "sketch-59",
+            "id": "sketch-55",
             "intent": {
               "parameters": {
                 "plane": "XY"
@@ -815,7 +735,7 @@
             "provenance": {
               "from": [],
               "self": {
-                "id": "sketch-59",
+                "id": "sketch-55",
                 "label": "Shaft sketch",
                 "workspace": "design"
               }
@@ -824,18 +744,18 @@
           },
           {
             "dependsOn": [
-              "sketch-59",
-              "feature-32"
+              "sketch-55",
+              "feature-28"
             ],
-            "id": "feature-74",
+            "id": "feature-70",
             "intent": {
               "parameters": {
                 "bodies": [
-                  "body:feature-32"
+                  "body:feature-28"
                 ],
                 "distance": 8,
                 "operation": "cut",
-                "sketch": "sketch-59"
+                "sketch": "sketch-55"
               },
               "summary": "Extrude Shaft sketch by 8 mm, cut from Arm",
               "type": "extrude"
@@ -843,18 +763,18 @@
             "provenance": {
               "from": [
                 {
-                  "id": "sketch-59",
+                  "id": "sketch-55",
                   "label": "Shaft sketch",
                   "workspace": "design"
                 },
                 {
-                  "id": "feature-32",
+                  "id": "feature-28",
                   "label": "Arm",
                   "workspace": "design"
                 }
               ],
               "self": {
-                "id": "feature-74",
+                "id": "feature-70",
                 "label": "Shaft hole",
                 "workspace": "design"
               }
@@ -863,7 +783,7 @@
           },
           {
             "dependsOn": [],
-            "id": "sketch-75",
+            "id": "sketch-71",
             "intent": {
               "parameters": {
                 "plane": "XY"
@@ -874,7 +794,7 @@
             "provenance": {
               "from": [],
               "self": {
-                "id": "sketch-75",
+                "id": "sketch-71",
                 "label": "Pocket sketch",
                 "workspace": "design"
               }
@@ -883,18 +803,18 @@
           },
           {
             "dependsOn": [
-              "sketch-75",
-              "feature-32"
+              "sketch-71",
+              "feature-28"
             ],
-            "id": "feature-88",
+            "id": "feature-80",
             "intent": {
               "parameters": {
                 "bodies": [
-                  "body:feature-32"
+                  "body:feature-28"
                 ],
                 "distance": 5,
                 "operation": "cut",
-                "sketch": "sketch-75"
+                "sketch": "sketch-71"
               },
               "summary": "Extrude Pocket sketch by 5 mm, cut from Arm",
               "type": "extrude"
@@ -902,18 +822,18 @@
             "provenance": {
               "from": [
                 {
-                  "id": "sketch-75",
+                  "id": "sketch-71",
                   "label": "Pocket sketch",
                   "workspace": "design"
                 },
                 {
-                  "id": "feature-32",
+                  "id": "feature-28",
                   "label": "Arm",
                   "workspace": "design"
                 }
               ],
               "self": {
-                "id": "feature-88",
+                "id": "feature-80",
                 "label": "Lightening pocket",
                 "workspace": "design"
               }
@@ -922,15 +842,15 @@
           },
           {
             "dependsOn": [
-              "feature-32"
+              "feature-28"
             ],
-            "id": "feature-89",
+            "id": "feature-81",
             "intent": {
               "parameters": {
                 "angle": 360,
                 "axis": "Z",
                 "bodies": [
-                  "body:feature-32"
+                  "body:feature-28"
                 ],
                 "centre": [
                   0,
@@ -947,13 +867,13 @@
             "provenance": {
               "from": [
                 {
-                  "id": "feature-32",
+                  "id": "feature-28",
                   "label": "Arm",
                   "workspace": "design"
                 }
               ],
               "self": {
-                "id": "feature-89",
+                "id": "feature-81",
                 "label": "Four arms",
                 "workspace": "design"
               }
@@ -963,16 +883,16 @@
           {
             "dependsOn": [
               "feature-18",
-              "feature-32"
+              "feature-28"
             ],
-            "id": "feature-90",
+            "id": "feature-82",
             "intent": {
               "parameters": {
                 "keepTools": false,
                 "operation": "join",
                 "target": "body:feature-18",
                 "tools": [
-                  "body:feature-32"
+                  "body:feature-28"
                 ]
               },
               "summary": "Join Arm to Centre plate",
@@ -986,13 +906,13 @@
                   "workspace": "design"
                 },
                 {
-                  "id": "feature-32",
+                  "id": "feature-28",
                   "label": "Arm",
                   "workspace": "design"
                 }
               ],
               "self": {
-                "id": "feature-90",
+                "id": "feature-82",
                 "label": "Join arms to plate",
                 "workspace": "design"
               }
@@ -1001,7 +921,7 @@
           },
           {
             "dependsOn": [],
-            "id": "sketch-91",
+            "id": "sketch-83",
             "intent": {
               "parameters": {
                 "plane": "XY"
@@ -1012,7 +932,7 @@
             "provenance": {
               "from": [],
               "self": {
-                "id": "sketch-91",
+                "id": "sketch-83",
                 "label": "Front strap sketch",
                 "workspace": "design"
               }
@@ -1021,10 +941,10 @@
           },
           {
             "dependsOn": [
-              "sketch-91",
+              "sketch-83",
               "feature-18"
             ],
-            "id": "feature-104",
+            "id": "feature-92",
             "intent": {
               "parameters": {
                 "bodies": [
@@ -1032,7 +952,7 @@
                 ],
                 "distance": 5,
                 "operation": "cut",
-                "sketch": "sketch-91"
+                "sketch": "sketch-83"
               },
               "summary": "Extrude Front strap sketch by 5 mm, cut from Centre plate",
               "type": "extrude"
@@ -1040,7 +960,7 @@
             "provenance": {
               "from": [
                 {
-                  "id": "sketch-91",
+                  "id": "sketch-83",
                   "label": "Front strap sketch",
                   "workspace": "design"
                 },
@@ -1051,7 +971,7 @@
                 }
               ],
               "self": {
-                "id": "feature-104",
+                "id": "feature-92",
                 "label": "Front strap slot",
                 "workspace": "design"
               }
@@ -1060,7 +980,7 @@
           },
           {
             "dependsOn": [],
-            "id": "sketch-105",
+            "id": "sketch-93",
             "intent": {
               "parameters": {
                 "plane": "XY"
@@ -1071,7 +991,7 @@
             "provenance": {
               "from": [],
               "self": {
-                "id": "sketch-105",
+                "id": "sketch-93",
                 "label": "Back strap sketch",
                 "workspace": "design"
               }
@@ -1080,10 +1000,10 @@
           },
           {
             "dependsOn": [
-              "sketch-105",
+              "sketch-93",
               "feature-18"
             ],
-            "id": "feature-118",
+            "id": "feature-102",
             "intent": {
               "parameters": {
                 "bodies": [
@@ -1091,7 +1011,7 @@
                 ],
                 "distance": 5,
                 "operation": "cut",
-                "sketch": "sketch-105"
+                "sketch": "sketch-93"
               },
               "summary": "Extrude Back strap sketch by 5 mm, cut from Centre plate",
               "type": "extrude"
@@ -1099,7 +1019,7 @@
             "provenance": {
               "from": [
                 {
-                  "id": "sketch-105",
+                  "id": "sketch-93",
                   "label": "Back strap sketch",
                   "workspace": "design"
                 },
@@ -1110,7 +1030,7 @@
                 }
               ],
               "self": {
-                "id": "feature-118",
+                "id": "feature-102",
                 "label": "Back strap slot",
                 "workspace": "design"
               }
@@ -1119,7 +1039,7 @@
           },
           {
             "dependsOn": [],
-            "id": "feature-119",
+            "id": "feature-103",
             "intent": {
               "parameters": {
                 "depth": 30,
@@ -1132,7 +1052,7 @@
             "provenance": {
               "from": [],
               "self": {
-                "id": "feature-119",
+                "id": "feature-103",
                 "label": "Canopy",
                 "workspace": "design"
               }
@@ -1141,16 +1061,16 @@
           },
           {
             "dependsOn": [
-              "feature-119"
+              "feature-103"
             ],
-            "id": "feature-120",
+            "id": "feature-104",
             "intent": {
               "parameters": {
-                "body": "body:feature-119",
+                "body": "body:feature-103",
                 "distance": 6,
                 "edges": [
-                  "design:face%3Afeature-119%2Fleft%2Bface%3Afeature-119%2Ftop",
-                  "design:face%3Afeature-119%2Fright%2Bface%3Afeature-119%2Ftop"
+                  "design:face%3Afeature-103%2Fleft%2Bface%3Afeature-103%2Ftop",
+                  "design:face%3Afeature-103%2Fright%2Bface%3Afeature-103%2Ftop"
                 ],
                 "flip": false
               },
@@ -1160,13 +1080,13 @@
             "provenance": {
               "from": [
                 {
-                  "id": "feature-119",
+                  "id": "feature-103",
                   "label": "Canopy",
                   "workspace": "design"
                 }
               ],
               "self": {
-                "id": "feature-120",
+                "id": "feature-104",
                 "label": "Canopy chamfer",
                 "workspace": "design"
               }
@@ -1175,14 +1095,14 @@
           },
           {
             "dependsOn": [
-              "feature-119"
+              "feature-103"
             ],
-            "id": "feature-121",
+            "id": "feature-105",
             "intent": {
               "parameters": {
-                "body": "body:feature-119",
+                "body": "body:feature-103",
                 "faces": [
-                  "face:feature-119/bottom"
+                  "face:feature-103/bottom"
                 ],
                 "thickness": 1.6
               },
@@ -1192,13 +1112,13 @@
             "provenance": {
               "from": [
                 {
-                  "id": "feature-119",
+                  "id": "feature-103",
                   "label": "Canopy",
                   "workspace": "design"
                 }
               ],
               "self": {
-                "id": "feature-121",
+                "id": "feature-105",
                 "label": "Hollow canopy",
                 "workspace": "design"
               }
@@ -1207,13 +1127,13 @@
           },
           {
             "dependsOn": [
-              "feature-119"
+              "feature-103"
             ],
-            "id": "feature-122",
+            "id": "feature-106",
             "intent": {
               "parameters": {
                 "bodies": [
-                  "body:feature-119"
+                  "body:feature-103"
                 ],
                 "pivotX": 0,
                 "pivotY": 0,
@@ -1231,13 +1151,13 @@
             "provenance": {
               "from": [
                 {
-                  "id": "feature-119",
+                  "id": "feature-103",
                   "label": "Canopy",
                   "workspace": "design"
                 }
               ],
               "self": {
-                "id": "feature-122",
+                "id": "feature-106",
                 "label": "Seat canopy",
                 "workspace": "design"
               }
@@ -1246,7 +1166,7 @@
           }
         ]
       },
-      "version": 31
+      "version": 38
     },
     "simulate": {
       "nextId": 4,
@@ -1263,30 +1183,30 @@
             {
               "faces": [
                 {
+                  "label": "Side of line-90 face",
+                  "ref": {
+                    "id": "face:feature-92/side:line-90",
+                    "kind": "face"
+                  }
+                },
+                {
+                  "label": "Side of line-86 face",
+                  "ref": {
+                    "id": "face:feature-92/side:line-86",
+                    "kind": "face"
+                  }
+                },
+                {
+                  "label": "Side of line-96 face",
+                  "ref": {
+                    "id": "face:feature-102/side:line-96",
+                    "kind": "face"
+                  }
+                },
+                {
                   "label": "Side of line-100 face",
                   "ref": {
-                    "id": "face:feature-104/side:line-100",
-                    "kind": "face"
-                  }
-                },
-                {
-                  "label": "Side of line-94 face",
-                  "ref": {
-                    "id": "face:feature-104/side:line-94",
-                    "kind": "face"
-                  }
-                },
-                {
-                  "label": "Side of line-108 face",
-                  "ref": {
-                    "id": "face:feature-118/side:line-108",
-                    "kind": "face"
-                  }
-                },
-                {
-                  "label": "Side of line-114 face",
-                  "ref": {
-                    "id": "face:feature-118/side:line-114",
+                    "id": "face:feature-102/side:line-100",
                     "kind": "face"
                   }
                 }
@@ -1304,7 +1224,7 @@
                 {
                   "label": "End face",
                   "ref": {
-                    "id": "face:feature-58/end",
+                    "id": "face:feature-54/end",
                     "kind": "face"
                   }
                 }

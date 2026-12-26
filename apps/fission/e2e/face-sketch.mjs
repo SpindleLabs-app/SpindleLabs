@@ -524,7 +524,7 @@ try {
       // 2b. Delete on the keyboard with the box's bar item focused (round 2 hunt E5) asks the same; Cancel changes nothing.
       if (!tap) {
         const undoNow = await page.evaluate(() => document.getElementById("undo").dataset.projectStep);
-        await page.focus(`#timeline [data-item="${box}"]`);
+        await page.focus(`#timeline [data-item="${box}"] .timeline-bar-press`);
         await page.keyboard.press("Delete");
         await until(page, () => document.getElementById("delete-ask").open, null, "Delete on the keyboard asks");
         assert.equal(await page.textContent("#delete-ask-heading"), "Delete Box 1?");

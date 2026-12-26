@@ -378,10 +378,10 @@ test("Hide on the layer shows nothing (fully transparent) and Show brings it bac
   slider.dispatchEvent(new win.Event("input"));
   const fits = f.log.filter((l) => l === "fit").length;
   const eye = () => f.ctx.browser.querySelector("#layer-list .layer-visibility") as HTMLButtonElement;
-  assert.deepEqual([eye().textContent, eye().getAttribute("aria-label"), eye().getAttribute("aria-pressed")], ["Hide", "Hide Layer 1", "false"]);
+  assert.deepEqual([eye().textContent, eye().getAttribute("aria-label"), eye().getAttribute("aria-pressed")], ["Hide", "Hide Layer 1", null]);
   eye().click();
   assert.deepEqual([...f.shown.at(-1)!.rgba], [0, 0, 0, 0, 0, 0, 0, 0], "hidden: every pixel transparent");
-  assert.deepEqual([eye().textContent, eye().getAttribute("aria-label"), eye().getAttribute("aria-pressed")], ["Show", "Show Layer 1", "true"]);
+  assert.deepEqual([eye().textContent, eye().getAttribute("aria-label"), eye().getAttribute("aria-pressed")], ["Show", "Show Layer 1", null]);
   assert.equal(f.ctx.browser.querySelector("#layer-list li")!.className, "layer-hidden");
   assert.deepEqual(amount(f), ["20", "+20 %"], "hiding keeps the brightness");
   eye().click();

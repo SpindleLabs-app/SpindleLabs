@@ -339,7 +339,7 @@ const PLANTS: { name: string; find: string; replace: string }[] = [
   // Choosing a tool leaves the picks' words in the panel (app hunt 2026-11-04, finding 1).
   { name: "tool-keeps-words", find: "    showSketchStatus(); // a tool chosen drops the Select tool's picks, and their words (app hunt 2026-11-04)\n", replace: "" },
   // Escape leaves the picks as they are.
-  { name: "escape-keeps-picks", find: "        mode.tool = { ...mode.tool, picked: [] };\n", replace: "" },
+  { name: "escape-keeps-picks", find: "      mode.tool = { ...mode.tool, picked: [] };\n", replace: "" },
   // The delete is not settled: an extrude whose outline it breaks loses its shape.
   { name: "delete-not-settled", find: "next = await settleKept(kernel, before, deleteCurves(before, sketchId, ids), bodies);", replace: "next = deleteCurves(before, sketchId, ids);" },
   // Every delete is named as a line's.
@@ -347,7 +347,7 @@ const PLANTS: { name: string; find: string; replace: string }[] = [
   // Only the first pick is deleted.
   { name: "deletes-first-only", find: "deleteCurves(before, sketchId, ids)", replace: "deleteCurves(before, sketchId, ids.slice(0, 1))" },
   // Escape with nothing half drawn no longer chooses Select.
-  { name: "escape-no-select", find: "      if (id === \"clear-selection\" && mode.kind === \"edit\" && mode.tool.kind !== \"select\") return chooseTool(\"select\"), true;\n", replace: "" },
+  { name: "escape-no-select", find: "    if (id === \"clear-selection\" && mode.kind === \"edit\" && mode.tool.kind !== \"select\") return void press.chooseTool(\"select\"), true;\n", replace: "" },
 ];
 
 /** Design with `plant` made: a copy of workspace.ts beside it (so its imports resolve), loaded, then deleted. */

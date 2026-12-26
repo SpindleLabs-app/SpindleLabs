@@ -12,9 +12,10 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import type { BodyView, DisplayMesh, GeometryReference } from "@fission/core";
 import { NO_MOVE, type MoveValues } from "../src/move.ts";
-import { boxCentre, boxText, draggedValues, editedMoveMesh, handlesCentre, MOVE_BOX_WORDS, MOVE_PREVIEW_LIMIT, movedMesh, movedPoint, pickedBodies, previewable, readMoveBoxes, snapDegrees, snapMm, startPivot, unmovedPoint, wrapDegrees } from "../src/move-tool.ts";
+import { boxCentre, boxText, draggedValues, editedMoveMesh, laterBuilds, MOVE_EXACT_WORDS, MOVE_LATER_WORDS, MOVE_SLOW_WORDS, MOVE_WORKING_WORDS, movePreviewWords, type MovePreviewState, handlesCentre, MOVE_BOX_WORDS, MOVE_PREVIEW_LIMIT, movedMesh, movedPoint, pickedBodies, previewable, readMoveBoxes, snapDegrees, snapMm, startPivot, unmovedPoint, wrapDegrees } from "../src/move-tool.ts";
 import { insertMove } from "../src/move.ts";
 import { insertDuplicates } from "../src/duplicate.ts";
+import { suppressItem } from "../src/timeline-edits.ts";
 import { bodyIdOf, insertPreset, partDocument, type DesignDocument } from "../src/document.ts";
 import { nameBody } from "../src/naming.ts";
 import { bodyReference, designReference } from "../src/references.ts";
@@ -322,4 +323,42 @@ test("the preview draws a Move only within 1e9 mm (boundary 0.9× draws, 1.1× d
   }
   // Angles are not distances: any turn is drawn (its sine and cosine stay in range).
   assert.equal(previewable({ ...base, turnZ: 1e12 }), true);
+});
+
+test("app hunt A2-6: an edited Move needs a rebuild for its result when later items build on it", () => {
+  // Box 40 × 30 × 20, Move x 10, then a cylinder (or, in the hunt, an extrude on the box's top): the Move's preview
+  // carries only the Move's bodies and later Moves and Duplicates at once, so with a later item that builds the
+  // whole result is worked out on the helper kernel.
+  const v = (o: Partial<MoveValues>): MoveValues => ({ ...NO_MOVE, ...o });
+  const moved = insertMove(partDocument("box", 40, 30, 20), ["body:feature-1"], v({ x: 10 }));
+  const built = (doc: DesignDocument) => Object.fromEntries(doc.timeline.features.map((f) => [f.id, { status: "built" }]));
+  // Nothing after it: the instant preview is the whole result.
+  assert.equal(laterBuilds(moved.doc, built(moved.doc), moved.id), false);
+  // A later Move of the same body: still carried by the instant preview.
+  const twice = insertMove(moved.doc, ["body:feature-1"], v({ y: 5 })).doc;
+  assert.equal(laterBuilds(twice, built(twice), moved.id), false);
+  // A later item that builds something else: a rebuild.
+  const more = insertPreset(moved.doc, "cylinder", 20, 20, 10).doc;
+  assert.equal(laterBuilds(more, built(more), moved.id), true);
+  // The same item failed: the new values may bring it back, so a rebuild too. Not built at all (after the marker), or suppressed: none.
+  const last = more.timeline.features.at(-1)!.id;
+  assert.equal(laterBuilds(more, { ...built(more), [last]: { status: "failed" } }, moved.id), true);
+  const { [last]: _gone, ...before } = built(more);
+  assert.equal(laterBuilds(more, before, moved.id), false);
+  assert.equal(laterBuilds(suppressItem(more, last, true), built(more), moved.id), false);
+  assert.equal(laterBuilds(more, built(more), "feature-99"), false);
+});
+
+test("app hunt A2-6: the words say how far the result got, and name what would newly fail", () => {
+  const doc = insertPreset(partDocument("box", 40, 30, 20), "box", 5, 5, 5).doc; // Box 1 and Box 2
+  const [one, two] = doc.timeline.features.map((f) => f.id);
+  const say = (state: MovePreviewState, failed: string[] = []) => movePreviewWords(doc, new Set(failed), state);
+  assert.equal(say({ kind: "exact", failed: [] }), MOVE_EXACT_WORDS);
+  assert.equal(say({ kind: "exact", failed: [one, two] }), `${MOVE_EXACT_WORDS} Box 1 and Box 2 would fail.`);
+  assert.equal(say({ kind: "exact", failed: [one, two] }, [one]), `${MOVE_EXACT_WORDS} Box 2 would fail.`, "Box 1 fails already");
+  assert.equal(say({ kind: "exact", failed: [one] }, [one]), MOVE_EXACT_WORDS);
+  assert.equal(say({ kind: "working" }), MOVE_WORKING_WORDS);
+  assert.equal(say({ kind: "ghost" }), MOVE_LATER_WORDS);
+  assert.equal(say({ kind: "slow" }), MOVE_SLOW_WORDS);
+  assert.equal(say({ kind: "refused", why: "the kernel stopped" }), "No full preview: the kernel stopped");
 });

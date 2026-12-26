@@ -62,6 +62,7 @@ export function projectNameBox(doc: Document, parts: ProjectNameParts): ProjectN
   input.addEventListener("blur", () => (before = null));
   input.addEventListener("change", commit);
   input.addEventListener("keydown", (e) => {
+    if (e.isComposing) return; // Enter that takes a Japanese word, say, is not the name's
     if (e.key === "Enter") {
       e.preventDefault();
       commit();

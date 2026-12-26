@@ -16,11 +16,17 @@
 // the size as drawn, before the dimension is added. Its mark is a
 // dimension line beside what it sizes, with the value as a label
 // (`dimensionLabels`).
+//
+// Dimension also measures from a body (body-dimension.ts): one of its edges or corners picked before or after a point, a line or a
+// circle's rim of the sketch. A line's length or a circle's diameter waiting for its size becomes the distance to the body when the
+// next click is on the body. What has its dimension already is changed, not dimensioned twice: a size typed while drawing is one.
 
 import { fitTag } from "@fission/print";
 import { boxShown, type SketchXY, type Unit } from "@fission/core";
 import type { Sketch, SketchConstraint } from "./document.ts";
-import type { NewConstraint } from "./constraints.ts";
+import { followingPoints, type NewConstraint } from "./constraints.ts";
+import { bodyDimension, bodyDimensionSpans, pinnedPick, type BodyDimension, type BodyPick } from "./body-dimension.ts";
+import { helperPoints, ownPoints } from "./helper-points.ts";
 import { shownValue } from "./typed-entry.ts";
 import { curveAt, curveNear, lonePointNear, toSegment } from "./sketch-select.ts";
 
@@ -28,16 +34,16 @@ import { curveAt, curveNear, lonePointNear, toSegment } from "./sketch-select.ts
 export type ConstraintKind = Exclude<SketchConstraint["kind"], "distance" | "diameter"> | "dimension";
 
 /** The constraint kinds the toolbar offers, in its order, with their names. */
-export const CONSTRAINT_TOOLS: readonly { kind: ConstraintKind; label: string }[] = [
+export const CONSTRAINT_TOOLS: readonly { kind: ConstraintKind; label: string; key?: string }[] = [
   { kind: "horizontal", label: "Horizontal" },
   { kind: "vertical", label: "Vertical" },
   { kind: "coincident", label: "Coincident" },
   { kind: "fix", label: "Fix" },
-  { kind: "dimension", label: "Dimension" },
+  { kind: "dimension", label: "Dimension", key: "D" },
 ];
 
 /** What a constraint tool's pointer is over: a point, (Horizontal and Vertical) a line, or (Dimension) a line, arc or circle. */
-export type ConstraintPick = { point: string } | { line: string } | { curve: string };
+export type ConstraintPick = { point: string } | { line: string } | { curve: string } | { body: BodyPick };
 
 /**
  * A constraint tool on one sketch: the first point picked (Horizontal,
@@ -52,7 +58,9 @@ export interface ConstraintTool {
   hover: ConstraintPick | null;
   fighting: readonly string[];
   /** Dimension: the dimension the picks made, waiting for its value (its `value` the size as drawn). */
-  pending?: NewDimension | null;
+  pending?: NewDimension | BodyDimension | null;
+  /** Dimension: the body's edge or corner picked first, waiting for what to measure to. */
+  from?: BodyPick | null;
   /** Dimension: the box the pending value is typed in, "radius" for an arc's (a line's or two points' is a length). */
   pendingField?: "length" | "radius";
   /** Dimension: the dimension whose value the pending one changes (its label double-clicked), absent for a new one. */
@@ -74,7 +82,8 @@ export const startConstraintTool = (kind: ConstraintKind, sketch: string): Const
 export function constraintPickAt(sketch: Sketch, kind: ConstraintKind, at: SketchXY, reach: number): ConstraintPick | null {
   let point: string | null = null;
   let nearest = Infinity;
-  for (const p of sketch.points) {
+  // A dimension's own points (helper-points.ts) are no picks: the body's corner or edge under them is.
+  for (const p of ownPoints(sketch)) {
     const d = Math.hypot(p.x - at[0], p.y - at[1]);
     if (d <= reach && d < nearest) [point, nearest] = [p.id, d];
   }
@@ -119,27 +128,78 @@ function middleOfLine(sketch: Sketch, at: SketchXY, reach: number, end: string):
  * constraint to add once the click completes one. A click on nothing, or
  * on the first point again, keeps the first pick.
  */
-export function clickConstraint(tool: ConstraintTool, sketch: Sketch, pick: ConstraintPick | null): { tool: ConstraintTool; add: NewConstraint | null } {
+export function clickConstraint(tool: ConstraintTool, sketch: Sketch, pick: ConstraintPick | null): { tool: ConstraintTool; add: NewConstraint | null; note?: string } {
   const next = { ...tool, hover: pick, fighting: [] };
   if (pick === null) return { tool: next, add: null };
   // A point picked first waits for a second point: a line clicked then is not taken for the line alone, which dropped the first
   // pick without a word (the solver bug hunt, 2026-11-06; a point to a line is a later step).
   const waiting = tool.first !== null && sketch.points.some((p) => p.id === tool.first);
-  if (!("point" in pick) && waiting) return { tool: next, add: null };
+  if (!("point" in pick) && !("body" in pick) && waiting) return { tool: next, add: null };
   if (tool.kind === "dimension") return clickDimension(next, sketch, pick);
   if ("line" in pick) {
     const line = sketch.curves.find((c) => c.id === pick.line);
     if (line?.kind !== "line" || (tool.kind !== "horizontal" && tool.kind !== "vertical")) return { tool: next, add: null };
     return { tool: { ...next, first: null }, add: { kind: tool.kind, a: line.start, b: line.end } };
   }
-  if ("curve" in pick) return { tool: next, add: null };
+  if ("curve" in pick || "body" in pick) return { tool: next, add: null };
   if (tool.kind === "fix") return { tool: { ...next, first: null }, add: { kind: "fix", point: pick.point } };
   if (tool.first === null || tool.first === pick.point || !sketch.points.some((p) => p.id === tool.first)) return { tool: { ...next, first: pick.point }, add: null };
   return { tool: { ...next, first: null }, add: { kind: tool.kind, a: tool.first, b: pick.point } };
 }
 
 /** Dimension's click: a curve, or a second point, makes the dimension that then waits for its value. */
-function clickDimension(tool: ConstraintTool, sketch: Sketch, pick: ConstraintPick): { tool: ConstraintTool; add: NewConstraint | null } {
+function clickDimension(tool: ConstraintTool, sketch: Sketch, pick: ConstraintPick): { tool: ConstraintTool; add: NewConstraint | null; note?: string } {
+  const own = ownPick(tool, sketch);
+  // The body's side of a dimension: an edge or corner, or a point of the sketch that follows one.
+  const body = "body" in pick ? pick.body : "point" in pick && tool.first !== null ? pinnedPick(sketch, pick.point) : null;
+  if ("body" in pick && own === null) return { tool: { ...tool, first: null, pending: null, changing: undefined, from: pick.body }, add: null };
+  if (body !== null && own !== null && !("point" in own && "point" in pick && (own.point === pick.point || joined(sketch, own.point, pick.point)))) return fromBody(tool, sketch, own, body);
+  const mine: { point: string } | { line: string } | null = "point" in pick ? pick : "body" in pick ? null : lineOrCentre(sketch, "curve" in pick ? pick.curve : pick.line);
+  const from = tool.from ?? ("point" in pick && tool.first !== null && tool.first !== pick.point && !joined(sketch, tool.first, pick.point) && !followingPoints(sketch).has(pick.point) ? pinnedPick(sketch, tool.first) : null);
+  if (from !== null && mine !== null) return fromBody(tool, sketch, mine, from);
+  const got = sizePicked(tool, sketch, pick);
+  const pending = got.tool.pending;
+  // What has that dimension already (a size typed while drawing, say) is changed.
+  const has = pending && pending.kind !== "body" ? sketch.constraints.find((c) => sameSize(c, pending)) : undefined;
+  if (has?.kind === "distance" || has?.kind === "diameter") return { ...got, tool: { ...got.tool, pending: { ...pending!, value: has.value } as NewDimension, changing: has.id } };
+  return got;
+}
+
+/** Whether constraint `c` is the dimension `d` would be. */
+const sameSize = (c: SketchConstraint, d: NewDimension): boolean =>
+  d.kind === "diameter" ? c.kind === "diameter" && c.circle === d.circle : c.kind === "distance" && ((c.a === d.a && c.b === d.b) || (c.a === d.b && c.b === d.a));
+
+/** Whether a curve has both points, so that the two are its own size (a line's length, an arc's radius). */
+const joined = (sketch: Sketch, p: string, q: string): boolean => sketch.curves.some((c) => (c.kind === "line" ? [c.start, c.end] : c.kind === "arc" ? [c.start, c.end, c.centre] : [c.centre]).filter((x) => x === p || x === q).length === 2);
+
+/** What a curve is measured to by: a line itself, a circle's or an arc's centre. */
+function lineOrCentre(sketch: Sketch, id: string): { point: string } | { line: string } | null {
+  const c = sketch.curves.find((q) => q.id === id);
+  return c === undefined ? null : c.kind === "line" ? { line: id } : { point: c.centre };
+}
+
+/** What of the sketch is picked already, for a click on a body to measure to: the first point, or the line, circle or arc whose own size waits. */
+function ownPick(tool: ConstraintTool, sketch: Sketch): { point: string } | { line: string } | null {
+  if (tool.first !== null && sketch.points.some((p) => p.id === tool.first)) return { point: tool.first };
+  const d = tool.pending;
+  if (!d) return null;
+  if (d.kind === "body") return { point: d.own };
+  if (d.kind === "diameter") return lineOrCentre(sketch, d.circle);
+  const curve = sketch.curves.find((c) => (c.kind === "line" ? (c.start === d.a && c.end === d.b) || (c.start === d.b && c.end === d.a) : c.kind === "arc" && c.centre === d.a));
+  return curve === undefined ? null : lineOrCentre(sketch, curve.id);
+}
+
+/** The dimension from the body's `from` to the sketch's `own`, waiting for its sizes, or the words why not, the picks begun again. */
+function fromBody(tool: ConstraintTool, sketch: Sketch, own: { point: string } | { line: string }, from: BodyPick): { tool: ConstraintTool; add: null; note?: string } {
+  const made = bodyDimension(sketch, own, from);
+  const next = { ...tool, first: null, from: null, changing: undefined, pendingField: "length" as const };
+  return "refused" in made ? { tool: { ...next, pending: null }, add: null, note: made.refused } : { tool: { ...next, pending: made }, add: null };
+}
+
+/** The sketch's own sizes: a curve's, or the distance between two points. */
+function sizePicked(given: ConstraintTool, sketch: Sketch, pick: ConstraintPick): { tool: ConstraintTool; add: NewConstraint | null } {
+  const tool: ConstraintTool = { ...given, changing: undefined };
+  if ("body" in pick) return { tool, add: null };
   const xy = new Map(sketch.points.map((p) => [p.id, [p.x, p.y] as SketchXY]));
   const apart = (a: string, b: string) => Math.hypot(xy.get(a)![0] - xy.get(b)![0], xy.get(a)![1] - xy.get(b)![1]);
   let pending: NewDimension | null = null;
@@ -172,7 +232,7 @@ export function changeDimensionTool(sketch: Sketch, id: string): ConstraintTool 
 }
 
 /** What a pending dimension sizes, in the value box's words: "Length", "Radius", "Diameter" or "Distance". */
-export function dimensionWord(sketch: Sketch, d: NewDimension | SketchConstraint): string {
+export function dimensionWord(sketch: Sketch, d: NewDimension | BodyDimension | SketchConstraint): string {
   if (d.kind === "diameter") return "Diameter";
   if (d.kind !== "distance") return "";
   if (sketch.curves.some((c) => c.kind === "line" && ((c.start === d.a && c.end === d.b) || (c.start === d.b && c.end === d.a)))) return "Length";
@@ -183,8 +243,10 @@ export function dimensionWord(sketch: Sketch, d: NewDimension | SketchConstraint
 /** The hint under the pointer: what to pick next. */
 export function constraintHint(tool: ConstraintTool): string {
   if (tool.kind === "dimension") {
-    if (tool.pending) return "Type the size and press Enter, or Escape to leave it";
-    return tool.first === null ? "Click a line, arc or circle to size it, or a point to measure from" : "Click the point to measure to (not a line: a point to a line comes later)";
+    if (tool.pending?.kind === "body") return tool.pending.across !== undefined && tool.pending.up !== undefined ? "Type how far across, Tab, how far up, then Enter, or Escape to leave it" : "Type the distance and press Enter, or Escape to leave it";
+    if (tool.pending) return "Type the size and press Enter, or click a body's edge to measure to it instead, or Escape to leave it";
+    if (tool.from) return "Click the point, line or circle to measure to";
+    return tool.first === null ? "Click a line, arc or circle to size it, or a point or a body's edge to measure from" : "Click the point, or the body's edge or corner, to measure to (not a line: a point to a line comes later)";
   }
   if (tool.kind === "fix") return "Click a point to fix it where it is";
   if (tool.kind === "coincident") return tool.first === null ? "Click a point to keep still" : "Click the point to move onto it";
@@ -193,7 +255,7 @@ export function constraintHint(tool: ConstraintTool): string {
 }
 
 /** The undo step's name for a constraint added: "Horizontal", "Fix"… */
-export const constraintStep = (kind: ConstraintKind | SketchConstraint["kind"]): string => (kind === "distance" || kind === "diameter" ? "Dimension" : CONSTRAINT_TOOLS.find((t) => t.kind === kind)!.label);
+export const constraintStep = (kind: ConstraintKind | SketchConstraint["kind"] | "body"): string => (kind === "distance" || kind === "diameter" || kind === "body" ? "Dimension" : CONSTRAINT_TOOLS.find((t) => t.kind === kind)!.label);
 
 type Segment = readonly [SketchXY, SketchXY];
 
@@ -208,7 +270,10 @@ export function constraintMarks(sketch: Sketch, size: number): Map<string, Segme
   const xy = new Map(sketch.points.map((p) => [p.id, [p.x, p.y] as SketchXY]));
   const h = size / 2;
   const marks = new Map<string, Segment[]>();
+  const { feet, holders } = helperPoints(sketch);
   for (const c of sketch.constraints) {
+    // What ties a dimension from a body to its place is the dimension's own, and isn't drawn (helper-points.ts).
+    if ((c.kind === "horizontal" || c.kind === "vertical") && (feet.has(c.a) || feet.has(c.b))) continue;
     if (c.kind === "distance" || c.kind === "diameter") {
       const d = dimensionLine(sketch, c, size);
       if (d) marks.set(c.id, d.segments);
@@ -230,7 +295,8 @@ export function constraintMarks(sketch: Sketch, size: number): Map<string, Segme
       marks.set(c.id, d.map((q, i) => [q, d[(i + 1) % 4]] as Segment));
       continue;
     }
-    const m: SketchXY = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2];
+    // A snap that holds is marked at the point it holds: the body's point it follows is not drawn, and may be far off.
+    const m: SketchXY = xy.get(holders.get(c.id) ?? "") ?? [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2];
     marks.set(c.id, c.kind === "horizontal" ? [[[m[0] - h, m[1] + size], [m[0] + h, m[1] + size]]] : [[[m[0] + size, m[1] - h], [m[0] + size, m[1] + h]]]);
   }
   return marks;
@@ -282,7 +348,11 @@ const DIMENSION_OFFSET = 2.5;
  * diameter across the circle; and where its label sits. Null when its
  * points are gone.
  */
-export function dimensionLine(sketch: Sketch, c: NewDimension | SketchConstraint, size: number): { segments: Segment[]; label: SketchXY } | null {
+export function dimensionLine(sketch: Sketch, c: NewDimension | BodyDimension | SketchConstraint, size: number): { segments: Segment[]; label: SketchXY } | null {
+  if (c.kind === "body") {
+    const drawn = bodyDimensionSpans(sketch, c).map(([a, b]) => besideLine(a, b, size));
+    return drawn.length === 0 ? null : { segments: drawn.flatMap((d) => d.segments), label: drawn[0].label };
+  }
   const xy = new Map(sketch.points.map((p) => [p.id, [p.x, p.y] as SketchXY]));
   if (c.kind === "diameter") {
     const circle = sketch.curves.find((q) => q.id === c.circle);
@@ -297,6 +367,11 @@ export function dimensionLine(sketch: Sketch, c: NewDimension | SketchConstraint
   const [a, b] = [xy.get(c.a), xy.get(c.b)];
   if (!a || !b) return null;
   if (dimensionWord(sketch, c) === "Radius") return { segments: [[a, b]], label: [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2] };
+  return besideLine(a, b, size);
+}
+
+/** A dimension line beside a to b, to the left going that way, a short tick at each end, and its label's place. */
+function besideLine(a: SketchXY, b: SketchXY, size: number): { segments: Segment[]; label: SketchXY } {
   const len = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1;
   const n: SketchXY = [-(b[1] - a[1]) / len, (b[0] - a[0]) / len];
   const off = DIMENSION_OFFSET * size;

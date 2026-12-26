@@ -6,8 +6,8 @@
 import { saveFile } from "@fission/ui";
 import { logPrint, openPrintPreview, P1S_KIND, printFileName, printLead, SliceDropped, testPieceFile } from "@fission/print";
 import { printView } from "@fission/viewport";
-import { printPanel, type PrintPanel } from "./print-panel.ts";
-import { playback, type DisplayMesh, type LeftOut, type ListedObject, type MountedWorkspace, type RepresentationRegistry, type WorkspaceContext, type WorkspacePlugin } from "@fission/core";
+import { printPanel, type PanelKept, type PrintPanel } from "./print-panel.ts";
+import { playback, workLanded, type DisplayMesh, type LeftOut, type ListedObject, type MountedWorkspace, type RepresentationRegistry, type WorkspaceContext, type WorkspacePlugin } from "@fission/core";
 
 /** One body as the page shows it: its name and its triangles (mm). */
 export interface PlateBody {
@@ -56,13 +56,17 @@ const nameList = (names: readonly string[]): string => {
 
 /**
  * What the page says the plate leaves out (SL #761): the Design items that failed to build, so the print is without
- * what they would make, and the bodies Design hides; and that tagged fits are not put in yet (bug-reports #37). Empty when nothing is left out.
+ * what they would make, those that still have their old shape, and the bodies Design hides; and that tagged fits are not put in yet (bug-reports #37). Empty when nothing is left out.
  */
 export function leftOutWords(left: LeftOut): string {
   const parts: string[] = [];
   if (left.failed.length > 0) {
     const them = left.failed.length === 1 ? "it" : "them";
-    parts.push(`${nameList(left.failed)} failed in Design, so the print is without ${left.failed.length === 1 ? "what it makes" : "what they make"}. Fix ${them} in the Design timeline (red) to include ${them}.`);
+    parts.push(`${nameList(left.failed)} failed in Design, so the print is without ${left.failed.length === 1 ? "what it makes" : "what they make"}. Fix ${them} in the Design timeline (red, marked failed) to include ${them}.`);
+  }
+  if (left.old && left.old.length > 0) {
+    const one = left.old.length === 1;
+    parts.push(`${nameList(left.old)} still ${one ? "has its old shape" : "have their old shapes"} in Design, and so does the print. Fix ${one ? "it" : "them"} in the Design timeline (red, marked failed) to print your latest changes.`);
   }
   if (left.hidden.length > 0) parts.push(`${nameList(left.hidden)} ${left.hidden.length === 1 ? "is" : "are"} hidden in Design, so ${left.hidden.length === 1 ? "it is" : "they are"} not on the plate.`);
   if (left.unfitted && left.unfitted.length > 0) parts.push(`The holes and pegs tagged with + Fit in ${nameList(left.unfitted)} print at the size drawn: fitting them to your printer is coming next, so draw them at the size you want printed.`);
@@ -90,6 +94,12 @@ export function samePlate(a: readonly PlateBody[], b: readonly PlateBody[]): boo
   const same = (x: readonly number[], y: readonly number[]) => x.length === y.length && x.every((v, i) => Object.is(v, y[i]));
   return a.length === b.length && a.every((p, i) => p.label === b[i].label && same(p.positions, b[i].positions) && same(p.indices, b[i].indices));
 }
+
+/** Said under the plate while an OK pressed in Design is still being checked by the kernel: the plate is read once it lands. */
+export const WAITING_WORDS = "Waiting for the last step in DesignLab to finish…";
+
+/** The pause after a change made beside the page (split view) before the plate is read again, so a dragged number reads it once. */
+const CHANGED_PAUSE_MS = 250;
 
 /** The page's mounting. */
 export function mountSlicePage(ctx: WorkspaceContext): MountedWorkspace {
@@ -120,14 +130,23 @@ export function mountSlicePage(ctx: WorkspaceContext): MountedWorkspace {
   }
   /** The newest read of the plate still running, for the panel to wait on; null when none is. */
   let underWay: Promise<void> | null = null;
+  /** The design (the project's own data object, replaced by every change) the newest read is of; undefined before the first. */
+  let readOf: unknown;
+  /** The read that is waiting for an OK to land (its number), which reads the design it leaves; 0 when none is. */
+  let landingRead = 0;
+  /** Whether the plate as read may not be the design as it is, or as an OK still being checked will leave it (bug-reports #39, #46). */
+  const behind = () => ctx.history.working() || ctx.project.workspaces.design !== readOf;
   const panel: PrintPanel = printPanel(doc, { kernel: ctx.kernel, registry: ctx.representations, objects: objectsNow,
     storage,
-    // A press waits for the newest read, also one that began while it waited.
+    kept: ctx.kept?.get("slice") as PanelKept | undefined,
+    keep: (state) => void ctx.kept?.set("slice", state),
+    // A press waits for the newest read, also one that began while it waited, and for an OK Design still has with the
+    // kernel: sliced at once, the file was the design without that step, and nothing ever said so.
     reading: () =>
-      underWay === null
+      underWay === null && !behind()
         ? null
         : (async () => {
-            while (underWay !== null) await underWay;
+            while (live && (underWay !== null || behind())) await (underWay ?? show(false));
           })(),
     save: (request) => saveFile(doc, request),
     openPreview: (gcode, words, warning) => void openPrintPreview(ctx.toolbar, playback(gcode), words, (host, p) => printView(host, p), warning, () => doc.getElementById("slice-page-preview")),
@@ -148,8 +167,19 @@ export function mountSlicePage(ctx: WorkspaceContext): MountedWorkspace {
 
   /** The plate read last, to tell on waking whether the design changed under the panel's result. */
   let lastPlate: PlateBody[] | null = null;
-  const read = async () => {
+  const read = async (frame: boolean, pause: number) => {
     const mine = ++reading;
+    if (pause > 0) await new Promise((r) => setTimeout(r, pause));
+    if (!live || mine !== reading) return;
+    // An OK pressed in Design and still being checked is part of the design asked for: it lands first.
+    for (let landing = workLanded(ctx.history); landing !== null; landing = workLanded(ctx.history)) {
+      words.textContent = WAITING_WORDS;
+      landingRead = mine;
+      await landing;
+      if (!live || mine !== reading) return;
+    }
+    landingRead = 0;
+    readOf = ctx.project.workspaces.design;
     // Design's list is the truth only once that very design has been rebuilt: after a reload, an Open or an Undo here,
     // Design is not on screen (app bug hunt 2026-11-18, C-1), so the registry is asked to bring it up to date first.
     await ctx.representations.settled("design", ctx.project);
@@ -168,17 +198,22 @@ export function mountSlicePage(ctx: WorkspaceContext): MountedWorkspace {
     words.textContent = [plateWords(bodies.length, failed), leftOutWords(ctx.representations.leftOutOf("design", ctx.project))].filter(Boolean).join(" ");
     if (awake) {
       ctx.viewport.showBody(plateMesh(bodies));
-      ctx.viewport.fit();
+      if (frame) ctx.viewport.fit();
     }
   };
-  const show = (): Promise<void> => {
-    const mine = read().finally(() => {
+  /** Reads the plate and shows it; `frame` puts it all in view (not for a change made beside the page: the view stays). */
+  const show = (frame: boolean, pause = 0): Promise<void> => {
+    const mine = read(frame, pause).finally(() => {
       if (underWay === mine) underWay = null;
     });
     underWay = mine;
     return mine;
   };
-  const ready = show();
+  const ready = show(true);
+  // The design changed while the page is on screen: an OK landed after the switch here, or an edit beside it in split view.
+  const stopFollowing = ctx.history.onChange(() => {
+    if (live && awake && landingRead !== reading && ctx.project.workspaces.design !== readOf) show(false, CHANGED_PAUSE_MS).catch(() => {});
+  });
   return {
     ready,
     sleep() {
@@ -187,10 +222,11 @@ export function mountSlicePage(ctx: WorkspaceContext): MountedWorkspace {
     },
     wake() {
       awake = true;
-      void show(); // the design may have changed while another workspace was on screen
+      void show(true); // the design may have changed while another workspace was on screen
     },
     unmount() {
       live = false;
+      stopFollowing();
       list.remove();
       panel.destroy();
     },

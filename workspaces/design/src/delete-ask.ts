@@ -13,13 +13,14 @@
 // it can't promise a kept shape the rebuild then doesn't have.
 // Styles: src/styles/delete-ask.css.
 
+import { arrowKeys, closeOnBackdrop } from "@fission/ui";
 import type { Feature, KernelCalls } from "@fission/core";
 import { bodyItem, isMoveItem, isSketchExtrude, isSketchItem, type DesignDocument } from "./document.ts";
 import { movedBodies } from "./move.ts";
 import { faceFeature, isFaceSketch } from "./face-sketch.ts";
 import { constructPlaneItem } from "./construct-data.ts";
 import { settleKept, type BodyCache } from "./rebuild.ts";
-import { deleteItem, itemName } from "./timeline-edits.ts";
+import { deleteItem, itemName, lineUpsLetGo } from "./timeline-edits.ts";
 import { bodyWords, shapings } from "./body-uses.ts";
 import { profileParts } from "./extrude-profiles.ts";
 
@@ -56,7 +57,8 @@ export function listWords(names: readonly string[]): string {
  * when `after` keeps one for it; otherwise it has none to keep and fails.
  * A sketch on one of its faces stays, held where it is (26c, Q1).
  */
-export function deleteWords(before: DesignDocument, after: DesignDocument, id: string): DeleteQuestion | null {
+export function deleteWords(was: DesignDocument, after: DesignDocument, id: string): DeleteQuestion | null {
+  const before = lineUpsLetGo(was, was.sketches.map((s) => s.id), id); // a sketch only in line with it doesn't use it
   const item = before.timeline.features.find((f) => f.id === id);
   if (!item) throw new Error(`there is no item ${id} in the timeline`);
   const name = itemName(item);
@@ -246,12 +248,7 @@ export function deleteAsk(slot: HTMLElement): DeleteAsk {
   };
   for (const d of [menu, box]) {
     // A click on the backdrop (outside the box) is a cancel.
-    d.addEventListener("click", (e) => {
-      if (e.target !== d) return;
-      const r = d.getBoundingClientRect();
-      const { clientX: x, clientY: y } = e as MouseEvent;
-      if (x < r.left || x > r.right || y < r.top || y > r.bottom) shut(d);
-    });
+    closeOnBackdrop(d, () => shut(d));
     // The app's shortcuts listen on the document: keep these keys to the dialog (Escape closes it).
     d.addEventListener("keydown", (e) => {
       if ((e as KeyboardEvent).key === "Escape") {
@@ -259,6 +256,7 @@ export function deleteAsk(slot: HTMLElement): DeleteAsk {
         shut(d);
       }
       e.stopPropagation();
+      arrowKeys(e as KeyboardEvent);
     });
     // A right-click inside is not the page's own menu.
     d.addEventListener("contextmenu", (e) => e.preventDefault());
@@ -278,7 +276,7 @@ export function deleteAsk(slot: HTMLElement): DeleteAsk {
           const b = button(`row-menu-${e.action}`, e.label);
           b.setAttribute("role", "menuitem");
           // "Edit feature" reads "Edit Extrude 1" (25a2), "Edit Sketch" "Edit Sketch 1" (25a3); "Move the marker here", "Move the marker to just after Sketch 1".
-          b.setAttribute("aria-label", e.action === "edit" || e.action === "edit-sketch" ? `Edit ${name}` : `${e.label.replace(" here", "")}${e.action === "marker" ? " to just after" : ""} ${name}`);
+          b.setAttribute("aria-label", e.action === "edit" || e.action === "edit-sketch" ? `Edit ${name}` : e.action === "new-face" ? `${e.label} for ${name}` : `${e.label.replace(" here", "")}${e.action === "marker" ? " to just after" : ""} ${name}`);
           if (e.off !== null) {
             // Greyed, with why under its words (a phone shows no tooltip).
             b.disabled = true;

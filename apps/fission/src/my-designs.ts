@@ -13,11 +13,13 @@ export interface DesignsHost {
   list(): Promise<readonly { id: string; name: string; modified: Date; problem?: string }[]>;
   /** A kept project's file text, or null when it is gone or can't be read. */
   text(id: string): Promise<string | null>;
+  /** That text with the name and save time of the very state read (openAsStored); null as `text`. */
+  read?(id: string): Promise<{ text: string; name: string; modified: Date } | null>;
   /** The same text exactly as stored, not brought up to date (store.text); and a design's text as today's readers write it (null: unreadable). Both for #628 item 1. */
   stored?(id: string): Promise<string | null>;
   asRead?(text: string): string | null;
   /** Keeps a project's file text under `id` (null: a new id), saved at `savedAt`; gives the id. Throws when it can't. */
-  put(id: string | null, text: string, name: string, savedAt: Date): Promise<string>;
+  put(id: string | null, text: string, name: string, savedAt: Date, was?: Date): Promise<string | null>;
   /** The kept project open now, or null. */
   openId(): string | null;
   /** Opens a kept project in place of the open one (openStored). */
@@ -113,13 +115,14 @@ function laterWords(l: Later, now: Date): string {
   return `You've sent a lot to your account in a short time, so some of your latest changes are kept only in this browser for now. Nothing is lost: they'll be sent by themselves${l.at ? ` after ${clock(l.at, now)}` : " later"}, or the next time you open SpindleLabs after that.`;
 }
 
+const copyWords = (names: readonly string[]) => names.map((name) => `“${name}” was changed on another device too, so this browser's version is kept beside it as “${name} (copy)”.`);
+
 /** The words about a sending round, for the My designs dialog. "" when there is nothing to say. */
 export function reportWords(r: SyncReport | null, now = new Date()): string {
   if (r === null) return "";
   switch (r.kind) {
     case "done": {
-      const words: string[] = [];
-      for (const name of r.copies) words.push(`“${name}” was changed on another device too, so this browser's version is kept beside it as “${name} (copy)”.`);
+      const words = copyWords(r.copies);
       if (r.tooBig.length) words.push(`${r.tooBig.map((n) => `“${n}”`).join(", ")} ${r.tooBig.length === 1 ? "is" : "are"} too big to keep in your account (over 5 MB each), so ${r.tooBig.length === 1 ? "it stays" : "they stay"} only in this browser.`);
       const refused = r.refused ?? [];
       if (refused.length) words.push(`The account service refused ${refused.map((n) => `“${n}”`).join(", ")}, so ${refused.length === 1 ? "it stays" : "they stay"} only in this browser until ${refused.length === 1 ? "it changes" : "they change"}. Your other designs are still kept.`);
@@ -278,8 +281,9 @@ export function startDesigns(client: AuthClient, host: DesignsHost, store: Small
       local: {
         list: () => host.list(), // a project with a problem keeps its link, and isn't sent
         text: (id) => host.text(id),
+        ...(host.read ? { read: (id: string) => host.read!(id) } : {}),
         ...(host.stored ? { stored: (id: string) => host.stored!(id) } : {}),
-        put: (id, text, name, savedAt) => host.put(id, text, name, savedAt),
+        put: (id, text, name, savedAt, was) => host.put(id, text, name, savedAt, was),
       },
       hash: sha256,
       ...(host.asRead ? { asRead: (text: string) => host.asRead!(text) } : {}),
@@ -384,7 +388,8 @@ export function startDesigns(client: AuthClient, host: DesignsHost, store: Small
     const user = userId();
     if (!user) return (others = null);
     const s = syncFor(user);
-    if (s.firstTime()) {
+    // Once asked about the projects here now, what is made next is this person's, answered or not (bug-reports #63, L5-5).
+    if (s.firstTime() && ((await host.list()).length === 0 || !(await s.firstAsked()))) {
       const count = (await host.list()).length;
       // Nothing here yet: nothing to ask, and everything from now on is this person's.
       if (count === 0) {
@@ -407,8 +412,39 @@ export function startDesigns(client: AuthClient, host: DesignsHost, store: Small
     gone = user ? syncFor(user).goneHere() : 0;
   }
 
+  /** The copies made beside another device's change that My designs says of, for as long as it stays open: a round since has nothing to say of them (L5-4). */
+  let copies: string[] = [];
+  async function refreshCopies(): Promise<void> {
+    const user = userId();
+    if (!user) return void (copies = []);
+    const s = syncFor(user);
+    const untold = await s.copiesUntold();
+    copies.push(...untold.filter((n) => !copies.includes(n)));
+    if (untold.length > 0) await s.copiesTold();
+  }
+
+  /** The open project's design when the account holds a newer one than this browser last saw, another device's: My designs offers it (L5-6). */
+  let newer: string | null = null;
+  async function refreshNewer(rows: readonly { id: string; revision: number }[]): Promise<void> {
+    newer = null;
+    const user = userId();
+    const id = host.openId();
+    if (!user || !id) return;
+    const s = syncFor(user);
+    const behind = () => {
+      const remote = s.remoteOf(id);
+      const row = rows.find((r) => r.id === remote);
+      const known = remote === null ? null : s.revisionOf(remote);
+      return row !== undefined && known !== null && row.revision > known ? remote : null;
+    };
+    if (behind() === null) return;
+    await running; // it may be this browser's own save, its answer on the way
+    newer = behind();
+  }
+
   let dialog: MyDesigns | null = null;
   function show(): Promise<void> {
+    copies = [];
     dialog ??= myDesigns(document, {
       list: async () => {
         await refreshOthers();
@@ -416,8 +452,11 @@ export function startDesigns(client: AuthClient, host: DesignsHost, store: Small
         void sendNow(); // anything not sent yet goes now, and the list shows it next time
         const r = await api.list();
         if (r.kind !== "ok") throw failure(r);
+        await refreshNewer(r.value);
+        await refreshCopies();
         return r.value;
       },
+      newer: () => newer,
       openRemote: () => {
         const user = userId();
         const id = host.openId();
@@ -452,7 +491,7 @@ export function startDesigns(client: AuthClient, host: DesignsHost, store: Small
         if (r.kind !== "ok") throw failure(r);
         if (yes) void sendNow();
       },
-      syncWords: () => reportWords(last),
+      syncWords: () => [...copyWords(copies), reportWords(last?.kind === "done" ? { ...last, copies: [] } : last)].filter((w) => w !== "").join(" "),
       gone: () => gone,
       keepGone: async () => {
         const user = userId();
@@ -519,13 +558,24 @@ export function startDesigns(client: AuthClient, host: DesignsHost, store: Small
       dialog?.close();
       await syncFor(user).away().catch(() => false);
     },
+    /** Another person, or nobody, is signed in here now: what My designs shows was the last one's. */
+    close(): void {
+      dialog?.close();
+    },
     /** Deleting the account: links and remembered tags go, and nothing more is sent. */
     forget(user: string) {
       if (timer) clearTimeout(timer);
       timer = null;
       if (retry) clearTimeout(retry);
       retry = null;
+      if (heldTimer) clearTimeout(heldTimer);
+      heldTimer = null;
       forgetLinks(store, user);
+      try {
+        store.removeItem(SOURCES_KEY); // goes with the account, as the privacy page says; worked out again for a project when it is next open
+      } catch {
+        // Storage blocked: nothing was kept.
+      }
       dialog?.close();
     },
   };

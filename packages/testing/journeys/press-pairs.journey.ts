@@ -1,0 +1,92 @@
+// The quick presses that did the wrong thing (lost-work hunt 2026-12-22, private bug-reports #62, #76, #46 B7-4, #72):
+// each row pressed fast, with the kernel's answers held back, must end as the same row pressed slowly (press-pairs.ts).
+// On the app of 22 Dec 2026 every row below went wrong. All pairs, and longer rows by seed: fuzz/press-pairs.ts, nightly.
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { build, callsOffAnOk, check, judge, planted, readRow, type Result } from "./press-pairs.ts";
+
+await build();
+
+const ROWS: [why: string, rows: string[]][] = [
+  ["what is pressed after an OK still being checked", [
+    "model 0 edit-ok delete-box", "model 0 edit-ok shape", "model 0 edit-ok delete-key", "model 0 edit-ok copy-paste", "model 0 edit-ok colour",
+    "model 0 extrude-ok extrude-ok", "model 0 extrude-ok eye", "model 0 move-new-ok move-new-ok",
+  ]],
+  ["a click on a body, and what is typed or chosen for it", [
+    "model 0 move-new-ok height", "model 0 move-edit-ok width", "model 1 edit-extrude-ok height", "model 1 width extrude-ok", "model 0 height move-new-ok",
+  ]],
+  ["a sketch's shapes, typed sizes and Finish", [
+    "sketch 0 width rectangle", "sketch 0 rectangle rename", "sketch 0 dimension-enter eye", "sketch 0 dimension-typed rectangle",
+    "sketch 0 rectangle finish extrude-ok", "model 0 new-sketch-drawn copy-paste",
+    "sketch 0 circle typed-line", "sketch 0 circle dimension-enter", "sketch 0 horizontal drag-point", "sketch 0 drag-point escape",
+  ]],
+  ["Undo, the files and the project", [
+    "model 0 undo duplicate", "model 0 undo delete-key", "model 0 export-stl open", "model 1 move-edit-ok new-project insert-box",
+    "sketch 0 edit-extrude-ok save delete", "sketch 0 rename export-stl delete", "model 0 edit-ok undo export-stl", "model 0 eye rename", "model 0 edit-ok new",
+  ]],
+  // Found by the seeded rows on 24 Dec 2026 (private bug-reports #99 to #102): only rows of three presses and more went wrong.
+  ["a size typed while others wait is for its own body, in its own step", [
+    "model 1 height undo width", "model 0 height reorder width", "model 0 shape height width", "model 0 width shape height",
+    "model 0 undo insert-box height width suppress", "sketch 0 shape circle width height rename", "sketch 1 dimension-enter height away",
+    "sketch 1 eye dimension-typed extrude-key extrude-ok",
+  ]],
+  ["what waits for the bodies to be drawn keeps its place in line", [
+    "model 0 restore duplicate colour", "model 0 undo height duplicate colour", "sketch 0 open marker height duplicate marker", "sketch 0 restore save-plain duplicate height",
+    "sketch 0 escape colour extrude-ok shape delete-key", "sketch 0 horizontal export-stl undo sketch-delete delete-box", "sketch 1 circle undo sketch-delete save",
+    "sketch 3 eye dimension-enter eye move-edit-ok", "model 3 eye eye move-edit-ok", "model 0 colour undo new-sketch-drawn", "model 0 suppress new-sketch-drawn away shape", "sketch 0 dimension-typed eye reorder", "model 0 height restore eye delete-key", "model 3 edit-ok undo export-3mf export-3mf",
+  ]],
+  ["Copy pressed as the sketch is left, and Escape after coming back", [
+    "sketch 0 shape extrude-key suppress copy-paste", "sketch 0 typed-line restore copy-paste", "sketch 3 move-edit-ok away escape eye-origin width", "model 3 copy-paste away save copy-paste escape",
+  ]],
+  // Extrude up to a face (24 Dec 2026): straight after an Undo Edit feature offered no face to pick, and of two extrudes in a row the second had none.
+  ["the flat face an extrude stops at, picked while others wait", [
+    "model 0 undo edit-to-ok", "model 0 height undo edit-to-ok", "model 0 extrude-to-ok extrude-to-ok", "model 0 extrude-ok extrude-to-ok", "model 0 suppress undo extrude-to-ok",
+    "model 0 height extrude-to-ok", "model 1 height edit-to-ok", "model 0 edit-to-ok height", "model 0 edit-to-ok undo",
+  ]],
+];
+
+for (const [why, rows] of ROWS) {
+  test(`pressed fast as slowly: ${why}`, async () => {
+    const wrong: string[] = [];
+    for (const text of rows) {
+      const said = await check(readRow(text), true);
+      assert.notEqual(said, null, `${text}: could not be pressed even slowly`);
+      if (said) wrong.push(said);
+    }
+    assert.deepEqual(wrong, []);
+  });
+}
+
+test("the table can fail: with the line taken out, rows of every kind go wrong again", async () => {
+  planted.noLine = true;
+  try {
+    for (const row of ["model 0 edit-ok delete-box", "model 0 move-new-ok height", "sketch 0 dimension-typed rectangle", "model 0 edit-ok save"])
+      assert.match((await check(readRow(row), true)) ?? "", /^(model|sketch) 0 /, row);
+  } finally {
+    planted.noLine = false;
+  }
+});
+
+test("the judge says what differs, each kind on its own", () => {
+  const r: Result = { doc: "{}", steps: ["Insert Box"], snaps: ["a"], texts: [""], at: 1, out: [["save", "x"], ["Part.stl", "9 f"], ["left behind", "p"]], words: [], seen: [], missed: [], volume: "24000.000", thrown: [], open: "" };
+  const what = (change: Partial<Result>) => judge({ ...r, ...change }, r).what;
+  assert.equal(what({}), "");
+  assert.equal(what({ doc: '{"a":1}' }), "design");
+  assert.equal(what({ steps: ["Insert Cylinder"] }), "undo-list");
+  assert.equal(what({ at: 0 }), "undo-list");
+  assert.equal(what({ snaps: ["b"] }), "a-step's-design");
+  assert.equal(what({ out: [["save", "y"], ...r.out.slice(1)] }), "saved-file");
+  assert.equal(what({ out: [r.out[0], ["Part.stl", "9 g"], r.out[2]] }), "export");
+  assert.equal(what({ out: [...r.out.slice(0, 2), ["left behind", "q"]] }), "project-left");
+  assert.equal(what({ volume: "1.000" }), "drawn");
+  assert.equal(what({ missed: ["width.1"] }), "never-came:width.1");
+  assert.equal(what({ thrown: ["TypeError"] }), "threw");
+  assert.deepEqual(judge({ ...r, words: ["Not deleted."] }, r).told, ["Not deleted."]);
+});
+
+test("Escape straight after an OK calls it off, and only that pair is let off", () => {
+  assert.equal(callsOffAnOk(readRow("model 0 edit-ok escape")), true);
+  assert.equal(callsOffAnOk(readRow("model 0 escape edit-ok")), false);
+  assert.equal(callsOffAnOk(readRow("model 0 width escape")), false);
+  assert.throws(() => readRow("model 0 no-such-press"), /no such presses/);
+});

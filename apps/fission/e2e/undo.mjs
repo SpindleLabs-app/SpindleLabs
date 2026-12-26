@@ -48,7 +48,7 @@ async function volume(page, text) {
   }
 }
 /** Each button's state: [disabled, title]. */
-const buttons = (page) => page.evaluate(() => ["undo", "redo"].map((id) => [document.getElementById(id).disabled, document.getElementById(id).title]));
+const buttons = (page) => page.evaluate(() => ["undo", "redo"].map((id) => [document.getElementById(id).hasAttribute("aria-disabled"), document.getElementById(id).title]));
 const width = (page) => page.inputValue("#width");
 /** Types into the width box key by key, as a person does (one input event per key). */
 async function typeWidth(page, text) {
@@ -452,8 +452,9 @@ try {
   }
 
   await check("Undo pressed at once after a sketch click drops the click, with no page error (app sweep 2026-10-28)", async () => {
-    // A new sketch on XY, a click, and Ctrl+Z before the kernel has rounded the click: the undo takes the sketch out,
-    // and the click, still waiting, was for that sketch. On main it went on and threw "there is no sketch sketch-2".
+    // A new sketch on XY, a click, and Ctrl+Z before the kernel has rounded the click: the undo took the sketch out,
+    // and the click, still waiting, was for that sketch: it went on and threw "there is no sketch sketch-2". Since
+    // 22 Dec 2026 (C6-1) Undo drops the line the click begins and keeps the sketch; the next Undo takes the sketch out.
     // The click's rounding (snap_to_grid, place_freely) is held back 400 ms on its way to the kernel's worker, in every
     // engine, so the key always comes first (the sweep's repro slowed Chromium's CPU instead: it threw 5 runs in 5).
     const page = await fresh();
@@ -482,7 +483,11 @@ try {
       await page.keyboard.press("Control+z");
       await page.waitForTimeout(1500); // the held answers have come back by now
       assert.deepEqual(errors.slice(before), [], "no page error");
-      // Undo took the sketch out (Redo would bring it back); the click drew nothing.
+      // The click drew nothing and holds nothing: the sketch is still open and Undo's next step is making it.
+      assert.equal(await page.evaluate(() => document.querySelector("#viewport").dataset.sketching), "true");
+      assert.match(await page.getAttribute("#undo", "title"), /^Undo Create sketch/);
+      await page.keyboard.press("Control+z");
+      await page.waitForFunction(() => document.querySelector("#viewport").dataset.sketching !== "true");
       assert.match(await page.getAttribute("#redo", "title"), /^Redo Create sketch/);
     } finally {
       errors.length = before;
@@ -544,7 +549,7 @@ try {
       await page.click("#row-menu-suppress"); // the step before
       await page.waitForFunction(() => document.getElementById("undo").title.startsWith("Undo Suppress Box 1"));
       await page.waitForTimeout(1000);
-      await page.locator("#timeline .timeline-bar-item").nth(1).focus();
+      await page.locator("#timeline .timeline-bar-press").nth(1).focus();
       await slowKernel(page, 100);
       await page.keyboard.press("Delete");
       await page.keyboard.press("Control+z");
@@ -650,7 +655,7 @@ try {
         // SL #708 item 3 (stress hunt 11-13): from the moment OK is pressed the button says it will wait for it and takes a
         // press; it still named the step before ("Undo Insert Box"), or was grey with nothing before, until the kernel answered.
         await page.waitForFunction(() => /^Undo waits for the change still being worked out/.test(document.getElementById("undo").title), null, { timeout: 1000 });
-        assert.equal(await page.$eval("#undo", (b) => b.disabled), false, "it takes a press");
+        assert.equal(await page.$eval("#undo", (b) => b.hasAttribute("aria-disabled")), false, "it takes a press");
         assert.equal(await page.getAttribute("#undo", "aria-busy"), null, "not busy before it is pressed");
         if (touch) await closePanels(page, true); // the sheet opened by hand stays after OK, over the docked Undo
         await press("#undo");

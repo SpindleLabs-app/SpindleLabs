@@ -7,6 +7,7 @@
 // download need no extra click; save-name.mjs puts the real paths back.
 // Styles: styles/save-name.css.
 
+import { closeOnBackdrop } from "./backdrop.ts";
 import { countUsage, savedFileEvent } from "./usage-counts.ts";
 
 /** What kind of file is saved: its words, type and ending (with the dot). */
@@ -158,14 +159,22 @@ export function askName(doc: Document, suggested: string, kind: SaveKind): Promi
       done(fileNameFor(input.value, kind.extension));
     });
     root.querySelector(".cancel")!.addEventListener("click", () => done(null));
-    root.addEventListener("pointerdown", (e) => {
-      if (e.target === root) done(null);
-    });
+    closeOnBackdrop(root, () => done(null));
     root.addEventListener("keydown", (e) => {
-      if (e.key === "Escape") {
+      const key = e.key.toLowerCase();
+      if (key === "escape") {
         e.preventDefault();
         done(null);
+      } else if (key === "s" && (e.ctrlKey || e.metaKey)) e.preventDefault(); // not the browser's own Save page
+      else if (key === "tab") {
+        // The box is modal: Tab goes round it, never to the page behind.
+        const stops = [...form.querySelectorAll<HTMLElement>("input, button")];
+        const at = stops.indexOf(doc.activeElement as HTMLElement);
+        e.preventDefault();
+        stops[(at + (e.shiftKey ? stops.length - 1 : 1)) % stops.length].focus();
       }
+      // No key in the box is the design's (B5-1, B5-2: Delete on its Cancel button deleted the body behind it).
+      e.stopPropagation();
     });
     // A modal <dialog> open now (the Slice dialog, while a long slice runs) is in the top layer and makes the rest of the
     // page inert, so a box on the body would open behind it, unreachable (slicer hunt 2026-10-31): inside it, it works.

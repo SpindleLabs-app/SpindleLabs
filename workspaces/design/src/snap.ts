@@ -40,13 +40,15 @@
 // on the edge's nearest point ("on edge"): on a line the foot of the
 // perpendicular, clamped to its ends; on a circle or arc the point on the
 // ray from the centre, r away (an arc only within its sweep). It is placed
-// there, not pinned: nothing yet keeps a point on an edge part way along
-// (that is a coincident constraint, step 47), so it stays where it landed
-// when the body changes, as a lined-up point does. The bodies' corners
+// there, not pinned; on a level or upright edge, and in line with a body's
+// corner, it is held so by a constraint (snap-holds.ts), and on any other
+// edge it stays where it landed when the body changes. The bodies' corners
 // that lie in the sketch's plane (a face sketch's face's corners, a box's
 // bottom corners from XY) are columns and rows to line up with, as the
 // sketch's own points are; corners off the plane are not, so a sketch
 // under a tall model isn't crossed by guides from every corner above it.
+// The middles of the edges in the plane, and the centres of the round ones,
+// are lined up with too, after all the rest.
 // Points win over an edge, and an edge over lining up.
 //
 // The origin and the axes (Ben's ask, 10-31): the sketch's own origin
@@ -76,9 +78,9 @@
 // toolbar turns the snaps to points, edges and line-ups off until turned
 // on again (grid snap keeps its own tick box).
 //
-// Snapping is only where the click lands: nothing is remembered as a rule
-// (a line drawn horizontal is not kept horizontal); that is what the
-// constraints of step 47 add. The reach is in screen pixels, turned into mm
+// Snapping itself is only where the click lands; what of it is kept as a
+// rule is snap-holds.ts's (a body's level or upright edge, a body's corner
+// lined up with), never the sketch's own points or axes. The reach is in screen pixels, turned into mm
 // by the size of a pixel on the plane at the pointer (SketchPointer.pixel),
 // so it feels the same at any zoom. It is a pick radius, not a geometric
 // tolerance: nothing is judged equal by it (SAME_PLACE is what is).
@@ -88,6 +90,7 @@ import type { DesignDocument, Sketch } from "./document.ts";
 import type { EdgeTarget } from "./face-edges.ts";
 import type { EdgeShape } from "./projection.ts";
 import type { SketchTool } from "./sketch-tool.ts";
+import { ownPoints } from "./helper-points.ts";
 
 /** How near on screen (px) the pointer must come to a point, or to a point's column or row, to snap to it. */
 export const SNAP_PIXELS = 10;
@@ -123,7 +126,7 @@ export interface SnapTargets {
   rows: SketchXY[];
   /** The tool's own clicks so far, never landed on by lining up (a click there draws nothing). */
   own: SketchXY[];
-  /** Body edges seen from the sketch, landed on anywhere along them ("on edge"); never pinned. */
+  /** Body edges seen from the sketch, landed on anywhere along them ("on edge"); never pinned, but see snap-holds.ts. */
   curves: EdgeCurve[];
 }
 
@@ -134,6 +137,8 @@ export type EdgeCurve = Exclude<EdgeShape, { kind: "point" }>;
 export interface BodySnaps {
   curves: readonly EdgeCurve[];
   corners: readonly SketchXY[];
+  /** The middles and centres of body edges in the sketch's plane: lined up with too, after everything else. */
+  middles?: readonly SketchXY[];
   constructs?: readonly SketchXY[];
 }
 const NO_BODY: BodySnaps = { curves: [], corners: [] };
@@ -142,15 +147,15 @@ const NO_BODY: BodySnaps = { curves: [], corners: [] };
 export type Snap =
   | { kind: "grid"; at: SketchXY }
   /** `edge`: a point of the face's edges (26f), not of the sketch. */
-  | { kind: PointKind; at: SketchXY; edge?: true }
+  | { kind: PointKind; at: SketchXY; edge?: true; /** A dragged point let go here joins it (point-drag.ts `landOn`). */ joins?: true }
   | { kind: "aligned"; at: SketchXY; column: SketchXY | null; row: SketchXY | null }
-  /** On a body's edge part way along (not pinned). */
-  | { kind: "on"; at: SketchXY };
+  /** On a body's edge part way along (not pinned; held on `edge` when it is level or upright, snap-holds.ts). */
+  | { kind: "on"; at: SketchXY; edge: EdgeCurve };
 
 const same = (a: SketchXY, b: SketchXY) => a[0] === b[0] && a[1] === b[1];
 
 /** The tool's own clicks so far (a chain's last point, a first corner, a centre, an arc's start and end, a centre arc's centre and start, a tangent arc's start); none before them. A kind it does not know has none. */
-function ownClicks(sketch: Sketch, tool: SketchTool): SketchXY[] {
+export function ownClicks(sketch: Sketch, tool: SketchTool): SketchXY[] {
   if (tool.kind === "line") {
     if (tool.from === null) return [];
     if (typeof tool.from !== "string") return [tool.from];
@@ -186,13 +191,14 @@ function ownClicks(sketch: Sketch, tool: SketchTool): SketchXY[] {
  * the construction points (`constructs`, 59a3b2), points only, after the
  * `edges`. Last
  * of all, the sketch's origin (0, 0): a point after every other, and a
- * column and a row (its y and x axes) after every other.
+ * column and a row (its y and x axes) after every other but the bodies'
+ * middles and centres in the plane (`middles`).
  */
 export function snapTargets(sketch: Sketch, tool: SketchTool, edges: readonly EdgeTarget[] = [], body: BodySnaps = NO_BODY): SnapTargets {
   const own = ownClicks(sketch, tool);
   const isEnd = new Set(sketch.curves.flatMap((c) => (c.kind === "circle" ? [] : [c.start, c.end])));
   const at = new Map(sketch.points.map((p) => [p.id, [p.x, p.y] as SketchXY]));
-  const points: SnapTarget[] = sketch.points.map((p) => ({ at: [p.x, p.y], kind: isEnd.has(p.id) ? "endpoint" : "centre" }));
+  const points: SnapTarget[] = ownPoints(sketch).map((p) => ({ at: [p.x, p.y], kind: isEnd.has(p.id) ? "endpoint" : "centre" }));
   for (const c of sketch.curves) {
     if (c.kind !== "line") continue;
     const a = at.get(c.start)!;
@@ -205,10 +211,12 @@ export function snapTargets(sketch: Sketch, tool: SketchTool, edges: readonly Ed
   for (const c of body.constructs ?? []) points.push({ at: c, kind: "construction" });
   // The origin last, so a sketch point or a body corner at (0, 0) is the one taken there (SAME_PLACE ties go to the first listed).
   points.push({ at: ORIGIN, kind: "origin" });
-  const refs: SketchXY[] = sketch.points.map((p) => [p.x, p.y]);
+  const refs: SketchXY[] = ownPoints(sketch).map((p) => [p.x, p.y]);
   for (const o of own) if (!refs.some((r) => same(r, o))) refs.push(o);
   for (const c of body.corners) if (!refs.some((r) => same(r, c))) refs.push(c);
   if (!refs.some((r) => same(r, ORIGIN))) refs.push(ORIGIN);
+  // Middles and centres after the axes, so a body drawn round the origin still reads "on y axis" there.
+  for (const c of body.middles ?? []) if (!refs.some((r) => same(r, c))) refs.push(c);
   const corner = tool.kind === "rectangle" || tool.kind === "centre-rectangle" ? (own[0] ?? null) : null;
   // A point within SAME_PLACE of one of the tool's own clicks is that click to the kernel (a twin a rounding off it, hunt
   // 2026-11-01), so it is left out as the click is; a rectangle's column or row within 2·SAME_PLACE of its first corner's
@@ -316,7 +324,7 @@ export function snapPointer(raw: SketchXY, grid: SketchXY, targets: SnapTargets,
     // Placed at the rounded point's foot on that edge (a free click is rounded to the pixel, so along an edge it reads as typed, 7 and
     // not 6.9999994); the pointer's own foot when the rounded point has none there (past an arc's end).
     const at = nearestOn(on.edge, grid) ?? on.at;
-    if (!targets.own.some((o) => same(o, at))) return { kind: "on", at: [at[0], at[1]] };
+    if (!targets.own.some((o) => same(o, at))) return { kind: "on", at: [at[0], at[1]], edge: on.edge };
   }
   const column = nearest(targets.columns, (r) => Math.abs(r[0] - raw[0]), reach);
   const row = nearest(targets.rows, (r) => Math.abs(r[1] - raw[1]), reach);
@@ -353,7 +361,7 @@ export function snapLabel(snap: Snap): string {
   if (snap.kind === "grid") return "";
   if (snap.kind === "on") return `on edge ${xy(snap.at)}`;
   if (snap.kind === "construction") return `construction point ${xy(snap.at)}`;
-  if (snap.kind !== "aligned") return `${snap.edge ? "edge " : ""}${snap.kind} ${xy(snap.at)}`;
+  if (snap.kind !== "aligned") return `${snap.joins ? "join to " : ""}${snap.edge ? "edge " : ""}${snap.kind} ${xy(snap.at)}`;
   const words = [snap.column && (same(snap.column, ORIGIN) ? "on y axis" : `vertical from ${xy(snap.column)}`), snap.row && (same(snap.row, ORIGIN) ? "on x axis" : `horizontal from ${xy(snap.row)}`)];
   return words.filter(Boolean).join(" and ");
 }

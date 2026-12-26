@@ -10,16 +10,19 @@
 // Every extrude is a new body ("New body", step 24d1) until booleans join
 // them: it is added to the timeline at the marker and replaces nothing.
 
-import { bodiesUsed, refuseUsedUpLater, notABody } from "./body-uses.ts";
+import { bodiesGiven, refuseUsedUpLater, notABody } from "./body-uses.ts";
 import type { BodySpec, BodyView, ExtrudeArrow, Feature, KernelCalls } from "@fission/core";
-import { bodyIdOf, bodyItem, bodyNumbers, COMBINE_OPERATIONS, counted, extrudeOperation, freshName, insertAt, insertItem, isPiece, isSketchExtrude, makesBody, makesPieces, numberBodies, numberedWhenBuilt, takenNames, partFeature, shown, specOf, type CombineOperation, type DesignDocument } from "./document.ts";
-import { extrudeSpec, type CurveIds } from "./rebuild.ts";
+import { bodyIdOf, bodyItem, bodyNumbers, COMBINE_OPERATIONS, counted, extrudeOperation, freshName, insertAt, insertItem, isPiece, endItems, extrudeInputs, hasOwnFaces, isSketchExtrude, makesBody, makesPieces, numberBodies, numberedWhenBuilt, takenNames, partFeature, shown, specOf, type CombineOperation, type DesignDocument } from "./document.ts";
+import { pickedApart, splitParameters, splitsOf, type Split } from "./splits.ts";
+import { extrudeSpec, unitedViews, type CurveIds } from "./rebuild.ts";
+import { buildSpec } from "./spec.ts";
 import { sketchItem } from "./sketch.ts";
 import { lengthRefused } from "./typed-entry.ts";
 import type { RegionRef } from "./regions.ts";
 import { centredSpec, isSymmetricParams } from "./extrude-symmetric.ts";
-import { isThroughParams, THROUGH_NO_SYMMETRIC, THROUGH_ONLY_CUT } from "./extrude-through.ts";
-import { extrudeSketches, hasMoreProfiles, MORE_PROFILES_LIMIT, moreProfiles, sameProfile, type ProfileRef } from "./extrude-profiles.ts";
+import { isThroughParams, THROUGH_NO_SYMMETRIC, THROUGH_ONLY_CUT, withDistance } from "./extrude-through.ts";
+import { endOfParams, sameEnd, TO_NO_SYMMETRIC, WALL_NO_SYMMETRIC, WALL_ONLY_CUT, type ExtrudeEnd } from "./extrude-end.ts";
+import { extrudeSketches, MORE_PROFILES_LIMIT, moreProfiles, profileParts, sameProfile, type ProfileRef } from "./extrude-profiles.ts";
 
 /**
  * How far a new extrude goes until the user drags the arrow or types a
@@ -50,13 +53,21 @@ export const extrudeStep = (doc: DesignDocument, sketchId: string) => `Extrude $
 /** The undo step a typed distance is recorded as, merged per box like the other sizes. */
 export const DISTANCE_STEP = "Change extrude distance";
 
-const summary = (sketchLabel: string, distance: number, flip: boolean, f: Feature) => `Extrude ${sketchLabel}${profilesWords(f)} ${isThrough(f) ? "through all" : `by ${distance} mm`}${flip ? ", flipped" : ""}${isSymmetric(f) ? ", symmetric" : ""}${operationWords(f)}`;
+const summary = (sketchLabel: string, distance: number, flip: boolean, f: Feature) => `Extrude ${sketchLabel}${profilesWords(f)} ${endSaid(f, distance)}${flip ? ", flipped" : ""}${isSymmetric(f) ? ", symmetric" : ""}${operationWords(f)}`;
 
 /** An extrude of a sketch's summary from its parameters, its sketch named as its provenance names it (rename, SL #819). */
 export const extrudeSummaryOf = (f: Feature): string => {
   const sketch = f.intent.parameters.sketch as string;
   return summary(f.provenance.from.find((p) => p.id === sketch)?.label ?? sketch, f.intent.parameters.distance as number, isFlipped(f), f);
 };
+
+/** How far an extrude goes, in its summary: "by 5 mm", "through all", "through one wall", "up to a face of Box 1". */
+export function endSaid(f: Feature, distance: number): string {
+  const end = extrudeEnd(f);
+  if (typeof end === "string") return end === "through" ? "through all" : end === "wall" ? "through one wall" : `by ${distance} mm`;
+  const [item] = endItems(f);
+  return `up to a face of ${f.provenance.from.find((p) => p.id === item)?.label ?? item}`;
+}
 
 /** After the first sketch's name in an extrude's summary, its other profiles (version 18): " and 2 more profiles"; nothing for one profile. */
 function profilesWords(f: Feature): string {
@@ -66,14 +77,12 @@ function profilesWords(f: Feature): string {
 
 /**
  * Refuses an extrude's other profiles (version 18): more than
- * MORE_PROFILES_LIMIT, one that is the first or another picked again, one
- * of something that is no sketch before the marker, or several with Join,
- * Cut or Intersect (one profile for those until the next substep).
+ * MORE_PROFILES_LIMIT, one that is the first or another picked again, or
+ * one of something that is no sketch before the marker.
  */
-function checkMore(doc: DesignDocument, first: ProfileRef, more: readonly ProfileRef[], choice: OperationChoice | null): void {
+function checkMore(doc: DesignDocument, first: ProfileRef, more: readonly ProfileRef[]): void {
   if (more.length === 0) return;
   if (more.length > MORE_PROFILES_LIMIT) throw new Error(`an extrude takes at most ${MORE_PROFILES_LIMIT + 1} profiles, not ${more.length + 1}`);
-  if (choice !== null) throw new Error("Join, Cut and Intersect take one profile for now: pick one, or make a new body");
   const end = insertAt(doc);
   more.forEach((p, i) => {
     const at = doc.timeline.features.findIndex((f) => f.id === p.sketch && f.intent.type === "sketch");
@@ -134,19 +143,23 @@ function makersFor(doc: DesignDocument, bodies: readonly string[], end: number, 
 }
 
 /** An extrude's parameters, dependencies and provenance with `choice` (null: a new body), for sketch `sketchId` named `label`. */
-function withOperation(base: Feature, sketchId: string, label: string, choice: OperationChoice | null, makers: readonly Feature[]): Feature {
+function withOperation(base: Feature, sketchId: string, label: string, choice: OperationChoice | null, makers: readonly Feature[], splits: readonly Split[] = []): Feature {
   // Through all (version 23) stays only on a Cut or Intersect: a new body or a Join has nothing to go through.
-  const { operation: _o, bodies: _b, ...kept } = base.intent.parameters;
+  const { operation: _o, bodies: _b, splits: _s, ...kept } = base.intent.parameters;
   const { through: _t, ...plain } = kept;
-  const rest = choice === null || choice.operation === "join" ? plain : kept;
+  // Through this wall only (version 37) only on a Cut; Up to a face stays whatever it makes.
+  const { wall: _w, ...rest } = choice === null || choice.operation === "join" ? plain : kept;
+  if (choice?.operation === "cut" && kept.wall === true) rest.wall = true;
+  const ends = endItems(base);
   // A new body depends on its sketches only (several with version 18's profiles, `extrudeSketches`).
   const sketches = extrudeSketches(base);
-  if (choice === null) return { ...base, intent: { ...base.intent, parameters: rest }, dependsOn: sketches, provenance: { ...base.provenance, from: base.provenance.from.filter((x) => sketches.includes(x.id)) } };
-  // Several profiles of one sketch count too (SL #611, broken-solids hunt D2: Edit feature dropped all but the first).
-  if (sketches.length > 1 || hasMoreProfiles(base)) throw new Error("Join, Cut and Intersect take one profile for now: make it a new body, or extrude one profile");
-  const ids = [...new Set(makers.map((m) => m.id))].filter((m) => m !== sketchId);
-  const from = [{ workspace: "design" as const, id: sketchId, label }, ...ids.map((id) => ({ workspace: "design" as const, id, label: makers.find((m) => m.id === id)!.provenance.self.label }))];
-  return { ...base, intent: { ...base.intent, parameters: { ...rest, operation: choice.operation, bodies: [...choice.bodies] } }, dependsOn: [sketchId, ...ids], provenance: { ...base.provenance, from } };
+  if (choice === null) return { ...base, intent: { ...base.intent, parameters: rest }, dependsOn: [...sketches, ...ends], provenance: { ...base.provenance, from: base.provenance.from.filter((x) => sketches.includes(x.id) || ends.includes(x.id)) } };
+  const ids = [...new Set(makers.map((m) => m.id))].filter((m) => !sketches.includes(m));
+  // Each of its sketches (several from version 36), a deleted one still called by the name the extrude remembers.
+  const named = (id: string) => ({ workspace: "design" as const, id, label: id === sketchId ? label : (base.provenance.from.find((x) => x.id === id)?.label ?? id) });
+  const more = ends.filter((id) => !ids.includes(id));
+  const from = [...sketches.map(named), ...ids.map((id) => ({ workspace: "design" as const, id, label: makers.find((m) => m.id === id)!.provenance.self.label })), ...more.map(named)];
+  return { ...base, intent: { ...base.intent, parameters: splitParameters({ ...rest, operation: choice.operation, bodies: [...choice.bodies] }, splits) }, dependsOn: [...sketches, ...ids, ...more], provenance: { ...base.provenance, from } };
 }
 
 /** Whether an extrude of a sketch goes the other way from its sketch's plane (step 26c; Fusion's Flip). */
@@ -155,7 +168,6 @@ export const isFlipped = (f: Feature): boolean => f.intent.parameters.flip === t
 /** Whether an extrude of a sketch goes half its distance each way from its sketch's plane (step 53a1; Fusion's Symmetric). */
 export const isSymmetric = (f: Feature): boolean => isSymmetricParams(f.intent.parameters);
 
-/** Why a symmetric extrude can't be flipped: both ways are the same body. */
 /** Whether an extrude of a sketch goes through all the bodies it cuts or intersects (version 23; Fusion's All). */
 export const isThrough = (f: Feature): boolean => isThroughParams(f.intent.parameters);
 
@@ -168,15 +180,45 @@ export const isThrough = (f: Feature): boolean => isThroughParams(f.intent.param
  */
 export function setExtrudeThrough(doc: DesignDocument, on: boolean, id: string): DesignDocument {
   const old = doc.timeline.features.find((f) => f.id === id);
+  if (old && isSketchExtrude(old)) {
+    if (typeof on !== "boolean") throw new Error(`making ${old.provenance.self.label} go through all needs true or false, not ${shown(on)}`);
+    if (isThrough(old) === on) return doc;
+  }
+  return setExtrudeEnd(doc, on ? "through" : "distance", id);
+}
+
+/** How an extrude of a sketch ends (extrude-end.ts): its distance, through all, through the first wall, or up to a face. */
+export const extrudeEnd = (f: Feature): ExtrudeEnd => endOfParams(f.intent.parameters);
+
+/**
+ * The document with extrude `id` of a sketch ending as `end` says (version
+ * 37). Through this wall only is a Cut's; none but a distance goes
+ * symmetric. A face it goes up to is one of an item before it, which it
+ * then depends on. Its distance is kept for when the end is let go. The
+ * same document back when it already ends so.
+ */
+export function setExtrudeEnd(doc: DesignDocument, end: ExtrudeEnd, id: string): DesignDocument {
+  const at = doc.timeline.features.findIndex((f) => f.id === id);
+  const old = doc.timeline.features[at];
   if (!old) throw new Error(`there is no feature ${shown(id)} in the design`);
   if (!isSketchExtrude(old)) throw new Error(`${old.intent.summary} is not an extrude of a sketch`);
-  if (typeof on !== "boolean") throw new Error(`making ${old.provenance.self.label} go through all needs true or false, not ${shown(on)}`);
-  if (isThrough(old) === on) return doc;
+  if (sameEnd(extrudeEnd(old), end)) return doc;
   const op = extrudeOperation(old)?.operation;
-  if (on && op !== "cut" && op !== "intersect") throw new Error(THROUGH_ONLY_CUT);
-  if (on && isSymmetric(old)) throw new Error(THROUGH_NO_SYMMETRIC);
-  const { through: _, ...rest } = old.intent.parameters;
-  const changed: Feature = { ...old, intent: { ...old.intent, parameters: on ? { ...rest, through: true } : rest } };
+  if (end === "through" && op !== "cut" && op !== "intersect") throw new Error(THROUGH_ONLY_CUT);
+  if (end === "wall" && op !== "cut") throw new Error(WALL_ONLY_CUT);
+  if (end !== "distance" && isSymmetric(old)) throw new Error(end === "through" ? THROUGH_NO_SYMMETRIC : end === "wall" ? WALL_NO_SYMMETRIC : TO_NO_SYMMETRIC);
+  const { through: _t, wall: _w, to: _to, ...rest } = old.intent.parameters;
+  const parameters = { ...rest, ...(typeof end !== "string" ? { to: end.to } : end === "distance" ? {} : { [end]: true }) };
+  const placed: Feature = { ...old, intent: { ...old.intent, parameters } };
+  if (typeof end !== "string") {
+    const [item] = endItems(placed);
+    const place = doc.timeline.features.findIndex((f) => f.id === item);
+    if (item === undefined || place < 0 || !hasOwnFaces(doc.timeline.features[place])) throw new Error(`${shown(end.to)} is not a face of the design`);
+    if (place >= at) throw new Error(`${doc.timeline.features[place].provenance.self.label} comes after ${old.provenance.self.label}, so it can't go up to a face of it`);
+  }
+  const dependsOn = extrudeInputs(placed);
+  const from = dependsOn.map((d) => old.provenance.from.find((p) => p.id === d) ?? { workspace: "design" as const, id: d, label: doc.timeline.features.find((f) => f.id === d)?.provenance.self.label ?? d });
+  const changed: Feature = { ...placed, dependsOn, provenance: { ...old.provenance, from } };
   const sketchId = old.intent.parameters.sketch as string;
   const there = doc.timeline.features.some((f) => f.id === sketchId);
   const sketchLabel = there ? sketchItem(doc, sketchId).provenance.self.label : (old.provenance.from.find((p) => p.id === sketchId)?.label ?? sketchId);
@@ -199,7 +241,7 @@ export const SYMMETRIC_NO_FLIP = "A symmetric extrude goes both ways from its sk
  */
 export function extrudeSketch(doc: DesignDocument, sketchId: string, distance: number, flip = false, region?: RegionRef, choice: OperationChoice | null = null, more: readonly ProfileRef[] = []): { doc: DesignDocument; id: string } {
   const sketch = sketchItem(doc, sketchId);
-  checkMore(doc, { sketch: sketchId, ...(region ? { region } : {}) }, more, choice);
+  checkMore(doc, { sketch: sketchId, ...(region ? { region } : {}) }, more);
   if (choice !== null && !(COMBINE_OPERATIONS as readonly string[]).includes(choice.operation)) throw new Error(`${shown(choice.operation)} is not join, cut or intersect`);
   const makers = choice === null ? [] : makersFor(doc, choice.bodies, insertAt(doc), "the rollback marker, so an extrude put in at the marker");
   if (!Number.isFinite(distance)) throw new Error(`an extrude needs its distance in mm, not ${shown(distance)}`);
@@ -278,7 +320,8 @@ export function setExtrudeSymmetric(doc: DesignDocument, on: boolean, id?: strin
   if (!isSketchExtrude(old)) throw new Error(`${old.intent.summary} is not an extrude of a sketch`);
   if (typeof on !== "boolean") throw new Error(`making ${old.provenance.self.label} symmetric needs true or false, not ${shown(on)}`);
   if (isSymmetric(old) === on) return doc;
-  if (on && isThrough(old)) throw new Error(THROUGH_NO_SYMMETRIC);
+  const end = extrudeEnd(old);
+  if (on && end !== "distance") throw new Error(end === "through" ? THROUGH_NO_SYMMETRIC : end === "wall" ? WALL_NO_SYMMETRIC : TO_NO_SYMMETRIC);
   const { flip: _f, symmetric: _s, ...rest } = old.intent.parameters;
   const parameters = on ? { ...rest, symmetric: true } : { ...rest, ...(isFlipped(old) ? { flip: true } : {}) };
   const sketchId = old.intent.parameters.sketch as string;
@@ -320,27 +363,33 @@ export function setExtrudeRegion(doc: DesignDocument, region: RegionRef, id: str
  * extrude's choice is, a body made after it counting as one after the
  * marker does. The same document back when nothing changes.
  */
-export function setExtrudeOperation(doc: DesignDocument, id: string, choice: OperationChoice | null): DesignDocument {
+export function setExtrudeOperation(doc: DesignDocument, id: string, asked: OperationChoice | null): DesignDocument {
   const at = doc.timeline.features.findIndex((f) => f.id === id);
   const old = doc.timeline.features[at];
   if (!old) throw new Error(`there is no feature ${shown(id)} in the design`);
   if (!isSketchExtrude(old)) throw new Error(`${old.intent.summary} is not an extrude of a sketch, so it has no operation to change`);
-  if (choice !== null && !(COMBINE_OPERATIONS as readonly string[]).includes(choice.operation)) throw new Error(`${shown(choice.operation)} is not join, cut or intersect`);
+  if (asked !== null && !(COMBINE_OPERATIONS as readonly string[]).includes(asked.operation)) throw new Error(`${shown(asked.operation)} is not join, cut or intersect`);
   const was = extrudeOperation(old);
-  if (was === null ? choice === null : choice !== null && was.operation === choice.operation && was.bodies.join() === choice.bodies.join()) return doc;
+  // Its panel ticks the pieces it keeps with its bodies (splits.ts): one still ticked stays such a piece, one unticked is let go.
+  const { bodies: given, splits } = pickedApart(splitsOf(old), asked?.bodies ?? []);
+  const choice = asked === null ? null : { ...asked, bodies: given };
+  if (was === null ? choice === null : choice !== null && was.operation === choice.operation && was.bodies.join() === choice.bodies.join() && splits.length === splitsOf(old).length) return doc;
   const sketchId = old.intent.parameters.sketch as string;
   const there = doc.timeline.features.some((f) => f.id === sketchId);
   const label = there ? sketchItem(doc, sketchId).provenance.self.label : (old.provenance.from.find((p) => p.id === sketchId)?.label ?? sketchId);
   if (choice?.bodies.includes(bodyIdOf(id))) throw new Error(`${old.provenance.self.label} can't join, cut or intersect its own body`);
   const makers = choice === null ? [] : makersFor(doc, choice.bodies, at, `${old.provenance.self.label}, so it`);
-  const made = withOperation(old, sketchId, label, choice, makers);
+  const made = withOperation(old, sketchId, label, choice, makers, splits);
   const feature: Feature = { ...made, intent: { ...made.intent, summary: summary(label, old.intent.parameters.distance as number, isFlipped(old), made) } };
   // The bodies it stops making: its own (a new body becoming Join, Cut or Intersect), or its pieces (back to a new body).
   // A later item working on one of them refuses the change; an eye shut on one goes with it (else the file would not open).
   // A Join's own body (version 16) goes when it stops being a Join: as a new body again it is that body, so it stays.
-  const gone = was === null ? [bodyIdOf(id)] : choice === null ? (doc.bodies ?? []).map((b) => b.id).filter((b) => isPiece(b) && bodyItem(b) === id) : was.operation === "join" && choice.operation !== "join" ? [bodyIdOf(id)] : [];
+  // An extrude of several profiles as a new body leaves pieces too (version 18).
+  const pieces = (doc.bodies ?? []).map((b) => b.id).filter((b) => isPiece(b) && bodyItem(b) === id);
+  const gone = was === null ? [bodyIdOf(id), ...pieces] : choice === null ? pieces : was.operation === "join" && choice.operation !== "join" ? [bodyIdOf(id)] : [];
   for (const later of doc.timeline.features.slice(at + 1)) {
-    const used = bodiesUsed(later).find((b) => gone.includes(b));
+    // A piece a later item only keeps since a body it was given came apart is no loss: that body is whole again (splits.ts).
+    const used = bodiesGiven(later).find((b) => gone.includes(b));
     if (used !== undefined) {
       const name = `Body ${bodyNumbers(doc).get(used) ?? "?"}`;
       throw new Error(`${later.provenance.self.label} uses ${name}, which ${old.provenance.self.label} would no longer make: change or delete ${later.provenance.self.label} first`);
@@ -350,6 +399,9 @@ export function setExtrudeOperation(doc: DesignDocument, id: string, choice: Ope
   const hidden = doc.hidden?.filter((h) => !gone.includes(h)) ?? [];
   if (hidden.length === 0) delete eyes.hidden;
   else if (hidden.length !== doc.hidden!.length) eyes.hidden = hidden;
+  // The pieces that go take their numbers and the faces they are remembered by with them, so a piece made the other way
+  // is a body of its own, never taken for one of these changed.
+  if ((was === null || choice === null) && pieces.length > 0) eyes.bodies = eyes.bodies!.filter((b) => !pieces.includes(b.id));
   // A Join made a new body again: its own body is that body, which remembers no faces (version 16 keeps them only on a Join's).
   if (choice === null && eyes.bodies?.some((b) => b.id === bodyIdOf(id) && b.faces !== undefined)) eyes.bodies = eyes.bodies.map((b) => (b.id === bodyIdOf(id) ? { id: b.id, number: b.number } : b));
   return numberBodies({ ...eyes, timeline: { ...doc.timeline, features: doc.timeline.features.map((f) => (f === old ? feature : f)) } });
@@ -372,6 +424,26 @@ export async function featureBuild(kernel: KernelCalls, doc: DesignDocument, fea
   const made = await extrudeSpec(kernel, doc, feature);
   if ("status" in made) throw new Error(made.message);
   return { spec: made.spec, curves: made.curves };
+}
+
+/**
+ * The bodies item `f` of `doc` makes by itself, before any Join, Cut or
+ * Intersect, for Edit feature's preview and its list of bodies reached: every
+ * profile of an extrude, as rebuild.ts `unitedViews` joins them. `length`
+ * says how far each profile goes from its own sketch's plane when that is
+ * found from the bodies before it (Through all, one wall, up to a face; as
+ * the rebuild's `endNow`): mm, null for the distance typed, or why it can't
+ * be, in words, which is then the answer.
+ */
+export async function itemViews(kernel: KernelCalls, doc: DesignDocument, f: Feature, length: (spec: BodySpec) => Promise<number | string | null> = async () => null): Promise<BodyView[] | string> {
+  const prisms: { spec: BodySpec; curves?: CurveIds }[] = [];
+  for (const part of isSketchExtrude(f) ? profileParts(f) : [f]) {
+    const { spec, curves } = await featureBuild(kernel, doc, part);
+    const d = isSketchExtrude(f) ? await length(spec) : null;
+    if (typeof d === "string") return d;
+    prisms.push({ spec: d === null ? spec : withDistance(spec, d), ...(curves ? { curves } : {}) });
+  }
+  return prisms.length === 1 ? [await buildSpec(kernel, prisms[0].spec)] : await unitedViews(kernel, prisms);
 }
 
 // UX1b, Fusion's feel: the extrude previewed in the view as the distance is

@@ -271,6 +271,23 @@ test("the data: a sketch on a construction plane reads back; every break of it i
   assert.throws(() => readDesignDocument(onAxis), { message: `${at} is on "construct:${axis.id}", which is not a construction plane before it in the timeline` });
 });
 
+test("only a sketch is put back on its construction plane: a stray `plane` on another item is kept as it is, and never makes it depend on that plane (bug-reports #27)", async () => {
+  const { doc: d0, id: plane } = insertConstruct(partDocument("box", 40, 30, 20), "offset_plane", { plane: TOP }, 5, PLANE);
+  const s = addConstructSketch(await settled(d0), plane);
+  const drawn = drawRectangle(s.doc, s.id, [0, 0], [10, 20]).doc;
+  const ex = extrudeSketch(drawn, s.id, 10);
+  // The extrude depends on exactly its sketch; the box on nothing. Neither reads a `plane`.
+  for (const id of [ex.id, "feature-1"]) {
+    const d = JSON.parse(JSON.stringify(ex.doc));
+    const item = d.timeline.features.find((x: { id: string }) => x.id === id);
+    const was = item.dependsOn;
+    item.intent.parameters.plane = `construct:${plane}`;
+    const read = readDesignDocument(JSON.parse(JSON.stringify(d)));
+    assert.deepEqual(read, d, id);
+    assert.deepEqual(read.timeline.features.find((x) => x.id === id)!.dependsOn, was, id);
+  }
+});
+
 test("constructXAxis: X seen onto the plane, or Y when X is within 30° of the normal (0.9× and 1.1× of the half-length threshold)", () => {
   // XY-like, XZ-like and YZ-like planes are drawn as those origin planes are.
   near(constructXAxis([0, 0, 1]), [1, 0, 0], "XY");
@@ -365,10 +382,16 @@ test("eyes: a construction's own and the Construction folder's hide it from the 
 test("version 28 (59a3): version 27 data using a construction plane, a Mirror across one or a construction's eye is refused; without, it opens as the current version", async () => {
   const { doc: d0, id: plane } = insertConstruct(partDocument("box", 40, 30, 20), "offset_plane", { plane: TOP }, 5, PLANE);
   const settledDoc = await settled(d0);
-  const as27 = (d: DesignDocument) => ({ ...JSON.parse(JSON.stringify(d)), version: 27 });
+  // As version 27 saved it: nothing version 35 brought (bug-reports #75).
+  const as27 = (d: DesignDocument) => {
+    const file = JSON.parse(JSON.stringify(d));
+    for (const f of file.timeline.features) if (f.intent.type === "construct") for (const key of ["way", "base"]) delete f.intent.parameters[key];
+    for (const s of file.sketches) delete s.drawnOn;
+    return { ...file, version: 27 };
+  };
   const refused = (what: string) => ({ message: "Design data says version 27 but uses a construction plane or its eye, which version 28 brought", what });
   // A plane alone, no sketch on it, no Mirror, no eye: 26 brought it, so version 27 data with it opens (as the current version).
-  assert.equal(readDesignDocument(as27(settledDoc)).version, 31);
+  assert.equal(readDesignDocument(as27(settledDoc)).version, 38);
   const sketched = addConstructSketch(settledDoc, plane).doc;
   assert.throws(() => readDesignDocument(as27(sketched)), { message: refused("sketch").message });
   // Its `drawn` alone is enough: a version 27 reader never wrote it (the plane put back to XY, so only `drawn` says 28).
@@ -380,11 +403,11 @@ test("version 28 (59a3): version 27 data using a construction plane, a Mirror ac
   const mirrored = insertDuplicates(settledDoc, ["body:feature-1"], `construct:${plane}`).doc;
   assert.throws(() => readDesignDocument(as27(mirrored)), { message: refused("mirror").message });
   // A Mirror across an origin plane is version 12's: still opens.
-  assert.equal(readDesignDocument(as27(insertDuplicates(settledDoc, ["body:feature-1"], "XY").doc)).version, 31);
+  assert.equal(readDesignDocument(as27(insertDuplicates(settledDoc, ["body:feature-1"], "XY").doc)).version, 38);
   assert.throws(() => readDesignDocument(as27(hideRow(settledDoc, plane, true))), { message: refused("eye").message });
   assert.throws(() => readDesignDocument(as27(hideRow(settledDoc, EYE_FOLDERS.constructions, true))), { message: refused("folder").message });
   // Another eye (the Bodies folder's) is older than 28: still opens.
-  assert.equal(readDesignDocument(as27(hideRow(settledDoc, EYE_FOLDERS.bodies, true))).version, 31);
+  assert.equal(readDesignDocument(as27(hideRow(settledDoc, EYE_FOLDERS.bodies, true))).version, 38);
   // Each read back at 28 as saved.
   for (const d of [sketched, mirrored, hideRow(settledDoc, plane, true)]) assert.deepEqual(readDesignDocument(JSON.parse(JSON.stringify(d))), d);
 });

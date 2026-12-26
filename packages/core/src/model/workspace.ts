@@ -137,6 +137,12 @@ export interface WorkspaceContext {
   toolChanged?(): void;
   /** The name of the file the project was opened from or last saved to, without its ending; null when it has none. Print files take it when the project has no name of its own. */
   fileName?(): string | null;
+  /**
+   * What a workspace keeps for the open project while the page is open, by its id: never saved, not part of undo (Slice's
+   * print choices, bug-reports #39: Undo mounts every workspace afresh, and they went back to their defaults). The shell
+   * empties it when another project is opened. Left out where nothing is kept (tests).
+   */
+  kept?: Map<WorkspaceId, unknown>;
 }
 
 /**
@@ -190,8 +196,9 @@ export interface MountedWorkspace {
    * Fusion's): while one is, Undo cancels just it, taking back no older step, and Redo and History's jumps wait until
    * it closes. `name` is the tool's ("Move"), for the button's words; `cancel` closes it as its own Cancel does. Tell the
    * shell when one opens or closes with `WorkspaceContext.toolChanged`. Leave out when the workspace has no such tools.
+   * `drawing`: no panel but a shape half drawn: Undo drops just it, and Redo and History go on as if it were not there.
    */
-  openTool?(): { name: string; cancel(): void } | null;
+  openTool?(): { name: string; cancel(): void; drawing?: true } | null;
   /** Its entries in the top bar's File ▾ (U0f2a), read each time the menu opens so an entry's off state is current. Leave out when it has none. */
   fileEntries?(): FileEntries;
   /**

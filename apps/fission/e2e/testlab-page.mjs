@@ -356,7 +356,7 @@ async function exported(page, tap, width) {
  */
 async function scopeOpensGuide(page, tap, width) {
   const scope = page.locator(".testlab-results-card .testlab-results-scope");
-  assert.equal(await scope.textContent(), "Linear static estimate: no buckling, fatigue, contact, big bends or impacts. What it leaves out");
+  assert.equal(await scope.textContent(), "Linear static estimate: no own weight, buckling, fatigue, contact, big bends or impacts. What it leaves out");
   assert.ok(await scope.isVisible(), "the scope line is on the card");
   if (shots) await page.locator(".testlab-results-card").screenshot({ path: `${shots}/testlab-scope-${width}.png` });
   const link = scope.locator("a[data-guide=testlab]");
@@ -582,7 +582,7 @@ try {
   }
 
   // Check the mesh (H4h): after a Normal Run the box's set-up is solved on Fine too (4.99 mm, as the Mesh choice's) and
-  // the two biggest stresses compared: the panel says Settled or Not settled with both runs' numbers, the result above
+  // the two biggest stresses (or pulls, when a pull sets the safety factor) compared: the panel says Settled or Not settled with both runs' numbers, the result above
   // unchanged, the study's own Mesh still Normal; no word of it suggests a change of shape (Ben's patent rule).
   for (const width of [1280, 375]) {
     await check(`${width} px: Check the mesh compares Normal with Fine and says whether the biggest stress settled (H4h)`, async () => {
@@ -601,7 +601,7 @@ try {
       await until(page, () => document.querySelector(".testlab-meshcheck[data-settles]") !== null || document.querySelector(".testlab-meshcheck-refused") !== null || /^Stopped/.test(document.querySelector(".testlab-page-status")?.textContent ?? ""), null, "the mesh check", 240000);
       assert.equal(await page.locator(".testlab-meshcheck-refused").count(), 0, await page.locator(".testlab-meshcheck").textContent());
       const verdict = await page.locator(".testlab-meshcheck-verdict").textContent();
-      assert.match(verdict, /^(Settled: the biggest stress changed by [\d.]+% from Normal to Fine, within 5%\.|Not settled: the biggest stress (rose|fell) [\d.]+% from Normal to Fine\.)$/);
+      assert.match(verdict, /^(Settled: the biggest (stress|pull) changed by [\d.]+% from Normal to Fine, within 5%\.|Not settled: the biggest (stress|pull) (rose|fell) [\d.]+% from Normal to Fine\.)$/);
       const lines = await page.locator(".testlab-meshcheck-lines li").allTextContents();
       assert.match(lines[0], /^Normal: [\d.,]+ MPa, [\d,]+ points about 10 mm apart\. Fine: [\d.,]+ MPa, [\d,]+ points about 4\.99 mm apart\.$/);
       // H4i: when it didn't settle, the stress away from held faces and sharp inside corners, at 2 × Normal's 10 mm.
@@ -638,6 +638,33 @@ try {
     });
   }
 
+  // bug-reports #67: Tab after typing a load leaves the focus on the next control, though the panel is drawn again; and
+  // Pick faces then Done picking with nothing changed leaves the result there, in the panel and the view.
+  await check("1280 px: Tab after a typed load goes on to its unit; Done picking with nothing changed keeps the result (bug-reports #67)", async () => {
+    const { context, page, tap } = await newPage("?testlab&test-hooks", 1280);
+    await startWithBox(page, tap);
+    await toTestLab(page);
+    await setUpStudy(page, tap);
+    await page.click(".testlab-page input[name=amount]");
+    await page.keyboard.press("Control+A");
+    await page.keyboard.type("4");
+    await page.keyboard.press("Tab");
+    await until(page, () => /^4 kg/.test(document.querySelector(".testlab-page-load .testlab-page-words")?.textContent ?? ""), null, "the load typed is kept");
+    await until(page, () => document.querySelector("section[aria-label='TestLab study']")?.dataset.lookingUp !== "true", null, "looked up");
+    assert.equal(await page.evaluate(() => document.activeElement?.getAttribute("aria-label")), "Load 1 unit");
+    await press(page, "[data-testlab=run]", tap);
+    await until(page, () => document.querySelector(".testlab-results") !== null, null, "Run's result", 120000);
+    const coloured = () => Number(document.querySelector("[data-colour-map]")?.getAttribute("data-colour-map") ?? 0) > 0;
+    await until(page, coloured, null, "the colour map drawn");
+    const factor = await page.textContent(".testlab-results-factor-value");
+    await press(page, "[data-testlab=pick-held]", tap);
+    await page.waitForFunction(() => !(Number(document.querySelector("[data-colour-map]")?.getAttribute("data-colour-map") ?? 0) > 0));
+    await press(page, "[data-testlab=pick-held]", tap);
+    await until(page, coloured, null, "the colours back");
+    assert.equal(await page.textContent(".testlab-results-factor-value"), factor);
+    await context.close();
+  });
+
   // H5a, the probe: after the Run a tap on the part reads the stress there in a label pinned to the spot; the top's edge
   // by the held front face (1 mm from it, well within one 10 mm element) says it is near a sharp spot, a spot on the top
   // 25 mm back from it doesn't; the labels follow the camera (Top view puts each where its spot is now on screen, worked
@@ -651,7 +678,7 @@ try {
       await press(page, "[data-testlab=run]", tap);
       await until(page, () => document.querySelector(".testlab-results") !== null, null, "Run's result", 120000);
       await until(page, () => Number(document.querySelector("[data-colour-map]")?.getAttribute("data-colour-map") ?? 0) > 0, null, "the colour map drawn");
-      assert.equal(await page.locator(".testlab-probe-hint").textContent(), "Tap the part to read the number at that spot (up to 3).");
+      assert.equal(await page.locator(".testlab-probe-hint").textContent(), "Tap the part to read the number at that spot (up to 3). Half way up a bent side it can read several times too high, and on a twisted part up to about a quarter too low: a Fine mesh reads closer.");
       if (tap) await closePanels(page, tap);
       // The front face is held and barely moves near it, so the drawn spot is the tapped one to well under a pixel.
       const edge = [20, 1, 20];

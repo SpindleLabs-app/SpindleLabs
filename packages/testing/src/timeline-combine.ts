@@ -189,8 +189,8 @@ export function faceHolds(f: ModelFace, p: readonly number[]): boolean {
   return (regions.get(f) ?? []).some(([lo, hi]) => lo.every((x, i) => x - 1e-9 <= p[i] && p[i] <= hi[i] + 1e-9));
 }
 
-/** What a Combine made: the target's body, the new pieces in order, or why it failed (in the kernel's words, as the naming model has them). */
-export type Combined = { target: ModelBody; pieces: ModelBody[] } | { failed: string };
+/** What a Combine made: the target's body, the new pieces in order, or why it failed (in the kernel's words, as the naming model has them), and whether that is that nothing is left. */
+export type Combined = { target: ModelBody; pieces: ModelBody[]; parts: (ModelBody | null)[] } | { failed: string; nothing: boolean };
 
 /**
  * The Combine `id` (at timeline place `place`) of `target` with `tool`, both
@@ -201,31 +201,45 @@ export type Combined = { target: ModelBody; pieces: ModelBody[] } | { failed: st
  * sketch on a tool's face is carried by the tool's Moves, never the
  * target's. With `targetMotion` (the planted bug "combine-face-moves-with-target"),
  * every face has the target's.
+ *
+ * A Combine of bodies in parts (bug-reports #75 M2-6) is several of these:
+ * `whole.step` counts them, and `whole.parts` are a Join's target's own
+ * other parts, joined with it, each keeping its place (`Combined.parts`,
+ * null where it is in one body with the target or an earlier part);
+ * `whole.again`, an Intersect with another part of its tool.
  */
-export function combineBodies(target: ModelBody, tool: ModelBody, c: { id: string; operation: CombineOperation; keep: boolean }, place: number, targetMotion = false): Combined {
-  const a = formOf(target);
-  const b = formOf(tool);
-  if (a === undefined || b === undefined) throw new Error("harness: a Combine of a body with no form");
+export function combineBodies(target: ModelBody, tools: readonly ModelBody[], c: { id: string; operation: CombineOperation; keep: boolean }, place: number, targetMotion = false, whole: { step: number; parts: readonly ModelBody[]; again: boolean } = { step: 1, parts: [], again: false }): Combined {
+  const inputs = [target, ...tools, ...whole.parts];
+  const form = (b: ModelBody): Form => {
+    const f = formOf(b);
+    if (f === undefined) throw new Error("harness: a Combine of a body with no form");
+    return f;
+  };
   const byId = new Map<string, { at: number; feature: BooleanFeature }>();
-  for (const s of [...a.steps, ...b.steps]) if (!byId.has(s.feature.id)) byId.set(s.feature.id, s);
+  for (const s of inputs.flatMap((b) => form(b).steps)) if (!byId.has(s.feature.id)) byId.set(s.feature.id, s);
   const steps = [...byId.values()].sort((x, y) => x.at - y.at);
-  steps.push({ at: place, feature: { kind: "combine", id: c.id, target: a.body, tools: [b.body], operation: c.operation, keepTools: c.keep } });
+  // Each boolean of a Combine in several (a body in parts) is a feature of its own there.
+  const id = whole.step === 1 ? c.id : `${c.id}~${whole.step}`;
+  const parts = whole.parts.map((b) => form(b).body);
+  // Worked out again on the target as it was (`again`): a body of its own there, made before the boolean that changes it.
+  const as = whole.again ? bodyName(id) : undefined;
+  steps.push({ at: whole.again ? place - whole.step * 1e-4 : place, feature: { kind: "combine", id, target: form(target).body, tools: [...tools.map((b) => form(b).body), ...parts], operation: c.operation, keepTools: c.keep, ...(parts.length > 0 && { parts }), ...(as !== undefined && { as }) } });
   const r = rebuildBooleans(steps.map((s) => s.feature));
-  const failed = r.failed.get(c.id);
-  if (failed !== undefined) return { failed };
+  const failed = r.failed.get(id);
+  if (failed !== undefined) return { failed, nothing: failed.startsWith("it would leave nothing of") };
   if (r.failed.size > 0) throw new Error(`harness: an earlier feature of a Combine's inputs failed again: ${[...r.failed.keys()].join(", ")}`);
-  const piece = `${bodyName(c.id)}/piece:`;
-  const made = (id: string): ModelBody => {
-    const d = r.bodies.find((x) => x.id === id)!;
-    const body = toModel(d.volume, d.faces, d.edges, (f) => (targetMotion ? target.motion : motionFrom(f, [target, tool])), targetMotion ? undefined : (f) => mergedMotions(f, [target, tool]));
-    kinds.set(body, { steps, body: id });
-    return body;
+  const piece = `${bodyName(id)}/piece:`;
+  const made = (body: string): ModelBody => {
+    const d = r.bodies.find((x) => x.id === body)!;
+    const out = toModel(d.volume, d.faces, d.edges, (f) => (targetMotion ? target.motion : motionFrom(f, inputs)), targetMotion ? undefined : (f) => mergedMotions(f, inputs));
+    kinds.set(out, { steps, body });
+    return out;
   };
   const pieces = r.bodies
     .filter((x) => x.id.startsWith(piece))
     .map((x) => x.id)
     .sort((x, y) => Number(x.slice(piece.length)) - Number(y.slice(piece.length)));
-  return { target: made(a.body), pieces: pieces.map(made) };
+  return { target: made(as ?? form(target).body), pieces: pieces.map(made), parts: parts.map((p) => (r.bodies.some((x) => x.id === p) ? made(p) : null)) };
 }
 
 /** A body of the naming model's world in the timeline model's terms: faces by their names (the shown one first, rule 4), edges by their two faces (rule 5, named in `tagDesign`). */

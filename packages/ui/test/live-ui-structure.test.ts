@@ -140,7 +140,9 @@ test("Copy link with no link does nothing; an older copy's answer is ignored", a
   assert.equal($("#live-copy").classList.contains("live-done"), false);
 });
 
-test("Yes with nothing asked does nothing; a click outside the panel closes it, inside does not", () => {
+test("Yes with nothing asked does nothing; a click outside the panel closes it, inside does not", (t) => {
+  let clock = 0;
+  t.mock.method(performance, "now", () => (clock += 1000)); // each press well after it opened (backdrop.ts)
   const { p, $, said, d } = panelRig();
   p.render(owner());
   p.show();
@@ -148,7 +150,9 @@ test("Yes with nothing asked does nothing; a click outside the panel closes it, 
   assert.deepEqual(said, []);
   const dialog = p.element as HTMLDialogElement;
   dialog.getBoundingClientRect = () => ({ left: 100, right: 500, top: 100, bottom: 400, x: 100, y: 100, width: 400, height: 300, toJSON() {} }) as DOMRect;
-  const click = (x: number, y: number, target: EventTarget = dialog) => target.dispatchEvent(new (d.defaultView as unknown as { MouseEvent: typeof MouseEvent }).MouseEvent("click", { clientX: x, clientY: y, bubbles: true }));
+  const click = (x: number, y: number, target: EventTarget = dialog) => {
+    for (const type of ["pointerdown", "click"]) target.dispatchEvent(new (d.defaultView as unknown as { MouseEvent: typeof MouseEvent }).MouseEvent(type, { clientX: x, clientY: y, bubbles: true }));
+  };
   click(300, 200);
   click(100, 100);
   click(500, 400);

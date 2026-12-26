@@ -7,7 +7,7 @@
 // someone else's, so never sent without asking).
 
 import { type AuthClient, forgetPrintLogSeen, type LocalPrints, type LoggedPrint, printLogApi, type PrintLogReport, printLogSync, SESSION_KEY, type SmallStore } from "@fission/account";
-import { claimPrints, PRINT_LOG_OWNER_KEY, PRINT_LOGGED_EVENT, printFrom, readLog, writeLog, type PrintEntry } from "@fission/print";
+import { claimPrints, disownPrints, PRINT_LOG_OWNER_KEY, PRINT_LOGGED_EVENT, printFrom, readLog, writeLog, type PrintEntry } from "@fission/print";
 import { currentPrintLog } from "./print-log.ts";
 
 export const PRINT_SEND_AFTER_MS = 4000;
@@ -18,9 +18,10 @@ export function localPrints(storage: Storage | null): LocalPrints {
   return {
     read: () => {
       const log = readLog(storage);
-      return log.writable ? log.prints : null;
+      const unread = log.kept.flatMap((k) => (typeof (k as { id?: unknown } | null)?.id === "string" ? [(k as { id: string }).id] : []));
+      return log.writable ? { prints: log.prints, deleted: log.deleted ?? [], unread } : null;
     },
-    apply(put, drop) {
+    apply(put, drop, more = {}) {
       const log = readLog(storage);
       if (!log.writable) return false;
       const byId = new Map(log.prints.map((p) => [p.id, p]));
@@ -33,10 +34,12 @@ export function localPrints(storage: Storage | null): LocalPrints {
         const p = printFrom(raw as unknown) as PrintEntry | null;
         if (!p) continue; // a print this app can't keep (a newer app's): left in the account
         const had = byId.get(p.id);
-        if (had && (had.owner !== p.owner || Date.parse(had.updatedAt) > Date.parse(p.updatedAt))) continue;
+        if (had && (had.owner !== p.owner || (Date.parse(had.updatedAt) > Date.parse(p.updatedAt) && more.over?.get(p.id) !== had.updatedAt))) continue;
+        if (!had && log.deleted?.some((d) => d.id === p.id)) continue; // deleted here while the round ran
         byId.set(p.id, p);
       }
-      return writeLog(storage, { ...log, prints: [...byId.values()] });
+      const settled = new Set(more.settled);
+      return writeLog(storage, { ...log, prints: [...byId.values()], ...(log.deleted ? { deleted: log.deleted.filter((d) => !settled.has(d.id)) } : {}) });
     },
   };
 }
@@ -44,6 +47,8 @@ export function localPrints(storage: Storage | null): LocalPrints {
 /** The words about the last round for the log's account line; "" when there is nothing to say. */
 export function reportWords(r: PrintLogReport | null): string {
   if (r === null || r.kind === "off" || r.kind === "signed-out") return "";
+  const refused = r.kind === "done" && r.refused ? `Your account couldn't take ${r.refused === 1 ? "1 print, so it stays" : `${r.refused} prints, so they stay`} only in this browser.` : "";
+  if (r.kind === "done" && refused && !r.full) return refused;
   if (r.kind === "done") return r.full ? `Your account's print log is full (500 prints), so ${r.full === 1 ? "1 print stays" : `${r.full} prints stay`} only in this browser. Delete old prints to make room.` : "";
   if (r.kind === "failed" && r.reason === "rejected") return ""; // the account service doesn't keep print logs yet
   return r.kind === "failed" && r.reason === "offline" ? "Your account couldn't be reached, so your print log will catch up once you're back online." : "Your print log couldn't be brought up to date with your account just now. It will be tried again soon.";
@@ -64,11 +69,13 @@ export function startPrintLogSync(client: AuthClient, store: SmallStore, storage
   let lastPull = 0;
   let timer: ReturnType<typeof setTimeout> | null = null;
 
-  /** Names the person the prints made now belong to: only while signed in with keeping on. */
+  /** Names the person the prints made now belong to: whoever is signed in, unless keeping is known to be off. (While the
+   * account can't be reached it isn't known; their prints wait for it as theirs.) The log shows their prints. */
   function owner(): void {
     const user = userId();
+    currentPrintLog()?.setPerson(user);
     try {
-      if (user && keep === true) storage?.setItem(PRINT_LOG_OWNER_KEY, user);
+      if (user && keep !== false) storage?.setItem(PRINT_LOG_OWNER_KEY, user);
       else storage?.removeItem(PRINT_LOG_OWNER_KEY);
     } catch {
       // Storage blocked: no print can be made here either.
@@ -154,7 +161,7 @@ export function startPrintLogSync(client: AuthClient, store: SmallStore, storage
     if (n > 0) {
       const p = doc.createElement("p");
       p.id = "print-log-others";
-      p.textContent = `${n === 1 ? "1 print in this browser was" : `${n} prints in this browser were`} made while signed out, so ${n === 1 ? "it is" : "they are"} kept only here. On a shared computer ${n === 1 ? "it" : "they"} may be someone else's. `;
+      p.textContent = `${n === 1 ? "1 print in this browser was" : `${n} prints in this browser were`} made while signed out or with an account since deleted, so ${n === 1 ? "it is" : "they are"} kept only here. On a shared computer ${n === 1 ? "it" : "they"} may be someone else's. `;
       const claim = doc.createElement("button");
       claim.type = "button";
       claim.id = "print-log-claim";
@@ -179,6 +186,7 @@ export function startPrintLogSync(client: AuthClient, store: SmallStore, storage
     return [p];
   }
 
+  owner(); // signed in from before: their prints show at once, and the next one is theirs, whether or not the account answers
   document.addEventListener(PRINT_LOGGED_EVENT, soon);
   currentPrintLog()?.onChange(soon);
   currentPrintLog()?.dialog.element.addEventListener("toggle", render);
@@ -205,7 +213,7 @@ export function startPrintLogSync(client: AuthClient, store: SmallStore, storage
     /** A round now (signing in, starting signed in). */
     now,
     /** Signing out or deleting the account: prints made from now on are nobody's, a round running writes nothing,
-     * and deleting the account forgets what this browser saw of it. The prints here stay. */
+     * and deleting the account forgets what this browser saw of it and makes its prints here nobody's. The prints stay. */
     forget(user: string, deleted: boolean): void {
       if (timer) clearTimeout(timer);
       timer = null;
@@ -216,7 +224,11 @@ export function startPrintLogSync(client: AuthClient, store: SmallStore, storage
       } catch {
         // Storage blocked.
       }
-      if (deleted) forgetPrintLogSeen(store, user);
+      if (deleted) {
+        forgetPrintLogSeen(store, user);
+        disownPrints(storage, user);
+      }
+      currentPrintLog()?.setPerson(null);
       render();
     },
   };

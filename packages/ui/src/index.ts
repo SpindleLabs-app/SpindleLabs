@@ -11,7 +11,7 @@ export { WarmPool, type WarmHooks } from "./warm.ts";
 export { CUSTOM_KEYS, applyCustom, readCustom, THEME_CHOICES, THEME_COLOURS, THEME_SETTING, applyTheme, isThemeChoice, readThemeChoice, resolveTheme, startTheme, type Theme, type ThemeChoice } from "./theme-choice.ts";
 export { SETTINGS_KEY, SETTINGS_SECTIONS, SettingsStore, fillSettings, type SettingsParts, type SettingsSection, type SettingsStorage, type SettingValue } from "./settings.ts";
 export { base64Of, emailOk, FEEDBACK_BAD_EMAIL, FEEDBACK_EMPTY, FEEDBACK_KINDS, FEEDBACK_TOO_LONG, feedbackBody, feedbackDialog, feedbackIssueUrl, feedbackPayload, feedbackTitle, MAX_FEEDBACK_CHARS, MAX_PICTURE_BYTES, PICTURE_WIDTH, sendFeedback, shrinkPicture, type Feedback, type FeedbackFacts, type FeedbackHooks, type FeedbackKind, type FeedbackPayload } from "./feedback.ts";
-export { COUNT_EVENT, COUNTED, COUNTS_KEY, countingAllowed, countUsage, firstBodyMade, makeCounter, makePresence, PRESENCE_CHECK_MS, PRESENCE_SLOT_MS, savedFileEvent, startCounts, startPresence } from "./usage-counts.ts";
+export { COUNT_EVENT, COUNTED, COUNTS_KEY, countingAllowed, countUsage, firstBodyMade, makeCounter, makePresence, PRESENCE_CHECK_MS, PRESENCE_SLOT_MS, savedFileEvent, startCounts, startPresence, type PrivacySignals } from "./usage-counts.ts";
 export { BUG_REPORT_EMPTY, BUG_REPORT_ORIGINS, BUG_REPORT_SERVICE, bugReportEndpoint, ISSUES_NEW, MAX_DESIGN_BYTES, MAX_REPORT_URL, bugDesignFile, bugReportBody, bugReportDialog, bugReportPayload, bugReportTitle, bugReportUrl, sendBugReport, type BugDialogHooks, type BugFacts, type BugPayload, type BugReport, type DesignFile } from "./bug-report.ts";
 export { shortcutList, type ShortcutGroup } from "./shortcut-list.ts";
 export { menuButton, menuPlace, MENU_GAP, type MenuButton, type MenuItem, type MenuSection } from "./menu-button.ts";
@@ -21,6 +21,10 @@ export { toolGroup, TOOL_ICON_SIZE, type ToolGroup, type ToolGroupOptions } from
 export { fileMenu, fileSections, noExport, noNew, EXPORT_STL_ID, NEW_ID, type FileMenuEntry, type FileMenuParts } from "./file-menu.ts";
 export { openElsewhere, openElsewhereWords, type OpenElsewhere } from "./open-elsewhere.ts";
 export { commandSearch, matchCommands, shellCommands, type Command, type CommandSearch } from "./command-search.ts";
+export { signKey, turnSign } from "./sign-key.ts";
+export { announcer, SAID_KEPT } from "./announcer.ts";
+export { arrowKeys, startKeyFocus } from "./key-focus.ts";
+export { closeOnBackdrop, type BackdropParts } from "./backdrop.ts";
 export { REPEAT_MS, repeatGuard, type RepeatGuard } from "./press-guard.ts";
 export { keepTypingVisible, takesTyping, typingHidden } from "./keep-typing-visible.ts";
 export { moreSides, SLACK, watchScrollMore } from "./scroll-more.ts";
@@ -39,6 +43,7 @@ export { askedWords as liveAskedWords, BACK_LABEL as LIVE_BACK_LABEL, HIDDEN_FAI
 export { penControls as livePenControls, type LivePenView, type PenControls as LivePenControls, type PenParts as LivePenParts, type PenTapView as LivePenTap } from "./live-pen.ts";
 export { likeCountText, likeRow, type LikeParts, type LikeRow, type LikeState, SIGN_IN_TO_LIKE } from "./like.ts";
 export { ACCOUNT_NOTE, ACCOUNT_TAG, NOT_KEPT, NO_VERSIONS, VERSIONS_NOTE, VERSIONS_TITLE, versionList, versionRows, versionTime, type AccountVersions, type VersionList, type VersionListParts, type VersionPlace, type VersionRow } from "./version-list.ts";
+export { greyOut, isGreyed } from "./greyed.ts";
 export { startTooltips, tipWords, quickInfoFor, TIP_SHORT_MAX, type TipWords, type Tooltips } from "./tooltip.ts";
 export { agoWords, historyPanel, stepWords, type HistoryPanel, type HistoryPanelParts } from "./history-panel.ts";
 export { BUILD_TIMES_SETTING, buildTimesShown, DEFAULT_BUILD_TIMES_ON, readBuildTimes, currentDesignDefaults, DEFAULT_GRID_MM, DEFAULT_GRID_SNAP_ON, GRID_SIZE_SETTING, GRID_SNAP_SETTING, readGridSize, readGridSnap, startDesignDefaults, type DesignDefaultChoices, type DesignDefaults } from "./design-defaults.ts";
@@ -47,5 +52,6 @@ export { currentUnit, readUnitChoice, startUnits, UNIT_CHOICES, UNIT_EVENT, UNIT
 export { currentTemperatureUnit, readTemperatureChoice, startTemperatures, TEMPERATURE_CHOICES, TEMPERATURE_EVENT, TEMPERATURE_SETTING } from "./temperature-choice.ts";
 export { CUSTOM_NAMES, DEFAULT_CUSTOM, contrast, deriveCustom, parseHex, readTokens, toHex, type CustomColours, type CustomResult } from "./custom-theme.ts";
 export { activate as activateTab, addTab, canAdd as canAddTab, closeQuestion, confirmClose, designTabs, MAX_TABS, NO_TABS, removeTab, restored as restoredTabs, shortName as tabShortName, stored as storedTabs, switcherLabel as tabsSwitcherLabel, tabLabel, tabName, TABS_PHONE_QUERY, update as updateTab, workspaceChip, type DesignTab, type DesignTabsParts, type DesignTabsStrip, type TabsState } from "./design-tabs.ts";
+export { showAppVersion } from "./app-version.ts";
 export { parseWhatsNew, whatsNewDate, whatsNewList, whatsNewNote, type WhatsNewVersion } from "./whats-new.ts";
 export { barSays, progressBar, stepFill, timeSoFar, SHOW_TIME_AFTER_MS, type BarFill, type ProgressBar, type ProgressBarOptions } from "./progress-bar.ts";

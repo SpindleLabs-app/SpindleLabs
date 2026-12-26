@@ -128,7 +128,7 @@ async function throughCut(page, tap) {
   await page.fill("#extrude-distance", "20");
   await until(page, () => !document.getElementById("extrude-ok").disabled, null, "OK on at 20 mm");
   assert.equal(await page.isDisabled("#extrude-through"), true, "Through all off for a new body");
-  await page.selectOption("#extrude-operation", "cut");
+  await page.click('#extrude-operation input[value="cut"]');
   await until(page, () => document.querySelectorAll("#extrude-bodies input[type=checkbox]").length === 1, null, "Box 1 listed");
   await press(page, "#extrude-through", tap);
   assert.equal(await page.getAttribute("#extrude-through", "aria-pressed"), "true");

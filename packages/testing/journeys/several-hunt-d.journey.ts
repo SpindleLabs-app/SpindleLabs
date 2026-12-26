@@ -62,28 +62,24 @@ test("D1: Edit feature on a two-profile extrude, the second square clicked, OK: 
   await a.close();
 });
 
-test("D2: Edit feature makes a two-profile extrude a Join: refused in words (as the Extrude panel does), not half built and saved as a file that never opens", async () => {
+test("D2: Edit feature makes a two-profile extrude a Join: both squares joined, never half built or saved as a file that never opens", async () => {
   // Box 1 40 x 40 x 2 (z 0..2) under both squares: 3,200 mm3. Joined with both prisms (z 0..5, 3 mm above the plate each):
-  // 3,200 + 2 x 10 x 10 x 3 = 3,800 mm3 if it joined both; refused, the mesh drawn stays plate + two prisms = 4,200.
+  // 3,200 + 2 x 10 x 10 x 3 = 3,800 mm3 with both joined (it was half built, then until several profiles could join refused).
   const { doc, extrude } = await twoSquares(partDocument("box", 40, 40, 2));
   const a = await app(doc);
   assert.equal(r6(a.volume()), 4200);
   assert.equal(await a.menu(extrude, "edit"), null);
-  const sel = a.$("#edit-operation") as HTMLSelectElement;
-  sel.value = "join";
-  sel.dispatchEvent(new a.window.Event("change", { bubbles: true }) as unknown as Event);
+  (a.$('#edit-operation input[value="join"]') as HTMLElement).click();
   await a.settle();
   a.$("#feature-edit-ok")!.click();
   await a.settle();
-  // Refused in words while the panel stays open (its own body stays out of the view while its regions are offered).
-  assert.match(a.$("#feature-edit")!.textContent ?? "", /Join, Cut and Intersect take one profile for now/);
+  assert.equal(a.$("#feature-edit")!.hidden, true, a.$("#feature-edit")!.textContent ?? "");
+  // One body: the plate with both squares standing on it, 3,800 (3,500 = square A only: square B dropped).
+  assert.equal(r6(a.volume()), 3800);
   assert.equal(opens(a.doc()), "opens");
-  a.$("#feature-edit-cancel")!.click();
+  await a.undo();
   await a.settle();
-  // Nothing recorded: the plate and both prisms, 4,200.
-  const v = r6(a.volume());
-  assert.equal(opens(a.doc()), "opens", `after OK: volume ${v} (3,500 = the plate and square A only: square B dropped)`);
-  assert.ok(v === 4200, `volume ${v}`);
+  assert.equal(r6(a.volume()), 4200);
   await a.close();
 });
 

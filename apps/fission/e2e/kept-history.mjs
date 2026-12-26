@@ -154,6 +154,29 @@ try {
     });
   }
 
+  await check("reloaded within a second of a change, looked at, reloaded again: the History is still there (bug-reports #80; it was gone for good)", async () => {
+    const { context, page } = await fresh(1280, 800, false);
+    try {
+      await threeSteps(page); // 60 × 30 × 10
+      await settled(page);
+      await page.fill("#width", "50");
+      await volume(page, "15,000 mm³"); // 50 · 30 · 10
+      assert.equal(await page.getAttribute("#save-status", "data-state"), "saving", "reloaded before the save");
+      for (const visit of ["first", "second", "third"]) {
+        await reload(page);
+        await volume(page, "15,000 mm³");
+        await page.waitForTimeout(visit === "first" ? 2500 : 600); // looked at, nothing changed
+        assert.equal(await page.isDisabled("#undo"), false, `the ${visit} reload keeps Undo`);
+      }
+      await press(page, "#undo", false);
+      await volume(page, "18,000 mm³");
+      await press(page, "#undo", false);
+      await volume(page, "36,000 mm³");
+    } finally {
+      await context.close();
+    }
+  });
+
   await check("a project opened again from File > Projects in this browser gets its own steps back; another project opened starts with none", async () => {
     const { context, page } = await fresh(1280, 800, false);
     try {
@@ -163,7 +186,7 @@ try {
       const [download] = await Promise.all([page.waitForEvent("download"), page.click("#save")]);
       const other = { ...JSON.parse(projectText(readFileSync(await download.path()))), name: "Other" };
       await page.setInputFiles("#open-file", { name: "other.spindle", mimeType: "application/json", buffer: Buffer.from(JSON.stringify(other)) });
-      await until(page, () => document.querySelector("#save-status")?.dataset.state === "saved" && document.querySelector("#undo")?.disabled, null, "Other opened, nothing to undo");
+      await until(page, () => document.querySelector("#save-status")?.dataset.state === "saved" && document.querySelector("#undo")?.hasAttribute("aria-disabled"), null, "Other opened, nothing to undo");
       await settled(page);
       await chooseFile(page, "file-projects");
       await until(page, () => document.querySelectorAll("#projects-items .project-row").length >= 2, null, "the list").catch(async (e) => {

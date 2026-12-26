@@ -30,7 +30,7 @@ export interface ShownBody {
   reversed?: readonly boolean[];
   /** A Combine's result (35f1): its faces named by its Combine. */
   combined?: true;
-  /** A Combine's result (35f1f2b): the Combine that made it, the item a pin or projection on it names (`madeBy`). */
+  /** A Combine's result (35f1f2b): the Combine that made it, the last item to change it (`madeBy`); a pin on it names the item its corner comes from (pin-maker.ts). */
   by?: string;
   /** Once a Combine has built (35f1e): every body of the design named as one (`SceneDesign`), and this body's place in it. */
   design?: { of: SceneDesign; at: number };
@@ -47,7 +47,7 @@ export interface SceneDesign {
   names: DesignNames;
 }
 
-/** The item a pin or projection on a shown body names (35f1f2b): a Combine's result's Combine, else the item that built it. */
+/** The item that last changed a shown body (35f1f2b): a Combine's result's Combine, else the item that built it. What a pin or projection on it names is worked out from there (pin-maker.ts). */
 export const madeBy = (b: Pick<ShownBody, "feature" | "by">): string => b.by ?? b.feature;
 
 /** The bodies shown, in build order, and their joined mesh. */
@@ -68,6 +68,8 @@ export interface Scene {
    * is the rebuild's verdict (face-edges.ts `faceHeld`).
    */
   placed?: ReadonlySet<string>;
+  /** The Patterns that built, when the scene was joined with its rebuild: a face named after one takes no sketch (face-pick.ts `COPY_FACE`). */
+  patterns?: ReadonlySet<string>;
 }
 
 /**
@@ -77,9 +79,10 @@ export interface Scene {
  * kernel refused has no body, so none is shown for it; nor is a body the
  * browser's eye hides (U0f3), which keeps its place number. A body whose
  * view took the kernel too long (35d4: meshing it again, hidden before) is
- * not shown and goes to `slow`, when given; else that error is thrown.
+ * not shown and goes to `slow`, when given; else that error is thrown. One
+ * the kernel stopped on goes there too (`stopped`), and the error is thrown.
  */
-export async function shownBodies(doc: DesignDocument, build: TimelineBuild, cache: BodyCache, slow?: (feature: string) => void): Promise<ShownBody[]> {
+export async function shownBodies(doc: DesignDocument, build: TimelineBuild, cache: BodyCache, slow?: (feature: string, stopped: boolean) => void): Promise<ShownBody[]> {
   const shown: ShownBody[] = [];
   // Every body the rebuild holds (35f1: by body id, a Combine's pieces too, its used-up tools gone), in the order their
   // items come in the timeline (a piece after the earlier pieces of its Combine), skipping those the eye hides.
@@ -90,9 +93,12 @@ export async function shownBodies(doc: DesignDocument, build: TimelineBuild, cac
   const at = (id: string) => [places.get(bodyItem(id)!) ?? Infinity, isPiece(id) ? (numbers.get(id) ?? Infinity) : 0];
   const order = ids.filter((id) => items.has(build.bodies[id].feature) && !bodyHidden(doc, id)).sort((a, b) => at(a)[0] - at(b)[0] || at(a)[1] - at(b)[1]);
   // Every view asked at once, before the loop waits on one (security audit S2: one round trip each took minutes on a big file).
+  const asks = new Map<string, Promise<BodyView>>();
   for (const id of order) {
     try {
-      cache.view(build.bodies[id].handle).catch(() => {}); // a refusal is read in the loop below
+      const asked = cache.view(build.bodies[id].handle);
+      asked.catch(() => {}); // a refusal is read in the loop below
+      asks.set(id, asked);
     } catch {
       // not in the cache: the loop below says so
     }
@@ -104,9 +110,17 @@ export async function shownBodies(doc: DesignDocument, build: TimelineBuild, cac
       view = await cache.view(b.handle);
     } catch (e) {
       // Its kind, never its words (a KernelError's; read without importing the class, so this file stands alone: refind-planted.test.ts).
-      if (!slow || (e as Partial<KernelError> | null)?.kind !== "timed-out") throw e;
-      slow(b.feature);
-      continue;
+      if (!slow) throw e;
+      if ((e as Partial<KernelError> | null)?.kind === "timed-out") {
+        slow(b.feature, false);
+        continue;
+      }
+      // The kernel stopped on one of the views asked for, perhaps not this one: that body is told, and the build fails as ever.
+      for (const [body, asked] of asks) {
+        const why = await asked.then(() => null, (x: unknown) => x);
+        if ((why as Partial<KernelError> | null)?.stoppedKernel === true) slow(build.bodies[body].feature, true);
+      }
+      throw e;
     }
     const frame = frameOfBody(b);
     shown.push({ body: id, feature: b.feature, place: numbers.get(id)!, view, names: namesOfBody(b, view), ...(frame ? { frame } : {}), ...(b.frames && { frames: b.frames }), ...(b.reversed && { reversed: b.reversed }), ...(b.named !== undefined && { combined: true as const }), ...(b.by !== undefined && { by: b.by }) });
@@ -138,6 +152,9 @@ export async function shownBodies(doc: DesignDocument, build: TimelineBuild, cac
 /** The sketches a rebuild placed (Scene `placed`): built with a placement and no lost or ambiguous plane (a split face's piece counts). */
 const placedSketches = (build: Pick<TimelineBuild, "results">): ReadonlySet<string> =>
   new Set(Object.entries(build.results).flatMap(([id, r]) => (r.status === "built" && r.placement !== undefined && (r.plane === undefined || r.plane.cause === "plane-split") ? [id] : [])));
+
+/** The Patterns a rebuild built (Scene `patterns`): the results holding the bodies they copied. */
+const builtPatterns = (build: Pick<TimelineBuild, "results">): ReadonlySet<string> => new Set(Object.entries(build.results).flatMap(([id, r]) => (r.status === "built" && r.patterned !== undefined ? [id] : [])));
 
 /**
  * Joins the bodies' display meshes: positions and normals one after
@@ -175,7 +192,7 @@ export function joinBodies(bodies: readonly ShownBody[], build?: Pick<TimelineBu
     edges += view.edges;
   }
   const of = bodies.find((b) => b.design !== undefined)?.design?.of;
-  const placed = build === undefined ? {} : { placed: placedSketches(build) };
+  const placed = build === undefined ? {} : { placed: placedSketches(build), patterns: builtPatterns(build) };
   if (of === undefined) return { bodies, mesh, faceStart, edgeStart, ...placed };
   const shown = of.bodies.map((nb) => bodies.findIndex((b) => b.body === nb.id));
   return { bodies, mesh, faceStart, edgeStart, design: { ...of, shown }, ...placed };

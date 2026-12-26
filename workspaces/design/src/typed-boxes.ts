@@ -14,6 +14,7 @@ import { currentUnit } from "@fission/ui";
 import { followUnit } from "./properties.ts";
 import { readDiameterIn, readLengthIn } from "./typed-length.ts";
 import { readAngle, readSides, readSweep, shownValue, type Locks, type Reading, type TypedField } from "./typed-entry.ts";
+import { typesStraightAway } from "./extrude-panel.ts";
 import { keepInside } from "./pointer-hint.ts";
 
 export interface TypedBoxEvents {
@@ -26,7 +27,7 @@ export interface TypedBoxEvents {
 }
 
 /** Each box's label (read by people and the e2e test) and how its text is read. */
-export const FIELD_LABELS: Record<TypedField, string> = { length: "Length", angle: "Angle", width: "Width", height: "Height", radius: "Radius", sweep: "Arc angle", diameter: "Diameter", sides: "Sides" };
+export const FIELD_LABELS: Record<TypedField, string> = { length: "Length", angle: "Angle", width: "Width", height: "Height", radius: "Radius", sweep: "Arc angle", diameter: "Diameter", sides: "Sides", across: "Across", up: "Up" };
 /** The angles are degrees, a polygon's sides a count with no unit; every other box holds a length, in the unit chosen in Settings (U2c3). */
 const unitOf = (field: TypedField, length: Unit): string => (field === "angle" || field === "sweep" ? "°" : field === "sides" ? "" : length);
 /** What a box's text means, in millimetres for a length: `unit` is the Settings choice. */
@@ -71,6 +72,8 @@ export interface TypedBoxes {
    */
   restore(texts: Partial<Record<TypedField, string>>): boolean;
   hide(): void;
+  /** Out of sight while another workspace shows, with what was typed kept: it still locks its size, and the next `show` has it again. */
+  sleep(): void;
   /**
    * Puts `el` under box `field` whenever that box shows (FK2: the fit list under Diameter), or takes it away (null).
    * The boxes only place it; whoever made it hears it.
@@ -81,6 +84,16 @@ export interface TypedBoxes {
 
 export function typedBoxes(host: HTMLElement, on: TypedBoxEvents): TypedBoxes {
   const document = host.ownerDocument;
+  /**
+   * On a phone held sideways the view is so short that the boxes opened over its bottom bar (Fit, Home, Top): there
+   * they go above the point instead (B3-3), or, with no room there, just above the bar. A taller view has room beside it.
+   */
+  const barTop = (): number => {
+    if (document.defaultView?.matchMedia?.("(max-height: 500px)").matches !== true) return Infinity;
+    const bar = host.querySelector(".view-controls")?.getBoundingClientRect();
+    const view = host.getBoundingClientRect();
+    return bar && bar.height > 0 && bar.top > view.top + view.height / 2 ? bar.top - 4 : Infinity;
+  };
   const root = document.createElement("div");
   root.className = "typed-entry";
   root.id = "typed-entry"; // read by the e2e test
@@ -88,7 +101,22 @@ export function typedBoxes(host: HTMLElement, on: TypedBoxEvents): TypedBoxes {
   host.append(root);
   let fields: TypedField[] = [];
   const boxes = new Map<TypedField, { row: HTMLElement; input: HTMLInputElement; unit: HTMLElement; lock: HTMLElement; error: HTMLElement }>();
+  /** Another workspace shows: what was typed waits here, and still follows the unit. */
+  let asleep = false;
   const unitNow = (): Unit => currentUnit(document);
+  /**
+   * The exact length of a box a change of unit wrote, with the rounded text it shows: 10 mm shows 0.394 in, which read
+   * back is 10.0076 (bug-reports #75 M8-4). It holds while the box says that text and no one has typed in it.
+   */
+  let exact = new Map<TypedField, { text: string; value: number }>();
+  /** The ones `clear` last took with their boxes' texts, for `restore`. */
+  let cleared: typeof exact = new Map();
+  /** What box `f` holds in `unit`, or null when empty. */
+  const held = (f: TypedField, unit: Unit): Reading | null => {
+    const text = boxes.get(f)!.input.value.trim();
+    const kept = exact.get(f);
+    return text === "" ? null : kept?.text === text ? { value: kept.value } : read(f, text, unit);
+  };
   const extras = new Map<TypedField, HTMLElement>();
   /** Each extra right under its box's row, when its box shows. */
   const placeExtras = () => {
@@ -113,26 +141,24 @@ export function typedBoxes(host: HTMLElement, on: TypedBoxEvents): TypedBoxes {
 
   const locks = (): Locks => {
     const out: Locks = {};
-    for (const [f, b] of boxes) {
-      if (!fields.includes(f) || b.input.value.trim() === "") continue;
-      const r = read(f, b.input.value, unitNow());
-      if ("value" in r) out[f] = r.value;
+    for (const f of boxes.keys()) {
+      const r = fields.includes(f) ? held(f, unitNow()) : null;
+      if (r && "value" in r) out[f] = r.value;
     }
     return out;
   };
   /** The first shown box whose text is not empty and reads as no size (shown red), or null. */
   const refused = (): HTMLInputElement | null => {
     for (const f of fields) {
-      const input = boxes.get(f)!.input;
-      if (input.value.trim() !== "" && "error" in read(f, input.value, unitNow())) return input;
+      const r = held(f, unitNow());
+      if (r && "error" in r) return boxes.get(f)!.input;
     }
     return null;
   };
   /** Shows each box's padlock or its reason, from its text now. */
   function mark(f: TypedField) {
     const b = boxes.get(f)!;
-    const text = b.input.value.trim();
-    const r = text === "" ? null : read(f, text, unitNow());
+    const r = held(f, unitNow());
     const locked = r !== null && "value" in r;
     b.lock.hidden = !locked;
     b.row.classList.toggle("typed-entry-locked", locked);
@@ -175,6 +201,7 @@ export function typedBoxes(host: HTMLElement, on: TypedBoxEvents): TypedBoxes {
     error.hidden = true;
     row.append(name, input, unit, lock, error);
     input.addEventListener("input", () => {
+      exact.delete(f);
       mark(f);
       on.locks(locks());
     });
@@ -191,6 +218,8 @@ export function typedBoxes(host: HTMLElement, on: TypedBoxEvents): TypedBoxes {
         if (bad) {
           bad.focus();
           bad.select();
+        } else if (f === "width" && input.value.trim() !== "" && fields.includes("height") && boxes.get("height")!.input.value.trim() === "" && !typesStraightAway(document)) {
+          tabFrom(input, false); // a phone's keyboard has no Tab, and no pointer to say how high: on to Height (A10)
         } else on.enter();
       } else if (e.key === "Escape") {
         // Handled here, never by the shell's Escape (which would also end the line).
@@ -207,7 +236,7 @@ export function typedBoxes(host: HTMLElement, on: TypedBoxEvents): TypedBoxes {
 
   /** The unit changed (Settings): the labels say it, and a length already typed is shown as the same length in it. */
   const onUnit = (): boolean => {
-    if (!root.isConnected) return false;
+    if (!root.isConnected && !asleep) return false;
     const to = unitNow();
     for (const [f, b] of boxes) {
       const label = unitOf(f, to);
@@ -216,13 +245,16 @@ export function typedBoxes(host: HTMLElement, on: TypedBoxEvents): TypedBoxes {
       if (label !== to || !fields.includes(f)) continue;
       const text = b.input.value.trim();
       const was: Unit = to === "mm" ? "in" : "mm";
-      const r = text === "" ? null : read(f, text, was);
-      if (r && "value" in r) b.input.value = boxShown(r.value, to);
+      const r = held(f, was);
+      if (r && "value" in r) {
+        b.input.value = boxShown(r.value, to);
+        exact.set(f, { text: b.input.value, value: r.value });
+      }
       else if (text !== "") b.input.value = ""; // a refused text has no length to convert
       b.input.placeholder = "";
       mark(f);
     }
-    on.locks(locks());
+    if (!asleep) on.locks(locks()); // asleep, the size locked is the same length still
     return true;
   };
   followUnit(document, onUnit);
@@ -238,12 +270,14 @@ export function typedBoxes(host: HTMLElement, on: TypedBoxEvents): TypedBoxes {
     },
     show(next, live, x, y, avoid) {
       if (next.length === 0) return api.hide();
+      asleep = false;
       if (next.join() !== fields.join()) {
         const had = api.focused;
         fields = [...next];
         for (const b of boxes.values()) b.row.remove();
         for (const f of fields) root.append(boxes.get(f)?.row ?? box(f));
         placeExtras();
+        exact.clear();
         for (const f of fields) {
           boxes.get(f)!.input.value = "";
           mark(f);
@@ -255,7 +289,13 @@ export function typedBoxes(host: HTMLElement, on: TypedBoxEvents): TypedBoxes {
       const place = (px: number, py: number) => {
         root.style.left = `${Math.round(px)}px`;
         root.style.top = `${Math.round(py)}px`;
-        keepInside(root, host);
+        const floor = barTop();
+        const drawn = root.getBoundingClientRect();
+        const view = host.getBoundingClientRect();
+        const gap = drawn.top - view.top - Math.round(py); // the style sheet's step down from the point
+        const above = Math.round(py) - 2 * gap - drawn.height;
+        if (drawn.bottom > floor && above + gap >= 0) root.style.top = `${Math.floor(above)}px`; // the same gap over the point
+        keepInside(root, host, floor);
       };
       place(x, y);
       // The point just placed is at the pointer, which the boxes sit beside by design; the others are what a later tap may need.
@@ -274,12 +314,15 @@ export function typedBoxes(host: HTMLElement, on: TypedBoxEvents): TypedBoxes {
       if (fields.length === 0) return;
       const input = boxes.get(fields[0])!.input;
       input.focus();
+      exact.delete(fields[0]);
       input.value = text;
       mark(fields[0]);
       on.locks(locks());
     },
     clear(keepFocus = false) {
       const had = api.focused;
+      cleared = exact;
+      exact = new Map();
       for (const f of fields) {
         boxes.get(f)!.input.value = "";
         mark(f);
@@ -296,13 +339,22 @@ export function typedBoxes(host: HTMLElement, on: TypedBoxEvents): TypedBoxes {
       if (back.length === 0) return false;
       for (const f of back) {
         boxes.get(f)!.input.value = texts[f]!;
+        const was = cleared.get(f);
+        if (was) exact.set(f, was);
         mark(f);
       }
       on.locks(locks());
       return true;
     },
-    hide() {
+    sleep() {
       if (api.focused) (document.activeElement as HTMLElement | null)?.blur();
+      root.hidden = true;
+      asleep = true;
+    },
+    hide() {
+      asleep = false;
+      if (api.focused) (document.activeElement as HTMLElement | null)?.blur();
+      exact.clear();
       for (const f of fields) boxes.get(f)!.input.value = "";
       fields = [];
       for (const b of boxes.values()) b.row.remove();

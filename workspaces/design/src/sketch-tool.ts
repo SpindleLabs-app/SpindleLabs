@@ -26,6 +26,7 @@ import { greyedItems, sketchHidden, type DesignDocument, type Sketch, type Sketc
 import { SketchFull } from "./sketch-room.ts";
 import { arcThere, centreClick, centreHover, centrePreview, MIN_CHORD, SAME_ARC, type CentreArcTool } from "./centre-arc.ts";
 import { SAME_PLACE } from "./snap.ts";
+import { ownPoints } from "./helper-points.ts";
 import { curvesOf, drawArc, drawCircle, drawLine, drawRectangle, flat, lonePoints, planeFor, planeOf, pointAt, pointNear, SKETCH_STEPS, type LineEnd } from "./sketch.ts";
 import { dashes } from "./construction.ts";
 import { isShapeKind, isShapeTool, shapeClick, shapeClicks, shapePreview, shapeStillNeeds, SHAPE_NAMES, startShape, type ShapeKind, type ShapeTool } from "./sketch-shapes.ts";
@@ -63,7 +64,7 @@ function centreFor(sketch: Sketch, c: SketchXY, ends: readonly LineEnd[]): LineE
   if (exact !== null) return exact;
   let best: string | null = null;
   let bestD = Infinity;
-  for (const p of sketch.points) {
+  for (const p of ownPoints(sketch)) {
     if (ends.includes(p.id)) continue;
     const d = Math.sqrt((p.x - c[0]) ** 2 + (p.y - c[1]) ** 2);
     if (d <= SHARED_CENTRE && d < bestD) [best, bestD] = [p.id, d];
@@ -90,6 +91,8 @@ export interface LineTool {
   kind: "line";
   sketch: string;
   from: LineEnd | null;
+  /** `from` is the end of the line or arc just drawn, the next one only offered from it (`shapeBegun`). */
+  chained?: true;
 }
 
 /** The rectangle tool on one sketch: the first corner clicked, or null before it. */
@@ -123,6 +126,8 @@ export interface TangentTool {
   kind: "tangent";
   sketch: string;
   from: string | null;
+  /** As the line tool's. */
+  chained?: true;
 }
 
 /** The Project tool on one sketch (step 27d): it places no points; a click projects the body edge or face under it (projection.ts `projectPick`, the workspace's). */
@@ -142,6 +147,8 @@ export interface SelectTool {
   sketch: string;
   picked: readonly string[];
   hover: string | null;
+  /** Separate is pressed: the next drag of a corner takes one curve's end off it (sketch-join.ts `separated`). */
+  separate?: true;
 }
 
 export type { CentreArcTool, ShapeTool };
@@ -189,7 +196,17 @@ export function startTool(kind: ToolKind, sketch: string): SketchTool {
 
 /** Whether the tool is part way through (a chain going, a first corner down, an arc's ends): what Escape ends. */
 export const toolBusy = (tool: SketchTool): boolean =>
-  tool.kind === "line" || tool.kind === "tangent" ? tool.from !== null : isConstraintTool(tool) && tool.kind === "dimension" ? tool.first !== null || !!tool.pending : pendingClicks(tool).length > 0;
+  tool.kind === "line" || tool.kind === "tangent" ? tool.from !== null : isConstraintTool(tool) && tool.kind === "dimension" ? tool.first !== null || !!tool.pending || !!tool.from : pendingClicks(tool).length > 0;
+
+/**
+ * Whether the tool holds a shape begun and not drawn, which Undo drops alone, as Escape does (C6-1: Ctrl+Z took the
+ * finished shape before it too). A chain is not one: its last line or arc is drawn, its next only offered from that
+ * end, so Undo takes the drawn one back.
+ */
+export const shapeBegun = (tool: SketchTool): boolean => toolBusy(tool) && !((tool.kind === "line" || tool.kind === "tangent") && tool.chained);
+
+/** The tool with what it had begun dropped (Escape, or Undo): a shape keeps its polygon's sides, as the panel says (hunt 2026-11-12). */
+export const dropBegun = (tool: SketchTool): SketchTool => (isShapeTool(tool) ? { ...tool, clicks: [] } : startTool(tool.kind, tool.sketch));
 
 /** The tool's clicks while they are not yet points of the sketch's own (a chain's first click, a first corner, a centre, an arc's ends). */
 function pendingClicks(tool: SketchTool): SketchXY[] {
@@ -208,9 +225,11 @@ function pendingClicks(tool: SketchTool): SketchXY[] {
  * ends): pressed once, the shape was dropped without a word (beginner
  * play-test 2026-10-28). Null when nothing would be lost: a line's start
  * alone is only where a line would begin, and a chain going has drawn its
- * lines already.
+ * lines already; with a length or angle `typed` for the next one, that line
+ * would be lost (private bug-reports #62, L4-5).
  */
-export function unfinishedWords(tool: SketchTool, verb: string): string | null {
+export function unfinishedWords(tool: SketchTool, verb: string, typed = false): string | null {
+  if (tool.kind === "line" && typed && pendingClicks(tool).length > 0) return `The line isn't finished: press Enter to draw it at the size typed, or press ${verb} again to go on without it.`;
   if (tool.kind === "line" || pendingClicks(tool).length === 0) return null;
   const next = (): [string, string] => {
     if (isShapeTool(tool)) return [SHAPE_NAMES[tool.kind], shapeStillNeeds(tool)];
@@ -321,7 +340,7 @@ function lineClick(doc: DesignDocument, tool: LineTool, at: SketchXY): { doc: De
   const line = sketchOf(drawn.doc, tool.sketch).curves.find((c) => c.id === drawn.id) as SketchLineCurve;
   // A line drawn exactly level gets Horizontal, one exactly upright Vertical, as the Rectangle tool's sides do (SL #630):
   // a rectangle drawn line by line, or a side drawn again, then stays square when a size is typed on it.
-  return { doc: squaredRectangle(drawn.doc, tool.sketch, [drawn.id]), tool: { ...tool, from: there ? null : line.end }, drew: true };
+  return { doc: squaredRectangle(drawn.doc, tool.sketch, [drawn.id]), tool: there ? { kind: tool.kind, sketch: tool.sketch, from: null } : { ...tool, from: line.end, chained: true }, drew: true };
 }
 
 /** A rectangle's two clicks, the second at the opposite corner, sharing points; `note` says why a second click on the first corner's row or column, or one making it under MIN_SIZE wide or high (`SMALL_RECTANGLE`), draws nothing. */
@@ -573,7 +592,7 @@ function tangentClick(doc: DesignDocument, tool: TangentTool, at: SketchXY): { d
   const drawn = left ? drawArc(doc, tool.sketch, tool.from!, end, centre) : drawArc(doc, tool.sketch, end, tool.from!, centre);
   const made = sketchOf(drawn.doc, tool.sketch).curves.find((c) => c.id === drawn.id) as SketchArcCurve;
   const next = there ? null : left ? made.end : made.start;
-  return { doc: drawn.doc, tool: { ...tool, from: next }, drew: true };
+  return { doc: drawn.doc, tool: next === null ? { kind: tool.kind, sketch: tool.sketch, from: null } : { ...tool, from: next, chained: true }, drew: true };
 }
 
 /**
@@ -586,8 +605,8 @@ function tangentClick(doc: DesignDocument, tool: TangentTool, at: SketchXY): { d
  */
 export function switchTool(doc: DesignDocument, tool: SketchTool, kind: ToolKind): SketchTool {
   const fresh = startTool(kind, tool.sketch);
-  if (tool.kind === "tangent" && kind === "line" && tool.from !== null) return { ...fresh, from: tool.from } as LineTool;
-  if (tool.kind === "line" && kind === "tangent" && typeof tool.from === "string" && leaving(sketchOf(doc, tool.sketch), tool.from)) return { ...fresh, from: tool.from } as TangentTool;
+  if (tool.kind === "tangent" && kind === "line" && tool.from !== null) return { ...fresh, from: tool.from, ...(tool.chained && { chained: true }) } as LineTool;
+  if (tool.kind === "line" && kind === "tangent" && typeof tool.from === "string" && leaving(sketchOf(doc, tool.sketch), tool.from)) return { ...fresh, from: tool.from, ...(tool.chained && { chained: true }) } as TangentTool;
   return fresh;
 }
 
@@ -741,15 +760,15 @@ export function sketchDrawings(doc: DesignDocument, editing: { tool: SketchTool;
       made.size === 0 ? {} : { projected: { lines: segmentsOf(curvesOf(s.points, s.curves.filter((c) => made.has(c.id)))), points: s.points.filter((p) => made.has(p.id)).map((p): SketchXY => [p.x, p.y]) } };
     // 26e: a sketch held with its plane lost is drawn red where it stays (the rebuild's plane warnings, `lost`).
     if (editing?.tool.sketch !== s.id) return lost.has(s.id) ? { plane, ...side, lines, ...construction, ...projected, lost: true as const } : { plane, ...side, lines, ...construction, ...projected };
-    const points: SketchXY[] = s.points.map((p) => [p.x, p.y]);
+    const points: SketchXY[] = ownPoints(s).map((p) => [p.x, p.y]);
     const tool = editing.tool;
-    for (const at of pendingClicks(tool)) if (!s.points.some((p) => p.x === at[0] && p.y === at[1])) points.push([at[0], at[1]]);
+    for (const at of pendingClicks(tool)) if (!points.some((p) => p[0] === at[0] && p[1] === at[1])) points.push([at[0], at[1]]);
     // The Select tool's picks lit, and the curve under the pointer (sketch-select.ts); a pick an undo took out is passed over.
     // A sketch point on its own (52c) lights as a ring round it, POINT_RING_PIXELS across.
     const ring = POINT_RING_PIXELS * (editing.pixel !== undefined && editing.pixel > 0 ? editing.pixel : 0.1);
     const lit = (ids: readonly string[]) => [...segmentsOf(curvesOf(s.points, s.curves.filter((c) => ids.includes(c.id)))), ...s.points.filter((p) => ids.includes(p.id)).flatMap((p) => circleSegments([p.x, p.y], ring / 2))];
     // With Select a press on any of its points drags it (47d3, point-drag.ts; one that can't be dragged says why).
-    const select = tool.kind !== "select" ? {} : { ...(tool.picked.length > 0 ? { picked: lit(tool.picked) } : {}), ...(tool.hover !== null && !tool.picked.includes(tool.hover) ? { hover: lit([tool.hover]) } : {}), ...(s.points.length > 0 ? { grab: s.points.map((p): SketchXY => [p.x, p.y]) } : {}) };
+    const select = tool.kind !== "select" ? {} : { ...(tool.picked.length > 0 ? { picked: lit(tool.picked) } : {}), ...(tool.hover !== null && !tool.picked.includes(tool.hover) ? { hover: lit([tool.hover]) } : {}), ...(ownPoints(s).length > 0 ? { grab: ownPoints(s).map((p): SketchXY => [p.x, p.y]) } : {}) };
     return { plane, ...side, lines, ...construction, ...projected, editing: { grid: editing.grid, gridSnap: editing.gridSnap ?? false, points, preview: previewSegments(doc, tool, editing.pointer), ...(tool.kind === "project" ? { picks: true as const } : {}), ...select, ...constraintDrawing(s, tool, editing.pixel, lit, editing.unit) } };
   });
 }
@@ -766,7 +785,8 @@ export function curveCount(sketch: Sketch): string {
   const guides = sketch.curves.filter((c) => c.construction === true && !made.has(c.id)).length;
   const construction = guides === 0 ? "" : `${guides} construction curve${guides === 1 ? "" : "s"}`;
   // Sketch points on their own (52c) are counted too, so a sketch of only points is not "Nothing drawn yet".
-  const alone = lonePoints(sketch).size;
+  const lone = lonePoints(sketch);
+  const alone = ownPoints(sketch).filter((p) => lone.has(p.id)).length;
   const points = alone === 0 ? "" : `${alone} point${alone === 1 ? "" : "s"}`;
   const words = [count("line", "line"), count("arc", "arc"), count("circle", "circle"), points, projected, construction].filter(Boolean);
   return words.length ? [words.slice(0, -1).join(", "), words.at(-1)].filter(Boolean).join(" and ") : "Nothing drawn yet";
@@ -824,9 +844,11 @@ function constraintDrawing(s: Sketch, tool: SketchTool, pixel: number | undefine
     if (hover.length > 0) out.hover = hover;
   }
   if (isConstraintTool(tool)) {
-    const hover = tool.hover === null ? [] : "point" in tool.hover ? ring(at(tool.hover.point)) : lit(["line" in tool.hover ? tool.hover.line : tool.hover.curve]);
+    const hover = tool.hover === null || "body" in tool.hover ? [] : "point" in tool.hover ? ring(at(tool.hover.point)) : lit(["line" in tool.hover ? tool.hover.line : tool.hover.curve]);
     if (hover.length > 0) out.hover = hover;
     if (tool.first !== null) out.picked = ring(at(tool.first));
+    // The body's edge or corner picked first, lit until what to measure to is picked.
+    if (tool.from) out.picked = tool.from.on === "edge" ? [tool.from.line] : ring(tool.from.target.at);
     // A dimension waiting for its value (47e) is drawn lit where it will be, its value in the box.
     const pending = tool.pending ? dimensionLine(s, tool.pending, size) : null;
     if (pending) out.picked = [...lit(tool.pending?.kind === "diameter" ? [tool.pending.circle] : []), ...pending.segments];

@@ -26,6 +26,7 @@ import {
 import { FACE_FLASH_MS, pickHint, PRESS_HOLD_MS } from "../src/page.ts";
 import { AWAY_OVERLAY, MESH_CHECK_ABOUT } from "../src/mesh-check.ts";
 import { HELD_OVERLAY, loadOverlay, mountTestLabPage, pickedFace, RESULT_OVERLAY, STOPPED, readTestLab, studyNode, studyOverlays, studyLost, type StudyNow } from "../src/index.ts";
+import { quietHistory } from "./quiet-history.ts";
 
 const { Window } = await import("happy-dom");
 
@@ -73,7 +74,8 @@ export function standInAnswer(test: StressTest, bend = 0.002): StressTestResult 
     applied,
     reaction: [-applied[0], -applied[1], -applied[2]],
     size: 0.5,
-    nodes: 10,
+    // Fine's elements are half the size: eight times the points.
+    nodes: test.size === 1.44 ? 80 : 10,
     elements: 1,
     worstQuality: 0.8,
     method: "direct",
@@ -82,7 +84,7 @@ export function standInAnswer(test: StressTest, bend = 0.002): StressTestResult 
   };
 }
 
-function context(bodies = 2, meshOf: (faces: number) => DisplayMesh = bodyMesh) {
+function context(bodies = 2, meshOf: (faces: number) => DisplayMesh = bodyMesh, history = quietHistory()) {
   const doc = new Window().document as unknown as Document;
   const el = () => doc.createElement("div") as unknown as HTMLElement;
   const overlays = new Map<string, AnalysisOverlay>();
@@ -176,6 +178,7 @@ function context(bodies = 2, meshOf: (faces: number) => DisplayMesh = bodyMesh) 
     viewport,
     representations: registry,
     kernel,
+    history,
   } as unknown as WorkspaceContext;
   const status = () => ctx.properties.querySelector(".testlab-page-status")!.textContent!;
   const click = (sel: string) => (ctx.properties.querySelector(sel) as HTMLButtonElement).click();
@@ -1048,7 +1051,7 @@ test("Probe (H5a): a tap on the result reads the stress there, up to 3 kept, Ben
   assert.deepEqual(c.viewport.pins, []);
   c.click("[data-testlab=run]");
   for (let i = 0; i < 4; i++) await c.settle();
-  assert.equal(last(c, ".testlab-probe-hint")!.textContent, "Tap the part to read the number at that spot (up to 3).");
+  assert.equal(last(c, ".testlab-probe-hint")!.textContent, "Tap the part to read the number at that spot (up to 3). Half way up a bent side it can read several times too high, and on a twisted part up to about a quarter too low: a Fine mesh reads closer.");
   // The stand-in answer: a 1 mm right-angle triangle, its corners at 10, 5 and 0 MPa; only the first moves, 0.002 mm
   // along x, drawn 20 times bigger: so on the view it is at (0.04, 0, 0). The other two are held (they don't move at
   // all), and the answer's element size is 0.5 mm.
@@ -1429,7 +1432,7 @@ test("H5c3: an angle-aimed load's arrow dragged: each move snaps to 15° and is 
 // ADDED after a Run (or a body hidden, which changes what Join all joins) marked nothing, and a Run whose design was edited
 // while it worked marked itself up to date over the edit. Each answer now keeps the Design data it was worked out from.
 const designState = (c: ReturnType<typeof context>) => last(c, ".testlab-page-state")!.textContent;
-const freshDesign = () => ({ version: 31, nextId: 2, profiles: [], sketches: [], timeline: { features: [{ id: "feature-1", kind: "box" }] } });
+const freshDesign = () => ({ version: 32, nextId: 2, profiles: [], sketches: [], timeline: { features: [{ id: "feature-1", kind: "box" }] } });
 
 test("a feature added in Design after a Run marks the result out of date; a colour or an origin plane shown does not (A4-1)", async () => {
   const c = context(1);
@@ -1561,6 +1564,29 @@ test("a press whose release is never heard holds the panel's redraws for PRESS_H
   assert.equal(last<HTMLInputElement>(c, "input[name=amount]")!.value, "33");
 });
 
+test("a name half typed while an OK in Design is still being checked is there again once it lands (bug-reports #46)", async () => {
+  const history = quietHistory();
+  const c = context(1, bodyMesh, history);
+  design.names["body:feature-1"] = ["top", "bottom", "front", null];
+  await setUp(c);
+  for (let i = 0; i < 4; i++) await c.settle();
+  last<HTMLButtonElement>(c, "[data-testlab=add-case]")!.click();
+  for (let i = 0; i < 4; i++) await c.settle();
+  const win = c.ctx.properties.ownerDocument.defaultView as unknown as { Event: typeof Event };
+  const box = () => last<HTMLInputElement>(c, "[data-testlab=case-name]");
+  box()!.value = "Both at o";
+  box()!.dispatchEvent(new win.Event("input", { bubbles: true }));
+  let land!: () => void;
+  void history.hold(new Promise<void>((r) => (land = r)), true);
+  last<HTMLButtonElement>(c, ".testlab-case")!.click(); // the case shown already: looks the study up again
+  for (let i = 0; i < 3; i++) await c.settle();
+  assert.match(c.ctx.properties.textContent!, /Waiting for the last step in DesignLab to finish…/);
+  assert.equal(box() ?? null, null, "the note is in the boxes' place");
+  land();
+  for (let i = 0; i < 6; i++) await c.settle();
+  assert.equal(box()!.value, "Both at o");
+});
+
 test("a click that ends a press draws at once, as before: its handler's draw is not held (bug-reports #33, A4-5)", async () => {
   const c = context(1);
   design.names["body:feature-1"] = ["top", "bottom", "front", null];
@@ -1575,4 +1601,130 @@ test("a click that ends a press draws at once, as before: its handler's draw is 
   pick.click();
   assert.equal(c.ctx.properties.contains(pick), false, "redrawn by the click's own handler, at once");
   assert.ok(last(c, "[data-testlab=pick-held]"), "the panel is drawn");
+});
+
+test("opened while an OK in Design is still being checked: says so, then lists the design that step leaves (bug-reports #46)", async () => {
+  const history = quietHistory();
+  let land!: () => void;
+  void history.hold(new Promise<void>((r) => (land = r)), true);
+  const c = context(1, bodyMesh, history);
+  let listed = 0;
+  c.ctx.representations.objectsOf = ((objectsOf) => (...a: Parameters<typeof objectsOf>) => (listed++, objectsOf(...a)))(c.ctx.representations.objectsOf.bind(c.ctx.representations));
+  design.names["body:feature-1"] = ["top", "bottom", "front"];
+  const page = mountTestLabPage(c.ctx);
+  for (let i = 0; i < 3; i++) await c.settle();
+  assert.match(c.ctx.properties.textContent!, /Waiting for the last step in DesignLab to finish…/);
+  assert.equal(listed, 0, "the design as it was is never read");
+  land();
+  for (let i = 0; i < 6; i++) await c.settle();
+  assert.ok(listed > 0);
+  assert.doesNotMatch(c.ctx.properties.textContent!, /Waiting for the last step/);
+  page.unmount();
+});
+
+test("bug-reports #52: a finished run says its answer, and Run, whose place the progress bar took, has the focus again", async () => {
+  const c = context(1);
+  design.names["body:feature-1"] = ["top", "bottom", "front", null];
+  const page = await setUp(c, "pla");
+  const doc = c.ctx.properties.ownerDocument;
+  doc.body.append(c.ctx.properties); // on the page, so a button can hold the focus
+  const said = () => [...doc.querySelectorAll("#said p")].map((p) => p.textContent);
+  last<HTMLElement>(c, "[data-testlab=run]")!.focus();
+  const before = said();
+  c.click("[data-testlab=run]");
+  for (let i = 0; i < 6; i++) await c.settle();
+  // PLA across the layers: 35 MPa over the stand-in's 10 MPa is 3.5, over the 1.5 that Holds asks.
+  assert.deepEqual(said(), [...before, "Result: Holds, safety factor 3.5."].slice(-4), "the answer, and none of the status over again (the last four said are kept)");
+  assert.equal((doc.activeElement as HTMLElement | null)?.dataset.testlab, "run");
+  page.unmount();
+});
+
+test("bug-reports #52: the status says a line when it is new, not on every redraw, and a Run refused twice is heard twice", async () => {
+  const c = context(1);
+  design.names["body:feature-1"] = ["top", "bottom", "front", null];
+  const page = mountTestLabPage(c.ctx);
+  for (let i = 0; i < 4; i++) await c.settle();
+  const doc = c.ctx.properties.ownerDocument;
+  const all: string[] = [];
+  const region = doc.querySelector("#said")!;
+  const append = region.append.bind(region);
+  region.append = (...nodes) => (all.push(...nodes.map((n) => (typeof n === "string" ? n : (n.textContent ?? "")))), append(...nodes));
+  const redraw = async () => {
+    page.sleep!();
+    page.wake!();
+    for (let i = 0; i < 3; i++) await c.settle();
+  };
+  await redraw();
+  assert.deepEqual(all, [], "drawn again with nothing new");
+  assert.equal(c.ctx.properties.querySelector(".testlab-page-status")!.hasAttribute("role"), false, "made afresh each redraw, a live region would be read again");
+  for (let i = 0; i < 2; i++) {
+    c.click("[data-testlab=run]");
+    for (let k = 0; k < 3; k++) await c.settle();
+  }
+  const refusals = all.filter((w) => w.startsWith("Not run: fix what is said below first."));
+  assert.equal(refusals.length, 2, JSON.stringify(all));
+  assert.equal(refusals[0], refusals[1], "each with what there is to fix");
+  assert.match(refusals[0], /Choose what the part is made of/);
+  page.unmount();
+});
+
+test("Tab straight after typing a load: the panel waits until the focus has moved, then redraws with it there (bug-reports #67, T1-2)", async () => {
+  const c = context(1);
+  design.names["body:feature-1"] = ["top", "bottom", "front", null];
+  await setUp(c);
+  for (let i = 0; i < 4; i++) await c.settle();
+  const doc = c.ctx.properties.ownerDocument;
+  doc.body.append(c.ctx.properties);
+  const win = doc.defaultView as unknown as { KeyboardEvent: typeof KeyboardEvent; Event: typeof Event };
+  const amount = last<HTMLInputElement>(c, "input[name=amount]")!;
+  const unit = last<HTMLSelectElement>(c, "select[name=unit]")!;
+  amount.focus();
+  amount.value = "90";
+  amount.dispatchEvent(new win.Event("input", { bubbles: true }));
+  // What a browser does on Tab, in one task: the key, then the change of the box left, then the focus on the next box.
+  amount.dispatchEvent(new win.KeyboardEvent("keydown", { key: "Tab", bubbles: true }));
+  amount.dispatchEvent(new win.Event("change", { bubbles: true }));
+  assert.equal(c.data().studies[0].loads[0].amount, 90, "stored at once");
+  assert.equal(c.ctx.properties.contains(unit), true, "the list the focus goes to is still there");
+  unit.focus();
+  for (let i = 0; i < 4; i++) await c.settle();
+  assert.equal(last<HTMLInputElement>(c, "input[name=amount]")!.value, "90");
+  const now = last<HTMLSelectElement>(c, "select[name=unit]")!;
+  assert.ok(now !== unit, "the panel was drawn again");
+  assert.ok(doc.activeElement === now, "and the focus is on the unit");
+});
+
+test("Pick faces then Done picking with nothing changed brings the result back; a face picked takes it away (bug-reports #67, T1-5)", async () => {
+  const c = context(1);
+  design.names["body:feature-1"] = ["top", "bottom", "front", null];
+  await setUp(c, "pla");
+  c.click("[data-testlab=run]");
+  for (let i = 0; i < 4; i++) await c.settle();
+  const factor = () => last(c, ".testlab-results-factor-value")?.textContent ?? null;
+  assert.equal(factor(), "3.5"); // 35 MPa / 10 MPa, as the Run test above
+  c.click("[data-testlab=pick-held]");
+  await c.settle();
+  assert.ok(c.overlays.has(HELD_OVERLAY) && !c.overlays.has(RESULT_OVERLAY), "while picking the view shows the part as it is");
+  c.click("[data-testlab=pick-held]");
+  for (let i = 0; i < 4; i++) await c.settle();
+  assert.equal(last(c, ".testlab-page-state")!.textContent, "Up to date with the design.");
+  assert.equal(factor(), "3.5", "and the result it speaks of is there");
+  assert.ok(c.overlays.has(RESULT_OVERLAY), "in the view too");
+  // Picking a load's direction and Cancel, the same.
+  const direction = last<HTMLSelectElement>(c, "select[name=direction]")!;
+  direction.value = "face";
+  direction.dispatchEvent(new (direction.ownerDocument.defaultView as unknown as { Event: typeof Event }).Event("change"));
+  for (let i = 0; i < 4; i++) await c.settle();
+  assert.ok(!c.overlays.has(RESULT_OVERLAY));
+  c.click("[data-testlab=aim-cancel]");
+  for (let i = 0; i < 4; i++) await c.settle();
+  assert.equal(factor(), "3.5");
+  assert.ok(c.overlays.has(RESULT_OVERLAY));
+  // A face picked is another set-up: its result goes, and the line says so.
+  c.click("[data-testlab=pick-held]");
+  await c.tap(2);
+  c.click("[data-testlab=pick-held]");
+  for (let i = 0; i < 4; i++) await c.settle();
+  assert.equal(factor(), null);
+  assert.equal(last(c, ".testlab-page-state")!.textContent, "Not run yet.");
 });

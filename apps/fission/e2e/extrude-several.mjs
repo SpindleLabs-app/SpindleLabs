@@ -8,13 +8,19 @@
 // (the touching pair one body, the square apart another), so the Bodies
 // group lists three with the box; Ctrl-click on a picked square takes it
 // away. 375 px with taps: Pick several (a phone has no Ctrl), two taps,
-// "2 selected", OK makes one body of 20 × 10 × 3 = 600 mm³. Screenshots go
+// "2 selected", OK makes one body of 20 × 10 × 3 = 600 mm³. Then four 5 mm
+// circles on top of a 60 × 40 × 10 plate, with ?combine, are one Cut at both
+// sizes: 24,000 − 4 · π · 2.5² · 10 = 23,214.6 mm³; the tools' volume
+// is read. Screenshots go
 // to E2E_SHOTS when set. Run with `npm run e2e` (after `npm run build`).
 import assert from "node:assert/strict";
 import { mkdirSync } from "node:fs";
 import { launch } from "./browser.mjs";
 import { preview } from "vite";
 import { pinProperties } from "./properties.mjs";
+import { insertMove, NO_MOVE } from "../../../workspaces/design/src/move.ts";
+import { partDocument } from "../../../workspaces/design/src/document.ts";
+import { addSketch, drawCircle } from "../../../workspaces/design/src/sketch.ts";
 import { closePanels, openPanel, sheetsClearFor } from "./start.mjs";
 
 const server = await preview({ preview: { port: 4317, strictPort: true }, logLevel: "error" });
@@ -51,7 +57,15 @@ const file = {
   },
 };
 
-async function opened(width, touch) {
+/** The plate moved down 10 mm, so the circles' sketch on XY lies on its top. */
+const HOLES = [[10, 10], [50, 10], [50, 30], [10, 30]];
+function plate() {
+  const moved = insertMove(partDocument("box", 60, 40, 10), ["body:feature-1"], { ...NO_MOVE, z: -10 }).doc;
+  const s = addSketch(moved);
+  return { ...file, name: "Plate", workspaces: { design: HOLES.reduce((d, c) => drawCircle(d, s.id, c, 2.5).doc, s.doc) } };
+}
+
+async function opened(width, touch, { design = file, query = "" } = {}) {
   const context = await browser.newContext({ viewport: { width, height: width > 700 ? 800 : 812 }, hasTouch: touch });
   const page = await context.newPage();
   await page.addInitScript(() => indexedDB.deleteDatabase("fission"));
@@ -59,11 +73,11 @@ async function opened(width, touch) {
   page.on("console", (m) => {
     if (m.type() === "error") errors.push(m.text());
   });
-  await page.goto(url + "#design");
+  await page.goto(`${url}${query}#design`);
   await page.locator("#start-hint").waitFor();
   await pinProperties(page);
   await sheetsClearFor(page);
-  await page.setInputFiles("#open-file", { name: "squares.spindle", mimeType: "application/json", buffer: Buffer.from(JSON.stringify(file)) });
+  await page.setInputFiles("#open-file", { name: "squares.spindle", mimeType: "application/json", buffer: Buffer.from(JSON.stringify(design)) });
   await until(page, () => document.querySelector("#viewport").dataset.rebuilding !== "true" && /Box/.test(document.querySelector("#timeline")?.textContent ?? ""), null, "the file opened");
   await settle(page);
   return page;
@@ -209,6 +223,39 @@ try {
     await until(page, () => document.querySelectorAll('#browser [data-eye^="body-"]').length === 2, null, "two Body rows: the box and the pair").catch(async (e) => assert.fail(`${e.message} (${await bodyRows(page)})`));
     await page.context().close();
   });
+  for (const [width, tap] of [[1280, false], [375, true]]) {
+    await check(`${width} px${tap ? " with taps" : ""}: four holes through a plate picked together are one Cut`, async () => {
+      const page = await opened(width, tap, { design: plate(), query: "&combine" });
+      await press(page, "#extrude", tap);
+      await until(page, () => (document.querySelector("#viewport").dataset.extrudeProfiles ?? "").split(" ").length >= 4, null, "the four circles offered");
+      if (tap) {
+        await openPanel(page, "properties", true);
+        await page.tap("#extrude-several");
+      }
+      for (const [i, hole] of HOLES.entries()) await at(page, hole, tap ? { tap } : { ctrl: i > 0 });
+      if (tap) await openPanel(page, "properties", true);
+      await profileSays(page, "4 selected");
+      await typeDistance(page, -10, tap);
+      await page.click('#extrude-operation input[value="cut"]');
+      await previewIs(page, 4 * Math.PI * 6.25 * 10);
+      await until(page, () => /The extrude is cut from Body 1\./.test(document.querySelector("#extrude-panel").textContent), null, "what OK does");
+      assert.equal(await page.textContent("#extrude-status"), "4 profiles picked: OK extrudes them as one item.");
+      await shot(page, `several-cut-picked-${width}`);
+      if (tap) {
+        await closePanels(page, true);
+        await shot(page, `several-cut-view-${width}`);
+        await openPanel(page, "properties", true);
+      }
+      await press(page, "#extrude-ok", tap);
+      await until(page, () => document.querySelector("#extrude-panel").hidden, null, "the panel closed");
+      await until(page, () => document.querySelectorAll("#timeline li[data-item]").length === 4, null, "the plate, its Move, the sketch and one Extrude");
+      if (tap) await openPanel(page, "browser", true);
+      assert.equal(await bodyRows(page), 1, "still one body");
+      await closePanels(page, tap);
+      await shot(page, `several-cut-made-${width}`);
+      await page.context().close();
+    });
+  }
 } finally {
   await browser.close();
   server.httpServer.close();

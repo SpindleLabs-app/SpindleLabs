@@ -20,8 +20,8 @@ let failed = false;
 const built = whatsNew();
 const headings = [...built.text.matchAll(/^## (\d+\.\d+\.\d+) \((\d{4}-\d{2}-\d{2})\)$/gm)].map((m) => m[1]);
 
-async function fresh(width, height, touch) {
-  const context = await browser.newContext({ viewport: { width, height }, hasTouch: touch });
+async function fresh(width, height, touch, timezoneId) {
+  const context = await browser.newContext({ viewport: { width, height }, hasTouch: touch, ...(timezoneId ? { timezoneId } : {}) });
   const page = await context.newPage();
   await page.addInitScript(() => indexedDB.deleteDatabase("fission"));
   page.on("pageerror", (e) => errors.push(e.message));
@@ -110,6 +110,42 @@ try {
       await page.context().close();
     });
   }
+  // Ben, 2026-12-24: the bar said "kernel v0.34.13" while What's new said 0.41.80. The bar's number is What's new's own.
+  await check("1600 px: the number beside the name is the one in What's new, which it opens, and never the kernel's", async () => {
+    const page = await fresh(1600, 900, false);
+    await page.waitForFunction(() => !!document.getElementById("topbar")?.dataset.kernel);
+    const name = (await page.innerText("#topbar h1")).trim();
+    assert.equal(name, built.version ? `SpindleLabs ${built.version}` : "SpindleLabs");
+    if (shots) await page.screenshot({ path: `${shots}/app-version-1600.png` });
+    if (built.version) {
+      await page.click("#version");
+      assert.equal(await isOpen(page, "whats-new"), true, "a press opens What's new");
+      assert.match(await page.textContent("#whats-new .whats-new-note"), new RegExp(`^You have ${name.replace(/\./g, "\\.")}\\.`));
+      await page.keyboard.press("Escape");
+      await page.waitForTimeout(300); // past the close event, which goes back to Settings only when opened from there
+      assert.equal(await isOpen(page, "settings"), false, "and closes to the app, not to Settings");
+    }
+    await page.context().close();
+    const narrow = await fresh(1280, 800, false);
+    assert.equal(await narrow.isVisible("#version"), false, "under 1440 px it gives its room to the bar");
+    await narrow.context().close();
+  });
+  await check("What's new dates each version by the reader's own day", async () => {
+    for (const zone of ["Australia/Perth", "America/Los_Angeles"]) {
+      const page = await fresh(1280, 800, false, zone);
+      await page.click("#settings-open");
+      await page.click("#settings-whats-new");
+      const shown = Object.fromEntries(await page.$$eval("#whats-new section", (s) => s.map((x) => [x.dataset.version, x.querySelector("time").textContent])));
+      const day = new Intl.DateTimeFormat("en-US", { timeZone: zone, day: "numeric", month: "short", year: "numeric" });
+      for (const [v, time] of Object.entries(built.times)) {
+        if (!(v in shown)) continue; // nothing public in it
+        const p = Object.fromEntries(day.formatToParts(new Date(time)).map((x) => [x.type, x.value]));
+        assert.equal(shown[v], `${p.day} ${p.month} ${p.year}`, `${v} in ${zone}`);
+      }
+      if (shots && zone === "Australia/Perth") await page.screenshot({ path: `${shots}/whats-new-perth.png` });
+      await page.context().close();
+    }
+  });
   assert.deepEqual(errors, [], "no page errors");
 } finally {
   await browser.close();

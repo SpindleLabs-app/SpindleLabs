@@ -407,7 +407,7 @@ try {
     assert.equal(new URL(tab.url()).pathname, "/privacy.html");
     const headings = await tab.$$eval("h1, h2, h3", (hs) => hs.map((h) => h.textContent));
     await tab.close();
-    assert.deepEqual(headings, ["Privacy and terms", "Privacy", "Who we are", "What is kept on your device", "Your account, if you make one", "My designs", "Settings that follow you", "Print log", "Sharing links", "Friends", "Emails", "Payments", "What leaves your device", "Children and students", "Seeing, changing and deleting your data", "Terms of use", "Questions"]);
+    assert.deepEqual(headings, ["Privacy and terms", "Privacy", "Who we are", "What is kept on your device", "Your account, if you make one", "My designs", "Settings that follow you", "Print log", "Sharing links", "The public library", "Live design", "Friends", "Emails", "Payments", "What leaves your device", "Children and students", "Seeing, changing and deleting your data", "Terms of use", "Questions"]);
     // The words must match the app: the assistant's Remove key button, the providers it offers (described, never named: Ben 11 Dec 2026), and the licences file it links.
     const words = await (await page.request.get(`${url}privacy.html`)).text();
     const assistant = await import("node:fs").then((fs) => fs.readFileSync(new URL("../src/assistant.ts", import.meta.url), "utf8"));
@@ -733,12 +733,12 @@ try {
     const steps = ys.map((y, k) => y - (k ? ys[k - 1] : still[0]));
     assert.ok(steps.every((d) => d >= 0 && d <= 3), `uneven steps: ${steps.join(",")}`);
     for (let k = 31; k < 125; k += 31) assert.ok(Math.abs(ys[k] - ys[k - 31] - 59.52) <= 1, `half a second moved ${ys[k] - ys[k - 31]} px, not 59.5`);
-    assert.equal(await page.$eval(".guide-play", (b) => b.getAttribute("aria-pressed")), "true");
+    assert.equal(await page.$eval(".guide-play", (b) => [b.getAttribute("aria-label"), b.getAttribute("aria-pressed")].join()), "Pause,");
     // Space again pauses, and it stays put.
     await page.keyboard.press(" ");
     const after = await page.evaluate(() => window.stepper.run(40));
     assert.ok(after.every((y) => y === after[0]), "still moving after Space paused it");
-    assert.equal(await page.$eval(".guide-play", (b) => b.getAttribute("aria-pressed")), "false");
+    assert.equal(await page.$eval(".guide-play", (b) => [b.getAttribute("aria-label"), b.getAttribute("aria-pressed")].join()), "Play,");
     await page.evaluate(() => window.stepper.release());
     assert.equal(await page.$eval(".guide-hint", (h) => h.hasAttribute("data-shown")), false, "the hint should go once the guide has played");
     await page.waitForFunction(() => getComputedStyle(document.querySelector(".guide-hint")).opacity === "0", null, { timeout: 4000 }); // its fade-out

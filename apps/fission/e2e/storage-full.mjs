@@ -4,6 +4,7 @@
 // - deleting an old project from File > Projects in this browser makes room (item 2: it was refused, in the words of
 //   a save, because a full store refuses any step that writes, even one that makes it smaller).
 // - opening the other project and coming back shows the change the store had no room for, not the older state (item 3);
+// - with no room in the unsaved-changes journal either, Open and Projects ask before the design goes (bug-reports #80);
 // - once there is room again the save is tried again by itself (item 5);
 // - site data cleared under the open app: the design on screen is stored again, so a reload opens it (item 4).
 // Chromium only: the other engines have no quota override (the storage package's unit tests cover the rule there).
@@ -140,6 +141,108 @@ try {
     await context.close();
   });
 
+  await check("storage full: a design never stored, open in two tabs: once there is room, the tab left behind never puts its old state over the other's saved work, and a change of its own is kept apart (bug-reports #47)", async () => {
+    // As the engines hunt did it (22 Dec 2026): a new design made with no room, reloaded, opened in a second tab; room
+    // is made; tab 1 types width 60 (60 × 30 × 20 = 36,000 mm³) and says Saved. Untouched, tab 2 tried its own failed
+    // save again within 30 s and put 50 back. The wait below is longer than that.
+    const context = await browser.newContext({ viewport: { width: 1280, height: 800 } });
+    const open = async () => {
+      const page = await context.newPage();
+      await page.goto(`${origin}/?test-hooks#design`);
+      return page;
+    };
+    const show = (page, state) =>
+      page.evaluate((s) => {
+        Object.defineProperty(document, "visibilityState", { configurable: true, get: () => s });
+        document.dispatchEvent(new Event("visibilitychange"));
+      }, state);
+    const kept = (page) =>
+      page.evaluate(
+        () =>
+          new Promise((resolve) => {
+            const r = indexedDB.open("fission");
+            r.onsuccess = () => {
+              const q = r.result.transaction("kv").objectStore("kv").getAll(IDBKeyRange.bound("project/", "project/\uffff"));
+              q.onsuccess = () => {
+                r.result.close();
+                resolve(
+                  q.result
+                    .map((text) => JSON.parse(text))
+                    .map((p) => `${p.name}: ${p.workspaces.design.timeline.features.map((f) => `${f.intent.parameters.width}x${f.intent.parameters.height}`).join()}`)
+                    .sort(),
+                );
+              };
+            };
+          }),
+      );
+    const one = await open();
+    await one.locator("#start-hint").waitFor();
+    const cdp = await context.newCDPSession(one);
+    await fillStorage(one, cdp);
+    // A full store can shrink a little by itself (the browser tidies its files), and this small design then fitted after
+    // all, about one run in four on a busy machine. Room is made below by lifting the cap, so it can sit far under what is used.
+    await cdp.send("Storage.overrideQuotaForOrigin", { origin, quotaSize: 1024 });
+    await startWithBox(one);
+    await pinProperties(one);
+    await typeWidth(one, "50");
+    await volume(one, "30,000 mm³");
+    await notSaved(one);
+    await one.waitForTimeout(1500);
+    await one.reload();
+    await volume(one, "30,000 mm³");
+    await pinProperties(one);
+    const two = await open();
+    await volume(two, "30,000 mm³");
+    await pinProperties(two);
+    await notSaved(two);
+    await two.waitForTimeout(2000); // its first try is refused, so it will try again by itself
+    await show(two, "hidden");
+    await one.bringToFront();
+    await one.waitForTimeout(1000); // the try tab 2 made on being hidden is refused before there is room
+    await cdp.send("Storage.overrideQuotaForOrigin", { origin });
+    await typeWidth(one, "60");
+    await volume(one, "36,000 mm³");
+    await saved(one);
+    await until(two, () => /changed in another tab/.test(document.querySelector("#save-status").textContent), null, "tab 2, untouched, told that the design changed", 75_000);
+    assert.deepEqual(await kept(one), ["Untitled: 60x20"]);
+    assert.match(await status(one), /^Saved/);
+    await show(two, "visible");
+    await two.bringToFront();
+    await two.fill("#height", "25");
+    await volume(two, "37,500 mm³");
+    await two.waitForTimeout(1500);
+    assert.match(await status(two), /changed in another tab/);
+    assert.deepEqual(await kept(two), ["Untitled: 60x20"]);
+    await two.reload();
+    await volume(two, "36,000 mm³");
+    assert.deepEqual(await kept(two), ["Untitled (kept copy): 50x25", "Untitled: 60x20"]);
+    await context.close();
+  });
+
+  await check("a design deleted in another tab is said to be gone when its own tab is shown again, not Saved (bug-reports #47)", async () => {
+    const { context, page: two } = await twoProjects(); // Second is open here
+    const one = await context.newPage();
+    await one.goto(`${origin}/?test-hooks#design`);
+    await volume(one, "27,000 mm³");
+    await saved(one);
+    await two.bringToFront();
+    await showList(two);
+    await two.locator("#projects-items .project-row:not([data-open]) .project-open").first().click();
+    await volume(two, "30,000 mm³");
+    await saved(two);
+    await showList(two);
+    const second = two.locator("#projects-items .project-row:not([data-open])").first();
+    await second.locator(".project-delete").click();
+    await second.locator(".project-delete-sure").click();
+    await until(two, () => document.querySelectorAll("#projects-items .project-row").length === 1, null, "the deleted project leaving the list");
+    await one.bringToFront();
+    await one.evaluate(() => window.dispatchEvent(new Event("focus")));
+    await notSaved(one);
+    assert.match(await status(one), /deleted in another tab.*Use Save to keep it as a file/);
+    if (process.env.SHOT) await one.screenshot({ path: process.env.SHOT });
+    await context.close();
+  });
+
   await check("storage full: the open project's change survives opening the other project and coming back (it showed the older state, marked Saved)", async () => {
     const { context, page, cdp } = await twoProjects();
     await fillStorage(page, cdp);
@@ -159,6 +262,57 @@ try {
     assert.match(await status(page), /^Not saved: this browser's storage had no room for your latest changes/);
     assert.match(await saveFile(page), /"width": ?60/, "Save to a file holds the width 60");
     await context.close();
+  });
+
+  await check("nowhere to keep the change (store and journal both full): Open and Projects ask first, Cancel keeps the design, OK goes on; with the journal well nothing is asked (bug-reports #80)", async () => {
+    // As a disk that fills up while working: every write of both stores throws from now on.
+    for (const journalFull of [true, false]) {
+      const { context, page } = await twoProjects(); // Second is open, 45 wide
+      const file = (await saveFile(page)).replace(/"width": ?45/, '"width": 70');
+      await page.evaluate((both) => {
+        const no = () => {
+          throw new DOMException("full", "QuotaExceededError");
+        };
+        IDBObjectStore.prototype.put = no;
+        if (both) Storage.prototype.setItem = no;
+      }, journalFull);
+      await typeWidth(page, "60");
+      await volume(page, "36,000 mm³");
+      await notSaved(page);
+      const asked = [];
+      let answer = false;
+      page.on("dialog", (d) => (asked.push(d.message()), void (answer ? d.accept() : d.dismiss())));
+      const openFile = () => page.setInputFiles("#open-file", { name: "seventy.spindle", mimeType: "application/json", buffer: Buffer.from(file) });
+      const openOther = async () => {
+        await showList(page);
+        await page.locator("#projects-items .project-row:not([data-open]) .project-open").first().click();
+      };
+      if (!journalFull) {
+        await openFile();
+        await volume(page, "42,000 mm³"); // 70 · 30 · 20
+        assert.deepEqual(asked, [], "the journal holds the change, so nothing is asked");
+        await context.close();
+        continue;
+      }
+      // An unreadable file is refused in its own words, with no question.
+      await page.setInputFiles("#open-file", { name: "broken.spindle", mimeType: "application/json", buffer: Buffer.from("{") });
+      await until(page, () => document.querySelector("#file-status").textContent !== "", null, "the broken file refused");
+      assert.deepEqual(asked, []);
+      for (const [what, go] of [["Open", openFile], ["Projects", openOther]]) {
+        asked.length = 0;
+        await go();
+        await page.waitForTimeout(1500);
+        assert.equal(asked.length, 1, `${what} asks once`);
+        assert.match(asked[0], /in place of your design\? Your latest changes couldn't be stored in this browser/);
+        assert.equal(await page.textContent("#volume"), "36,000 mm³", `${what} called off: the design stays`);
+        assert.match(await status(page), /^Not saved/);
+        assert.equal(await page.isEnabled("#undo"), true, "with its undo steps");
+      }
+      answer = true;
+      await openOther();
+      await volume(page, "30,000 mm³");
+      await context.close();
+    }
   });
 
   await check("storage full, then room again: the save is tried again by itself, with no edit and no reload", async () => {

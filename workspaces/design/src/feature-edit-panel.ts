@@ -13,8 +13,10 @@
 import { wordsInUnit } from "@fission/core";
 import { currentUnit } from "@fission/ui";
 import type { EditableFeature } from "./feature-edit.ts";
-import { EXTRUDE_OPERATION_WORDS, EXTRUDE_OPERATIONS, type BodyChoice, type ExtrudeOperation } from "./extrude-operation.ts";
+import type { BodyChoice, ExtrudeOperation } from "./extrude-operation.ts";
+import { operationPictures, type OperationPictures } from "./operation-pictures.ts";
 import { THROUGH_ONLY_CUT, THROUGH_TITLE, THROUGH_WORDS } from "./extrude-through.ts";
+import { TO_PICK, TO_TITLE, TO_WORDS, WALL_ONLY_CUT, WALL_TITLE, WALL_WORDS } from "./extrude-end.ts";
 import { followUnit, parameterRows, sizeBox, type SizeBox, type SizeKey } from "./properties.ts";
 
 export interface FeatureEditEvents {
@@ -25,6 +27,10 @@ export interface FeatureEditEvents {
   operation?(operation: ExtrudeOperation): void;
   /** A body in its list ticked or unticked. */
   tick?(body: string, on: boolean): void;
+  /** Up to a face ticked or let go (version 37), before `sizes` says so: ticked with no face yet, the next click in the view picks it. */
+  to?(on: boolean): void;
+  /** The face it goes up to pressed: the next click in the view picks another. */
+  toAgain?(): void;
   /** A size typed or Flip changed (each shown box as typed, and Flip), so the bodies an extrude reaches can be found again. */
   sizes?(typed: Partial<Record<SizeKey, string>>, flip?: boolean, symmetric?: boolean): void;
 }
@@ -48,6 +54,13 @@ export interface FeatureEditPanel {
   readonly operation: ExtrudeOperation | null;
   /** Whether Through all is ticked (version 23; null without the tick box, on anything but an extrude of a sketch). */
   readonly through: boolean | null;
+  /** The same of Through this wall only, and of Up to a face (version 37). */
+  readonly wall: boolean | null;
+  readonly to: boolean | null;
+  /** The face Up to a face goes to, in words; null while the next click in the view picks it (OK waits for it). */
+  showTo(label: string | null): void;
+  /** Flip ticked or not, as a face picked on that side of the sketch needs it. */
+  showFlip(on: boolean): void;
   /** OK off while the kernel checks the sizes, so a second press can't record twice. */
   busy(on: boolean): void;
   hide(): void;
@@ -81,18 +94,24 @@ export function featureEditPanel(slot: HTMLElement, on: FeatureEditEvents): Feat
   let both: HTMLInputElement | null = null;
   /** Its Through all (version 23): tickable only while the Operation row says Cut or Intersect. */
   let through: HTMLInputElement | null = null;
+  /** Its Through this wall only and Up to a face (version 37); at most one of the three is ticked. */
+  let wall: HTMLInputElement | null = null;
+  let upTo: HTMLInputElement | null = null;
+  let toFace: HTMLButtonElement | null = null;
   /** Sets which boxes Through all leaves on: the distance and Symmetric are off while it is ticked. */
   let throughNow: () => void = () => {};
   let region: HTMLElement | null = null;
   let preview: HTMLElement | null = null;
-  let select: HTMLSelectElement | null = null;
+  let select: OperationPictures | null = null;
   let bodies: HTMLElement | null = null;
   let note: HTMLElement | null = null;
   let operationSlot: HTMLElement | null = null;
   let checking = false;
   let bodiesReady = true;
+  /** Up to a face has its face. */
+  let toPicked = false;
   const okNow = () => {
-    if (ok) ok.disabled = checking || (select !== null && select.value !== "new" && !bodiesReady);
+    if (ok) ok.disabled = checking || (select !== null && select.value !== "new" && !bodiesReady) || (upTo?.checked === true && !toPicked);
   };
   /** The unit follower of the open item, kept here because the page's listener holds it only weakly. */
   let watching: (() => boolean) | null = null;
@@ -150,7 +169,9 @@ export function featureEditPanel(slot: HTMLElement, on: FeatureEditEvents): Feat
         row.append(ticked, " Symmetric");
         labels.push(row);
       }
-      through = null;
+      through = wall = upTo = null;
+      toFace = null;
+      toPicked = f.upTo !== undefined;
       throughNow = () => {};
       if (f.through !== undefined) {
         const ticked = el("input", "edit-through");
@@ -161,6 +182,21 @@ export function featureEditPanel(slot: HTMLElement, on: FeatureEditEvents): Feat
         row.dataset.part = "row"; // hidden needs styles/extrude-through.css over feature-edit.css's display: block
         const distance = inputs[0]?.[1].el;
         const symmetric = both;
+        const wallTick = el("input", "edit-wall");
+        const toTick = el("input", "edit-to");
+        const wallRow = el("label", "", "feature-edit-row extrude-end");
+        const toRow = el("label", "", "feature-edit-row extrude-end");
+        const face = el("button", "edit-to-face", "extrude-end");
+        for (const [box, on] of [[wallTick, f.wall === true], [toTick, f.upTo !== undefined]] as const) Object.assign(box, { type: "checkbox", checked: on });
+        for (const [r, part] of [[wallRow, "row"], [toRow, "row"], [face, "face"]] as const) r.dataset.part = part; // styles/extrude-end.css
+        face.type = "button";
+        face.title = "Pick another face";
+        face.textContent = f.upTo ?? "";
+        face.addEventListener("click", () => on.toAgain?.());
+        wall = wallTick;
+        upTo = toTick;
+        toFace = face;
+        const ends = [ticked, wallTick, toTick];
         throughNow = () => {
           // Without the Operation row (Combine hidden, or not filled in yet) it stays as saved, off to change.
           const op = select?.value;
@@ -171,12 +207,33 @@ export function featureEditPanel(slot: HTMLElement, on: FeatureEditEvents): Feat
           // Only where it can mean something: with the Operation row, or on an extrude saved through all.
           row.hidden = op === undefined && !f.through;
           row.title = cuts ? THROUGH_TITLE : THROUGH_ONLY_CUT;
-          if (distance) distance.disabled = ticked.checked;
-          if (symmetric) symmetric.disabled = ticked.checked;
+          // Through this wall only: a Cut's alone, there as Through all is. Up to a face: whatever the extrude makes.
+          if (op !== undefined && op !== "cut") wallTick.checked = false;
+          wallTick.disabled = op !== "cut" || symmetric?.checked === true;
+          wallRow.hidden = op === undefined && f.wall !== true;
+          wallRow.title = op === "cut" ? WALL_TITLE : WALL_ONLY_CUT;
+          toTick.disabled = symmetric?.checked === true;
+          face.hidden = !toTick.checked;
+          if (!toPicked) face.textContent = toTick.checked ? TO_PICK : "";
+          if (!toPicked) face.toggleAttribute("data-wait", toTick.checked);
+          const found = ends.some((e) => e.checked);
+          if (distance) distance.disabled = found;
+          if (symmetric) symmetric.disabled = found;
+          okNow();
         };
-        ticked.addEventListener("change", () => (throughNow(), on.sizes?.(typed(), flip?.checked, both?.checked)));
+        for (const e of ends)
+          e.addEventListener("change", () => {
+            const wasTo = toTick.checked;
+            if (e.checked) for (const other of ends) if (other !== e) other.checked = false;
+            throughNow();
+            if (e === toTick || wasTo !== toTick.checked) on.to?.(toTick.checked);
+            on.sizes?.(typed(), flip?.checked, both?.checked);
+          });
         row.append(ticked, ` ${THROUGH_WORDS}`);
-        labels.push(row);
+        wallRow.append(wallTick, ` ${WALL_WORDS}`);
+        toRow.title = TO_TITLE;
+        toRow.append(toTick, ` ${TO_WORDS} `, face);
+        labels.push(toRow, row, wallRow);
       }
       region = el("p", "edit-region", "feature-edit-region");
       region.hidden = true;
@@ -240,25 +297,15 @@ export function featureEditPanel(slot: HTMLElement, on: FeatureEditEvents): Feat
       if (!operationSlot || !bodies || !note) return;
       const list = bodies;
       const words = note;
-      const s = el("select", "edit-operation", "feature-edit-operation-select");
-      s.setAttribute("aria-label", "Operation");
-      for (const op of EXTRUDE_OPERATIONS) {
-        const option = el("option", "", "", EXTRUDE_OPERATION_WORDS[op]);
-        option.value = op;
-        s.append(option);
-      }
-      s.value = operation;
-      s.addEventListener("change", () => {
-        list.hidden = words.hidden = s.value === "new";
+      const row = operationPictures(slot.ownerDocument, "edit-operation", operation, (op) => {
+        list.hidden = words.hidden = op === "new";
         throughNow();
         okNow();
-        on.operation?.(s.value as ExtrudeOperation);
+        on.operation?.(op);
       });
-      select = s;
+      select = row;
       list.hidden = words.hidden = operation === "new";
-      const row = el("label", "", "feature-edit-row");
-      row.append("Operation ", s);
-      operationSlot.replaceChildren(row);
+      operationSlot.replaceChildren(row.element);
       throughNow();
       okNow();
     },
@@ -284,10 +331,26 @@ export function featureEditPanel(slot: HTMLElement, on: FeatureEditEvents): Feat
       okNow();
     },
     get operation() {
-      return (select?.value as ExtrudeOperation | undefined) ?? null;
+      return select?.value ?? null;
     },
     get through() {
       return through === null ? null : through.checked;
+    },
+    get wall() {
+      return wall === null ? null : wall.checked;
+    },
+    get to() {
+      return upTo === null ? null : upTo.checked;
+    },
+    showTo(label) {
+      if (!toFace) return;
+      toPicked = label !== null;
+      toFace.textContent = label ?? TO_PICK;
+      toFace.toggleAttribute("data-wait", label === null); // read by the phone's floating bar (phone-float.ts)
+      okNow();
+    },
+    showFlip(on) {
+      if (flip) flip.checked = on;
     },
     busy(on) {
       checking = on;
@@ -299,7 +362,7 @@ export function featureEditPanel(slot: HTMLElement, on: FeatureEditEvents): Feat
       // holding the panel as hovered, and then in memory once a new design replaces it (e2e/closed-panels.mjs).
       box.replaceChildren();
       box.hidden = true;
-      error = ok = flip = both = through = region = preview = null;
+      error = ok = flip = both = through = wall = upTo = toFace = region = preview = null;
       throughNow = () => {};
       select = null;
       bodies = note = operationSlot = null;

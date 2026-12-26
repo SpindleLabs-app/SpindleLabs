@@ -6,7 +6,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { materialLibrary, weakerWay, type StableId, type StressTestResult } from "@fission/core";
 import { safetyWords } from "../src/run.ts";
-import { governingPull, RESULT_OVERLAY, resultLines, resultOf, resultOverlays, resultSection, type RunSetUp } from "../src/results.ts";
+import { factorSum, governingPull, RESULT_OVERLAY, resultLines, resultOf, resultOverlays, resultSection, summaryText, type RunSetUp } from "../src/results.ts";
 
 const { Window } = await import("happy-dom");
 
@@ -97,4 +97,18 @@ test("past breaking, the pull is what goes past the strength", () => {
   assert.match(how, /The pull goes past the material's strength: the part would break under these loads\./);
   assert.equal(safetyWords(0.5, "tensile"), "The stress goes past the material's strength: the part would break under these loads.");
   assert.equal(safetyWords(3.5, "yield", "pull"), "It holds with room to spare: the material is 3.5 times stronger than the biggest pull.");
+});
+
+test("hand-worked: the card says what the safety factor divides, so its numbers divide out there", () => {
+  // The question that came in: PLA, 6.81 MPa in the legend and a factor of 3.76, and 6.81 × 3.76 = 25.6, not 35. The factor
+  // is measured against the pull: 35 / 9.31 = 3.759. PLA's 35 MPa is across its layers (39 along).
+  const says = (r: ReturnType<typeof resultOf>) => resultSection(new Window().document as unknown as Document, r, "stress", false, () => {}).querySelector(".testlab-results-card .testlab-results-sum")?.textContent ?? null;
+  const pull = resultOf(answer(35, 6.81, 9.31), pla, pulled);
+  const words = "Safety factor: PLA's strength across its layers, the weaker way, 35 MPa, divided by the biggest pull, 9.31 MPa (more than the biggest stress, 6.81 MPa).";
+  assert.equal(says(pull), words);
+  assert.ok(summaryText(pull).split("\n").includes(words));
+  // Steel has no layers; along one line the pull is the stress.
+  assert.equal(says(resultOf(answer(A36, 10, 10), steel, pulled)), "Safety factor: Steel's strength, 248 MPa, divided by the biggest stress, 10 MPa.");
+  // Past breaking the card shows no linear numbers; nothing stressed and "over 1,000" have nothing to divide.
+  for (const r of [answer(35, 40, 40), answer(35, 0.01, 0.01), { ...answer(35, 1, 1), safetyFactor: null }]) assert.equal(factorSum(resultOf(r, pla, pulled)), null);
 });

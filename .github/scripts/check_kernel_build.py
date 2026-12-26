@@ -6,7 +6,9 @@ workflow made (2026-10-27: the kernel's source is private). kernel.json's
 sha256 must be the .wasm's, it must carry a build id and its handshake
 key's sha256, and every file the app loads must be there, so a local
 wasm-pack build tried and committed by mistake (no key, another hash) fails
-CI instead of shipping. The key itself is never beside the build (since
+CI instead of shipping. Where kernel.json lists the other files' sha256 too
+(`files`, releases since 22 December 2026), each must match and none may be
+unlisted. The key itself is never beside the build (since
 2026-10-29: those files lifted out of the app must not start): it is in the
 app's own code, ../kernel-key.ts (KERNEL_KEY, from the same Release
 workflow), and must hash to kernel.json's handshake_sha256.
@@ -38,6 +40,16 @@ def problems(folder, key_file=None):
         sha = hashlib.sha256(f.read()).hexdigest()
     if info.get("sha256") != sha:
         found.append(f"fission_kernel_bg.wasm's sha256 is {sha}, kernel.json says {info.get('sha256')}: not the released build")
+    if "files" in info:
+        listed = info["files"] if isinstance(info["files"], dict) else {}
+        there = sorted(n for n in os.listdir(folder) if n not in ("kernel.json", "fission_kernel_bg.wasm"))
+        for name in sorted(set(there) | set(listed) | (set(FILES) - {"kernel.json", "fission_kernel_bg.wasm"})):
+            if name not in there:
+                found.append(f"{name} is in kernel.json's files and missing here")
+                continue
+            with open(os.path.join(folder, name), "rb") as f:
+                if hashlib.sha256(f.read()).hexdigest() != listed.get(name):
+                    found.append(f"{name} is not the file kernel.json lists: not the released build")
     if "handshake" in info:
         found.append("kernel.json holds a handshake key: the key must only be in kernel-key.ts")
     if not re.fullmatch(r"[0-9a-f]{64}", str(info.get("handshake_sha256"))):
@@ -64,7 +76,7 @@ def main(argv):
     if not found:
         with open(os.path.join(folder, "kernel.json")) as f:
             info = json.load(f)
-        print(f"kernel {info['version']} build {info['build']}: the released build")
+        print(f"kernel {info['version']} build {info['build']}: matches its kernel.json")
     return 1 if found else 0
 
 

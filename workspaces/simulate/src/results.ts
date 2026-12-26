@@ -19,7 +19,7 @@ import { mpaWords } from "./materials.ts";
 import { bends, bentMesh, boxDiagonal, loadSize, drawnScale, ESTIMATE, factorFigure, figure, FROM_CHECK, safetyBand, STALE_SUMMARY, safetyWords, scaleColour, vertexColours, type SafetyBand } from "./run.ts";
 import { amountWords, directionWords, isPressure, type HeldFace, type Load, type MeshSize, type Study } from "./study.ts";
 import { downloadTestFile, fineRecordOf, testFileOf, type RunRecord } from "./test-file.ts";
-import { suggestSection } from "./suggest.ts";
+import { atMost, suggestSection } from "./suggest.ts";
 import { meshCheckSection, type MeshCheckUi } from "./mesh-check.ts";
 
 /** What the view's colours show. */
@@ -187,7 +187,7 @@ export function methodWords(r: Result): string {
  * TV3 (Ben's critique, 12 Dec 2026): what kind of answer the card is, on the card itself, so a big safety factor is never
  * read as more than it is. The link opens the guide's TestLab chapter (SCOPE_CHAPTER, packages/viewport's guide) in place.
  */
-export const SCOPE_WORDS = "Linear static estimate: no buckling, fatigue, contact, big bends or impacts.";
+export const SCOPE_WORDS = "Linear static estimate: no own weight, buckling, fatigue, contact, big bends or impacts.";
 export const SCOPE_LINK = "What it leaves out";
 export const SCOPE_CHAPTER = "testlab";
 
@@ -203,25 +203,20 @@ function listParts(faces: readonly HeldFace[]): CardPart[] {
   return faces.flatMap((f, i): CardPart[] => (i === 0 ? [f] : [i === faces.length - 1 ? " and " : ", ", f]));
 }
 
-/** A number to three significant figures with thousands commas ("1,780", "117", "0.182"). */
-function threeFigures(x: number): string {
-  return Number(x.toPrecision(3)).toLocaleString("en", { maximumSignificantDigits: 3 });
-}
-
 /** What breaking means for the material: a metal starts to bend for good at its yield, a plastic breaks. */
 const brokenVerb = (m: Mechanical) => (m.strengthKind === "yield" ? "bend for good" : "break");
 
 /** A load as the card says it, its faces as parts: "9,800 N down on " + Top face, "20 kPa pressing square into " + Top face. */
-export function pushedParts(load: Load): CardPart[] {
+export function pushedParts(load: Load, held: readonly HeldFace[] = []): CardPart[] {
   const faces = listParts(load.faces);
   const amount = amountWords(load);
   if (isPressure(load.unit)) return [`${amount} pressing square into `, ...faces];
-  return load.direction === "into" ? [`${amount} square into `, ...faces] : [`${amount} ${directionWords(load.direction)} on `, ...faces];
+  return load.direction === "into" ? [`${amount} square into `, ...faces] : [`${amount} ${directionWords(load.direction, held)} on `, ...faces];
 }
 
 /** A load as the card says it, with its faces by name: "9,800 N down on Top face", "20 kPa pressing square into Top face". */
-export function pushedWords(load: Load): string {
-  return partsWords(pushedParts(load));
+export function pushedWords(load: Load, held: readonly HeldFace[] = []): string {
+  return partsWords(pushedParts(load, held));
 }
 
 /** The card's one-word verdict, from the safety factor's band. */
@@ -231,10 +226,13 @@ export function verdictWords(r: Result): string {
   return band === "close" ? "Holds, just" : "Holds";
 }
 
+/** What a screen reader hears when a run ends: "Result: Holds, safety factor 72." */
+export const resultWords = (r: Result): string => `Result: ${verdictWords(r)}, safety factor ${factorWords(r.answer.safetyFactor)}.`;
+
 /**
  * Where it would start to break, or null when nothing is stressed. The answer is linear, so every stress grows in step
  * with the loads, and the biggest reaches the strength when the loads are the safety factor times what they are. One
- * load is said in its own unit; more than one as a multiple of them all.
+ * load is said in its own unit; more than one as a multiple of them all; rounded down, so it is never more than it takes.
  */
 export function limitWords(r: Result): string | null {
   const factor = r.answer.safetyFactor;
@@ -242,10 +240,42 @@ export function limitWords(r: Result): string | null {
   const verb = brokenVerb(r.material.mechanical);
   const loads = r.setUp.loads;
   if (factor > 1000) return `It could take over 1,000 times these loads before it starts to ${verb}.`;
-  const at = loads.length === 1 ? `${threeFigures(loads[0].amount * factor)} ${loads[0].unit}` : `${threeFigures(factor)} times these loads`;
+  const at = loads.length === 1 ? `${atMost(loads[0].amount * factor)} ${loads[0].unit}` : `${atMost(factor)} times these loads`;
   return factor < 1 ? `It would start to ${verb} at about ${at}.` : `It could take about ${at} before it starts to ${verb}.`;
 }
 
+/**
+ * What the safety factor is, in the card's own numbers, so they divide out there: the material's strength (a print's across
+ * its layers, the weaker way) over the biggest stress, or over the biggest pull when that sets it (governingPull). A
+ * part read 6.81 MPa in the legend and 3.76 on the card, which don't multiply to PLA's 35. Null with nothing
+ * stressed, past 1,000 and past breaking, where the card shows no linear number.
+ */
+export function factorSum(r: Result): string | null {
+  const factor = r.answer.safetyFactor;
+  if (factor === null || factor > 1000 || safetyBand(factor) === "fails") return null;
+  const m = r.material.mechanical;
+  const pull = governingPull(r);
+  const over = pull === null ? `the biggest stress, ${figure(r.answer.maxVonMises)} MPa` : `the biggest pull, ${figure(pull)} MPa (more than the biggest stress, ${figure(r.answer.maxVonMises)} MPa)`;
+  return `Safety factor: ${r.material.name}'s strength${m.printed ? " across its layers, the weaker way" : ""}, ${mpaWords(weakerWay(m).strength)}, divided by ${over}.`;
+}
+
+/**
+ * Said beside a held part that could be a shelf or plate resting on its ends (bug-reports #40): TestLab only holds faces
+ * solid, and a steel shelf that only rests read "Holds, just, 1.15" where by hand it bends for good at 0.89. TestLab once
+ * offered that as a situation, and a study doesn't remember how it was set up, so every study that could be one says it.
+ */
+export const REST_WORDS = "Held faces are fixed solid: they can't move or tilt. A shelf or plate that only rests on its ends bends much more, and breaks at a smaller load, than TestLab says: it can't test that yet.";
+
+/**
+ * Whether a set-up could be a part resting on what holds it: something pushes down (or square into a face) and it is held
+ * by two faces or more, or by its bottom; or a weight falls any way, as the part may be drawn on its side, and it is held
+ * by two faces or more. One face screwed to a wall, or a part only pulled, can't be.
+ */
+export function couldRest(s: { held: readonly HeldFace[]; loads: readonly Pick<Load, "direction" | "unit">[] }): boolean {
+  const pressed = s.loads.some((l) => isPressure(l.unit) || l.direction === "down" || l.direction === "into");
+  const weighed = s.loads.some((l) => l.unit === "kg" || l.unit === "lb");
+  return ((pressed || weighed) && s.held.length >= 2) || (pressed && s.held.some((f) => /^bottom face/i.test(f.label)));
+}
 
 /** The card's set-up lines, each a label and its parts (a face named is a part of its own): the part, what it is made of, each load, what holds it. */
 export function cardParts(r: Result): { label: string; parts: CardPart[] }[] {
@@ -253,7 +283,7 @@ export function cardParts(r: Result): { label: string; parts: CardPart[] }[] {
   return [
     { label: "Part", parts: [r.setUp.body] },
     { label: "Made of", parts: [m.printed ? `${r.material.name}, printed` : r.material.name] },
-    ...r.setUp.loads.map((l) => ({ label: "Pushed", parts: pushedParts(l) })),
+    ...r.setUp.loads.map((l) => ({ label: "Pushed", parts: pushedParts(l, r.setUp.held) })),
     { label: "Held", parts: listParts(r.setUp.held) },
     ...(r.fromCheck ? [{ label: "Mesh", parts: [FROM_CHECK] }] : []),
   ];
@@ -272,6 +302,8 @@ export function summaryText(r: Result, stale = false): string {
     ...(stale ? [STALE_SUMMARY] : []),
     ...cardLines(r).map((l) => `${l.label}: ${l.words}`),
     ...(limit === null ? [] : [limit]),
+    ...(factorSum(r) === null ? [] : [factorSum(r)!]),
+    ...(couldRest(r.setUp) ? [REST_WORDS] : []),
     SCOPE_WORDS,
     "An estimate, not a promise.",
   ].join("\n");
@@ -352,6 +384,9 @@ export function resultSection(doc: Document, r: Result, by: ColourBy, stale: boo
   const limit = limitWords(r);
   if (limit !== null) card.append(el("p", "testlab-results-limit", limit));
   if (band !== "fails") card.append(el("p", "testlab-results-bend", `Bends at most ${figure(r.answer.maxDisplacement)} mm.`));
+  const sum = factorSum(r);
+  if (sum !== null) card.append(el("p", "testlab-results-sum", sum));
+  if (couldRest(r.setUp)) card.append(el("p", "testlab-rest", REST_WORDS));
   const scope = el("p", "testlab-results-scope", `${SCOPE_WORDS} `);
   const guide = el("a", undefined, SCOPE_LINK);
   guide.href = `?guide=${SCOPE_CHAPTER}`;

@@ -20,8 +20,8 @@
 // Styles: src/styles/testlab-page.css, src/styles/testlab-results.css, src/styles/testlab-view-hint.css, src/styles/testlab-join.css, src/styles/testlab-cases.css (H5j load cases), src/styles/testlab-case-verdicts.css (H5j2 every case worst first), src/styles/testlab-view-done.css (UI review R3a Done over the view), src/styles/testlab-bodies.css (R3d Body to test).
 
 import type { AimArrow, AimPointer, AnalysisOverlay, FaceReference, HeatTest, HeatTestResult, LentBody, ListedObject, MountedWorkspace, OverlaySeverity, StressTest, StressTestResult, ViewportPick, WorkspaceContext } from "@fission/core";
-import { KernelError, KERNEL_TEST_STOPPED, materialLibrary, NO_HIGHLIGHT } from "@fission/core";
-import { currentTemperatureUnit, progressBar, TEMPERATURE_EVENT } from "@fission/ui";
+import { KernelError, KERNEL_TEST_STOPPED, materialLibrary, NO_HIGHLIGHT, workLanded } from "@fission/core";
+import { announcer, currentTemperatureUnit, progressBar, TEMPERATURE_EVENT } from "@fission/ui";
 import { GEOMETRY_OWNER, studyNow, studyOn, type StudyNow } from "./faces.ts";
 import { quietLends } from "./quiet-lend.ts";
 import { heatShown } from "./flag.ts";
@@ -29,27 +29,29 @@ import { HEAT_MESHES, stressMeshWords } from "./heat-mesh.ts";
 import { kernelRefusalWords } from "./too-big.ts";
 import { heatGroupOf, heatMaterials, heatPickHint, heatSetUpSection, heatStudyOverlays } from "./heat-panel.ts";
 import { heatCheckOf, heatCheckSection, type HeatCheck, type HeatCheckUi } from "./heat-check.ts";
-import { probeLabel, probeOn, probeSection, probeShown, withProbe, type Probe, type ProbeReads } from "./probe.ts";
-import { fineHeatResultOf, heatAnswerProblem, heatColours, heatOverlays, heatPlace, heatResultOf, heatResultSection, heatSetUpOf, type HeatResult } from "./heat-results.ts";
-import { heatTestOf, othersIndices, othersProblems } from "./heat-run.ts";
+import { HEAT_PROBE_HINT, probeLabel, STRESS_PROBE_HINT, probeOn, probeSection, probeShown, withProbe, type Probe, type ProbeReads } from "./probe.ts";
+import { fineHeatResultOf, heatAnswerProblem, heatColours, heatOverlays, heatPlace, heatResultOf, heatResultSection, heatSetUpOf, temperatureWords, type HeatResult } from "./heat-results.ts";
+import { heatTestOf, othersIndices, othersProblems, sharedHoldWords } from "./heat-run.ts";
 import { heatProblems, setHeatMaterial, toggleHeatFace, type HeatStudy } from "./heat-study.ts";
-import { JOINED_HEAT, joinedNow, joinGroup, joinWords, listWords, withJoined, type JoinGroup } from "./join.ts";
+import { JOINED_HEAT, JOINED_STRESS, joinedNow, joinGroup, joinWords, listWords, withJoined, type JoinGroup } from "./join.ts";
 import { groupedOptions, layerWords, materialWords, sourceLines, testMaterials } from "./materials.ts";
 import { aimControls, aimFromPick, aimPickHint, type AimBy } from "./aim-panel.ts";
-import { carryTyped, typedIn, watchTyping } from "./typed-carry.ts";
+import { carryTyped, typedIn, watchTyping, type Typed } from "./typed-carry.ts";
 import { aimWords, isAim, snapAim, type AngleAim } from "./aim.ts";
-import { aimArrows, loadArrows } from "./load-arrows.ts";
+import { aimArrows, downArrow, loadArrows } from "./load-arrows.ts";
+import { hasRoundFaces, roundFacesWords } from "./round-faces.ts";
 import { guideSection, situationChooser } from "./situation-panel.ts";
 import { faceChoices, faceListSection } from "./face-choice.ts";
 import { NEXT_FACE_HINT, nextFaceHere, nextFaceWords } from "./next-face.ts";
 import { firstOpen, HEAT_STEPS, heatSummary, heldSummary, madeSummary, meshSummary, PHONE_QUERY, phoneStepsSection, pickingStep, pushedSummary, sheetBottom, STRESS_STEPS, type PhoneStep, type StepId } from "./phone-steps.ts";
 import { isEmptyStudy, ROLE_WORDS, situationData, situationDoneWords, situationDraft, situationOf, situationStepName, startAnswers, stepProblem, tapFace, wayDirection, type Answers, type Situation } from "./situations.ts";
 import { awayOverlay, awaySpotAt, meshCheckOf, type MeshCheck, type MeshCheckUi } from "./mesh-check.ts";
-import { drawnAt, fineResultOf, resultColours, resultOf, resultOverlays, resultSection, setUpOf, type ColourBy, type FaceButtons, type Result } from "./results.ts";
+import { couldRest, drawnAt, fineResultOf, REST_WORDS, resultColours, resultOf, resultOverlays, resultSection, resultWords, setUpOf, type ColourBy, type FaceButtons, type Result } from "./results.ts";
 import { designKey, markIfDesignChanged, markRunDone } from "./design-key.ts";
 import { numberBox } from "./number-box.ts";
 import { answerProblem, directionOf, STAGE_STEP, STAGE_WORDS, stressTestOf, TEST_STEPS } from "./run.ts";
-import { allCasesProblems, caseStage, caseVerdictsSection, partWords, sentence, worstCase, type CaseVerdict } from "./cases-run.ts";
+import { sentence } from "./sentence.ts";
+import { allCasesProblems, caseStage, caseVerdictsSection, partWords, worstCase, type CaseVerdict } from "./cases-run.ts";
 import { asRun, fileFaces, keptProject, type HeatRunRecord, type PartRecord, type RunRecord } from "./test-file.ts";
 import {
   addHeatGroup,
@@ -145,6 +147,9 @@ const shownKinds = new WeakMap<object, ShownKind>();
  */
 const openSteps = new WeakMap<object, Map<string, StepId | null>>();
 
+/** The guide's big arrow for "Which way is down when it's in use?". */
+export const DOWN_OVERLAY = "testlab.down";
+
 /** The overlays for a study on the body as it is now: its held faces (info) and each load's (warning), only the faces found. Pure. */
 export function studyOverlays(study: Study, now: StudyNow): AnalysisOverlay[] {
   const marks = (faces: readonly HeldFace[], severity: OverlaySeverity) =>
@@ -163,7 +168,7 @@ export function studyOverlays(study: Study, now: StudyNow): AnalysisOverlay[] {
     ...study.loads.map((l, i): AnalysisOverlay => ({
       id: loadOverlay(l.id),
       label: `Load ${i + 1}`,
-      detail: loadWords(l),
+      detail: loadWords(l, study.fixtures.flatMap((f) => f.faces)),
       marks: marks(l.faces, "warning"),
       places: loadArrows(l, found(l.faces), { mesh: now.faces.mesh, found: now.found }, `Load ${i + 1}`),
     })),
@@ -229,6 +234,19 @@ export function mountTestLabPage(ctx: WorkspaceContext): MountedWorkspace {
   /** H5j: the stress study's load case shown (by id; its first when this one is gone, after Undo), in memory only. */
   let shownCase: string | null = null;
   let note = "";
+  /** Says a finished run's answer to a screen reader (@fission/ui announcer.ts): the status told its progress and then nothing. */
+  const announce = announcer(doc);
+  /**
+   * The status's lines (or the guide's) as last drawn. The panel is made afresh on every redraw, so as a live region its
+   * status was read out again each time ("Set up as …" on Run): only a line that wasn't there before is said (bug-reports #52).
+   */
+  let told: ReadonlySet<string> = new Set();
+  const tellNew = (lines: readonly string[]) => {
+    const now = lines.filter((l) => l !== "");
+    const fresh = now.filter((l) => !told.has(l));
+    told = new Set(now);
+    if (fresh.length > 0) announce(fresh.join(" "));
+  };
   let shownOverlays: string[] = [];
   let framedBody: string | null = null;
   /** Whether Run checked the study, as it is now, against the design on screen since this mount (a remount starts not run: nothing is saved). */
@@ -320,7 +338,7 @@ export function mountTestLabPage(ctx: WorkspaceContext): MountedWorkspace {
           probeSection(doc, probesShown().map((x) => x.shown), clearProbe, () => {
             probes = null;
             draw();
-          }),
+          }, kind() === "heat" ? HEAT_PROBE_HINT : colourBy === "stress" ? STRESS_PROBE_HINT : undefined),
         ];
   /** A tap on the result shown (no faces being picked): a probe at the spot tapped; a fourth lets the oldest go. */
   const tapProbe = (pick: ViewportPick) => {
@@ -490,8 +508,21 @@ export function mountTestLabPage(ctx: WorkspaceContext): MountedWorkspace {
   /** Opens a phone's Properties sheet when it is shut (main.ts's "properties-reveal"; a wide screen's panel is always there).
    * The page's own window's Event, so a test's stand-in page takes it too (a Node Event threw there). */
   const reveal = () => {
+    const PageEvent = (doc.defaultView as (Window & typeof globalThis) | null)?.CustomEvent ?? CustomEvent;
+    const asked: { opened?: boolean; phone?: boolean } = {};
+    panel.dispatchEvent(new PageEvent("properties-reveal", { bubbles: true, detail: asked }));
+    if (asked.opened === true) openedSheet = true;
+  };
+  /** App hunt 22 Dec (A6-1): TestLab opened the phone's sheet itself (main.ts says so in the reveal's detail), so leaving
+   * TestLab puts it away again; else the sheet, no longer lifted, covers the view's bottom bar in the next workspace. */
+  let openedSheet = false;
+  /** Asks the shell to put away the sheet TestLab opened ("properties-conceal", main.ts), once, while it is still open. */
+  const concealOwnSheet = () => {
+    const was = openedSheet;
+    openedSheet = false;
+    if (!was || sheetShut) return;
     const PageEvent = (doc.defaultView as (Window & typeof globalThis) | null)?.Event ?? Event;
-    panel.dispatchEvent(new PageEvent("properties-reveal", { bubbles: true }));
+    panel.dispatchEvent(new PageEvent("properties-conceal", { bubbles: true }));
   };
   /** Picking faces now: for a hold, a load, an aim or a heat group, or a situation's step that taps faces (H5f). */
   const pickingNow = () => picking !== null || guide?.sit.steps[guide.step]?.kind === "pick";
@@ -587,8 +618,7 @@ export function mountTestLabPage(ctx: WorkspaceContext): MountedWorkspace {
     const b = button(on ? "Done picking" : text, data, () => {
       if (on) picking = null;
       else {
-        set();
-        result = null; // faces are picked on the part as it is, not bent
+        set(); // the view shows the part as it is, not bent, while picking (paintStress); the result is back after, unless a pick changed the set-up (store)
       }
       draw();
     });
@@ -613,11 +643,11 @@ export function mountTestLabPage(ctx: WorkspaceContext): MountedWorkspace {
       refuse: (words) => say(words),
       pick: (by) => {
         picking = by === null ? null : { kind: "aim", load: l.id, by };
-        if (by !== null) result = null; // a direction is picked on the part as it is, not bent
         draw();
         void show(false);
       },
       picking: aiming,
+      held: s.fixtures.flatMap((f) => f.faces),
       now,
     });
     function say(words: string) {
@@ -643,7 +673,7 @@ export function mountTestLabPage(ctx: WorkspaceContext): MountedWorkspace {
     row.append(
       values,
       ...below,
-      el("p", "testlab-page-words", loadWords(l)),
+      el("p", "testlab-page-words", loadWords(l, s.fixtures.flatMap((f) => f.faces))),
       faceList(l.faces, (f) => {
         store(togglePushed(data(), s.id, l.id, f), `Take ${f.label} off Load ${i + 1}`);
         void show(false);
@@ -751,10 +781,11 @@ export function mountTestLabPage(ctx: WorkspaceContext): MountedWorkspace {
    */
   const statusAndRun = (s: TestStudy | null, problems: readonly string[], notes: readonly string[]): { words: HTMLElement; run: HTMLElement[] } => {
     const words = el("div", "testlab-page-status");
-    words.setAttribute("role", "status");
     // What happened on its own line, then each thing to fix on a line of its own below it (SL #820 D-6); the spaces
     // between keep the words apart for a screen reader and for anything reading the whole status.
-    const first = [note, picking ? "Tap faces of the body to pick them; tap a picked face to let it go." : "", ...notes].filter((x) => x !== "").join(" ");
+    const lines = [note, picking ? "Tap faces of the body to pick them; tap a picked face to let it go." : "", ...notes].filter((x) => x !== "");
+    tellNew([...lines, ...problems]);
+    const first = lines.join(" ");
     if (first !== "") words.append(el("p", undefined, first));
     if (problems.length > 0) {
       if (first !== "") words.append(" ");
@@ -762,10 +793,10 @@ export function mountTestLabPage(ctx: WorkspaceContext): MountedWorkspace {
       problems.forEach((p, i) => list.append(...(i > 0 ? [" "] : []), el("li", undefined, p)));
       words.append(list);
     }
-    const run = button("Run", "run", () => void runStudy());
+    const run = button("Run", "run", () => void keepFocus("run", runStudy));
     run.disabled = s === null || s.body === null || running !== null;
     // H5j2: a stress study with load cases runs them all too, one after another.
-    const all = kind() !== "heat" && stressStudy()?.cases !== undefined ? [button("Run all cases", "run-all", () => void runAllCases())] : [];
+    const all = kind() !== "heat" && stressStudy()?.cases !== undefined ? [button("Run all cases", "run-all", () => void keepFocus("run-all", runAllCases))] : [];
     for (const b of all) b.disabled = run.disabled;
     if (!running) return { words, run: [stateLine, run, ...all] };
     bar.resume(); // back in the page: its clock goes on
@@ -843,7 +874,9 @@ export function mountTestLabPage(ctx: WorkspaceContext): MountedWorkspace {
     drawState();
     panel.append(kindChooser(), el("h2", undefined, s === null ? "TestLab" : `${s.name}: heat`));
     const problems = s === null ? [] : heatReady(s);
-    const status = statusAndRun(s, problems, s !== null && joinCheck !== null && joinCheck.key === joinKey(s) ? joinCheck.notes : []);
+    const joinNotes = s !== null && joinCheck !== null && joinCheck.key === joinKey(s) ? joinCheck.notes : [];
+    const shared = s === null || now === null || group.bodies.length > 1 ? null : sharedHoldWords(s, now);
+    const status = statusAndRun(s, problems, shared === null ? joinNotes : [...joinNotes, shared]);
     if (s === null || s.body === null) panel.append(el("p", "testlab-page-words", "Pick a body to test from the list."), status.words, ...status.run, ...heatResultParts(s));
     else {
       const setUp = (): HTMLElement[] =>
@@ -943,6 +976,9 @@ export function mountTestLabPage(ctx: WorkspaceContext): MountedWorkspace {
     return [el("p", "testlab-page-note", "A simulation of the part once it has warmed up fully: it doesn't say how long that takes.")];
   };
 
+  /** Said at the start, before any question: Run can't test a part with round faces yet (it said so only after the whole set-up). */
+  const roundNote = (label: string): HTMLElement[] => (now !== null && hasRoundFaces(now.faces.mesh) ? [el("p", "testlab-page-note testlab-page-round", roundFacesWords(group.bodies.length > 1 ? "This part" : label))] : []);
+
   /** H5f: "What is it for?" over a study with nothing set up yet (its material aside); closed by Set it up myself. */
   const chooser = (s: TestStudy): HTMLElement[] =>
     !isEmptyStudy(anyStudyOf(data(), s.id)) // the whole study: a study with load cases is set up, even with none of its loads shown
@@ -970,6 +1006,12 @@ export function mountTestLabPage(ctx: WorkspaceContext): MountedWorkspace {
     guide = { ...guide, step: to, note: "" };
     void show(false);
   };
+  /** Says which faces a guide's answer took on or let go: only the panel's list showed it (bug-reports #52). */
+  const sayFaces = (before: readonly HeldFace[], after: readonly HeldFace[]) => {
+    const not = (from: readonly HeldFace[], other: readonly HeldFace[]) => from.filter((f) => !other.some((o) => o.ref.id === f.ref.id)).map((f) => f.label);
+    const [on, off] = [not(after, before), not(before, after)];
+    announce([on.length > 0 ? `${listWords(on)} picked.` : "", off.length > 0 ? `${listWords(off)} let go.` : ""].filter((x) => x !== "").join(" "));
+  };
   /** H5f: a tap on the part while a situation is answered: on a pick step, the face added to (or taken off) its role. */
   const guideTap = (pick: ViewportPick) => {
     const g = guide;
@@ -985,18 +1027,20 @@ export function mountTestLabPage(ctx: WorkspaceContext): MountedWorkspace {
       return draw();
     }
     const r = swap === null ? tapFace(g.answers, step.role, face) : swap.next === null ? tapFace(g.answers, step.role, swap.prev) : tapFace(tapFace(g.answers, step.role, swap.prev).answers, step.role, swap.next);
+    sayFaces(g.answers.faces[step.role], r.answers.faces[step.role]);
     guide = { ...g, answers: r.answers, note: r.taken.length === 0 ? "" : `${face.label} was taken off ${r.taken.map((x) => ROLE_WORDS[x]).join(" and ")}: a face can't be both.` };
     void show(false);
   };
   /**
    * H5f: why a pull "straight away" from the first held face can't be worked out on the part now (that face curved, or
-   * lost), as the hand set-up's "square to a face" refuses such a tap; null when it can, or the way is a named one.
+   * lost), or straight onto the first pushed one, as the hand set-up's "square to a face" refuses such a tap; null when it can, or the way is a named one.
    */
   const awayProblem = (g: NonNullable<typeof guide>): string | null => {
-    if (now === null || !g.sit.steps.some((x) => x.kind === "way")) return null;
-    const aim = wayDirection(g.answers.way, g.answers.faces.held);
+    const asks = g.sit.steps.find((x) => x.kind === "way" || x.kind === "down");
+    if (now === null || asks === undefined) return null;
+    const aim = wayDirection(g.answers.way, g.answers.faces.held, g.answers.faces.pushed);
     if (aim === null || typeof aim === "string") return null;
-    const d = directionOf(aim, { mesh: now.faces.mesh, found: now.found }, "The pull");
+    const d = directionOf(aim, { mesh: now.faces.mesh, found: now.found }, asks.kind === "down" ? "The weight" : "The pull");
     return "refused" in d ? d.refused.replace(/: choose its direction again\.$/, ": choose another way.") : null;
   };
   /** H5f: the guide's own screen: its step in the panel, the answers so far painted on the part. */
@@ -1005,6 +1049,7 @@ export function mountTestLabPage(ctx: WorkspaceContext): MountedWorkspace {
     const s = current();
     panel.replaceChildren();
     panel.append(el("h2", undefined, s === null ? "TestLab" : `${s.name}: ${s.kind === "heat" ? "heat" : "static stress"}`));
+    tellNew([g.note, stepProblem(g.sit.steps[g.step], g.answers, temperatureUnit()) ?? ""]);
     panel.append(
       guideSection(doc, {
         ...g,
@@ -1021,13 +1066,15 @@ export function mountTestLabPage(ctx: WorkspaceContext): MountedWorkspace {
         },
         untap: (role, f) => {
           if (guide === null) return;
-          guide = { ...guide, answers: tapFace(guide.answers, role, f).answers, note: "" };
+          const answers = tapFace(guide.answers, role, f).answers;
+          sayFaces(guide.answers.faces[role], answers.faces[role]);
+          guide = { ...guide, answers, note: "" };
           void show(false);
         },
         back: () => guideStep(Math.max(0, g.step - 1)),
         next: () => {
           if (stepProblem(g.sit.steps[g.step], g.answers, temperatureUnit()) !== null) return;
-          const away = g.sit.steps[g.step].kind === "way" ? awayProblem(g) : null;
+          const away = ["way", "down"].includes(g.sit.steps[g.step].kind) ? awayProblem(g) : null;
           if (away !== null) {
             guide = { ...g, note: away };
             return draw();
@@ -1115,17 +1162,30 @@ export function mountTestLabPage(ctx: WorkspaceContext): MountedWorkspace {
         }
       });
   };
+  // Tab out of a box just typed in: its change stores and draws while the focus is on its way to the next control, and a
+  // control replaced then takes no focus, so what was typed next went nowhere (bug-reports #67, T1-2). The browser moves
+  // the focus in the key's own task: the draw waits for the one after it, and keeps the focus (typed-carry.ts).
+  const onKey = (e: KeyboardEvent) => {
+    if (e.key !== "Tab") return;
+    pressing = true;
+    if (pressTimer !== null) clearTimeout(pressTimer);
+    pressTimer = setTimeout(pressOver, 0);
+  };
+  panel.addEventListener("keydown", onKey);
   panel.addEventListener("pointerdown", onPress);
   panel.addEventListener("click", onClick, true);
   doc.addEventListener("pointerup", onRelease);
   doc.addEventListener("pointercancel", onRelease);
+  /** What was typed when the note of a wait (lookUp) took the boxes' place: put back by the draw after it. */
+  let typedBefore: ReadonlyMap<string, Typed> = new Map();
   const draw = () => {
     if (pressing) {
       drawWaits = true;
       return;
     }
     drawWaits = false;
-    const typed = typedIn(panel);
+    const typed = new Map([...typedBefore, ...typedIn(panel)]);
+    typedBefore = new Map();
     drawNow();
     carryTyped(panel, typed);
   };
@@ -1143,7 +1203,7 @@ export function mountTestLabPage(ctx: WorkspaceContext): MountedWorkspace {
     if (s === null || s.body === null) {
       panel.append(el("p", "testlab-page-words", "Pick a body to test from the list."), status.words, ...status.run, ...stressResultParts(s));
     } else {
-      panel.append(el("p", "testlab-page-body", group.bodies.length > 1 ? joinWords(group, s.joined === "all") : `Testing ${s.body.label} from Design.`), ...chooser(s));
+      panel.append(el("p", "testlab-page-body", group.bodies.length > 1 ? joinWords(group, s.joined === "all") : `Testing ${s.body.label} from Design.`), ...(group.bodies.length > 1 ? [el("p", "testlab-page-words testlab-stress-joined", JOINED_STRESS)] : []), ...roundNote(s.body.label), ...chooser(s));
       if (!phoneNow()) panel.append(materialSection(s), heldSection(s), loadsSection(s), meshSection(s), status.words, ...status.run, ...stressResultParts(s));
       else {
         // H5g3: one box of the set-up a step, Run the last; the same boxes as a wide screen's.
@@ -1181,6 +1241,7 @@ export function mountTestLabPage(ctx: WorkspaceContext): MountedWorkspace {
         pickButton(picking?.kind === "held", "Pick faces to hold", "pick-held", () => (picking = { kind: "held", fixture: fixture.id })),
         ...(picking?.kind === "held" ? [faceListFor(fixture.faces)].filter((x) => x !== null) : []),
       );
+    if (couldRest({ held: s.fixtures.flatMap((f) => f.faces), loads: s.loads })) held.append(el("p", "testlab-rest", REST_WORDS));
     return held;
   };
 
@@ -1592,10 +1653,22 @@ export function mountTestLabPage(ctx: WorkspaceContext): MountedWorkspace {
     if (s === null || now === null) return [];
     if (viewShows !== now) ctx.viewport.showBody(now.faces.mesh);
     viewShows = now;
+    // A guided weight's way down: no arrow until the person says it (the draft's own is only to draw the faces), then a big one.
+    const asksDown = guide !== null && guide.sit.steps.some((x) => x.kind === "down");
+    const ownArrow = !asksDown || (guide!.answers.way !== null && guide!.sit.steps[guide!.step].kind !== "down");
     for (const o of studyOverlays(s, now)) {
       if (o.marks.length === 0) continue; // a tag over the body with nothing held or pushed there misleads (SL #820 D-6)
-      ctx.viewport.setOverlay(o);
+      ctx.viewport.setOverlay(ownArrow ? o : { ...o, places: [] });
       shownOverlays.push(o.id);
+    }
+    const down = asksDown && guide!.sit.steps[guide!.step].kind === "down" ? wayDirection(guide!.answers.way, guide!.answers.faces.held, guide!.answers.faces.pushed) : null;
+    if (down !== null && down !== "into") {
+      const at = guide!.answers.faces.pushed.flatMap((f) => { const r = now!.found.get(f.ref.id); return r?.status === "found" ? [r.face] : []; });
+      const places = downArrow(down, at, { mesh: now.faces.mesh, found: now.found });
+      if (places.length > 0) {
+        ctx.viewport.setOverlay({ id: DOWN_OVERLAY, label: "Down in use", detail: "The way the weight pulls when the part is in use.", marks: [], places });
+        shownOverlays.push(DOWN_OVERLAY);
+      }
     }
     return picking === null ? aimArrows(s.loads, { mesh: now.faces.mesh, found: now.found }) : [];
   };
@@ -1755,7 +1828,7 @@ export function mountTestLabPage(ctx: WorkspaceContext): MountedWorkspace {
       }
       note = "";
       picking = null;
-      store(r.data, `Aim Load ${i + 1} ${aimWords(aim)}`);
+      store(r.data, `Aim Load ${i + 1} ${aimWords(aim, s.fixtures.flatMap((f) => f.faces))}`);
       return void show(false);
     }
     const d = data();
@@ -1817,6 +1890,9 @@ export function mountTestLabPage(ctx: WorkspaceContext): MountedWorkspace {
     void show(false);
   };
 
+  /** Said while an OK pressed in Design is still being checked by the kernel. */
+  const WAITING_WORDS = "Waiting for the last step in DesignLab to finish…";
+
   /**
    * Looks the study up on the design now and draws it; `frame` frames the body when it is a new one on screen. While the
    * latest look-up (or a join check, checkJoin) is under way the panel says so (data-looking-up), since its end draws the
@@ -1835,6 +1911,13 @@ export function mountTestLabPage(ctx: WorkspaceContext): MountedWorkspace {
     }
   };
   const lookUp = async (mine: number, frame: boolean) => {
+    // An OK pressed in Design and still being checked is part of the design to test: it lands first (bug-reports #46).
+    for (let landing = workLanded(ctx.history); landing !== null; landing = workLanded(ctx.history)) {
+      typedBefore = new Map([...typedBefore, ...typedIn(panel)]);
+      panel.replaceChildren(el("p", "testlab-page-note", WAITING_WORDS));
+      await landing;
+      if (!live || mine !== reading) return;
+    }
     listed = ctx.representations.objectsOf(BODIES_LISTER, ctx.project);
     let s = current();
     // Already set up (integration rule): a project whose design has one body tests it without being asked.
@@ -1927,6 +2010,17 @@ export function mountTestLabPage(ctx: WorkspaceContext): MountedWorkspace {
    * now, with the progress bar and Cancel as for stress. The answer is checked (heat-results.ts `heatAnswerProblem`:
    * the heat books balance) before it is shown; a refusal is said in words; a set-up changed meanwhile shows nothing.
    */
+  /**
+   * Runs `run` from its button `data`, and gives the button the focus back once it ends: the progress bar takes the
+   * button's place meanwhile, so the focus fell to the page (bug-reports #52). Not when the person has moved on.
+   */
+  const keepFocus = async (data: string, run: () => Promise<void>) => {
+    const had = panel.contains(doc.activeElement);
+    await run();
+    if (!had || !live || !awake || (doc.activeElement !== null && doc.activeElement !== doc.body)) return;
+    panel.querySelector<HTMLElement>(`[data-testlab="${data}"]`)?.focus({ preventScroll: true });
+  };
+
   const runHeat = async () => {
     await show(false);
     const s = heatStudy();
@@ -1934,6 +2028,7 @@ export function mountTestLabPage(ctx: WorkspaceContext): MountedWorkspace {
     const problems = heatReady(s);
     if (problems.length > 0) {
       note = "Not run: fix what is said below first.";
+      told = new Set(); // a second Run that is refused says so again
       draw();
       return;
     }
@@ -1992,6 +2087,8 @@ export function mountTestLabPage(ctx: WorkspaceContext): MountedWorkspace {
     note = said;
     if (got) {
       heatResult = got;
+      const unit = currentTemperatureUnit(doc);
+      announce(`Result: hottest ${temperatureWords(got.answer.hottest, unit)}, coldest ${temperatureWords(got.answer.coldest, unit)}.`);
       markRunDone(ctx.graph, studyNode(same.id), from, designKey(ctx.project));
     }
     draw();
@@ -2090,6 +2187,7 @@ export function mountTestLabPage(ctx: WorkspaceContext): MountedWorkspace {
     const problems = refused !== null ? [refused] : readyProblems(s, [...group.missing, ...(now?.lost ?? [])], caseName());
     if (problems.length > 0) {
       note = "Not run: fix what is said below first.";
+      told = new Set(); // a second Run that is refused says so again
       draw();
       return;
     }
@@ -2151,6 +2249,7 @@ export function mountTestLabPage(ctx: WorkspaceContext): MountedWorkspace {
     note = said;
     if (got) {
       result = got;
+      announce(resultWords(got));
       markRunDone(ctx.graph, studyNode(same.id), from, designKey(ctx.project));
       ran = true;
     }
@@ -2174,6 +2273,7 @@ export function mountTestLabPage(ctx: WorkspaceContext): MountedWorkspace {
     const problems = refused !== null ? [refused] : allCasesProblems(full, [...group.missing, ...(shownNow === null ? [] : joinProblems(shownNow)), ...(now?.lost ?? [])]);
     if (problems.length > 0) {
       note = "Not run: fix what is said below first.";
+      told = new Set(); // a second Run that is refused says so again
       draw();
       // Each case's problems, not only the shown one's: said in the status (the panel shows the shown case's own).
       const list = panel.querySelector(".testlab-page-status");
@@ -2187,6 +2287,7 @@ export function mountTestLabPage(ctx: WorkspaceContext): MountedWorkspace {
         });
         list.querySelector(".testlab-page-problems")?.remove();
         list.append(" ", ul);
+        tellNew([note, ...problems]);
       }
       return;
     }
@@ -2269,6 +2370,7 @@ export function mountTestLabPage(ctx: WorkspaceContext): MountedWorkspace {
       kept.delete(worst.id);
       shownCase = worst.id;
       result = back.result;
+      announce(`${cases.length > 1 ? `Worst case, ${worst.name}. ` : ""}${resultWords(back.result)}`);
       meshCheck = back.meshCheck;
       fineShownFor = back.fineShownFor;
       ran = true;
@@ -2386,6 +2488,7 @@ export function mountTestLabPage(ctx: WorkspaceContext): MountedWorkspace {
     const open = (e as CustomEvent<{ open?: boolean } | null>).detail?.open;
     if (typeof open !== "boolean") return;
     sheetShut = !open;
+    if (!open) openedSheet = false; // A6-1: once shut, a sheet opened again by hand is the person's, kept on leaving
     if (live && awake) showViewHint();
   };
   // H5g3: turned between a phone's width and a wider one, the set-up is drawn again as steps or as one page.
@@ -2414,6 +2517,7 @@ export function mountTestLabPage(ctx: WorkspaceContext): MountedWorkspace {
       ctx.viewport.showAimArrows?.([], null); // and the loads' drag arrows (H5c3)
       aimDrag = null;
       viewShows = null; // the next workspace draws its own body
+      concealOwnSheet(); // A6-1: the sheet TestLab opened goes with TestLab
       liftSheet(); // asleep: the sheet's place is the shell's again, for the next workspace
     },
     wake() {
