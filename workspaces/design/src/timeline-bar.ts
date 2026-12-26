@@ -653,12 +653,13 @@ const TEST_BUILD = typeof __TEST_HOOKS__ === "undefined" || __TEST_HOOKS__;
  */
 const cardsOff = (page: Document) => TEST_BUILD && (page.defaultView as unknown as { __noTooltips?: boolean } | null)?.__noTooltips === true;
 
-/** What shows the card of an item of the bar now in each slot, for `explainItem`. */
+/** What shows the card of an item of each bar, for `explainItem`: by the bar's list, never its slot, which outlives the design and would hold it. */
 const explaining = new WeakMap<HTMLElement, (id: string) => void>();
 
 /** Brings item `id` of the bar in `slot` into sight with its card open and the keyboard on it: what it is, and why it failed. */
 export function explainItem(slot: HTMLElement, id: string): void {
-  explaining.get(slot)?.(id);
+  const list = slot.querySelector<HTMLElement>(".timeline-bar");
+  if (list) explaining.get(list)?.(id);
 }
 
 /**
@@ -678,7 +679,7 @@ export function showTimelineBar(slot: HTMLElement, doc: DesignDocument, wiring: 
   };
   const list = document.createElement("ol");
   list.className = "timeline-bar";
-  explaining.set(slot, (id) => {
+  explaining.set(list, (id) => {
     const li = [...list.querySelectorAll<HTMLElement>("li[data-item]")].find((x) => x.dataset.item === id);
     if (!li) return;
     li.scrollIntoView?.({ block: "nearest", inline: "center" });
