@@ -223,12 +223,14 @@
         <button id="settings-open" class="settings-button" type="button" aria-haspopup="dialog" title="Settings">Settings</button>
       </div>
       <input id="open-file" type="file" hidden /><!-- accept: set from the registered importers (src/main.ts) -->
-      <div id="file-notice">
-        <span id="file-status" role="alert"></span>
-        <button id="opening-fresh" class="opening-fresh" type="button" hidden title="Leave the project being opened and start a new one">Start fresh instead</button>
-        <button id="file-dismiss" type="button" title="Hide this message">Dismiss</button>
-      </div>
     </header>
+    <!-- What went wrong with a file or a save, as a card above the bottom bars (src/file-notice.ts, src/app-notice.ts). -->
+    <div id="file-notice" class="app-update app-update-file">
+      <span id="file-status" role="alert"></span>
+      <button id="file-reload" type="button" hidden>Reload</button>
+      <button id="opening-fresh" class="quiet" type="button" hidden title="Leave the project being opened and start a new one">Start fresh instead</button>
+      <button id="file-dismiss" class="quiet" type="button">Dismiss</button>
+    </div>
     <main id="workspace" aria-busy="true">
       <div id="toolbar" role="toolbar" aria-label="Tools"></div>
       <div id="panel-toggles" aria-label="Panels">

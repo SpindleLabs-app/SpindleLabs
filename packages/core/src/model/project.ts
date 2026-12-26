@@ -86,7 +86,7 @@ export function readProject(data: unknown): Project {
   let p = data as Json;
   const v = p.formatVersion;
   if (typeof v !== "number" || !Number.isInteger(v) || v < 1) throw new Error("not a SpindleLabs project: no format version");
-  if (v > FORMAT_VERSION) throw new NewerFormatError(`this project was saved by a newer SpindleLabs (format ${v}; this one reads up to ${FORMAT_VERSION})`);
+  if (v > FORMAT_VERSION) throw new NewerFormatError("this project was saved by a newer SpindleLabs than this one");
   for (let n = v; n < FORMAT_VERSION; n++) p = MIGRATIONS[n](p);
   for (const key of ["name", "units", "materials", "links", "workspaces"])
     if (!(key in p)) throw new Error(`not a SpindleLabs project: "${key}" is missing`);

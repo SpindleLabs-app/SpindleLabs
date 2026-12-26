@@ -15,11 +15,11 @@ import { pressFailed, shellPresses } from "./shell-presses.ts";
 import { checkMeshCache, type CacheCheck } from "./mesh-cache-check.ts";
 import { showSavedShapes, type SavedShapesShown } from "./saved-shapes.ts";
 import type { ReadMeshCache } from "@fission/open-format";
-import { fileNotice } from "./file-notice.ts";
+import { fileNotice, isNewer, newerWords } from "./file-notice.ts";
 import { pageShareSwitch } from "./share-switch.ts";
 import { pageLiveSwitch } from "./live-switch.ts";
 import "./frame-guard.ts";
-import { hideNotice, placings, showNotice } from "./app-notice.ts";
+import { followFileNotice, hideNotice, placings, showNotice } from "./app-notice.ts";
 import { finishLandingPicks, loadRobotArm } from "./landing.ts";
 /** The robot arm's file name when the landing page opens it (its project keeps the name inside it). */
 const ROBOT_ARM_FILE = "Six-axis robot arm.spindle";
@@ -40,6 +40,7 @@ import { versionList, versionTime, type VersionPlace } from "@fission/ui";
 import { announcer, greyOut, isGreyed, watchScrollMore } from "@fission/ui";
 import { createAssistant } from "./assistant.ts";
 import { startOffline } from "./offline.ts";
+import { reloadToLatest } from "./app-reload.ts";
 import { openLatest, watchKernel } from "./kernel-lost.ts";
 import { watchChunks } from "./chunk-lost.ts";
 import { helperFits } from "./demo-steps.ts";
@@ -966,11 +967,16 @@ function keepOnFirstChange() {
 // .spindle file (docs/project-format.md). Opening replaces the project
 // only once all of it has read cleanly; a refused file leaves the open
 // project as it was and says why.
-const notice = fileNotice({ show: (t) => void ($("file-status").textContent = t), read: () => $("file-status").textContent ?? "" }, { set: (f, ms) => setTimeout(f, ms), clear: (id) => clearTimeout(id as number) });
+const notice = fileNotice({ show: (t, reload = false) => { $("file-reload").hidden = !reload; $("file-status").textContent = t; }, read: () => $("file-status").textContent ?? "" }, { set: (f, ms) => setTimeout(f, ms), clear: (id) => clearTimeout(id as number) });
 const fileStatus = notice.sticky;
 /** A notice about something that just went wrong (a refused file, a failed undo): it goes by itself at the next change or new project, or after a while (src/file-notice.ts). */
 const passingStatus = notice.passing;
 $("file-dismiss").addEventListener("click", () => fileStatus(""));
+$("file-reload").addEventListener("click", () => {
+  $<HTMLButtonElement>("file-reload").disabled = true;
+  void reloadToLatest();
+});
+followFileNotice();
 /** The file the project was last saved to (the save picker's), so Save writes it again without asking; Save As and a new or opened project let it go. */
 let savedTo: FileHandle | null = null;
 /**
@@ -1665,6 +1671,7 @@ async function receive(files: File[], folders: readonly boolean[] = []) {
     await route.importer.open(file.name, new Uint8Array(await readBytes(file, file)));
   } catch (e) {
     if (e instanceof Unreadable) return passingStatus(e.message);
+    if (isNewer(e)) return passingStatus(newerWords(`“${file.name}”`), true);
     return passingStatus(`Couldn't open “${file.name}”: ${e instanceof Error ? e.message : String(e)}`);
   }
   const into = route.importer.workspace;
@@ -2421,7 +2428,8 @@ async function start() {
   } catch (e) {
     guard.finished(); // refused with a message, which is not a freeze
     keepOnFirstChange(); // stored only once changed, so a reload tries the old one again (real-use hunt A1)
-    fileStatus(`Couldn't open the last project (${why(e)}), so a new one was started. The old one is still kept in this browser.`);
+    if (isNewer(e)) fileStatus("The last project was saved by a newer SpindleLabs. It is still kept in this browser: reload this page to update and open it. A new one was started meanwhile.", true);
+    else fileStatus(`Couldn't open the last project (${why(e)}), so a new one was started. The old one is still kept in this browser.`);
   }
   show(fromHash());
   // Counted as reopened once it has shown: a tab that freezes building it leaves the mark.

@@ -349,12 +349,6 @@ body { display: flex; flex-direction: column; }
 #topbar button { background: none; border: none; border-bottom: 2px solid transparent; color: var(--text-b5bbc4); padding: 12px 10px 10px; font: inherit; cursor: pointer; white-space: nowrap; }
 #topbar button:hover { color: var(--text-body); }
 #topbar button[aria-selected="true"], #topbar button[aria-pressed="true"] { color: var(--text-body); border-bottom-color: var(--accent); }
-/* A problem gets a row of its own under the top bar, in full: a refused file,
-   a last project that wouldn't open, a failed autosave (storage full). */
-#file-notice { order: 99; flex-basis: 100%; display: flex; align-items: baseline; gap: 8px; padding: 0 0 8px; color: var(--warn); font-size: 12px; }
-#file-notice:has(#file-status:empty) { display: none; }
-#file-status { flex: 1; min-width: 0; overflow-wrap: anywhere; }
-#topbar #file-dismiss { padding: 2px 8px; font-size: 12px; border: 1px solid var(--line); border-radius: var(--look-radius-s); }
 #save-status { color: var(--text-b5bbc4); font-size: 12px; white-space: nowrap; }
 #save-status:empty { display: none; }
 #save-status[data-state="error"] { order: 98; flex-basis: 100%; color: var(--warn); white-space: normal; overflow-wrap: anywhere; padding-bottom: 8px; }
