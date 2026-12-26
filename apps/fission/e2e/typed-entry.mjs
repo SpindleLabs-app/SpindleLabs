@@ -352,11 +352,15 @@ await check("375 × 667 with taps, then turned sideways to 667 × 375 and back: 
     // Sideways (667 × 375, a touch screen 500 px tall or less) the phone rule holds too since #614 (typed-entry.css: translate(-50%, 28px)):
     // the boxes centred on the point, half their width left of it, and 28 px below; upright they sit as at the start.
     // Where 28 px below would lie over the view's bottom bar (Fit, Home, Top), they sit 28 px above the point instead.
+    // Where that lies over the Browser list (wider in a wide font), they step right to 8 px past its edge.
     // A tablet's offset (18 px right, 14 px below) would mean the boxes take the next tap again.
     const bar = await page.locator(".view-controls").boundingBox();
     const over = point.y + 28 + boxes.height > bar.y - 4;
     if (size.width > 640) assert.ok(over && boxes.y + boxes.height <= bar.y, `${what}: clear of the bar at ${JSON.stringify(bar)}`);
-    const offset = size.width > 640 ? { x: -boxes.width / 2, y: -28 - boxes.height } : upright;
+    const tree = size.width > 640 ? await page.locator("#browser").boundingBox() : null;
+    const left = point.x - boxes.width / 2;
+    const covers = tree !== null && left < tree.x + tree.width && boxes.y < tree.y + tree.height;
+    const offset = size.width > 640 ? { x: covers ? tree.x + tree.width + 8 - point.x : -boxes.width / 2, y: -28 - boxes.height } : upright;
     assert.ok(ok(boxes.x - point.x, offset.x) && ok(boxes.y - point.y, offset.y), `${what}: beside the point at ${JSON.stringify(point)} (offset ${JSON.stringify(offset)}, now ${JSON.stringify({ x: boxes.x - point.x, y: boxes.y - point.y })})`);
     assert.equal(await focused(page), "typed-length", `${what}: the keys still go to Length`);
     if (shots) await page.screenshot({ path: `${shots}/typed-turned-${size.width}.png` });
