@@ -9,7 +9,7 @@ import type { FoundingOffer, Plan } from "@fission/account";
 const GIVES = "Everything in Pro except the hosted AI.";
 
 /** The lines for someone whose plan is the licence. */
-export const FOUNDER_WORDS = ["Paid once, yours to keep. There is nothing to renew.", `${GIVES} Pro's features are on their way, so for now this shows a badge.`];
+export const FOUNDER_WORDS = ["Paid once, yours to keep. There is nothing to renew.", `${GIVES} That opens all of TestLab.`];
 
 /** For someone whose Pro is still running and who also has the licence. */
 export const FOUNDER_AFTER_PRO = "You also have the founding licence. It takes over when your paid Pro time ends.";
