@@ -175,7 +175,7 @@ const workspaceTitle = (id: WorkspaceId) => workspaces.find((w) => w.id === id)?
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
 // Optional accounts (accounts.config.mjs): with the switch off, the build has no account code and contacts no service.
-declare const __ACCOUNTS__: { url: string; anonKey: string; passKeys: { kid: string; x: string; y: string }[] } | null;
+declare const __ACCOUNTS__: { url: string; anonKey: string } | null;
 /** The home screen (home.config.mjs): the app opens on it over the last project; off in the shipped build until released. */
 declare const __HOME_SCREEN__: boolean;
 const HOME_SCREEN = __HOME_SCREEN__ || previews().all;
