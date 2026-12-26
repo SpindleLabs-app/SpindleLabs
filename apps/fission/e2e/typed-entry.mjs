@@ -266,7 +266,7 @@ await check("1280 px: a circle typed 25 mm across round (30, 30), extruded 10 mm
   await until(page, () => document.querySelector("#extrude-ok")?.disabled === false, null, "Extrude's OK on");
   await page.fill("#extrude-distance", "10");
   await page.click("#extrude-ok");
-  await until(page, () => document.querySelector("#volume")?.textContent === "4,908.738521 mm³", null, "1562.5π mm³").catch(async (e) => assert.fail(`${e.message} (shown: ${await page.textContent("#volume")})`));
+  await until(page, () => document.querySelector("#volume")?.textContent === "4,908.74 mm³", null, "1562.5π mm³").catch(async (e) => assert.fail(`${e.message} (shown: ${await page.textContent("#volume")})`));
   if (shots) await page.screenshot({ path: `${shots}/typed-circle-1280.png` });
   await page.close();
 });

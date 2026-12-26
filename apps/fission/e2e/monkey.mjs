@@ -610,12 +610,12 @@ async function act(s, a) {
         if (got.selection !== body) wrong.push(`clicking ${name} selected "${got.selection}"`);
         if (got.intent !== summaryShown(f.intent.summary, got.unit)) wrong.push(`with ${name} selected the Feature panel says "${got.intent}" (in ${got.unit})`);
         const faces = /faces ([\d,]*)/.exec(got.highlight)?.[1].split(",").filter(Boolean).map(Number) ?? [];
-        const shownFaces = Number(/(\d+) F/.exec(got.topology)?.[1]);
+        const shownFaces = Number(/(\d+) face/.exec(got.topology)?.[1]);
         if (!got.stale) {
           // A Combine's target and pieces are what the kernel made of them, which the file alone can't say.
           const want = combined ? null : volumeShown(modelVolume(design, f), got.unit);
           const volume = shownNumber(got.volume); // powers of ten too ("9.15 × 10⁻⁴ in³", issues #473, #480, #481)
-          // The panel rounds to a few figures (fmt in properties.ts); 0.5% is far inside the gap between any two different bodies the monkey makes, and far outside the kernel's 1e-6 relative volume error.
+          // The panel rounds to a few figures (shortQuantity in properties.ts); 0.5% is far inside the gap between any two different bodies the monkey makes, and far outside the kernel's 1e-6 relative volume error.
           if (want !== null && !(Math.abs(volume - want) <= 0.005 * want)) wrong.push(`with ${name} selected the Body panel shows ${got.volume}, but that body is ${want.toPrecision(6)} ${got.unit}³`);
           // With every body selected (one body alone) the app lights none of them on purpose (scene.ts), so the count is checked from two bodies up.
           if (inView > 1 && faces.length !== shownFaces) wrong.push(`with ${name} selected ${faces.length} faces light up, but the Body panel says it has ${shownFaces}`);

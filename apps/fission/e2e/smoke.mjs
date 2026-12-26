@@ -123,7 +123,7 @@ async function check(name, fn) {
  * on screen after this, its panel pinned.
  */
 async function partShown(p) {
-  await p.waitForFunction(() => document.querySelector("#status")?.textContent === "valid" || document.querySelector("#start-hint")?.hidden === false);
+  await p.waitForFunction(() => document.querySelector("#status")?.textContent === "Solid checked, no problems" || document.querySelector("#start-hint")?.hidden === false);
   if (await p.isVisible("#start-hint")) {
     await startWithBox(p);
     await pinProperties(p);
@@ -170,8 +170,8 @@ try {
     // V = 40·30·20 = 24000; A = 2(40·30 + 30·20 + 40·20) = 5200.
     assert.equal(await text("volume"), "24,000 mm³");
     assert.equal(await text("area"), "5,200 mm²");
-    assert.equal(await text("topology"), "8 V · 12 E · 6 F");
-    assert.equal(await text("status"), "valid");
+    assert.equal(await text("topology"), "6 faces, 12 edges, 8 corners");
+    assert.equal(await text("status"), "Solid checked, no problems");
     assert.equal(await text("intent"), "Box: 40 × 30 × 20 mm");
     assert.equal(await text("provenance"), "Box 1 was made in DesignLab.");
   });
@@ -295,7 +295,7 @@ try {
     assert.ok(blue(selectedTop) > blue(plainTop) + 40, `selected top face ${selectedTop} is blue, was ${plainTop}`);
     assert.deepEqual(await colourAt(front), plainFront, "the front face is not selected");
     assert.equal(await viewport("highlight"), "faces 1 edges ");
-    assert.deepEqual(await listed(), ["Top face · plane face:feature-1/top"]);
+    assert.deepEqual(await listed(), ["Top face of Body 1 · flat"]);
     assert.deepEqual(await lit(), []);
 
     // Hover: the front face lights up less than a selected one, and goes back on leaving.
@@ -311,7 +311,7 @@ try {
     await page.mouse.click(at([20, 0, 20]).x, at([20, 0, 20]).y);
     await away();
     assert.equal(await viewport("highlight"), "faces  edges 4");
-    assert.deepEqual(await listed(), ["Edge of Front and Top · line edge:feature-1/front+top"]);
+    assert.deepEqual(await listed(), ["Edge of Body 1 · straight, between the front and top faces"]);
     assert.deepEqual(await colourAt(top), plainTop, "the face is no longer selected");
 
     // Body 1 in the browser selects the whole body: every face tinted, its row lit.
@@ -320,12 +320,12 @@ try {
     assert.ok(blue(await colourAt(front)) > blue(plainFront) + 40, "the body's front face is tinted too");
     // The box's Timeline row selects the same body (24f6), so it is lit with Body 1's row.
     assert.deepEqual(await lit(), ["feature-1", "body-1"]);
-    assert.deepEqual(await listed(), ["Body 1 · solid body:feature-1"]);
+    assert.deepEqual(await listed(), ["Body 1 · whole body"]);
     // Shift-click a face adds it beside the body; a plain click replaces it and unlights the row.
     await page.keyboard.down("Shift");
     await page.mouse.click(at(top).x, at(top).y);
     await page.keyboard.up("Shift");
-    assert.deepEqual(await listed(), ["Body 1 · solid body:feature-1", "Top face · plane face:feature-1/top"]);
+    assert.deepEqual(await listed(), ["Body 1 · whole body", "Top face of Body 1 · flat"]);
     await page.mouse.click(at(top).x, at(top).y);
     assert.deepEqual(await lit(), []);
     await page.keyboard.press("Escape");
@@ -355,7 +355,7 @@ try {
   await check("the selection survives a resize, and a change of shape drops its faces and edges with a note", async () => {
     await pickTopAndEdge();
     await setSize("width", 44);
-    // V = 44·30·20 = 26400: the box rebuilt, still 8 V · 12 E · 6 F.
+    // V = 44·30·20 = 26400: the box rebuilt, still 6 faces, 12 edges, 8 corners.
     await page.waitForFunction(() => document.querySelector("#volume")?.textContent === "26,400 mm³");
     assert.equal(await selected(), "face:feature-1/top edge:feature-1/front+top", "a resize keeps face 1 and edge 4");
     assert.equal(await page.$eval("#viewport", (el) => el.dataset.highlight), "faces 1 edges 4");
@@ -387,10 +387,10 @@ try {
     assert.equal(await page.isVisible(".placeholder h2"), true);
     assert.equal(await selected(), "face:feature-1/top edge:feature-1/front+top", "kept while Laser is shown");
     await switchTo(page, "design");
-    await page.waitForFunction(() => document.querySelector("#status")?.textContent === "valid");
+    await page.waitForFunction(() => document.querySelector("#status")?.textContent === "Solid checked, no problems");
     assert.equal(await selected(), "face:feature-1/top edge:feature-1/front+top");
     assert.equal(await page.$eval("#viewport", (el) => el.dataset.highlight), "faces 1 edges 4");
-    assert.deepEqual(await page.$$eval("#selection-list li", (els) => els.map((e) => e.textContent)), ["Top face · plane face:feature-1/top", "Edge of Front and Top · line edge:feature-1/front+top"]);
+    assert.deepEqual(await page.$$eval("#selection-list li", (els) => els.map((e) => e.textContent)), ["Top face of Body 1 · flat", "Edge of Body 1 · straight, between the front and top faces"]);
     assert.equal(await page.isVisible("#selection-note"), false);
     await page.keyboard.press("Escape");
   });
@@ -585,7 +585,7 @@ try {
     // Laser shows the same viewport; back in Design the camera is where it was.
     await switchTo(page, "laser");
     await switchTo(page, "design");
-    await page.waitForFunction(() => document.querySelector("#status")?.textContent === "valid");
+    await page.waitForFunction(() => document.querySelector("#status")?.textContent === "Solid checked, no problems");
     await settle();
     assert.ok((await canvasImage()) === front, "Front is kept across a workspace switch");
     // 41 mm and back: two rebuilds well inside the framed sphere, so neither re-frames.
@@ -714,8 +714,8 @@ try {
     await pick("l-bracket", "24,000 mm³");
     assert.equal(await text("volume"), "12,240 mm³");
     assert.equal(await text("area"), "4,024 mm²");
-    assert.equal(await text("topology"), "12 V · 18 E · 8 F");
-    assert.equal(await text("status"), "valid");
+    assert.equal(await text("topology"), "8 faces, 18 edges, 12 corners");
+    assert.equal(await text("status"), "Solid checked, no problems");
     assert.equal(await text("height-label"), "Extrude by");
     // The part is feature #1 of the timeline, and knows what it is and where it came from.
     assert.equal(await text("intent"), "Extrude: L-bracket profile 40 × 30 mm, by 20 mm");
@@ -770,8 +770,8 @@ try {
     await pick("plate", "12,240 mm³");
     near(await shown("volume"), 20 * (1200 - 40.5 * Math.PI), "volume");
     near(await shown("area"), 2 * (1200 - 40.5 * Math.PI) + 20 * (140 + 18 * Math.PI), "area");
-    assert.equal(await text("topology"), "12 V · 16 E · 8 F");
-    assert.equal(await text("status"), "valid");
+    assert.equal(await text("topology"), "8 faces, 16 edges, 12 corners");
+    assert.equal(await text("status"), "Solid checked, no problems");
     await page.waitForTimeout(300);
     await page.screenshot({ path: "e2e/plate.png" });
   });
@@ -783,7 +783,7 @@ try {
     await pick("cylinder", await text("volume"));
     near(await shown("volume"), 8000 * Math.PI, "volume");
     near(await shown("area"), 1600 * Math.PI, "area");
-    assert.equal(await text("topology"), "2 V · 2 E · 3 F");
+    assert.equal(await text("topology"), "3 faces, 2 edges, 2 corners");
     assert.equal(await text("width-label"), "Diameter");
     assert.equal(await page.isVisible("#depth-row"), false);
     await page.waitForTimeout(300);
@@ -797,7 +797,7 @@ try {
     await pick("sphere", await text("volume"));
     near(await shown("volume"), (32000 / 3) * Math.PI, "volume");
     near(await shown("area"), 1600 * Math.PI, "area");
-    assert.equal(await text("topology"), "1 V · 1 E · 2 F");
+    assert.equal(await text("topology"), "2 faces, 1 edge, 1 corner");
     assert.equal(await page.isVisible("#depth-row"), false);
     assert.equal(await page.isVisible("#height-row"), false);
     await page.waitForTimeout(300);
@@ -812,8 +812,8 @@ try {
     await pick("slot", await text("volume"));
     near(await shown("volume"), 20 * (300 + 225 * Math.PI), "volume");
     near(await shown("area"), 2 * (300 + 225 * Math.PI) + 20 * (20 + 30 * Math.PI), "area");
-    assert.equal(await text("topology"), "8 V · 12 E · 6 F");
-    assert.equal(await text("status"), "valid");
+    assert.equal(await text("topology"), "6 faces, 12 edges, 8 corners");
+    assert.equal(await text("status"), "Solid checked, no problems");
     await page.waitForTimeout(300);
     await page.screenshot({ path: "e2e/slot.png" });
   });
@@ -823,7 +823,7 @@ try {
     // ½·R·r·sin 36°, so A = 5·15·6·sin 36°, V = 20·A. 20 V, 30 E, 12 F.
     await pick("star", await text("volume"));
     near(await shown("volume"), 5 * 15 * 6 * Math.sin(Math.PI / 5) * 20, "volume");
-    assert.equal(await text("topology"), "20 V · 30 E · 12 F");
+    assert.equal(await text("topology"), "12 faces, 30 edges, 20 corners");
     await page.waitForTimeout(300);
     await page.screenshot({ path: "e2e/star.png" });
   });
@@ -929,7 +929,7 @@ try {
     await chooseShape(page, "box");
     await rebuilt();
     for (const id of ["width", "depth", "height"]) await page.fill(`#${id}`, "999999.3");
-    await page.waitForFunction(() => document.querySelector("#viewport").dataset.shape === "box" && document.querySelector("#status").textContent === "valid");
+    await page.waitForFunction(() => document.querySelector("#viewport").dataset.shape === "box" && document.querySelector("#status").textContent === "Solid checked, no problems");
     const f = await downloadStl();
     assert.equal(f.tris.length, 12);
     assert.match(await text("action-note"), /single-precision numbers: this part's corners move by up to 1\.250e-2 mm/);
@@ -1719,7 +1719,7 @@ try {
       await wide.click("#split-toggle");
       // Split opens on the first working workspace beside Design: Image (Render, Simulate… come first but are placeholders).
       await wide.waitForFunction(() => document.body.dataset.split === "image");
-      assert.equal(await wide.textContent("#properties #status"), "valid");
+      assert.equal(await wide.textContent("#properties #status"), "Solid checked, no problems");
       assert.equal(await wide.$eval("body", (b) => b.dataset.activeWorkspace), "design");
       assert.equal(await wide.getAttribute("#split-toggle", "aria-pressed"), "true");
       assert.equal(await wide.isVisible("#split-toggle"), false, "Close split stands in for Split");
@@ -1733,7 +1733,7 @@ try {
       await switchTo(wide, "image");
       await wide.waitForFunction(() => document.body.dataset.split === "design");
       assert.equal(await wide.$eval("body", (b) => b.dataset.activeWorkspace), "image");
-      assert.equal(await wide.textContent("#split-properties #status"), "valid");
+      assert.equal(await wide.textContent("#split-properties #status"), "Solid checked, no problems");
       assert.equal(await wide.$eval("#split-viewport", (el) => el.dataset.shape), "box");
       assert.equal(await wide.$("#properties #status"), null, "Design's panels left the first pane");
       await settle();
@@ -1802,7 +1802,7 @@ try {
       await wide.waitForFunction(() => document.body.dataset.split === "image");
       // The status shows "—" until the kernel has answered for the design shown again, so wait for the answer.
       await wide.waitForFunction(() => document.querySelector("#properties #status")?.textContent !== "—");
-      assert.equal(await wide.textContent("#properties #status"), "valid");
+      assert.equal(await wide.textContent("#properties #status"), "Solid checked, no problems");
 
       // Close split: one view again, its canvas gone, the first view untouched.
       const mainNow = await image("#viewport");
@@ -1994,7 +1994,7 @@ try {
     try {
       await wide.addInitScript(() => indexedDB.deleteDatabase("fission"));
       await wide.goto(url + "?test-hooks&all-workspaces#design");
-      const valid = () => wide.waitForFunction(() => document.querySelector("#status")?.textContent === "valid");
+      const valid = () => wide.waitForFunction(() => document.querySelector("#status")?.textContent === "Solid checked, no problems");
       await startWithBox(wide); // a new project starts empty (U0c): the 40 × 30 × 20 box, inserted
       const notesIn = (pane) => wide.$$eval(`${pane} .notes-strip .change-note`, (els) => els.map((e) => e.querySelector(".note-text").textContent));
       await pinProperties(wide);

@@ -1,6 +1,6 @@
 // Browser check of the UI review's batch 2 small fixes (10 Dec 2026), in a real Chromium on the built app (`npm run build`
 // first; `node e2e/ui-review-quiet.mjs`).
-// - DesignLab, 1280 x 800 and 375 x 740: with nothing selected, the "Selection" heading and its "Nothing selected" line
+// - DesignLab, 1280 x 800 and 375 x 740: in an empty design the panel's title and its one line on how to make a shape
 //   show at rest, go while Create sketch's panel is open (selection-quiet.css), and come back after Escape.
 // - The sketch panel: the snapping help is folded under "How points snap" (closed, its words still in the page), and
 //   opens with a click; "Snap to grid"'s box sits at the start of its line, beside its words.
@@ -49,15 +49,15 @@ async function unfold(page, phone) {
   await openPanel(page, "properties", phone);
   if (!phone && (await page.$eval("#properties", (p) => p.hasAttribute("data-folded")))) await page.click("#properties-handle");
 }
-/** Whether the Selection heading and the "Nothing selected" line are shown (laid out at all, scrolled into sight or not). */
+/** Whether the panel's title and the line on how to make a shape are shown (laid out at all, scrolled into sight or not). */
 const selection = (page) => page.evaluate(() => {
-  const p = document.querySelector("#selection-empty");
-  const h = p.previousElementSibling;
-  return { heading: h.textContent === "Selection" && h.getClientRects().length > 0, empty: p.getClientRects().length > 0 };
+  const p = document.querySelector("#no-part");
+  const h = document.querySelector("#panel-title");
+  return { heading: h.textContent === "No body yet" && h.getClientRects().length > 0, empty: p.getClientRects().length > 0 };
 });
 
 for (const [w, h] of [[1280, 800], [375, 740]]) {
-  await check(`${w}: Selection's "Nothing selected" goes while Create sketch is open and comes back after`, async () => {
+  await check(`${w}: the panel's "No body yet" goes while Create sketch is open and comes back after`, async () => {
     const { page, context, phone } = await open(w, h);
     await unfold(page, phone);
     assert.deepEqual(await selection(page), { heading: true, empty: true }, "at rest, nothing selected: both shown");

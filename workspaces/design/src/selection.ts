@@ -172,6 +172,9 @@ function holderOf(doc: DesignDocument, scene: Scene, body: string, after: string
   return scene.bodies.find((b) => b.body === id) ?? null;
 }
 
+/** The feature the newest pick is of, or null: a sketch's outline is of none, so no body's sizes or numbers are about it. */
+export const pickedFeature = (items: readonly GeometryReference[], scene: Scene | null, doc: DesignDocument): Feature | null => selectedFocus(items, scene, doc)?.feature ?? null;
+
 /** The selection's focus as `panelFocus` reads it, or undefined when no selected item names a feature of `doc`. */
 function selectedFocus(items: readonly GeometryReference[], scene: Scene | null, doc: DesignDocument): PanelFocus | undefined {
   for (let i = items.length - 1; i >= 0; i--) {

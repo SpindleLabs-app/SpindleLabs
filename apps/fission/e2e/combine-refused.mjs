@@ -102,7 +102,7 @@ try {
     // The Properties' Feature section says it too once the row is picked, and the Edit Combine panel opened from the row.
     await page.evaluate((id) => document.querySelector(`#timeline li[data-item="${id}"]`).click(), COMBINE);
     await until(page, () => !document.getElementById("feature-failure").hidden, null, `${width}: the Properties say why`);
-    assert.equal(await page.$eval("#feature-failure", (e) => e.textContent), `Couldn't be made: ${why}`, `${width}: the Feature section's words`);
+    assert.equal(await page.$eval("#feature-failure", (e) => e.textContent), `Combine 1 couldn't be made: ${why}`, `${width}: the panel's words, naming the step`);
     await page.evaluate((id) => document.querySelector(`#timeline [data-more="${id}"]`).click(), COMBINE);
     await until(page, () => document.getElementById("row-menu")?.open, null, `${width}: the row's menu`);
     await page.locator("#row-menu-edit").click();

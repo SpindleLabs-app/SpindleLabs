@@ -399,7 +399,9 @@ try {
       await openPanel(page, "properties", tap); // phone: the panel is a sheet, closed until its toggle (U5)
       assert.equal(await page.isVisible("#no-part"), true);
       assert.equal(await page.textContent("#error"), "");
-      assert.equal(await page.inputValue("#shape"), "", "the Shape choice says —");
+      // No boxes, numbers or "nothing selected": a title and the one line.
+      assert.equal(await page.textContent("#panel-title"), "No body yet");
+      for (const id of ["selection-empty", "shape", "width", "volume", "panel-details"]) assert.equal(await page.isVisible(`#${id}`), false, `no ${id} without a body`);
       if (shots) await page.screenshot({ path: `${shots}/no-body-${width}.png` });
       // The toolbar's STL has nothing to save, and says why.
       if (await page.isVisible('#toolbar [data-op="export_stl"]')) {
@@ -1410,7 +1412,7 @@ try {
 
       // 1. The box's top (40 × 30 × 20) picked by a click at its middle: one row, its name.
       await pickTop(20);
-      assert.deepEqual(await rows(), ["Top face · plane face:feature-1/top"]);
+      assert.deepEqual(await rows(), ["Top face of Body 1 · flat"]);
       await checkLit(20, "picked");
 
       // 2. Edit feature on the box from the bar: 35 high. The selection is the same name, no note, and the lit face is the top at z = 35.
@@ -1431,7 +1433,7 @@ try {
       await until(page, () => document.querySelector("#viewport").dataset.rebuilding !== "true", null, "rebuilt");
       await page.evaluate(() => (window.scrollTo(0, 0), (document.getElementById("workspace").scrollTop = 0)));
       assert.equal(await selection(page), "face:feature-1/top");
-      assert.deepEqual(await rows(), ["Top face · plane face:feature-1/top"]);
+      assert.deepEqual(await rows(), ["Top face of Body 1 · flat"]);
       assert.equal(await note(), "");
       if (shots) await page.screenshot({ path: `${shots}/refind-edited-${width}.png` });
       await checkLit(35, "after Edit feature");

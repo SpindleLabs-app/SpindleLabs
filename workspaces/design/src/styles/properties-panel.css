@@ -1,0 +1,47 @@
+/* Design's properties panel (properties.ts): one title, one muted line, then groups set apart by a thin rule, every row
+   with its label in the same left column, and Details folded last. Numbers in the app's own font, figures of equal width. */
+.properties-panel { display: flex; flex-direction: column; gap: var(--look-space-2); flex: none; min-width: 0; font-size: 14px; --panel-label: 72px; }
+.properties-panel p { margin: 0; overflow-wrap: anywhere; }
+.properties-panel [hidden] { display: none !important; }
+.properties-panel .panel-dim { color: var(--text-dim); font-size: 13px; line-height: 1.45; }
+.properties-panel #panel-title { margin: 0; font-size: 17px; line-height: 28px; color: var(--text-body); overflow-wrap: anywhere; }
+.properties-panel h3 { margin: 0; font-size: 14px; font-weight: 600; line-height: 20px; color: var(--text-body); overflow-wrap: anywhere; }
+.properties-panel .bad { color: var(--danger); }
+.properties-panel #feature-failure { margin-bottom: var(--look-space-1); }
+/* Lines that wait for words take no room without them (kept in the page, so a screen reader hears them come). */
+.properties-panel :is(#action-note, #error):empty { min-height: 0; margin-top: calc(-1 * var(--look-space-2)); }
+/* The one thing picked is the title, so the line under it says only what kind; several are listed by name. */
+.properties-panel .selection-list li { overflow-wrap: anywhere; }
+.properties-panel .selection-list[data-one] .selection-name { display: none; }
+.properties-panel .selection-list[data-one] .selection-type { display: inline-block; }
+.properties-panel .selection-list[data-one] .selection-type::first-letter { text-transform: uppercase; }
+.properties-panel .selection-list:empty { display: none; }
+.properties-panel div#selection-actions { margin: 0; gap: var(--look-space-2); }
+.properties-panel .verbs button { min-height: var(--look-target); font-size: 14px; }
+.properties-panel .panel-group { display: flex; flex-direction: column; gap: var(--look-space-2); }
+.properties-panel :is(#panel-body, #panel-details, #panel-sizes:has(> h3:not([hidden]))) { border-top: 1px solid var(--line); margin-top: var(--look-space-1); padding-top: var(--look-space-3); }
+.properties-panel #panel-sizes { gap: var(--look-space-1); }
+/* Rows: the sizes and the facts share their columns, so every box and number starts on one line. */
+.properties-panel label:not(#stats label) { gap: var(--look-space-3); min-height: 40px; }
+.properties-panel label > span:first-child { flex: none; width: var(--panel-label); color: var(--text-dim); }
+.properties-panel label > .unit-name { flex: none; width: 24px; color: var(--text-dim); }
+.properties-panel label :is(input, select) { box-sizing: border-box; min-height: var(--look-target); }
+.properties-panel dl { display: grid; grid-template-columns: var(--panel-label) minmax(0, 1fr); gap: var(--look-space-2) var(--look-space-3); align-items: center; margin: 0; }
+.properties-panel dt { color: var(--text-dim); }
+.properties-panel dd { margin: 0; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.properties-panel dl.stale dd { opacity: 0.45; }
+.properties-panel #stale-note { color: var(--warn); }
+.properties-panel #status { color: var(--text-dim); font-size: 13px; }
+.properties-panel #status.ok::before { content: "✓"; margin-right: 6px; font-weight: 700; color: var(--ok); }
+.properties-panel #status.bad { color: var(--danger); font-size: 14px; }
+.properties-panel summary { cursor: pointer; display: flex; align-items: center; min-height: var(--look-target); color: var(--text-dim); }
+.properties-panel summary::before { content: "▸"; width: 18px; }
+.properties-panel details[open] > summary::before { content: "▾"; }
+.properties-panel summary::-webkit-details-marker { display: none; }
+.properties-panel #panel-details { padding-top: var(--look-space-1); margin-top: 0; }
+.properties-panel #feature-info { align-items: baseline; font-size: 13px; padding: var(--look-space-1) 0; }
+/* Under an open tool's box the panel is what the tool is not about: set off from it. */
+.properties-panel:is(#properties > section:not([hidden]) ~ .properties-panel):not([data-bare]) { border-top: 1px solid var(--line); padding-top: var(--look-space-3); }
+@media (max-width: 640px) {
+  .properties-panel :is(.verbs button, summary, label :is(input, select)) { min-height: var(--look-target-touch); }
+}

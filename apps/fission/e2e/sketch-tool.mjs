@@ -544,7 +544,7 @@ try {
     await until(page, () => document.querySelector("#extrude-ok")?.disabled === false, null, "Extrude's OK on");
     await page.fill("#extrude-distance", "10");
     await page.click("#extrude-ok");
-    await until(page, () => document.querySelector("#volume")?.textContent === "12,566.37061 mm³", null, "4000π mm³");
+    await until(page, () => document.querySelector("#volume")?.textContent === "12,566.37 mm³", null, "4000π mm³");
     if (shots) await page.screenshot({ path: `${shots}/sketch-circle-extruded-1280.png` });
     // Outside a sketch C does nothing to Design.
     await page.mouse.move(0, 0);
@@ -632,7 +632,7 @@ try {
     await until(page, () => document.querySelector("#extrude-ok")?.disabled === false, null, "Extrude's OK on");
     await page.fill("#extrude-distance", "10");
     await page.click("#extrude-ok");
-    await until(page, () => document.querySelector("#volume")?.textContent === "6,283.185307 mm³", null, "2000π mm³");
+    await until(page, () => document.querySelector("#volume")?.textContent === "6,283.19 mm³", null, "2000π mm³");
     if (shots) await page.screenshot({ path: `${shots}/sketch-arc-extruded-1280.png` });
     await page.context().close();
   });
@@ -720,7 +720,7 @@ try {
     await until(page, () => document.querySelector("#extrude-ok")?.disabled === false, null, "Extrude's OK on");
     await page.fill("#extrude-distance", "10");
     await page.click("#extrude-ok");
-    await until(page, () => document.querySelector("#volume")?.textContent === "11,141.59265 mm³", null, "8000 + 1000π mm³");
+    await until(page, () => document.querySelector("#volume")?.textContent === "11,141.59 mm³", null, "8000 + 1000π mm³");
     if (shots) await page.screenshot({ path: `${shots}/sketch-tangent-extruded-1280.png` });
     await page.context().close();
   });

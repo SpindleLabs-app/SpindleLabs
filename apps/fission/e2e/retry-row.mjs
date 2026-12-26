@@ -126,7 +126,7 @@ for (const [width, height, tap] of [[1280, 800, false], [375, 667, true]]) {
     assert.deepEqual(await rowRetries(p), []);
     assert.equal(await p.locator("#timeline .retry-row-bar").count(), 0);
     // Cylinder 1 is the part the panel shows: ⌀40 × 20, π · 20² · 20 = 8000π = 25,132.741228… mm³, so its volume, not an error.
-    await until(p, () => document.querySelector("#volume")?.textContent === "25,132.74123 mm³", null, "the cylinder's volume shown", 5000).catch(async (e) => assert.fail(`${e.message}: #volume says ${await p.$eval("#volume", (v) => v.textContent).catch(() => "nothing")}`));
+    await until(p, () => document.querySelector("#volume")?.textContent === "25,132.74 mm³", null, "the cylinder's volume shown", 5000).catch(async (e) => assert.fail(`${e.message}: #volume says ${await p.$eval("#volume", (v) => v.textContent).catch(() => "nothing")}`));
     if (shots) await p.screenshot({ path: `${shots}/retry-built-${width}.png` });
     assert.deepEqual(errors, []);
     await context.close();

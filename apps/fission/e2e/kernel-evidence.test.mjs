@@ -189,8 +189,8 @@ export function checkYourselfProblems(readme, presets) {
   // Ten significant figures, as the app's Body facts show them (@fission/ui formatQuantity).
   const ten = (n) => n.toLocaleString("en-GB", { maximumSignificantDigits: 10 });
   const by = {
-    sphere: { volume: (4 / 3) * Math.PI * 20 ** 3, topology: "1 V · 1 E · 2 F" }, // r 20: 4/3 π r³
-    cylinder: { volume: Math.PI * 20 ** 2 * 20, topology: "2 V · 2 E · 3 F" }, // r 20, h 20: π r² h
+    sphere: { volume: (4 / 3) * Math.PI * 20 ** 3, topology: "2 faces, 1 edge, 1 corner" }, // r 20: 4/3 π r³
+    cylinder: { volume: Math.PI * 20 ** 2 * 20, topology: "3 faces, 2 edges, 2 corners" }, // r 20, h 20: π r² h
   };
   const table = rows(c);
   if (table.length !== 2) out.push(`${table.length} rows, not 2`);
@@ -295,7 +295,7 @@ test("deliberate breaks: each rule finds the fault it is for", () => {
   assert.match(accuracyProblems(swap(README, "Accuracy is the last row", "Accuracy is 98.98% on flat parts. The last row"), LLMS).join(), /accuracy given as a rate/);
   assert.match(accuracyProblems(README, swap(LLMS, "395,930 built correctly (98.98%)", "395,930 built, accuracy 98.98%")).join(), /llms.txt: accuracy given as a rate/);
   assert.match(checkYourselfProblems(swap(README, "| 33,510.32164 mm³ |", "| 33,510.3 mm³ |"), PRESETS).join(), /sphere: shows 33,510.3 mm³/);
-  assert.match(checkYourselfProblems(swap(README, "| 2 V · 2 E · 3 F |", "| 2 V · 3 E · 3 F |"), PRESETS).join(), /cylinder: topology/);
+  assert.match(checkYourselfProblems(swap(README, "| 3 faces, 2 edges, 2 corners |", "| 3 faces, 3 edges, 2 corners |"), PRESETS).join(), /cylinder: topology/);
   assert.match(checkYourselfProblems(README, swap(PRESETS, 'at40: { volume: "33,510.32164 mm³"', 'at40: { volume: "33,510.32165 mm³"')).join(), /sphere: the browser check waits for 33,510.32165/);
   assert.match(scopeProblems(swap(README, "An independent, widely used CAD kernel checked", "OpenCascade checked"), LLMS).join(), /README: the reference engine named/);
   assert.match(scopeProblems(README, swap(LLMS, "designing precise mechanical parts, with the rest of the workflow built in", "designing parts to 3D print")).join(), /mechanical parts not in the summary/);

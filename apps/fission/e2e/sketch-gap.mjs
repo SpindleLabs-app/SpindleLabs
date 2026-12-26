@@ -43,7 +43,8 @@ for (const [width, height, tap] of [[1280, 800, false], [375, 667, true]]) {
     const warning = await page.textContent("#kept-warning");
     assert.match(warning, /Sketch 1 has no closed outline/);
     assert.doesNotMatch(warning, PLAIN);
-    assert.match(await page.textContent("#selection-empty"), /^Nothing selected: .* The sizes and numbers below are for Extrude 1\.$/);
+    assert.equal(await page.textContent("#panel-title"), "Extrude 1");
+    assert.match(await page.textContent("#selection-empty"), /^The last shape you made\. Pick a face, edge or body/);
     if (shots) await page.screenshot({ path: `${shots}/sketch-gap-${width}-1-warning.png` });
     // On a phone the panel is in its sheet, on a wide screen folded to its tab until opened.
     if (!tap && (await page.locator("#properties[data-folded]").count()) > 0) await page.click("#properties-handle");

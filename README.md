@@ -150,12 +150,12 @@ What this rests on, and what it doesn't: the judge never asks the kernel what an
 
 ### Check it yourself
 
-These need nothing but the app. Open DesignLab at [spindlelabs.app](https://spindlelabs.app/#design), choose Insert, then Sphere or Cylinder, and read the body's Volume and Topology in the properties panel (Inspect, then Body facts, if it is closed). Volumes are shown to ten significant figures.
+These need nothing but the app. Open DesignLab at [spindlelabs.app](https://spindlelabs.app/#design), choose Insert, then Sphere or Cylinder, and open Details at the foot of the properties panel (Inspect, then Body facts, if it is closed) and read Full volume and Made of. Full volumes are shown to ten significant figures.
 
-| Insert | Volume shown | Worked by hand | Topology shown |
+| Insert | Full volume shown | Worked by hand | Made of |
 | --- | --- | --- | --- |
-| Sphere, ⌀40 mm | 33,510.32164 mm³ | 4/3 × π × 20³ = 33,510.321638… | 1 V · 1 E · 2 F |
-| Cylinder, ⌀40 × 20 mm | 25,132.74123 mm³ | π × 20² × 20 = 25,132.741228… | 2 V · 2 E · 3 F |
+| Sphere, ⌀40 mm | 33,510.32164 mm³ | 4/3 × π × 20³ = 33,510.321638… | 2 faces, 1 edge, 1 corner |
+| Cylinder, ⌀40 × 20 mm | 25,132.74123 mm³ | π × 20² × 20 = 25,132.741228… | 3 faces, 2 edges, 2 corners |
 
 Every figure matches the formula, and the ball is 2 faces and the cylinder 3 (top, bottom and one round side). A mesh-based modeller would show hundreds of triangle faces and a volume off in the third or fourth figure; the STL you export from the same ball holds slightly less, because its flat triangles cut inside the true sphere. Both rows are checked by the app's own browser tests on every change.
 
