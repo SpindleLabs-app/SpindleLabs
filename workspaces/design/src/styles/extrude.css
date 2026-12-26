@@ -24,6 +24,8 @@
 /* The face it stops at, under Ends. */
 .extrude .extrude-face:not(#none) { min-height: 40px; }
 .extrude .extrude-face:not([data-wait], #none) { color: var(--look-accent-text); }
+/* Nothing is drawn while that face is still to pick, so nothing is said of a preview. */
+.extrude:has(> .extrude-face[data-wait]:not([hidden])) .tool-message > :not(.bad) { display: none; }
 /* The bodies it works on, each with its tick, beside their name as every row's control is. */
 .extrude .extrude-bodies { display: grid; grid-template-columns: var(--tool-name) minmax(0, 1fr); column-gap: var(--look-space-2); margin: 0; padding: 0; border: 0; min-width: 0; }
 .extrude .extrude-bodies legend { float: left; grid-column: 1; grid-row: 1; padding: 0; line-height: 32px; }

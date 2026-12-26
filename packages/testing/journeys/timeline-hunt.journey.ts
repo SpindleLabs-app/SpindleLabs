@@ -105,8 +105,9 @@ test("regression (hunt 2026-10-21): a sketch after the rollback marker is not of
   await a.menu("sketch-2", "marker");
   const after = await openExtrude(a);
   assert.deepEqual(after.offered, ["sketch-2"]);
-  assert.equal(after.ok, true, after.status);
+  assert.equal(after.ok, false, "0 mm makes nothing yet");
   typeDistance(a, "10");
+  assert.equal((a.$("#extrude-ok") as HTMLButtonElement).disabled, false, after.status);
   (a.$("#extrude-ok") as HTMLButtonElement).click();
   await a.settle();
   // The box, 10 × 10 × 10 = 1000 mm³, and the new extrude, 40 × 30 × 10 = 12000 mm³: 13000 mm³ drawn.
