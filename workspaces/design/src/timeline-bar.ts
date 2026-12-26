@@ -653,12 +653,13 @@ const TEST_BUILD = typeof __TEST_HOOKS__ === "undefined" || __TEST_HOOKS__;
  */
 const cardsOff = (page: Document) => TEST_BUILD && (page.defaultView as unknown as { __noTooltips?: boolean } | null)?.__noTooltips === true;
 
-/** What shows the card of an item of the bar now in each slot, for `explainItem`. */
+/** What shows the card of an item of each bar, for `explainItem`: by the bar's list, never its slot, which outlives the design and would hold it. */
 const explaining = new WeakMap<HTMLElement, (id: string) => void>();
 
 /** Brings item `id` of the bar in `slot` into sight with its card open and the keyboard on it: what it is, and why it failed. */
 export function explainItem(slot: HTMLElement, id: string): void {
-  explaining.get(slot)?.(id);
+  const list = slot.querySelector<HTMLElement>(".timeline-bar");
+  if (list) explaining.get(list)?.(id);
 }
 
 /**
@@ -678,7 +679,7 @@ export function showTimelineBar(slot: HTMLElement, doc: DesignDocument, wiring: 
   };
   const list = document.createElement("ol");
   list.className = "timeline-bar";
-  explaining.set(slot, (id) => {
+  explaining.set(list, (id) => {
     const li = [...list.querySelectorAll<HTMLElement>("li[data-item]")].find((x) => x.dataset.item === id);
     if (!li) return;
     li.scrollIntoView?.({ block: "nearest", inline: "center" });
@@ -796,13 +797,19 @@ export function showTimelineBar(slot: HTMLElement, doc: DesignDocument, wiring: 
     more.title = `${item.label}: more`;
     more.setAttribute("aria-label", `${item.label} options`);
     more.setAttribute("aria-haspopup", "menu");
-    // A finger's tap on ⋯ right after the tap that picked the item is a press of ⋯ (a phone shows it where the finger
-    // was): only a mouse's second click counts as the double-click below.
+    // ⋯ sticks to the bar's right end, so in a long timeline it can come up over the very item just picked.
+    const drawn = () => [...list.querySelectorAll<HTMLElement>("li[data-item]")].find((x) => x.dataset.item === item.id)?.getBoundingClientRect();
+    const over = (x: number) => {
+      const r = drawn();
+      return r !== undefined && r.width > 0 && x >= r.left && x <= r.right;
+    };
+    // A finger's tap on ⋯ right after the tap that picked the item is a press of ⋯, unless ⋯ came up over that item: a
+    // mouse's second click, and a finger's second tap on the item under it, count as the double-click below.
     let pressedBy = "";
     more.addEventListener("pointerdown", (e) => (pressedBy = e.pointerType));
     more.addEventListener("click", (e) => {
       // The second click of a double-click on the item, landed here as the bar moved under it: Edit, not the menu.
-      if (wiring.onOpen && pressedBy === "mouse" && isDoubleClickHere(lastClicks.get(slot), item.id, e.timeStamp, e.clientX, e.clientY)) {
+      if (wiring.onOpen && (pressedBy === "mouse" || over(e.clientX)) && isDoubleClickHere(lastClicks.get(slot), item.id, e.timeStamp, e.clientX, e.clientY)) {
         lastClicks.delete(slot);
         return wiring.onOpen(item.id);
       }
@@ -810,6 +817,12 @@ export function showTimelineBar(slot: HTMLElement, doc: DesignDocument, wiring: 
       wiring.onMenu?.(item.id, { x: r.left, y: r.top });
     });
     slotLi.append(more);
+    // Once a double tap's time is past, the item comes out from under it.
+    setTimeout(() => {
+      const li = slotLi.isConnected ? drawn() : undefined;
+      const under = li && li.width > 0 ? li.right + 4 - slotLi.getBoundingClientRect().left : 0;
+      if (under > 0) list.scrollBy?.({ left: under, behavior: "smooth" });
+    }, 600);
     if (item.failed && (wiring.slow?.has(item.id) || wiring.stopped?.has(item.id))) {
       // 35d4: the item took the kernel too long; Retry tries it again.
       const again = document.createElement("button");

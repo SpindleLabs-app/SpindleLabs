@@ -241,16 +241,16 @@ try {
     await check(`${at}: a second shape starts beside the first with 10 mm between; a third inserted at once leaves it there`, async () => {
       const page = await fresh(width, tap);
       try {
-        const starts = (item, x) => until(page, ([name, want]) => document.getElementById("move-panel")?.hidden === false && document.getElementById("move-bodies").textContent === `Body: ${name}` && document.getElementById("move-x").value === want, [item, x], `${item} starts at X ${x}`);
+        const starts = (item, x) => until(page, ([name, want]) => document.getElementById("move-panel")?.hidden === false && document.getElementById("move-bodies").textContent === name && document.getElementById("move-x").value === want, [item, x], `${item} starts at X ${x}`);
         await insertPreset(page, "box", tap, true);
-        await starts("Box 1", "0"); // the first stays at the origin, x 0..40
+        await starts("Body 1", "0"); // the first stays at the origin, x 0..40
         // By hand: the cylinder is ⌀40 round the origin, so 40 + 10 + 20 = 70 puts its near side at 50: x 50..90.
         await insertPreset(page, "cylinder", tap, true);
-        await starts("Cylinder 1", "70");
+        await starts("Body 2", "70");
         if (shots) await page.screenshot({ path: `${shots}/insert-beside-${width}.png` });
         // The sphere, ⌀40 too: 90 + 10 + 20 = 120, so x 100..140; the cylinder kept where it was shown, as its own step.
         await insertPreset(page, "sphere", tap, true);
-        await starts("Sphere 1", "120");
+        await starts("Body 3", "120");
         assert.deepEqual(await page.$$eval("#timeline [data-item]", (l) => l.map((e) => e.title.split("\n")[0])), ["1. Box 1", "2. Cylinder 1", "3. Move 1", "4. Sphere 1"]);
         await openPanel(page, "properties", tap);
         await press(page, tap ? "#float-finish" : "#move-ok", tap);
