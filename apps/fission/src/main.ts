@@ -50,6 +50,7 @@ import { watchSheetCover } from "./sheet-cover.ts";
 import { liftOverSheets } from "./undo-lift.ts";
 import { saveSaid } from "./save-said.ts";
 import { appLoaded } from "./loading.ts";
+import { letGoOfOldDesign } from "./new-design.ts";
 import { ALL_WORKSPACES_SWITCH, greyedInMenu, listedWorkspaces } from "./listed-workspaces.ts";
 import { BodyCache, designWorkspace } from "@fission/design";
 import { renderWorkspace } from "@fission/render";
@@ -264,6 +265,7 @@ const ctx: WorkspaceContext = {
     savedTo = null;
     projectFile = null;
     carry = null; // a new design: its first save gives it a document id of its own
+    letGoOfOldDesign(ctx.project.workspaces); // in New's own undo step, so Undo brings them back with the design
     freshPending = true; // the cleared design, once recorded (projectChanged), has no file
     fileOwner++;
   },
@@ -302,6 +304,11 @@ function projectChanged(label = "Edit", mergeKey?: string) {
   if (mounting === 0) ctx.history.record(label, mergeKey);
   if (freshPending && mounting === 0) {
     freshPending = false;
+    for (const id of ["simulate", "laser"] as const) {
+      // Kept warm or in the split view, it still showed the old design's: mounted afresh.
+      pool.forget(id);
+      if (split?.id === id) mountSplit(id);
+    }
     fileOf(projectToJson(ctx.project), { handle: null, name: null, carry: null });
   }
   tabs?.sync();
