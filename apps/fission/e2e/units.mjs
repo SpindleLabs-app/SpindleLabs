@@ -1,4 +1,4 @@
-// Browser check of the Units setting (U2c2): Settings > General > Units chooses mm or inches; the Properties size
+// Browser check of the Units setting (U2c2): Settings > Units > Lengths chooses mm or inches; the Properties size
 // boxes, their label and the body's volume and area follow it at once, a size typed in inches builds the right body in
 // millimetres, the choice survives a reload, and with millimetres every box is as before.
 // Run with `npm run e2e` (after `npm run build`). SHOTS=dir saves screenshots.
@@ -63,7 +63,7 @@ try {
     await page.waitForSelector("#settings[open]");
     assert.equal(await page.getAttribute("#settings [data-unit=mm]", "aria-checked"), "true");
     assert.equal(await page.getAttribute("#settings [data-unit=in]", "aria-checked"), "false");
-    assert.equal(await page.locator("#settings [data-section=general] .settings-empty").count(), 0, "no longer says units are coming");
+    assert.equal(await page.locator("#settings .settings-empty").count(), 0, "no longer says units are coming");
     await page.context().close();
   });
 

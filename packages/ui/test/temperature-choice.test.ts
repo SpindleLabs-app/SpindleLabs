@@ -42,7 +42,7 @@ test("starting wears the stored unit; choosing stores it, wears it and says so o
   assert.equal(doc.documentElement.dataset.unit, undefined);
 });
 
-test("Settings > General shows the Temperatures choice with the stored one checked; picking the other reports it and checks it", async () => {
+test("Settings > Units shows the Temperatures choice with the stored one checked; picking the other reports it and checks it", async () => {
   const { fillSettings } = await import("../src/settings.ts");
   const window = new Window();
   const doc = window.document as unknown as Document;
@@ -51,7 +51,7 @@ test("Settings > General shows the Temperatures choice with the stored one check
   const picked: string[] = [];
   const lengths: string[] = [];
   fillSettings(dialog, { version: "", onShortcuts: () => {}, unit: "mm", onUnit: (u) => lengths.push(u), temperature: "C", onTemperature: (u) => picked.push(u) });
-  const radio = (u: string) => dialog.querySelector<HTMLElement>(`[data-section=general] [data-temperature=${u}]`)!;
+  const radio = (u: string) => dialog.querySelector<HTMLElement>(`[data-section=units] [data-temperature=${u}]`)!;
   assert.equal(radio("C").textContent, "Celsius (°C)");
   assert.equal(radio("F").textContent, "Fahrenheit (°F)");
   assert.equal(radio("C").getAttribute("aria-checked"), "true");

@@ -54,7 +54,7 @@ test("File ▾ lists Projects in this browser… right after Open…, with the f
   const ran: string[] = [];
   const entry = (id: string, label: string): FileMenuEntry => ({ id, label, title: label, run: () => ran.push(id) });
   const sections = fileSections({ open: entry("open", "Open…"), projects: entry("file-projects", "Projects in this browser…"), save: entry("file-save", "Save"), where: () => "Design", entries: () => null });
-  assert.deepEqual(sections[0].items.map((i) => [i.id, i.icon]), [["start-fresh", "new"], ["open", "open"], ["file-projects", "folder"], ["file-save", "save"]]);
+  assert.deepEqual(sections[0].items.map((i) => [i.id, i.icon]), [["start-fresh", "new"], ["open", "open"], ["file-projects", "folder"]]);
   sections[0].items[2].run();
   assert.deepEqual(ran, ["file-projects"]);
 });

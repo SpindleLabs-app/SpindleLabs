@@ -56,7 +56,13 @@ export async function reloadEmpty(page) {
 export async function chooseFile(page, id, tap = false) {
   const press = (sel) => (tap ? page.tap(sel) : page.click(sel));
   await press("#file-menu");
+  await openFold(page, id, press);
   await press(`#${id}`);
+}
+/** Opens the menu's More row when item `id` is behind it (Print log…, Save as plain JSON…), as a person would. */
+async function openFold(page, id, press) {
+  const fold = await page.$eval(`#${id}`, (b) => b.closest(".menu-button-folded[hidden]")?.previousElementSibling.id ?? null);
+  if (fold !== null) await press(`#${fold}`);
 }
 
 /** File ▾'s item `id` as the menu shows it now, [off, tooltip], read with the menu open and the menu closed again. */

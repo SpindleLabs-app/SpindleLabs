@@ -40,7 +40,7 @@ test("starting wears the stored preset; choosing stores it, wears it and says so
   assert.equal(JSON.parse(storage.data.get(SETTINGS_KEY)!).mouse, "spindle");
 });
 
-test("Settings > General shows the Mouse choice and the chosen preset's table; picking the other swaps the table and reports it", async () => {
+test("Settings > Mouse and keys shows the Mouse choice and the chosen preset's table; picking the other swaps the table and reports it", async () => {
   const { fillSettings } = await import("../src/settings.ts");
   const window = new Window();
   const doc = window.document as unknown as Document;
@@ -48,7 +48,7 @@ test("Settings > General shows the Mouse choice and the chosen preset's table; p
   doc.body.append(dialog);
   const picked: string[] = [];
   fillSettings(dialog, { version: "", onShortcuts: () => {}, mouse: "spindle", onMouse: (p) => picked.push(p) });
-  const radio = (id: string) => dialog.querySelector<HTMLElement>(`[data-section=general] [data-mouse=${id}]`)!;
+  const radio = (id: string) => dialog.querySelector<HTMLElement>(`[data-section=mouse] [data-mouse=${id}]`)!;
   const rows = () => [...dialog.querySelectorAll(".settings-mouse-table tr")].map((tr) => [tr.querySelector("th")!.textContent, tr.querySelector("td")!.textContent]);
   assert.equal(radio("spindle").getAttribute("aria-checked"), "true");
   assert.equal(radio("shift-to-look").getAttribute("aria-checked"), "false");

@@ -1,7 +1,7 @@
 // The home screen background's motion choice (Ben, 2026-11-16: full motion even on a computer set to show less motion, as
 // an option; then "make pause/play just a arrow/pause symbol so its smaller, move the guide to a little book next to it and
 // maybe gentler motion only pop up as a suggestion if its laggy or a settings option"): the guide's book and Pause or Play
-// under the list, the gentle motion suggestion only where drawing has been too slow, and Settings > General's row, in a
+// under the list, the gentle motion suggestion only where drawing has been too slow, and Settings > Appearance's row, in a
 // real DOM (happy-dom) with a stand-in drawing context. The real app in Chromium: apps/fission/e2e/home-backdrop.mjs.
 import { after, test } from "node:test";
 import assert from "node:assert/strict";
@@ -245,14 +245,14 @@ test("Fold: the screen folds away to watch the picture, the icons staying; the s
   assert.equal(folded(), false);
 });
 
-test("Settings > General: Home screen background, Auto, Full, Gentle or Still, the chosen one's sentence under it", () => {
+test("Settings > Appearance: Home screen background, Auto, Full, Gentle or Still, the chosen one's sentence under it", () => {
   const window = new Window();
   const doc = window.document as unknown as Document;
   const dialog = doc.createElement("dialog") as HTMLDialogElement;
   doc.body.append(dialog);
   const picked: MotionChoice[] = [];
   fillSettings(dialog, { version: "", onShortcuts: () => {}, motion: "system", onMotion: (c) => picked.push(c) });
-  const radio = (id: string) => dialog.querySelector<HTMLElement>(`[data-section=general] [data-motion=${id}]`)!;
+  const radio = (id: string) => dialog.querySelector<HTMLElement>(`[data-section=appearance] [data-motion=${id}]`)!;
   assert.deepEqual([...dialog.querySelectorAll("[data-motion]")].map((b) => b.textContent), ["Auto", "Full", "Gentle", "Still"]);
   assert.equal(radio("system").getAttribute("aria-checked"), "true");
   assert.equal(radio("full").getAttribute("aria-checked"), "false");

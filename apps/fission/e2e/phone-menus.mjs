@@ -48,6 +48,7 @@ const unreachable = (page, id) =>
   page.evaluate((id) => {
     const menu = document.getElementById(id).closest(".menu-button").querySelector(".menu-button-menu");
     const out = [];
+    for (const fold of menu.querySelectorAll(".menu-button-fold[aria-expanded=false]")) fold.click(); // what is under More counts too
     for (const item of menu.querySelectorAll(".menu-button-item")) {
       item.scrollIntoView({ block: "nearest" });
       const r = item.getBoundingClientRect();

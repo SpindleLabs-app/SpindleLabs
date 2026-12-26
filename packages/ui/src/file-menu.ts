@@ -1,5 +1,8 @@
-// The top bar's File ▾ (U0f2a), at its left as in Fusion: New, Open…,
-// Projects in this browser… (U6a), Earlier versions… (3b), My designs… (with accounts on), Save (and Save As…), then the exports. Open, Save and Save As are the shell's (the whole
+// The top bar's File ▾ (U0f2a), at its left. Short groups in the order
+// people need them: New, Open…, the projects kept here and in the account
+// and Earlier versions…; Save and Save As…; the exports; sharing; and one
+// More row holding what is seldom wanted (Print log…, Save as plain JSON…).
+// Open, Save and Save As are the shell's (the whole
 // project as a file); New and the exports are the workspace's on screen
 // (Design: Start fresh, after asking, and Export STL), read each time the
 // menu opens, so an entry that would do nothing is off and says why. A
@@ -25,15 +28,16 @@ export interface FileMenuParts {
   open: FileMenuEntry;
   /** Projects in this browser…, listed after Open when given (U6a): every project kept here, to open or delete. */
   projects?: FileMenuEntry;
-  /** Home (U6b): back to the home screen, when the build has one. */
+  /** The home screen (U6b), when the build has one: it lists the same projects and does all `projects` does, so it is
+   * shown in its place, never beside it. */
   home?: FileMenuEntry;
   /** Earlier versions…, listed after it when given (missing basics 3b): the open project's versions kept here, to restore. */
   versions?: FileMenuEntry;
-  /** Print log…, listed after Earlier versions when given (account features 5): the prints saved from Slice for printing and how each went. */
+  /** Print log…, under More when given (account features 5): the prints saved from Slice for printing and how each went. */
   printLog?: FileMenuEntry;
-  /** My designs…, listed after them when given (account features 1): the designs kept in the person's account. */
+  /** My designs…, listed after the projects kept here when given (account features 1): the designs kept in the person's account. */
   myDesigns?: FileMenuEntry;
-  /** Share…, after My designs (community C2c; only with the ?share switch on): a link to a frozen copy of the open design. */
+  /** Share a link…, after the exports (community C2c; only with the ?share switch on): a link to a frozen copy of the open design. */
   share?: FileMenuEntry;
   /** Publish to the library…, after Share (community C3c; only with the ?share switch on): a copy in the public library. */
   publish?: FileMenuEntry;
@@ -42,7 +46,7 @@ export interface FileMenuParts {
   save: FileMenuEntry;
   /** Save As…, listed after Save when given: it asks for a name and place again. */
   saveAs?: FileMenuEntry;
-  /** Save as plain JSON…, listed after Save As when given (.spindle plan PR 4): the design's history as one plain file, for debugging. */
+  /** Save as plain JSON…, under More when given (.spindle plan PR 4): the design's history as one plain file, for debugging. */
   savePlain?: FileMenuEntry;
   /** The name of what is on screen ("SliceLab", "Community"), for the words of an entry that is off there. */
   where(): string;
@@ -61,9 +65,14 @@ export const noExport = (where: string) => `Export STL: ${where} has nothing to 
 /** The width at and under which File ▾ is a bottom sheet capped at 34% of the window (styles/phone-sheet.css). */
 export const PHONE_SHEET_QUERY = "(max-width: 640px)";
 
+/** The row holding what is seldom wanted. */
+export const MORE_ID = "file-more";
+
+/** The icon of each workspace export; any other wears the plain export arrow. */
+const EXPORT_ICONS: Record<string, MenuItem["icon"]> = { [EXPORT_STL_ID]: "mesh", "file-export-mesh": "package", "file-save-picture": "picture", "file-slice-print": "layers" };
+
 /** The menu's sections as things are now. Pure, so it is tested by hand. On a phone (`phone`) the exports come first: the
- * sheet shows about six rows before it scrolls, and after the project items Export STL and Slice for printing were below
- * that fold (SL #648). */
+ * sheet shows about four rows of two before it scrolls (SL #648), so New, Open and the saves are together right after them. */
 export function fileSections(parts: FileMenuParts, phone = false): MenuSection[] {
   const entries = parts.entries();
   const where = parts.where();
@@ -88,9 +97,18 @@ export function fileSections(parts: FileMenuParts, phone = false): MenuSection[]
   });
   const newEntry = entries?.new ?? { id: NEW_ID, label: "New", title: "", off: noNew(where), run() {} };
   const exports = entries?.exports?.length ? entries.exports : [{ id: EXPORT_STL_ID, label: "Export STL", title: "", off: noExport(where), run() {} }];
-  const project: MenuSection = { items: [item(newEntry, "new"), ...(parts.home ? [item(parts.home, "folder", true)] : []), item(parts.open, "open", true), ...(parts.projects ? [item(parts.projects, "folder", true)] : []), ...(parts.versions ? [item(parts.versions, "undo", true)] : []), ...(parts.printLog ? [item(parts.printLog, "print-check", true)] : []), ...(parts.myDesigns ? [item(parts.myDesigns, "account", true)] : []), ...(parts.share ? [item(parts.share, "export", true)] : []), ...(parts.publish ? [item(parts.publish, "export", true)] : []), ...(parts.live ? [item(parts.live, "community", true)] : []), item(parts.save, "save", true), ...(parts.saveAs ? [item(parts.saveAs, "save", true)] : []), ...(parts.savePlain ? [item(parts.savePlain, "save", true)] : [])] };
-  const out: MenuSection = { items: exports.map((e) => item(e, "export")) };
-  return phone ? [out, project] : [project, out];
+  /** The shell's entries that are given, each with its icon. */
+  const shell = (...list: [FileMenuEntry | undefined, MenuItem["icon"]][]) => list.flatMap(([e, icon]) => (e ? [item(e, icon, true)] : []));
+  const start = [item(newEntry, "new"), item(parts.open, "open", true)];
+  const kept = shell([parts.home ?? parts.projects, "folder"], [parts.myDesigns, "cloud"], [parts.versions, "versions"]);
+  const save = shell([parts.save, "save"], [parts.saveAs, "save-as"]);
+  const out: MenuSection = { label: "Export", items: exports.map((e) => item(e, EXPORT_ICONS[e.id] ?? "export")) };
+  const share: MenuSection = { label: "Share", items: shell([parts.share, "link"], [parts.publish, "publish"], [parts.live, "live"]) };
+  const more: MenuSection = { fold: { id: MORE_ID, label: "More", title: "More: the entries used less often", icon: "more" }, items: shell([parts.printLog, "log"], [parts.savePlain, "code"]) };
+  const sections = phone
+    ? [out, { label: "Open and save", items: [...start, ...save] }, { label: "Your projects", items: kept }, share, more]
+    : [{ label: "Open", items: [...start, ...kept] }, { label: "Save", items: save }, out, share, more];
+  return sections.filter((s) => s.items.length > 0);
 }
 
 /** File ▾ in `doc`: a menu button with the id `file-menu`. */

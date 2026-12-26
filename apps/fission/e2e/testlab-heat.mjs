@@ -455,12 +455,12 @@ for (const width of [1280, 375]) {
   });
 }
 
-/** Settings > General > Temperatures (H5c2): picks °C or °F as a person would, and closes Settings. */
+/** Settings > Units > Temperatures (H5c2): picks °C or °F as a person would, and closes Settings. */
 async function chooseTemperature(page, unit) {
   if (await page.locator("#menu-toggle").isVisible()) await page.click("#menu-toggle");
   await page.click("#settings-open");
   await page.waitForSelector("#settings[open]");
-  await page.click(`#settings [data-section=general] [data-temperature=${unit}]`);
+  await page.click(`#settings [data-section=units] [data-temperature=${unit}]`);
   assert.equal(await page.getAttribute(`#settings [data-temperature=${unit}]`, "aria-checked"), "true");
   if (shots) await page.screenshot({ path: `${shots}/testlab-heat-settings-${unit}-${page.viewportSize().width}.png` });
   await page.click("#settings .close");

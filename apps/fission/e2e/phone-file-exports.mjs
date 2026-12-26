@@ -68,6 +68,7 @@ for (const [width, height] of [[320, 568], [375, 667], [393, 852], [430, 932]]) 
     const first = list.findIndex((i) => EXPORTS.includes(i.name));
     assert.equal(first, 0, "the exports come first");
     assert.deepEqual(list.slice(EXPORTS.length).map((i) => i.name).slice(0, 2), ["New", "Open…"], "then the project items, New and Open… first");
+    if (height >= 667) for (const name of ["New", "Open…", "Save", "Save As…"]) assert.ok(list.find((i) => i.name === name)?.shown, `${name} is in sight too without scrolling`);
     if (shots) await page.screenshot({ path: `${shots}/phone-file-exports-${width}.png` });
     const download = page.waitForEvent("download");
     await page.tap("#file-export-stl");

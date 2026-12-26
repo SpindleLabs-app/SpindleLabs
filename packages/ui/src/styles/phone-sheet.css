@@ -25,6 +25,8 @@
   /* The menu sheet's items in two columns, the rest scrolling (a cut-off last row shows there is more); no key letters, as a
      phone has no keyboard; each item keeps a finger's height. */
   .phone-sheet .menu-button .menu-button-section:not(#none) { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: 4px; }
+  .phone-sheet .menu-button .menu-button-fold:not(#none) { grid-column: 1 / -1; }
+  .phone-sheet .menu-button .menu-button-folded:not(#none) { grid-column: 1 / -1; display: grid; grid-template-columns: subgrid; padding-left: 0; }
   .phone-sheet .menu-button .menu-button-heading:not(#none) { grid-column: 1 / -1; }
   .phone-sheet .menu-button .menu-button-item:not(#none):not(#no-such-id) { min-height: 44px; padding: 4px 8px; gap: 2px 8px; flex-wrap: wrap; justify-content: flex-start; white-space: normal; }
   .phone-sheet .menu-button .menu-button-key:not(#none) { display: none; }

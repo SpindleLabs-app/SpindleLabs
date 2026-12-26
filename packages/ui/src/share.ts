@@ -1,4 +1,4 @@
-// Sharing links (community C2c, C2d; behind the ?share switch until the legal check): File ▾ > Share… makes a link to a
+// Sharing links (community C2c, C2d; behind the ?share switch until the legal check): File ▾ > Share a link… makes a link to a
 // frozen copy of the open design, lists the person's links with Turn off; and a link opened (`?share=<id>`) shows the
 // shared design with "Open my own copy" and a Report button. The requests are the account side's (apps/fission
 // src/share.ts, @fission/account shares.ts); this file is the two dialogs and their words. Styles: styles/share.css.

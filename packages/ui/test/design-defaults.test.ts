@@ -50,7 +50,7 @@ test("choosing stores and wears the size; a refused size keeps the last good one
   assert.equal(JSON.parse(storage.data.get(SETTINGS_KEY)!).gridSnap, false);
 });
 
-test("Settings > Design: the Grid box shows the size in the unit, refuses in words, and follows a unit change", () => {
+test("Settings > DesignLab: the Grid box shows the size in the unit, refuses in words, and follows a unit change", () => {
   const doc = page();
   const dialog = doc.createElement("dialog") as HTMLDialogElement;
   doc.body.append(dialog);
@@ -95,7 +95,7 @@ test("Settings > Design: the Grid box shows the size in the unit, refuses in wor
   assert.equal(dialog.querySelector(".settings-ai"), null);
 });
 
-test("Settings > Design: Snap to grid and the AI row report their changes", () => {
+test("Settings > DesignLab: Snap to grid and the AI row report their changes", () => {
   const doc = page();
   const dialog = doc.createElement("dialog") as HTMLDialogElement;
   doc.body.append(dialog);
@@ -135,7 +135,7 @@ test("Show build times (Ben, 2026-12-11): on unless turned off, worn by the page
   const box = dialog.querySelector<HTMLInputElement>('[data-section="design"] #settings-build-times')!;
   assert.ok(box, "in the DesignLab card");
   assert.equal(box.checked, true);
-  assert.equal(box.closest("label")!.textContent, "Show build times");
+  assert.equal(box.closest("label")!.querySelector(".settings-label")!.textContent, "Show build times");
   box.checked = false;
   box.dispatchEvent(new (doc.defaultView as unknown as typeof globalThis).Event("change"));
   assert.deepEqual(told, [false]);
