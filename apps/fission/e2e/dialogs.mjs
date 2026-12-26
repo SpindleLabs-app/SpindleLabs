@@ -11,6 +11,7 @@ import { projectText } from "./saved-project.mjs";
 import { chooseFile, openPanel, startWithBox } from "./start.mjs";
 
 const PORT = 5027;
+const REPORTS = "https://reports.test/send";
 const server = await preview({ preview: { port: PORT, strictPort: true }, logLevel: "error" });
 const browser = await launch();
 const shots = process.env.SHOTS;
@@ -29,6 +30,10 @@ for (const [width, height, tap] of [[1280, 800, false], [375, 740, true]]) {
     Object.defineProperty(navigator, "webdriver", { get: () => window.__driven !== false });
     delete window.showSaveFilePicker;
   });
+  // A stand-in for the report service (only SpindleLabs' own pages use the real one).
+  let serviceDown = false;
+  await page.addInitScript((u) => (window.__bugReportService = u), REPORTS);
+  await context.route(REPORTS, (route) => route.fulfill({ status: serviceDown ? 500 : 200, headers: { "access-control-allow-origin": "*", "access-control-allow-headers": "content-type", "content-type": "application/json" }, body: JSON.stringify(serviceDown ? {} : { issue: 9 }) }));
   const press = (sel) => (tap ? page.tap(sel) : page.click(sel));
   const until = (fn, arg, what) => page.waitForFunction(fn, arg, { timeout: 15000 }).catch(() => assert.fail(`${what}: timed out`));
 
@@ -170,11 +175,37 @@ for (const [width, height, tap] of [[1280, 800, false], [375, 740, true]]) {
       await press("#settings-whats-new");
     });
     await page.waitForFunction(() => document.getElementById("settings").open, null, { timeout: 1000 }).then(() => page.keyboard.press("Escape"), () => {});
-    for (const [name, id, button] of [["feedback", "feedback", "#settings-feedback"], ["bug", "bug-report", "#settings-report-bug"]])
-      if (await page.$(`#${id}`)) await popUp(name, id, async () => {
-        await settings();
-        await press(button);
-      });
+    // The one form for messages, as Feedback and as Report a bug, then a send that fails and one that arrives.
+    const foot = () => page.$$eval("#feedback .dialog-shell-foot button", (bs) => bs.filter((b) => b.checkVisibility()).map((b) => b.textContent));
+    const tell = async (button) => {
+      await settings();
+      await press(button);
+    };
+    await popUp("feedback", "feedback", () => tell("#settings-feedback"), async () => assert.deepEqual(await foot(), ["Cancel", "Send"]));
+    await popUp("feedback-picture", "feedback", async () => {
+      await tell("#settings-feedback");
+      await page.fill("#feedback-words", "Colours for bodies, please");
+      await press("#feedback-picture");
+      await until(() => document.getElementById("feedback-preview").naturalWidth > 0, null, "the picture");
+    });
+    serviceDown = true;
+    await popUp("feedback-failed", "feedback", async () => {
+      await tell("#settings-feedback");
+      await press("#feedback-go");
+      await page.waitForSelector("#feedback-github");
+    }, async () => assert.deepEqual(await foot(), ["Cancel", "Open on GitHub", "Send"]));
+    await popUp("bug", "feedback", () => tell("#settings-report-bug"), async () => assert.deepEqual(await foot(), ["Cancel", "Send"]));
+    await popUp("bug-failed", "feedback", async () => {
+      await tell("#settings-report-bug");
+      await press("#bug-report-go");
+      await until(() => document.getElementById("bug-report-go").textContent === "Open on GitHub", null, "GitHub is offered");
+    }, async () => assert.deepEqual(await foot(), ["Cancel", "Open on GitHub"]));
+    serviceDown = false;
+    await popUp("bug-sent", "feedback", async () => {
+      await tell("#settings-report-bug");
+      await press("#bug-report-go");
+      await until(() => document.getElementById("bug-report-go").textContent === "Done", null, "sent");
+    }, async () => assert.deepEqual(await foot(), ["Done"]));
 
     await popUp("open-elsewhere", "open-elsewhere", () => page.setInputFiles("#open-file", { name: "car.png", mimeType: "image/png", buffer: PNG }));
     await page.evaluate(() => (window.__driven = false));
