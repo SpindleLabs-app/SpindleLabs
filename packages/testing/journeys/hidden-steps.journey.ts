@@ -62,7 +62,7 @@ test("a step just suppressed is named with Unsuppress, until the next step; the 
   const a = await app(doc);
   await a.menu(ids[1], "suppress");
   volume(a, 48_000);
-  assert.deepEqual(line(a), ["Box 2 is suppressed, not deleted.", "Unsuppress"]);
+  assert.deepEqual(line(a), ["Box 2 is turned off, not deleted.", "Turn on"]);
   await press(a, "#hidden-steps-go");
   volume(a, 72_000);
   assert.equal(line(a), null);
@@ -70,12 +70,12 @@ test("a step just suppressed is named with Unsuppress, until the next step; the 
   await a.menu(ids[2], "delete");
   assert.equal(line(a), null, "said once: a design may well keep a step suppressed");
   await a.menu(ids[0], "suppress");
-  assert.deepEqual(line(a), ["Box 1 is suppressed, not deleted.", "Unsuppress"]);
+  assert.deepEqual(line(a), ["Box 1 is turned off, not deleted.", "Turn on"]);
   assert.ok(await a.close());
   // Opened with every body suppressed: the last one named, though nobody has just suppressed it.
   const off: DesignDocument = { ...doc, timeline: { features: doc.timeline.features.map((f) => ({ ...f, suppressed: true })) } };
   const b = await app(off);
-  assert.deepEqual(line(b), ["Box 3 is suppressed, not deleted.", "Unsuppress"]);
+  assert.deepEqual(line(b), ["Box 3 is turned off, not deleted.", "Turn on"]);
   assert.ok(await b.close());
 });
 

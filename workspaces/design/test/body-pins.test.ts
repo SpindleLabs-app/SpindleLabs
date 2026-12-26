@@ -138,7 +138,8 @@ test("27c, hand-worked: deleting the body a pin is on asks first, and says the s
   const doc = circleOn(xy.doc, xy.id, BOX2_CORNER);
   assert.deepEqual(deleteWords(doc, deleteItem(doc, "feature-2"), "feature-2"), {
     heading: "Delete Box 2?",
-    words: "Sketch 1 is snapped to an edge of Box 2. If you delete it, Sketch 1 keeps its snapped points where they are and shows they are lost. Undo brings Box 2 back.",
+    words: "Sketch 1 is built on Box 2.",
+    each: ["Sketch 1 stays as it is, but its snapped points no longer follow Box 2"],
     goes: ["feature-2"], // the sketch keeps its point, so only Box 2's body goes
   });
   // The pin stays in the file, naming the deleted feature: the rebuild holds the point with "point lost".
@@ -146,10 +147,8 @@ test("27c, hand-worked: deleting the body a pin is on asks first, and says the s
   assert.equal(sketch(gone, xy.id).pins![0].feature, "feature-2");
   // A sketch on box 2's top and the pinned one: the face sketch's plane is lost, the other's point held.
   const face = addFaceSketch(doc, { plane: facePlane("feature-2", "top"), feature: "feature-2" }, drawnFrame([0, 0, 1], [5, 5, 10]));
-  assert.equal(
-    deleteWords(face.doc, deleteItem(face.doc, "feature-2"), "feature-2")!.words,
-    "Sketch 1 and Sketch 2 are built from Box 2. If you delete it, Sketch 2 stays where it is and shows its plane is lost, and Sketch 1 keeps its snapped points where they are and shows they are lost. Undo brings Box 2 back.",
-  );
+  const both = deleteWords(face.doc, deleteItem(face.doc, "feature-2"), "feature-2")!;
+  assert.deepEqual([both.words, ...both.each], ["Sketch 1 and Sketch 2 are built on Box 2.", "Sketch 1 stays as it is, but its snapped points no longer follow Box 2", "Sketch 2 stays where it is, but loses its face"]);
   // Box 1, which nothing is built on: no question.
   assert.equal(deleteWords(doc, deleteItem(doc, "feature-1"), "feature-1"), null);
 });

@@ -33,7 +33,7 @@ import { extrudeSketches, MORE_PROFILES_LIMIT, moreProfiles, profileParts, sameP
 export const DEFAULT_DISTANCE = 0;
 
 /** What the Extrude panel says when every sketch is after the rollback marker or suppressed, so none is offered. */
-export const NO_USABLE_SKETCH = "No sketch can be extruded here: each comes after the rollback marker or is suppressed. Move the marker past one, or unsuppress it.";
+export const NO_USABLE_SKETCH = "No sketch can be extruded here: each comes after the rollback marker or is turned off. Move the marker past one, or turn it on.";
 
 /** What the Extrude panel says when the design has no sketch at all. */
 export const NO_SKETCH = "There is no sketch to extrude yet: draw one with Create sketch.";

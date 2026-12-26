@@ -351,7 +351,7 @@ export function demoTour(host: TourHost) {
     const r = item.getBoundingClientRect();
     item.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true, clientX: r.left + 4, clientY: r.top + 4 }));
     await until(() => (document.getElementById("row-menu") as HTMLDialogElement | null)?.open === true || document.getElementById("row-menu-edit") !== null, "The pattern's menu", 5000);
-    press("#row-menu-edit", "Edit feature");
+    press("#row-menu-edit", "Edit sizes");
     await until(() => patternOpen(), "The pattern's panel", 5000);
   }
 

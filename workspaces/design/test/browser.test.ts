@@ -34,7 +34,7 @@ test("a hand-built two-feature document: rows in build order, one body, the orig
     timeline: { features: [feature("feature-1", "Extrude: slot by 5 mm", false, "Slot 1"), feature("feature-2", "Box: 1 × 2 × 3 mm", true, "Box 1")] },
   };
   assert.deepEqual(shape(browserTree(doc)), [
-    ["Timeline", ["Slot 1", "Box 1 (suppressed)"]],
+    ["Timeline", ["Slot 1", "Box 1 (turned off)"]],
     ["Sketches", []],
     ["Profiles", ["Slot with round ends profile"]],
     ["Bodies", ["Body 1"]],
@@ -42,7 +42,7 @@ test("a hand-built two-feature document: rows in build order, one body, the orig
   ]);
   // The Timeline rows' tooltips are their names with the descriptions under them; every other row's is its label (null here).
   assert.deepEqual(tips(browserTree(doc)).slice(0, 4), [
-    ["Timeline", ["Slot 1\nExtrude: slot by 5 mm", "Box 1 (suppressed)\nBox: 1 × 2 × 3 mm"]],
+    ["Timeline", ["Slot 1\nExtrude: slot by 5 mm", "Box 1 (turned off)\nBox: 1 × 2 × 3 mm"]],
     ["Sketches", []],
     ["Profiles", [null]],
     ["Bodies", [null]],

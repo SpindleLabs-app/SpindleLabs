@@ -3,7 +3,7 @@
 // as the app mounts it (design-app.ts). A right-click (or a held finger) on
 // a body's face or edge selects it as a click does (a face already picked
 // keeps a Shift-picked set) and opens its Body row's menu with Hide first:
-// Hide, Edit feature, Move the marker here, Suppress, Rename, Delete, each
+// Hide, Edit feature, Go back to this step, Suppress, Rename, Delete, each
 // one undo step. Nothing opens on empty space or while a sketch is open.
 // Hand-worked volumes first, then seeded sessions against a plain model,
 // then bugs planted in workspace.ts, each caught. Run with `npm run journeys`.
@@ -94,10 +94,10 @@ async function handWorked(plugin: WorkspacePlugin): Promise<string | null> {
   // The deleted box's edge leaves the selection (it stayed before this journey found it).
   if (a.selection.items.length !== 0) return fail(`after Delete ${a.selection.items.map((r) => r.id).join(", ")} stayed selected`);
   await a.undo();
-  // Suppress Extrude 2 (face 13: the third body's second face): 100 mm³ less.
+  // Turn off Extrude 2 (face 13: the third body's second face): 100 mm³ less.
   await a.viewMenu({ face: 13 });
   await a.chooseEntry("suppress");
-  if (a.history.undoLabel() !== "Suppress Extrude 2" || !close(a.volume(), 25000)) return fail(`Suppress left "${a.history.undoLabel()}" and ${a.volume()}`);
+  if (a.history.undoLabel() !== "Turn off Extrude 2" || !close(a.volume(), 25000)) return fail(`Suppress left "${a.history.undoLabel()}" and ${a.volume()}`);
   await a.undo();
   // Rename Extrude 1 to Bracket through its box; its menu is then named Bracket.
   await a.viewMenu({ face: 6 });
@@ -122,7 +122,7 @@ async function handWorked(plugin: WorkspacePlugin): Promise<string | null> {
   await a.settle();
   if (!close(a.volume(), 13100)) return fail(`after Edit feature the view holds ${a.volume()}, not 13100`);
   await a.undo();
-  // Move the marker to just after Box 1: the extrudes roll back, 1000 left.
+  // Go back to Box 1: the extrudes roll back, 1000 left.
   await a.viewMenu({ face: 3 });
   await a.chooseEntry("marker");
   if (!close(a.volume(), 1000)) return fail(`after the marker move the view holds ${a.volume()}, not 1000`);
@@ -217,7 +217,7 @@ async function runSession(seed: number, steps: Step[], plugin: WorkspacePlugin, 
         continue;
       }
       const m = a.menuShown();
-      // The marker stands after the last item at first and the view can't move it: on Extrude 2, the last, "Move the marker here" is off.
+      // The marker stands after the last item at first and the view can't move it: on Extrude 2, the last, "Go back to this step" is off.
       // Show only is off with one body left to show; Show all is off with no body hidden (suppressed and deleted bodies have no row).
       const rows = states.filter((s) => s === "shown" || s === "hidden").length;
       const anyHidden = states.includes("hidden");
@@ -235,7 +235,7 @@ async function runSession(seed: number, steps: Step[], plugin: WorkspacePlugin, 
         continue;
       }
       reached.add(`menu ${step.choice}`);
-      const label = step.choice === "hide" ? `Hide Body ${body + 1}` : `${step.choice === "delete" ? "Delete" : "Suppress"} ${names[body]}`;
+      const label = step.choice === "hide" ? `Hide Body ${body + 1}` : `${step.choice === "delete" ? "Delete" : "Turn off"} ${names[body]}`;
       undo.push({ states, label });
       redo.length = 0;
       states = states.map((s, i) => (i === body ? (step.choice === "hide" ? "hidden" : step.choice === "delete" ? "deleted" : "suppressed") : s));

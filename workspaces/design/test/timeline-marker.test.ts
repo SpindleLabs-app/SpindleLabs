@@ -93,7 +93,7 @@ test("hand-worked: each button and drop is one undo step named \"Move the rollba
   // Back from place 3: the marker onto Sketch 1 (place 2), so Extrude 1 is rolled back.
   const before = json(t.doc());
   chooseBarAction(t.h, { kind: "button", button: "back" });
-  assert.deepEqual(t.log.records, ["Move the rollback marker"]);
+  assert.deepEqual(t.log.records, ["Go to another step"]);
   assert.equal(t.doc().timeline.marker, "sketch-2");
   assert.deepEqual(timelineBarItems(t.doc()).items.map((i) => i.rolledBack), [false, false, true]);
   const after = json(t.doc());
@@ -107,7 +107,7 @@ test("hand-worked: each button and drop is one undo step named \"Move the rollba
   // Go to the end: no marker in the data (everything built), as moveMarker(null) writes it.
   chooseBarAction(t.h, { kind: "button", button: "end" });
   assert.equal(json(t.doc()), json(moveMarker(withMarker(threeItems(), "start"), null)));
-  assert.deepEqual(t.log.records, ["Move the rollback marker", "Move the rollback marker", "Move the rollback marker"]);
+  assert.deepEqual(t.log.records, ["Go to another step", "Go to another step", "Go to another step"]);
   // Already at the end: nothing recorded, nothing refused.
   chooseBarAction(t.h, { kind: "button", button: "forward" });
   chooseBarAction(t.h, { kind: "marker", place: 3 });
@@ -126,7 +126,7 @@ test("hand-worked: a move that would roll back the sketch being edited records n
   assert.deepEqual(t.log.refused, [EDITING, EDITING]);
   // Back to place 2 keeps Sketch 1 built: recorded.
   chooseBarAction(t.h, { kind: "button", button: "back" }, "sketch-2");
-  assert.deepEqual(t.log.records, ["Move the rollback marker"]);
+  assert.deepEqual(t.log.records, ["Go to another step"]);
 });
 
 // ---- The wiring, in happy-dom with the layout set by hand. ----

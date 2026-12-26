@@ -186,9 +186,9 @@ test("a body goes past, or is deleted under, a sketch only in line with it: the 
   const plan = await planDelete(kernel, inLine, "feature-1");
   assert.equal(plan.ask, null);
   assert.deepEqual([holds(plan.next, xy.id), sketchOf(plan.next, xy.id).points.length, sketchOf(plan.next, xy.id).pins], [0, 4, undefined]);
-  assert.match((await planDelete(kernel, both, "feature-1")).ask!.words, /snapped points/);
-  assert.equal(deleteBodiesQuestion(inLine, 2, ["feature-1"]).words, "Box 1 goes. Undo brings them all back.");
-  assert.match(deleteBodiesQuestion(both, 2, ["feature-1"]).words, /Sketch 1 is built from or uses them/);
+  assert.match((await planDelete(kernel, both, "feature-1")).ask!.each[0], /snapped points/);
+  assert.equal(deleteBodiesQuestion(inLine, 2, ["feature-1"]).words, "Box 1 goes.");
+  assert.deepEqual(deleteBodiesQuestion(both, 2, ["feature-1"]).each, ["Sketch 1 changes or stops working"]);
 });
 
 test("boundary: an edge 0.9 × LEVEL_ROUNDING off level is held to, one 1.1 × off is not", () => {

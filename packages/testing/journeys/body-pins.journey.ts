@@ -129,10 +129,10 @@ test("hand-worked: a sketch on the ground plane snaps onto the box's corner seen
   // ---- The box suppressed: the sketch and its extrude greyed through the pin, naming the box (Q3, rule 13). ----
   assert.equal(await a.menu(box, "suppress"), null);
   assert.deepEqual(bar(a), { [box]: "s", [sketch]: "g", [extrude]: "g" });
-  assert.equal(a.$(`.timeline-bar-item[data-item="${sketch}"]`)!.title, `2. Sketch 1\n${a.doc().timeline.features[1].intent.summary} (greyed: Box 1 is suppressed)`);
+  assert.equal(a.$(`.timeline-bar-item[data-item="${sketch}"]`)!.title, `2. Sketch 1\n${a.doc().timeline.features[1].intent.summary} (off while Box 1 is turned off)`);
   assert.equal(a.volume(), 0, "nothing built");
   assert.equal(a.warning(), null, "no warning while greyed");
-  assert.equal(await a.undo(), "Suppress Box 1");
+  assert.equal(await a.undo(), "Turn off Box 1");
   assert.deepEqual(bar(a), { [box]: "", [sketch]: "", [extrude]: "" });
 
   // ---- Drops across the pin's link refused in words. ----
@@ -147,7 +147,8 @@ test("hand-worked: a sketch on the ground plane snaps onto the box's corner seen
   // ---- The box deleted: asked first; the circle held at (60, 30) with its point lost, one undo step. ----
   assert.equal(await a.menu(box, "delete"), null);
   assert.ok((a.$("#delete-ask") as HTMLDialogElement).open, "asked first");
-  assert.equal(a.$("#delete-ask-words")!.textContent, "Sketch 1 is snapped to an edge of Box 1. If you delete it, Sketch 1 keeps its snapped points where they are and shows they are lost. Undo brings Box 1 back.");
+  assert.equal(a.$("#delete-ask-words")!.textContent, "Sketch 1 is built on Box 1.");
+  assert.equal(a.$("#delete-ask-each")!.textContent, "Sketch 1 stays as it is, but its snapped points no longer follow Box 1");
   a.$("#delete-ask-confirm")!.click();
   await a.settle();
   assert.deepEqual(a.doc().timeline.features.map((f) => f.id), [sketch, extrude]);

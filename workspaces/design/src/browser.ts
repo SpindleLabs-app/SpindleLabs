@@ -269,7 +269,7 @@ export function browserTree(document: DesignDocument, failed: ReadonlySet<string
       // The bar along the bottom shows every item already, with the same menu and double-click.
       startsFolded: true,
       children: features.map((f) => {
-        const off = f.suppressed ? " (suppressed)" : "";
+        const off = f.suppressed ? " (turned off)" : "";
         return { id: f.id, label: `${f.provenance.self.label}${off}`, title: `${f.provenance.self.label}${off}\n${summaryInUnit(f.intent.summary, unit)}`, icon: iconOf(f) };
       }),
     },

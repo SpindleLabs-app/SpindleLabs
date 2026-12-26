@@ -16,12 +16,15 @@
 .delete-ask .delete-ask-menu button:not(#none) { display: block; width: 100%; text-align: left; padding: 6px 10px; background: none; border: none; border-radius: var(--look-radius-s); color: var(--text); font: inherit; cursor: pointer; }
 .delete-ask .delete-ask-menu #row-menu-delete:not(#none):enabled { color: var(--text-ff8a8a); }
 .delete-ask .delete-ask-menu button:not(#none):hover:enabled, .delete-ask .delete-ask-menu button:not(#none):focus-visible { background: var(--line); }
-.delete-ask .delete-ask-menu button:not(#none):disabled { color: var(--text-6f7680); cursor: default; }
-.delete-ask .delete-ask-menu .delete-ask-off { display: block; max-width: 240px; font-size: 0.8em; line-height: 1.3; color: var(--text-dim); white-space: normal; }
+.delete-ask .delete-ask-menu button:not(#none):disabled { color: var(--text-dim); cursor: default; opacity: 1; }
+.delete-ask .delete-ask-menu .delete-ask-off { display: block; max-width: 240px; font-size: 13px; line-height: 1.3; color: var(--text-dim); white-space: normal; }
 .delete-ask .delete-ask-box { max-width: min(420px, calc(100vw - 32px)); padding: 16px 18px; background: var(--surface); color: var(--text); border: 1px solid var(--line-strong); border-radius: 8px; box-shadow: 0 10px 30px var(--shade-black-055); }
 .delete-ask .delete-ask-box::backdrop { background: var(--shade-black-05); }
 .delete-ask .delete-ask-box h2 { margin: 0 0 8px; font-size: 1.1em; }
 .delete-ask .delete-ask-box p { margin: 0 0 14px; line-height: 1.45; color: var(--text-c4cbd5); }
+.delete-ask .delete-ask-box ul { margin: 0 0 14px; padding: 8px 12px 8px 28px; max-height: 40vh; overflow-y: auto; line-height: 1.5; background: var(--look-field); border: 1px solid var(--line); border-radius: var(--look-radius-m); }
+.delete-ask .delete-ask-box ul[hidden] { display: none; }
+.delete-ask .delete-ask-box #delete-ask-words { margin-bottom: 8px; }
 .delete-ask .delete-ask-box .delete-ask-actions { display: flex; justify-content: flex-end; gap: 8px; }
 .delete-ask .delete-ask-box #delete-ask-confirm:not(#none) { background: var(--fill-6b2328); color: var(--white); border-color: var(--line-e0656d); font-weight: 600; }
 .delete-ask .delete-ask-box #delete-ask-confirm:not(#none):hover { background: var(--fill-82292f); color: var(--white); }

@@ -2365,8 +2365,8 @@ function mount(ctx: WorkspaceContext): MountedWorkspace {
       row.classList.toggle("timeline-menu-failed", red);
       row.classList.toggle("timeline-menu-rolled-back", grey);
       row.classList.toggle("timeline-menu-greyed", by !== undefined);
-      if (by !== undefined) row.title = `Greyed: ${by} is suppressed`;
-      else if (row.title.startsWith("Greyed: ")) row.title = row.dataset.tip ?? "";
+      if (by !== undefined) row.title = `Off while ${by} is turned off`;
+      else if (row.title.startsWith("Off while ")) row.title = row.dataset.tip ?? "";
       markFailedRow(row, red, reasonsNow.get(id));
       retryOn(row, slowNow.has(id) || stoppedNow.has(id), retry);
     }
@@ -2448,7 +2448,7 @@ function mount(ctx: WorkspaceContext): MountedWorkspace {
     press.leave(tool);
   }
 
-  /** Item `id`'s menu (timeline-menu.ts): Move the marker here, Suppress or Unsuppress, Delete; an entry that is off says why. */
+  /** Item `id`'s menu (timeline-menu.ts): Go back to this step, Turn off or on, Delete; an entry that is off says why. */
   function openMenu(id: string, at: { x: number; y: number }, row?: string) {
     const doc = designDoc();
     const item = doc.timeline.features.find((f) => f.id === id);
@@ -4571,12 +4571,12 @@ function mount(ctx: WorkspaceContext): MountedWorkspace {
     if (mode.kind === "edit" && drawingBegun()) return { name: "the shape being drawn", cancel: dropDrawing, drawing: true };
     if (mode.kind === "pick") return { name: mode.again === undefined ? "Create sketch" : "Pick a new face", cancel: () => leaveSketch() };
     if (extruding || extrudeBox.shown) return { name: "Extrude", cancel: () => leaveExtrude() };
-    if (editBox.editing !== null) return { name: "Edit feature", cancel: () => leaveEdit() };
-    if (moveBox.shown && !moveAfterStep) return { name: moveBox.editing !== null ? "Edit feature" : MOVE_VERBS[moveBox.kind], cancel: () => leaveMove() };
-    if (combineBox.shown) return { name: combineBox.editing !== null ? "Edit feature" : "Combine", cancel: () => leaveCombine() };
-    if (chamferBox.shown) return { name: chamferBox.editing !== null ? "Edit feature" : "Chamfer", cancel: () => leaveChamfer() };
-    if (patternBox.shown) return { name: patternBox.editing !== null ? "Edit feature" : "Pattern", cancel: () => leavePattern() };
-    if (shellBox.shown) return { name: shellBox.editing !== null ? "Edit feature" : "Shell", cancel: () => leaveShell() };
+    if (editBox.editing !== null) return { name: "Edit sizes", cancel: () => leaveEdit() };
+    if (moveBox.shown && !moveAfterStep) return { name: moveBox.editing !== null ? "Edit sizes" : MOVE_VERBS[moveBox.kind], cancel: () => leaveMove() };
+    if (combineBox.shown) return { name: combineBox.editing !== null ? "Edit Combine" : "Combine", cancel: () => leaveCombine() };
+    if (chamferBox.shown) return { name: chamferBox.editing !== null ? "Edit sizes" : "Chamfer", cancel: () => leaveChamfer() };
+    if (patternBox.shown) return { name: patternBox.editing !== null ? "Edit sizes" : "Pattern", cancel: () => leavePattern() };
+    if (shellBox.shown) return { name: shellBox.editing !== null ? "Edit sizes" : "Shell", cancel: () => leaveShell() };
     if (measureBox.shown) return { name: "Measure", cancel: () => measureBox.close() };
     if (constructBox.shown) return { name: "Construct", cancel: () => constructBox.close() };
     return null;

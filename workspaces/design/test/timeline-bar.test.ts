@@ -210,20 +210,22 @@ test("the playback buttons: start, back, forward and end, held at either end", (
 
 test("each item's menu: the marker here, suppress or unsuppress, delete, and why one is off", () => {
   const doc = threeItems();
-  // No marker: it stands after feature-3, so "Move the marker here" on feature-3 is off.
+  // No marker: it stands after feature-3, so "Go back to this step" on feature-3 is off.
   const offs = (id: string, editing: string | null = null) => itemMenu(doc, id, editing).map((e) => [e.label, e.off]);
   // A solid feature's menu opens with Edit feature (25a2), never off: it only opens the feature's sizes.
   // Rename (U0e2) is always on but for the sketch being edited.
-  assert.deepEqual(offs("feature-3"), [["Edit feature", null], ["Move the marker here", "The marker is already here"], ["Suppress", null], ["Rename", null], ["Delete", null]]);
-  assert.deepEqual(offs("feature-1"), [["Edit feature", null], ["Move the marker here", null], ["Suppress", null], ["Rename", null], ["Delete", null]]);
+  assert.deepEqual(offs("feature-3"), [["Edit sizes", null], ["Go back to this step", "You are at this step already"], ["Turn off", null], ["Rename", null], ["Delete", null]]);
+  assert.deepEqual(offs("feature-1"), [["Edit sizes", null], ["Go back to this step", null], ["Turn off", null], ["Rename", null], ["Delete", null]]);
   // Editing Sketch 1 (sketch-2): its own suppress, rename and delete are off; the marker on feature-1 would put Sketch 1 after it.
   const busy = "Sketch 1 is being edited: finish the sketch first";
-  assert.deepEqual(offs("sketch-2", "sketch-2"), [["Edit Sketch", "Sketch 1 is open: you are editing it"], ["Pick a new face", busy], ["Move the marker here", null], ["Suppress", busy], ["Rename", busy], ["Delete", busy]]);
+  assert.deepEqual(offs("sketch-2", "sketch-2"), [["Edit Sketch", "Sketch 1 is open: you are editing it"], ["Pick a new face", busy], ["Go back to this step", null], ["Turn off", busy], ["Rename", busy], ["Delete", busy]]);
   assert.deepEqual(offs("feature-3", "sketch-2")[3], ["Rename", null], "another item can be renamed while a sketch is open");
-  assert.deepEqual(offs("feature-1", "sketch-2")[0], ["Edit feature", null], "editing a sketch leaves Edit feature on: opening it finishes the sketch");
-  assert.deepEqual(offs("feature-1", "sketch-2")[1], ["Move the marker here", "The marker can't go before Sketch 1 while it is being edited: finish the sketch first"]);
-  assert.deepEqual(offs("feature-3", "sketch-2")[2], ["Suppress", null], "other items' entries stay on");
-  // A suppressed item offers Unsuppress instead.
+  assert.deepEqual(offs("feature-1", "sketch-2")[0], ["Edit sizes", null], "editing a sketch leaves Edit feature on: opening it finishes the sketch");
+  assert.deepEqual(offs("feature-1", "sketch-2")[1], ["Go back to this step", "The marker can't go before Sketch 1 while it is being edited: finish the sketch first"]);
+  assert.deepEqual(offs("feature-3", "sketch-2")[2], ["Turn off", null], "other items' entries stay on");
+  // An item after the marker is gone forward to, not back.
+  assert.deepEqual(itemMenu(moveMarker(doc, "feature-1"), "feature-3")[1], { action: "marker", label: "Go forward to this step", off: null });
+  // A suppressed item offers Turn on instead.
   const sup = { ...doc, timeline: { features: doc.timeline.features.map((f) => (f.id === "feature-1" ? { ...f, suppressed: true } : f)) } };
   assert.deepEqual(itemMenu(sup, "feature-1").map((e) => e.action), ["edit", "marker", "unsuppress", "rename", "delete"]);
   assert.throws(() => itemMenu(doc, "feature-9"), /there is no item feature-9 in the timeline/);
@@ -234,7 +236,7 @@ test("Pick a new face (bug-reports #44): on every sketch, one greyed by a suppre
   const off = (d: DesignDocument, id: string) => itemMenu(d, id).find((e) => e.action === "new-face")?.off;
   assert.equal(off(doc, "sketch-2"), null);
   assert.equal(off(doc, "feature-1"), undefined);
-  assert.equal(off(suppressItem(doc, "sketch-2", true), "sketch-2"), "Sketch 1 is suppressed: unsuppress it first");
+  assert.equal(off(suppressItem(doc, "sketch-2", true), "sketch-2"), "Sketch 1 is turned off: turn it on first");
   assert.equal(off(moveMarker(doc, "feature-1"), "sketch-2"), "Sketch 1 is after the marker: move the marker past it first");
   assert.equal(off(moveMarker(doc, "sketch-2"), "sketch-2"), null);
   // On a face of the box, which is suppressed: a new face is the way out.
@@ -245,18 +247,18 @@ test("Pick a new face (bug-reports #44): on every sketch, one greyed by a suppre
 
 test("a menu choice, button or drag becomes the 24e edit with its undo step's name", () => {
   const doc = threeItems();
-  // Suppress Sketch 1: one edit, "Suppress Sketch 1"; the extrude built from it is then greyed by it (26e, Q3), not red.
+  // Turn off Sketch 1: one edit, "Turn off Sketch 1"; the extrude built from it is then greyed by it (26e, Q3), not red.
   const s = barEdit(doc, { kind: "menu", id: "sketch-2", action: "suppress" });
   assert.equal(s.kind, "edit");
   if (s.kind !== "edit") return;
-  assert.equal(s.step, "Suppress Sketch 1");
+  assert.equal(s.step, "Turn off Sketch 1");
   assert.deepEqual(timelineBarItems(s.doc).items.map((i) => [i.suppressed, i.failed, i.greyed]), [[false, false, null], [true, false, null], [false, false, "Sketch 1"]]);
   const u = barEdit(s.doc, { kind: "menu", id: "sketch-2", action: "unsuppress" });
-  assert.deepEqual(u.kind === "edit" && [u.step, timelineBarItems(u.doc).items[2].failed], ["Unsuppress Sketch 1", false]);
+  assert.deepEqual(u.kind === "edit" && [u.step, timelineBarItems(u.doc).items[2].failed], ["Turn on Sketch 1", false]);
   // Move the marker onto the box: place 1, the marker names feature-1, the other two rolled back (greyed, not red).
   const m = barEdit(doc, { kind: "menu", id: "feature-1", action: "marker" });
   assert.ok(m.kind === "edit");
-  assert.equal(m.step, "Move the rollback marker");
+  assert.equal(m.step, "Go to another step");
   assert.equal(m.doc.timeline.marker, "feature-1");
   assert.deepEqual(timelineBarItems(m.doc).items.map((i) => [i.rolledBack, i.failed]), [[false, false], [true, false], [true, false]]);
   // The buttons from there: forward to place 2 (sketch-2), end leaves the marker out (everything built), start is "start".
@@ -342,7 +344,7 @@ test("a delete names its undo step, and asks first exactly when something is bui
   // The item being edited can't be deleted or suppressed from the bar.
   assert.deepEqual(barEdit(doc, { kind: "menu", id: "sketch-2", action: "delete" }, "sketch-2"), { kind: "refused", message: "Sketch 1 is being edited: finish the sketch first" });
   assert.deepEqual(barEdit(doc, { kind: "menu", id: "sketch-2", action: "suppress" }, "sketch-2"), { kind: "refused", message: "Sketch 1 is being edited: finish the sketch first" });
-  assert.deepEqual(barEdit(doc, { kind: "menu", id: "feature-3", action: "marker" }), { kind: "refused", message: "The marker is already here" });
+  assert.deepEqual(barEdit(doc, { kind: "menu", id: "feature-3", action: "marker" }), { kind: "refused", message: "You are at this step already" });
   assert.deepEqual(barEdit(doc, { kind: "menu", id: "feature-1", action: "unsuppress" }), { kind: "refused", message: "Box 1 has no unsuppress in its menu" });
 });
 
@@ -393,7 +395,7 @@ test("hand-worked (25a3): a sketch's menu opens with Edit Sketch, off for the sk
   assert.deepEqual(barEdit(doc, { kind: "menu", id: "sketch-2", action: "edit-sketch" }, "sketch-2"), { kind: "refused", message: "Sketch 1 is open: you are editing it" });
   // Suppressed: drawn in, nothing it builds would show, so it is unsuppressed first.
   const sup = { ...doc, timeline: { ...doc.timeline, features: doc.timeline.features.map((f) => (f.id === "sketch-2" ? { ...f, suppressed: true } : f)) } };
-  assert.deepEqual(itemMenu(sup, "sketch-2")[0].off, "Sketch 1 is suppressed: unsuppress it first");
+  assert.deepEqual(itemMenu(sup, "sketch-2")[0].off, "Sketch 1 is turned off: turn it on first");
   // After the marker: the marker after the box (place 1) puts Sketch 1 (place 1, counted from 0) after it, so opening it would edit a sketch that is rolled back.
   const rolled = withMarker(doc, "feature-1");
   assert.deepEqual(barEdit(rolled, { kind: "menu", id: "sketch-2", action: "edit-sketch" }), { kind: "refused", message: "Sketch 1 is after the marker: move the marker past it first" });
@@ -445,7 +447,7 @@ test("seeded: the sessions reach every outcome: nothing, Edit feature opening, e
     ...bar,
     barEdit: (d, a, e) => {
       const r = bar.barEdit(d, a, e);
-      seen.add(r.kind === "edit" ? r.step.split(" ")[0] : r.kind === "delete" ? `delete-${r.ask}` : r.kind === "open" ? "open" : r.kind === "sketch" ? "sketch" : r.kind === "rename" ? "rename" : r.kind === "refused" ? (["already here", " while it is being edited", "is being edited", "can't go before", "can't go after", "you are editing it", "unsuppress it first", "move the marker past it"].find((w) => r.message.includes(w)) ?? r.message) : "none");
+      seen.add(r.kind === "edit" ? r.step.split(" ").slice(0, 2).join(" ") : r.kind === "delete" ? `delete-${r.ask}` : r.kind === "open" ? "open" : r.kind === "sketch" ? "sketch" : r.kind === "rename" ? "rename" : r.kind === "refused" ? (["at this step already", " while it is being edited", "is being edited", "can't go before", "can't go after", "you are editing it", "turn it on first", "move the marker past it"].find((w) => r.message.includes(w)) ?? r.message) : "none");
       return r;
     },
   };
@@ -453,7 +455,7 @@ test("seeded: the sessions reach every outcome: nothing, Edit feature opening, e
   const renamed = new Set<string>();
   for (let seed = 241; seed < 241 + SESSION_SEEDS; seed++) assert.equal(runBarSession(spy, randomSteps(seed, SESSION_STEPS), (o) => renamed.add(o)), null);
   for (const want of ["edit", "none", "empty", "too-long", "control", "taken"]) assert.ok(renamed.has(want), `no session's rename reached "${want}"; reached: ${[...renamed].join(", ")}`);
-  for (const want of ["none", "open", "sketch", "rename", "Move", "Suppress", "Unsuppress", "delete-true", "delete-false", "already here", " while it is being edited", "is being edited", "can't go before", "can't go after", "you are editing it", "unsuppress it first", "move the marker past it"])
+  for (const want of ["none", "open", "sketch", "rename", "Go to", "Turn off", "Turn on", "delete-true", "delete-false", "at this step already", " while it is being edited", "is being edited", "can't go before", "can't go after", "you are editing it", "turn it on first", "move the marker past it"])
     assert.ok(seen.has(want), `no session reached "${want}"; reached: ${[...seen].join(", ")}`);
 });
 
@@ -495,16 +497,17 @@ test("Edit feature is off for a Copy and a Mirror, which have nothing of their o
   const edit = (d: DesignDocument, id: string) => itemMenu(d, id)[0];
   const copyOff = "Copy 1 is a copy of Box 1: it follows that body and has nothing of its own to edit";
   const mirrorOff = "Mirror 1 is a mirror image of Box 1: it follows that body and has nothing of its own to edit";
-  assert.deepEqual(edit(doc, "feature-3"), { action: "edit", label: "Edit feature", off: copyOff });
-  assert.deepEqual(edit(doc, "feature-4"), { action: "edit", label: "Edit feature", off: mirrorOff });
+  assert.deepEqual(edit(doc, "feature-3"), { action: "edit", label: "Edit sizes", off: copyOff });
+  assert.deepEqual(edit(doc, "feature-4"), { action: "edit", label: "Edit sizes", off: mirrorOff });
   // Chosen anyway (a double-click runs the entry): refused in the same words, nothing opened.
   assert.deepEqual(barEdit(doc, { kind: "menu", id: "feature-3", action: "edit" }), { kind: "refused", message: copyOff });
   assert.deepEqual(barEdit(doc, { kind: "menu", id: "feature-4", action: "edit" }), { kind: "refused", message: mirrorOff });
   // The rest of a Copy's menu is as any item's.
   assert.deepEqual(itemMenu(doc, "feature-3").slice(1).map((e) => [e.action, e.off]), [["marker", null], ["suppress", null], ["rename", null], ["delete", null]]);
   // Every item with an editor keeps Edit feature on: a solid's sizes, a Move's and a Scale's panel, a Combine's.
+  const combine = doc.timeline.features.find((f) => f.intent.type === "combine")!.id;
   for (const id of ["feature-1", "feature-2", "feature-5", "feature-6", "feature-7"]) {
-    assert.deepEqual(edit(doc, id), { action: "edit", label: "Edit feature", off: null }, id);
+    assert.deepEqual(edit(doc, id), { action: "edit", label: id === combine ? "Edit Combine" : "Edit sizes", off: null }, id);
     assert.deepEqual(barEdit(doc, { kind: "menu", id, action: "edit" }), { kind: "open", id });
   }
   // The words name the body by its name now, and the copy by its own.

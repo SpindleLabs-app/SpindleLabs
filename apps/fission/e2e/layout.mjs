@@ -512,7 +512,7 @@ try {
     assert.deepEqual(looks.map((l) => l.opacity), ["1", "1", "0.4", "0.4"], "only the items after the marker are greyed");
     assert.equal(looks[3].cross, '""', "the suppressed item is crossed out");
     assert.equal(looks[2].cross, "none", "an item that isn't suppressed is not");
-    assert.equal(await page.getAttribute("#timeline [data-item=feature-3]", "title"), "3. Cylinder 1\nCylinder: ⌀10 × 5 mm (suppressed) (after the marker)");
+    assert.equal(await page.getAttribute("#timeline [data-item=feature-3]", "title"), "3. Cylinder 1\nCylinder: ⌀10 × 5 mm (turned off) (after the marker)");
     checkTimelineRow(await measure(page));
   });
 

@@ -85,9 +85,9 @@ test("the menu is Hide, then the body's item menu as its browser row has it", ()
     entries.map((e) => [e.action, e.label]),
     [
       ["hide", "Hide"],
-      ["edit", "Edit feature"],
-      ["marker", "Move the marker here"],
-      ["suppress", "Suppress"],
+      ["edit", "Edit sizes"],
+      ["marker", "Go back to this step"],
+      ["suppress", "Turn off"],
       ["rename", "Rename"],
       ["delete", "Delete"],
     ],

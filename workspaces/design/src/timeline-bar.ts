@@ -238,10 +238,10 @@ function sketchOff(doc: DesignDocument, at: number, editing: string | null): str
   const item = doc.timeline.features[at];
   const name = itemName(item);
   if (editing === item.id) return `${name} is open: you are editing it`;
-  if (item.suppressed) return `${name} is suppressed: unsuppress it first`;
+  if (item.suppressed) return `${name} is turned off: turn it on first`;
   // 26e: a sketch greyed by a suppressed item it is built on has no place to be drawn until that is back.
   const by = greyedBy(doc, item);
-  if (by !== null) return `${name} is greyed: ${itemName(doc.timeline.features.find((f) => f.id === by)!)} is suppressed, unsuppress it first`;
+  if (by !== null) return `${name} can't be opened: ${itemName(doc.timeline.features.find((f) => f.id === by)!)} is turned off, turn it on first`;
   if (at >= timelineBarItems(doc).marker) return `${name} is after the marker: move the marker past it first`;
   return null;
 }
@@ -249,7 +249,7 @@ function sketchOff(doc: DesignDocument, at: number, editing: string | null): str
 /** Why Pick a new face is off for the sketch at place `at`: suppressed, or after the marker, where nothing shows it. One greyed can: its face's item may be what is off. */
 function newFaceOff(doc: DesignDocument, at: number): string | null {
   const item = doc.timeline.features[at];
-  if (item.suppressed) return `${itemName(item)} is suppressed: unsuppress it first`;
+  if (item.suppressed) return `${itemName(item)} is turned off: turn it on first`;
   return at >= timelineBarItems(doc).marker ? `${itemName(item)} is after the marker: move the marker past it first` : null;
 }
 
@@ -273,9 +273,9 @@ export function editOff(item: Feature): string | null {
 
 /**
  * Item `id`'s menu (a right-click on it, or its ⋯ on a phone): Edit
- * feature (a solid feature's sizes, step 25a2; off with why for an item
+ * sizes (a solid feature's sizes, step 25a2; off with why for an item
  * with nothing to edit, `editOff`) or Edit Sketch (a sketch
- * opened again, step 25a3) and Pick a new face (bug-reports #44), Move the marker here, Suppress or Unsuppress,
+ * opened again, step 25a3) and Pick a new face (bug-reports #44), Go back (or forward) to this step, Turn off or on,
  * Rename (U0e2) and Delete. Edit Sketch is off for the sketch already open, a suppressed
  * one and one after the marker (`sketchOff`). Moving the marker is off
  * when it is already just after the item, or when it would put the sketch
@@ -288,12 +288,12 @@ export function itemMenu(doc: DesignDocument, id: string, editing: string | null
   if (at < 0) throw new Error(`there is no item ${id} in the timeline`);
   const item = doc.timeline.features[at];
   const busy = editing === id ? editedWords(itemName(item)) : null;
-  const edit: MenuEntry = isSketchItem(item) ? { action: "edit-sketch", label: "Edit Sketch", off: sketchOff(doc, at, editing) } : { action: "edit", label: "Edit feature", off: editOff(item) };
+  const edit: MenuEntry = isSketchItem(item) ? { action: "edit-sketch", label: "Edit Sketch", off: sketchOff(doc, at, editing) } : { action: "edit", label: isCombineItem(item) ? "Edit Combine" : "Edit sizes", off: editOff(item) };
   return [
     edit,
     ...(isSketchItem(item) ? [{ action: "new-face", label: "Pick a new face", off: busy ?? newFaceOff(doc, at) } as const] : []),
-    { action: "marker", label: "Move the marker here", off: marker === at + 1 ? "The marker is already here" : rollsBack(doc, editing, at + 1) },
-    item.suppressed ? { action: "unsuppress", label: "Unsuppress", off: busy } : { action: "suppress", label: "Suppress", off: busy },
+    { action: "marker", label: marker <= at ? "Go forward to this step" : "Go back to this step", off: marker === at + 1 ? "You are at this step already" : rollsBack(doc, editing, at + 1) },
+    item.suppressed ? { action: "unsuppress", label: "Turn on", off: busy } : { action: "suppress", label: "Turn off", off: busy },
     { action: "rename", label: "Rename", off: busy },
     { action: "delete", label: "Delete", off: busy },
   ];
@@ -522,7 +522,7 @@ function dragMarker(list: HTMLElement, marker: HTMLElement, act: (a: BarAction) 
       if (place === null && !isDrag(e.clientX - down.clientX, e.clientY - down.clientY)) return;
       place = dropIndex(barEdges(list), e.clientX - list.getBoundingClientRect().left, list.scrollLeft);
       list.dataset.dragging = "true";
-      list.insertBefore(marker, items[place] ?? null);
+      list.insertBefore(marker, items[place] ?? list.querySelector(":scope > .timeline-bar-more-slot"));
       items.forEach((li, i) => {
         if (i >= place!) li.dataset.rolledBack = "true";
         else delete li.dataset.rolledBack;
@@ -706,8 +706,8 @@ export function showTimelineBar(slot: HTMLElement, doc: DesignDocument, wiring: 
     // The name, then on a line of its own what it is (U0e), then its marks.
     const words =
       `${item.label}\n${item.description}` +
-      (item.suppressed ? " (suppressed)" : "") +
-      (item.greyed !== null ? ` (greyed: ${item.greyed} is suppressed)` : "") +
+      (item.suppressed ? " (turned off)" : "") +
+      (item.greyed !== null ? ` (off while ${item.greyed} is turned off)` : "") +
       (item.rolledBack ? " (after the marker)" : "") +
       (item.failed ? (wiring.slow?.has(item.id) ? " (failed: took too long)" : item.reason !== null ? ` (failed: ${item.reason})` : " (failed)") : "") +
       (item.warning !== null ? ` (warning: ${item.warning})` : "");
@@ -762,47 +762,52 @@ export function showTimelineBar(slot: HTMLElement, doc: DesignDocument, wiring: 
     press.append(name);
     li.append(press);
     list.append(li);
-    if (wiring.picked === item.id) {
-      // The picked item's ⋯: its menu, opening upward from the bar.
-      const slotLi = document.createElement("li");
-      slotLi.className = "timeline-bar-more-slot";
-      const more = document.createElement("button");
-      more.type = "button";
-      more.className = "timeline-bar-more";
-      more.dataset.more = item.id; // read by the e2e test
-      more.textContent = "⋯";
-      more.title = `${item.label}: more`;
-      more.setAttribute("aria-label", `${item.label} options`);
-      more.setAttribute("aria-haspopup", "menu");
-      // A finger's tap on ⋯ right after the tap that picked the item is a press of ⋯ (a phone shows it where the finger
-      // was): only a mouse's second click counts as the double-click below.
-      let pressedBy = "";
-      more.addEventListener("pointerdown", (e) => (pressedBy = e.pointerType));
-      more.addEventListener("click", (e) => {
-        // The second click of a double-click on the item, landed here as the bar moved under it: Edit, not the menu.
-        if (wiring.onOpen && pressedBy === "mouse" && isDoubleClickHere(lastClicks.get(slot), item.id, e.timeStamp, e.clientX, e.clientY)) {
-          lastClicks.delete(slot);
-          return wiring.onOpen(item.id);
-        }
-        const r = more.getBoundingClientRect();
-        wiring.onMenu?.(item.id, { x: r.left, y: r.top });
-      });
-      slotLi.append(more);
-      if (item.failed && (wiring.slow?.has(item.id) || wiring.stopped?.has(item.id))) {
-        // 35d4: the item took the kernel too long; Retry tries it again.
-        const again = document.createElement("button");
-        again.type = "button";
-        again.className = "retry-row retry-row-bar";
-        again.dataset.retry = item.id; // read by the e2e test
-        again.textContent = "Retry";
-        again.title = `Try ${item.label} again`;
-        again.addEventListener("click", () => wiring.onRetry?.(item.id));
-        slotLi.append(again);
-      }
-      list.append(slotLi);
-    }
   });
   if (marker === items.length) list.append(markerRow());
+  const item = items.find((it) => it.id === wiring.picked);
+  if (item) {
+    // The picked item's ⋯: its menu, opening upward from the bar. After the last item with the item's name on it (a phone
+    // has no room for the name), never beside the item: there it pushed every later item along under the pointer.
+    const slotLi = document.createElement("li");
+    slotLi.className = "timeline-bar-more-slot";
+    const more = document.createElement("button");
+    more.type = "button";
+    more.className = "timeline-bar-more";
+    more.dataset.more = item.id; // read by the e2e test
+    const named = document.createElement("span");
+    named.className = "timeline-bar-more-name";
+    named.textContent = itemName(doc.timeline.features.find((f) => f.id === item.id)!);
+    more.append(named, "⋯");
+    more.title = `${item.label}: more`;
+    more.setAttribute("aria-label", `${item.label} options`);
+    more.setAttribute("aria-haspopup", "menu");
+    // A finger's tap on ⋯ right after the tap that picked the item is a press of ⋯ (a phone shows it where the finger
+    // was): only a mouse's second click counts as the double-click below.
+    let pressedBy = "";
+    more.addEventListener("pointerdown", (e) => (pressedBy = e.pointerType));
+    more.addEventListener("click", (e) => {
+      // The second click of a double-click on the item, landed here as the bar moved under it: Edit, not the menu.
+      if (wiring.onOpen && pressedBy === "mouse" && isDoubleClickHere(lastClicks.get(slot), item.id, e.timeStamp, e.clientX, e.clientY)) {
+        lastClicks.delete(slot);
+        return wiring.onOpen(item.id);
+      }
+      const r = more.getBoundingClientRect();
+      wiring.onMenu?.(item.id, { x: r.left, y: r.top });
+    });
+    slotLi.append(more);
+    if (item.failed && (wiring.slow?.has(item.id) || wiring.stopped?.has(item.id))) {
+      // 35d4: the item took the kernel too long; Retry tries it again.
+      const again = document.createElement("button");
+      again.type = "button";
+      again.className = "retry-row retry-row-bar";
+      again.dataset.retry = item.id; // read by the e2e test
+      again.textContent = "Retry";
+      again.title = `Try ${item.label} again`;
+      again.addEventListener("click", () => wiring.onRetry?.(item.id));
+      slotLi.append(again);
+    }
+    list.append(slotLi);
+  }
   // A tap between two items on a touch screen puts the marker there (24f5, `tapPlace`); a tap on an item picks it
   // instead, whatever the target: a phone moves a tap near an item onto the item (its touch adjustment), so a
   // tap in a narrow gap arrives as a click on an item, at a point moved onto it. Judged where the finger came down.
@@ -867,13 +872,14 @@ export function showTimelineBar(slot: HTMLElement, doc: DesignDocument, wiring: 
   if (had !== undefined) [...list.querySelectorAll<HTMLElement>("[data-item]")].find((el) => el.dataset.item === had)?.querySelector<HTMLElement>(".timeline-bar-press")?.focus({ preventScroll: true });
   const shown = list.querySelector<HTMLElement>(".timeline-bar-more-slot") ?? (markerWas !== undefined && markerWas !== marker ? list.querySelector<HTMLElement>(".timeline-bar-marker") : null);
   if (shown) {
-    // The picked item and its ⋯ together; measured from the start of the scrolled row, as `barEdges` measures.
+    // Measured from the start of the scrolled row, as `barEdges` measures.
     const bring = () => {
       if (!list.isConnected) return; // drawn again since: that drawing brings its own into view
-      const from = (shown.classList.contains("timeline-bar-more-slot") ? shown.previousElementSibling! : shown).getBoundingClientRect();
-      const to = shown.getBoundingClientRect();
+      // The ⋯ stands over the row's right end while there is more to scroll to, so the item is brought clear of it.
+      const more = shown.classList.contains("timeline-bar-more-slot");
+      const it = (more ? list.querySelector(".timeline-reorder-picked")! : shown).getBoundingClientRect();
       const at = list.getBoundingClientRect().left - list.scrollLeft;
-      list.scrollLeft = inView(list.scrollLeft, list.clientWidth, from.left - at, to.right - at);
+      list.scrollLeft = inView(list.scrollLeft, list.clientWidth - (more ? shown.getBoundingClientRect().width + PICK_CLEAR : 0), it.left - at, it.right - at);
     };
     // A pick's ⋯ only once a double click or tap could no longer come (DOUBLE_CLICK_MS): scrolled at once, the item
     // picked by the first tap would slide from under the finger and the second tap land beside it, so the sketch
@@ -889,6 +895,9 @@ export function showTimelineBar(slot: HTMLElement, doc: DesignDocument, wiring: 
     if (li) (slot.ownerDocument.defaultView ?? globalThis).setTimeout(() => card(li, pickedAt), DOUBLE_CLICK_MS);
   }
 }
+
+/** How far (px) a picked item is brought clear of the ⋯ standing over the row's end: half the gap two 40 px taps need on a phone. */
+const PICK_CLEAR = 20;
 
 /** Where each slot's bar last had its marker, so a redraw knows the marker moved. */
 const lastMarkers = new WeakMap<HTMLElement, number>();
