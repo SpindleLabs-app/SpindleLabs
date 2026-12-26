@@ -165,13 +165,13 @@ async function aimAt(page, start, deg, r) {
 }
 
 /**
- * Aims the line 150 px out at 36 angles (5°, 15°, … 355°): each end must be within 3 px of where the pointer is on the plane.
+ * Aims the line 140 px out (clear of the view's own bar below the start) at 36 angles (5°, 15°, … 355°): each end must be within 3 px of where the pointer is on the plane.
  */
 async function linesRound(page, start, pixel) {
   const ends = [];
   for (let deg = 5; deg < 360; deg += 10) {
-    const e = await aimAt(page, start, deg, 150);
-    const want = start.under(deg, 150);
+    const e = await aimAt(page, start, deg, 140);
+    const want = start.under(deg, 140);
     assert.ok(Math.hypot(e[0] - want[0], e[1] - want[1]) <= 3 * pixel, `aimed at ${deg}°: the line ends at ${e}, not near ${want} (pixel ${pixel} mm)`);
     ends.push(e);
   }
