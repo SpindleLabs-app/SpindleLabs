@@ -34,6 +34,8 @@
    only Draw ▾, a menu, is shown. */
 @media (max-width: 640px) {
   .sketchbar button:not(#none) { min-height: 44px; }
+  /* The six tools used most stand whole in a 375 px row, their words included. */
+  .sketchbar.toolbar-group .toolbar-group-tool:not(#none) { padding: 0 4px; }
   .sketchbar.toolbar-group:not(#none) { flex-wrap: nowrap; flex-shrink: 0; }
   .sketchbar.toolbar-group .toolbar-group-row { flex-wrap: nowrap; }
   .sketchbar.toolbar-group:not(.sketchbar-create) .toolbar-group-name:not(#none) { display: none; }
