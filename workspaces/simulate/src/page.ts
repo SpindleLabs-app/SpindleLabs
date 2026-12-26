@@ -20,7 +20,8 @@
 // Styles: src/styles/testlab-page.css, src/styles/testlab-results.css, src/styles/testlab-view-hint.css, src/styles/testlab-join.css, src/styles/testlab-cases.css (H5j load cases), src/styles/testlab-case-verdicts.css (H5j2 every case worst first), src/styles/testlab-view-done.css (UI review R3a Done over the view), src/styles/testlab-bodies.css (the list of parts), src/styles/testlab-part.css (the part to test and its words), src/styles/testlab-form.css (the form's parts).
 
 import type { AimArrow, AimPointer, AnalysisOverlay, FaceReference, HeatTest, HeatTestResult, LentBody, ListedObject, MountedWorkspace, OverlaySeverity, StressTest, StressTestResult, ViewportPick, WorkspaceContext } from "@fission/core";
-import { KernelError, KERNEL_TEST_STOPPED, materialLibrary, NO_HIGHLIGHT, workLanded } from "@fission/core";
+import { KernelError, KERNEL_TEST_STOPPED, materialLibrary, NO_HIGHLIGHT, onPlanGate, paidOpen, workLanded } from "@fission/core";
+import { choiceName, extrasNote, lockedIn, type Extra } from "./pro.ts";
 import { announcer, currentTemperatureUnit, progressBar, TEMPERATURE_EVENT } from "@fission/ui";
 import { GEOMETRY_OWNER, namedAsNow, studyNow, studyOn, type StudyNow } from "./faces.ts";
 import { quietLends } from "./quiet-lend.ts";
@@ -325,7 +326,8 @@ export function mountTestLabPage(ctx: WorkspaceContext): MountedWorkspace {
   let probeCount = 0;
   /** The answer the view shows coloured now, with what a probe reads off it; null while it shows the part as it is. */
   const probedNow = (): { answer: Result["answer"] | HeatResult["answer"]; scale: number; reads: ProbeReads } | null => {
-    if (!awake || picking !== null || choosingPart() || staleNow() || current() === null) return null;
+    // Reading a spot is one of the extras (pro.ts): without it a tap on the result does nothing, and nothing asks for one.
+    if (!paidOpen() || !awake || picking !== null || choosingPart() || staleNow() || current() === null) return null;
     if (kind() === "heat") {
       const h = shownHeat();
       return h === null ? null : { answer: h.answer, scale: 0, reads: "heat" };
@@ -766,7 +768,7 @@ export function mountTestLabPage(ctx: WorkspaceContext): MountedWorkspace {
     choice.id = "testlab-detail";
     const label = el("label", undefined, "Detail");
     label.htmlFor = choice.id;
-    for (const m of HEAT_MESHES) choice.append(option(m === "coarse" ? "Coarse" : m === "fine" ? "Fine" : "Normal", m, m === s.mesh));
+    for (const m of HEAT_MESHES) choice.append(option(m === "coarse" ? "Coarse" : m === "fine" ? choiceName("Fine", true) : "Normal", m, m === s.mesh));
     choice.value = s.mesh;
     choice.addEventListener("change", () => {
       const to = HEAT_MESHES.find((m) => m === choice.value);
@@ -785,7 +787,7 @@ export function mountTestLabPage(ctx: WorkspaceContext): MountedWorkspace {
     box.setAttribute("aria-label", "What to test");
     for (const [k, text] of [
       ["static", "Strength"],
-      ["heat", "Heat"],
+      ["heat", choiceName("Heat", true)],
     ] as const) {
       const b = button(text, `kind-${k}`, () => chooseKind(k));
       b.setAttribute("aria-pressed", String(kind() === k));
@@ -808,6 +810,38 @@ export function mountTestLabPage(ctx: WorkspaceContext): MountedWorkspace {
       store(addHeatStudy(data(), study()?.body ?? only).data, "Add heat study");
     }
     void show(true);
+  };
+
+  /** The extras that stop Run on the whole study shown (all its load cases), when they come with a paid plan this person doesn't have (pro.ts). */
+  const lockedNow = (): Extra[] => lockedIn(kind() === "heat" ? heatStudy() : stressStudy());
+  /** What stops Run for want of a plan and what is free beside it, just above Run; none while nothing does. */
+  const planNote = (): HTMLElement[] => {
+    const box = extrasNote(doc, lockedNow());
+    if (box === null) return [];
+    box.id = "testlab-run-pro";
+    return [box];
+  };
+  /** Run pressed on a study with a locked extra: nothing runs, and the status says where the reason is. */
+  const stoppedByPlan = (): boolean => {
+    if (lockedNow().length === 0) return false;
+    note = "Not run: part of this set-up comes with Pro. What is free is said above Run.";
+    told = new Set(); // a second Run that is refused says so again
+    draw();
+    return true;
+  };
+  /** The result Check the mesh was last asked of while it comes with a plan this person doesn't have: the note about it stays under that result. */
+  let checkAskedOf: object | null = null;
+  const checkStoppedByPlan = (of: object): boolean => {
+    if (paidOpen()) return false;
+    checkAskedOf = of;
+    note = "Not checked: Check the mesh comes with Pro.";
+    told = new Set();
+    draw();
+    return true;
+  };
+  const checkNote = (of: object): HTMLElement[] => {
+    const box = checkAskedOf !== of || paidOpen() ? null : extrasNote(doc, ["mesh-check"]);
+    return box === null ? [] : [box];
   };
 
   /**
@@ -853,15 +887,21 @@ export function mountTestLabPage(ctx: WorkspaceContext): MountedWorkspace {
       run.setAttribute("aria-disabled", "true");
       run.setAttribute("aria-describedby", "testlab-run-problems");
     }
-    runOff = off !== null;
+    // A set-up with an extra this person's plan doesn't have: Run looks off too, and pressed it says why.
+    const pro = planNote();
+    if (pro.length > 0) {
+      run.setAttribute("aria-disabled", "true");
+      run.setAttribute("aria-describedby", off === null ? pro[0].id : `testlab-run-problems ${pro[0].id}`);
+    }
+    runOff = off !== null || pro.length > 0;
     drawState();
     // H5j2: a stress study with load cases runs them all too, one after another.
     const all = kind() !== "heat" && stressStudy()?.cases !== undefined ? [button("Run all cases", "run-all", () => void keepFocus("run-all", runAllCases))] : [];
     for (const b of all) {
       b.disabled = run.disabled;
-      if (off !== null) b.setAttribute("aria-disabled", "true");
+      if (off !== null || pro.length > 0) b.setAttribute("aria-disabled", "true");
     }
-    if (!running) return { words, run: [stateLine, run, ...all, ...offLine] };
+    if (!running) return { words, run: [...pro, stateLine, run, ...all, ...offLine] };
     bar.resume(); // back in the page: its clock goes on
     // While it works the bar stands alone: "Not run yet" or "Up to date" over it said nothing true of the run.
     return { words, run: [bar.element] };
@@ -927,6 +967,7 @@ export function mountTestLabPage(ctx: WorkspaceContext): MountedWorkspace {
     if (running) return "Working…";
     if (stateLine.dataset.stale === "true") return "Out of date: run it again";
     if (done) return "Up to date";
+    if (lockedNow().length > 0) return "Part of this comes with Pro";
     return problems.length === 0 ? "Ready to run" : `${problems.length.toLocaleString("en")} ${problems.length === 1 ? "thing" : "things"} to set up first`;
   };
 
@@ -945,7 +986,8 @@ export function mountTestLabPage(ctx: WorkspaceContext): MountedWorkspace {
     const shared = now === null || group.bodies.length > 1 ? null : sharedHoldWords(s, now);
     panel.append(...topOf(s));
     const status = statusAndRun(s, problems, shared === null ? joinNotes : [...joinNotes, shared], needs);
-    if (guided(s)) panel.append(chooser(s), status.words);
+    // Said before the first question, so nobody answers them all to find Run locked.
+    if (guided(s)) panel.append(...planNote(), chooser(s), status.words);
     else {
       const setUp = (): HTMLElement[] =>
         heatSetUpSection(doc, s, {
@@ -1033,7 +1075,7 @@ export function mountTestLabPage(ctx: WorkspaceContext): MountedWorkspace {
         ui.fine = { shown: shownH === run ? "run" : "fine", toggle: () => ((heatFineShownFor = heatFineShownFor === run ? null : run), draw()) };
       }
       section.append(heatCheckSection(doc, ui));
-      return [section, ...probeList()]; // the readings after the result's own section, as for stress
+      return [section, ...checkNote(heatResult), ...probeList()]; // the readings after the result's own section, as for stress
     }
     return [el("p", "testlab-page-note", "A simulation of the part once it has warmed up fully: it doesn't say how long that takes.")];
   };
@@ -1449,7 +1491,7 @@ export function mountTestLabPage(ctx: WorkspaceContext): MountedWorkspace {
     const loads = el("section", "testlab-page-loads");
     loads.append(el("h3", undefined, "Pushed"), ...casesRow(), ...(s.loads.length === 0 ? [needLine(doc, stressNeeds(s, caseName()).at(-1)!.problem)] : []), ...s.loads.map((l, i) => loadRow(s, l, i)));
     loads.append(
-      button("Add load", "add-load", () => {
+      button(choiceName("Add load", s.loads.length > 0), "add-load", () => {
         const r = addLoad(data(), s.id, shownCaseOf(stressStudy()!, shownCase)?.id);
         picking = { kind: "load", load: r.load.id };
         store(r.data, "Add load");
@@ -1458,7 +1500,7 @@ export function mountTestLabPage(ctx: WorkspaceContext): MountedWorkspace {
     );
     // A second case is for a part already pushed once: until then it is only in the way.
     if (s.loads.length > 0 || stressStudy()?.cases !== undefined) loads.append(
-      quiet(stressStudy()?.cases === undefined ? "Add a load case" : "Add another load case", "add-case", () => {
+      quiet(choiceName(stressStudy()?.cases === undefined ? "Add a load case" : "Add another load case", true), "add-case", () => {
         const r = addCase(data(), s.id);
         showCase(r.caseId);
         store(r.data, "Add a load case");
@@ -1587,7 +1629,7 @@ export function mountTestLabPage(ctx: WorkspaceContext): MountedWorkspace {
         const run = result;
         check.fine = { shown: shown === run ? "run" : "fine", toggle: () => ((fineShownFor = fineShownFor === run ? null : run), draw()) };
       }
-      return [resultSection(doc, shown, colourBy, stateLine.dataset.stale === "true", (by) => ((colourBy = by), draw()), faceButtons, check), ...probeList()];
+      return [resultSection(doc, shown, colourBy, stateLine.dataset.stale === "true", (by) => ((colourBy = by), draw()), faceButtons, check), ...checkNote(result), ...probeList()];
     }
     return [el("p", "testlab-page-note", "A simulation: real prints are weaker across their layers.")];
   };
@@ -2254,7 +2296,7 @@ export function mountTestLabPage(ctx: WorkspaceContext): MountedWorkspace {
   const runHeat = async () => {
     await show(false);
     const s = heatStudy();
-    if (!live || s === null || s.body === null || kind() !== "heat") return;
+    if (!live || s === null || s.body === null || kind() !== "heat" || stoppedByPlan()) return;
     const problems = heatReady(s);
     if (problems.length > 0) {
       attempted = true;
@@ -2336,7 +2378,7 @@ export function mountTestLabPage(ctx: WorkspaceContext): MountedWorkspace {
   const checkHeatMesh = async () => {
     const r = heatResult;
     const s = heatStudy();
-    if (running || r === null || !live || s === null || s.body === null || staleNow()) return;
+    if (running || r === null || !live || s === null || s.body === null || staleNow() || checkStoppedByPlan(r)) return;
     const problems = heatReady(s);
     if (problems.length > 0) {
       attempted = true;
@@ -2415,7 +2457,7 @@ export function mountTestLabPage(ctx: WorkspaceContext): MountedWorkspace {
     if (kind() === "heat") return runHeat();
     await show(false);
     const s = study();
-    if (!live || s === null || s.body === null) return;
+    if (!live || s === null || s.body === null || stoppedByPlan()) return;
     const problems = refused !== null ? [refused] : readyProblems(s, [...group.missing, ...(now?.lost ?? [])], caseName());
     if (problems.length > 0) {
       attempted = true;
@@ -2501,7 +2543,7 @@ export function mountTestLabPage(ctx: WorkspaceContext): MountedWorkspace {
     if (running || kind() === "heat") return;
     await show(false);
     const full = stressStudy();
-    if (!live || full === null || full.body === null || full.cases === undefined) return;
+    if (!live || full === null || full.body === null || full.cases === undefined || stoppedByPlan()) return;
     const shownNow = study();
     const problems = refused !== null ? [refused] : allCasesProblems(full, [...group.missing, ...(shownNow === null ? [] : joinProblems(shownNow)), ...(now?.lost ?? [])]);
     if (problems.length > 0) {
@@ -2629,7 +2671,7 @@ export function mountTestLabPage(ctx: WorkspaceContext): MountedWorkspace {
   const checkMesh = async () => {
     const r = result;
     const s = study();
-    if (running || r === null || !live || s === null || s.body === null || staleNow()) return;
+    if (running || r === null || !live || s === null || s.body === null || staleNow() || checkStoppedByPlan(r)) return;
     const problems = refused !== null ? [refused] : readyProblems(s, [...group.missing, ...joinProblems(s), ...(now?.lost ?? [])], caseName());
     if (problems.length > 0) {
       attempted = true;
@@ -2718,6 +2760,10 @@ export function mountTestLabPage(ctx: WorkspaceContext): MountedWorkspace {
     if (live && awake && kind() === "heat") draw();
   };
   doc.addEventListener(TEMPERATURE_EVENT, onTemperature);
+  // A plan starting or ending, or someone signing in or out: what may be used changed, never the study or its result.
+  const offPlan = onPlanGate(() => {
+    if (live && awake) draw();
+  });
   // R2c: the sheet put away by hand while picking brings up the view's Done chip; opened again, the chip goes.
   const onSheet = (e: Event) => {
     const open = (e as CustomEvent<{ open?: boolean } | null>).detail?.open;
@@ -2781,6 +2827,7 @@ export function mountTestLabPage(ctx: WorkspaceContext): MountedWorkspace {
       else if (flash !== null) clearTimeout(flash);
       live = false;
       offGraph();
+      offPlan();
       offTyping();
       if (awake) {
         ctx.viewport.onPick = null;
