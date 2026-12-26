@@ -207,6 +207,10 @@ try {
         await press(page, "#move-cancel", tap);
         await moveShut("Cancel closes Move");
         assert.equal(await page.evaluate(() => document.body.dataset.selection ?? ""), "", "the box let go again, as Insert left it before");
+        // A phone's toolbar, swiped along to press Insert, is back at its start, with Create sketch in sight.
+        assert.equal(await page.evaluate(() => document.getElementById("toolbar").scrollLeft), 0, "the toolbar back at its start");
+        const sketch = await page.locator("#create-sketch").boundingBox();
+        assert.ok(sketch.x >= 0 && sketch.x + sketch.width <= width, `Create sketch in sight: ${JSON.stringify(sketch)}`);
         assert.deepEqual(await items(page), ["feature-1"]);
         assert.equal(await undoTitle(page), "Undo Insert Box (Ctrl+Z)");
         await closePanels(page, tap);

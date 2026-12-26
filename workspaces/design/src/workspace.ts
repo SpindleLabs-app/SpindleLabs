@@ -415,7 +415,8 @@ function toolbar(slot: HTMLElement, onClick: (b: ToolButton) => void, onSketch: 
         return g;
       })()
     : coming("Construct", "construct-menu", "plane", "Construct: planes, axes and points to build on. Expected late 2027: open to see what is on the way.");
-  // Fusion's order: Create, Modify, Construct, Inspect, Insert, then the exports.
+  // Making comes first (Create, Insert), then changing and looking (Modify, Construct, Inspect), then the exports: on a phone,
+  // whose bar scrolls, Insert is one short swipe away.
   // The command search button (the S key's box for a touch screen, which has no S): first in the row so a phone's scroll never hides it.
   const search = button("command-search-button", "Search", "Search: find any tool by typing what you want to do (key S).", () => {});
   search.dataset.modelling = ""; // like the S key, not while a sketch is edited
@@ -423,7 +424,7 @@ function toolbar(slot: HTMLElement, onClick: (b: ToolButton) => void, onSketch: 
   searching.element.classList.add("command-search-button", "toolbar-group-single");
   searching.element.dataset.modelling = "";
   searching.add([search, "search"]);
-  slot.append(searching.element, creating.element, modifying.element, constructing.element, inspecting.element, inserting.element);
+  slot.append(searching.element, creating.element, inserting.element, modifying.element, constructing.element, inspecting.element);
   for (const group of toolbarGroups()) {
     const g = toolGroup(document, { name: group.name });
     if (group.buttons.length === 1) g.element.classList.add("toolbar-group-single");
@@ -441,7 +442,7 @@ function toolbar(slot: HTMLElement, onClick: (b: ToolButton) => void, onSketch: 
   // with its reason exactly when its menu item is; the mirror rows named with their heading ("Mirror body: Across XY").
   // Export STL is File ▾'s, with File ▾'s reason when off, listed by the shell with Undo and Save (issue #523).
   const commands = (): SearchCommand[] => {
-    const items = [createSections(), modifySections(), constructOn ? constructSections() : [{ items: comingItems("Construct") }], inspectSections(), insertSections(onInsert, onExample)].flatMap((ss) => ss.flatMap((sec) => sec.items.map((i) => (sec.heading === "Mirror body" ? { ...i, label: `${sec.heading}: ${i.label}` } : i))));
+    const items = [createSections(), insertSections(onInsert, onExample), modifySections(), constructOn ? constructSections() : [{ items: comingItems("Construct") }], inspectSections()].flatMap((ss) => ss.flatMap((sec) => sec.items.map((i) => (sec.heading === "Mirror body" ? { ...i, label: `${sec.heading}: ${i.label}` } : i))));
     return items.map((i) => ({ id: i.id, label: i.label, key: i.key, off: i.off, run: i.run }));
   };
   return { made, insert: inserting.menu!, facts, printCheck, explode, measure, search, commands };
@@ -7984,6 +7985,8 @@ function mount(ctx: WorkspaceContext): MountedWorkspace {
     // And the panel stays open at the new body's sizes, as Insert left it (U0d): the fold sees the Move's box go in a
     // microtask (properties-fold.ts), queued as it hid above, so it is opened again in the one after.
     if (fromInsert) queueMicrotask(() => fold?.reveal(true));
+    // A phone's toolbar, swiped along to Insert, goes back to its start: Create sketch is what comes next.
+    if (fromInsert) ctx.toolbar.scrollLeft = 0;
   }
 
   /** OK's words when the design changed while the kernel checked the Move: nothing was recorded. */
