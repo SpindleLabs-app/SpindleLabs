@@ -69,7 +69,7 @@ import { buildSpec } from "./spec.ts";
 import { SHAPE_LABELS, toolbarGroups, type ToolButton } from "./toolbar.ts";
 import { announcer, buildTimesShown, currentDesignDefaults, currentUnit, UNIT_EVENT, commandSearch, greyOut, iconSvg, PNG_KIND, saveFile, toolGroup, type Command as SearchCommand, type IconName, type MenuButton, type MenuSection } from "@fission/ui";
 import { comingItems, type ComingGroup } from "./coming-soon.ts";
-import { INSERT_SIZES, INSERT_TITLE, inserted, insertSections, insertStep } from "./insert.ts";
+import { besideX, INSERT_SIZES, INSERT_TITLE, inserted, insertSections, insertStep } from "./insert.ts";
 import { exampleDesign, exampleStep, insertedDesign, type ExampleModel } from "./samples.ts";
 import { startHint } from "./start-hint.ts";
 import { afterLanding, pageVisit, startPath, type PathTool } from "./start-path.ts";
@@ -1969,9 +1969,13 @@ function mount(ctx: WorkspaceContext): MountedWorkspace {
    * them; the first body of an empty design is framed, a later one keeps
    * the camera. Once built, the new body starts picked in a Move (Ben,
    * 2026-11-04), so it can go where it is wanted straight away; not if it
-   * failed, or anything else changed or opened while it was built.
+   * failed, or anything else changed or opened while it was built. With a
+   * body already there its Move starts beside it (`besideX`), 10 mm clear;
+   * Cancel leaves it where every shape is put in.
    */
   async function insertBody(kind: ShapeKind) {
+    // The shape before it, still in its Move beside the others, stays where it is shown (its Move recorded), not back inside them.
+    if (moveFromInsert && moveBox.shown && moveBox.ready && !moveStill()) await finishMove(moveBox.typed);
     leaveExtrude();
     leaveEdit();
     leaveMove();
@@ -1997,6 +2001,15 @@ function mount(ctx: WorkspaceContext): MountedWorkspace {
       if (!built || designDoc() !== added.doc || mode.kind !== "none" || extruding || extrudeBox.shown || editBox.editing !== null || moveBox.shown || combineBox.shown || chamferBox.shown || patternBox.shown || shellBox.shown || copyBox.shown || deleting.open !== null) return;
       ctx.selection.set([bodyReference(body)]);
       startMove();
+      // Beside what is there, never inside it: the Move starts that far along X.
+      const boxOf = (b: { view: BodyView }) => b.view.bounds;
+      const here = lastScene!.bodies;
+      const x = besideX(boxOf(here.find((b) => b.body === body)!), here.filter((b) => b.body !== body).map(boxOf));
+      const read = readMoveBoxes(moveBox.typed);
+      if (x !== 0 && "values" in read) {
+        moveBox.setValues({ ...read.values, x });
+        previewMove();
+      }
       moveFromInsert = true;
       moveAfterStep = true;
     });
