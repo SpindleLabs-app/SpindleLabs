@@ -10,6 +10,7 @@ import { materialLibrary, temperatureSign, toCelsius, type HeatLimits, type Temp
 import { warmthSources, warmthWords } from "./how-warm.ts";
 import type { StudyNow } from "./faces.ts";
 import { needLine } from "./form-parts.ts";
+import { choiceName } from "./pro.ts";
 import { HEAT_MESHES, heatMeshWords } from "./heat-mesh.ts";
 import { othersIndices } from "./heat-run.ts";
 import { coolerWords, FLUID_CHOICES, FLUIDS, fluidWords, groupName, hasOthers, HEAT_UNITS, heaterWords, heldWords, heatMaterialRefusal, mayWarm, OTHERS_WORDS, ROOMS, roomOf, setCooler, setHeater, setHeatMesh, setHeldTemperature, toggleHeatFace, type Cooler, type Fluid, type HeatMesh, type HeatStudy, type HeatUnit, type Heater, type HeldAt } from "./heat-study.ts";
@@ -259,7 +260,7 @@ export function heatSetUpSection(doc: Document, s: HeatStudy, ui: HeatPanelUi): 
   mesh.id = "testlab-detail";
   const label = el("label", undefined, "Detail");
   label.htmlFor = mesh.id;
-  for (const m of HEAT_MESHES) mesh.append(option(m === "coarse" ? "Coarse" : m === "fine" ? "Fine" : "Normal", m, m === s.mesh));
+  for (const m of HEAT_MESHES) mesh.append(option(m === "coarse" ? "Coarse" : m === "fine" ? choiceName("Fine", true) : "Normal", m, m === s.mesh));
   mesh.value = s.mesh;
   mesh.addEventListener("change", () => {
     const to = mesh.value as HeatMesh;
