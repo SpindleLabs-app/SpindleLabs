@@ -1,4 +1,4 @@
-// Browser checks of the Slice for printing fixes from the slicer hunt (2026-10-31), in a page that behaves like a
+// Browser checks of the print page's fixes from the slicer hunt (2026-10-31), in a page that behaves like a
 // phone, Firefox or Safari (navigator.webdriver false, no save picker, so the name box asks):
 //  1. the name box opens ON TOP of the Slice page (it opened behind the old dialog, unreachable, and the slice stuck on Slicing…);
 //  2. the print preview gives its WebGL context back: 20 previews later the Design view still draws; closing it puts focus on Preview;
@@ -14,7 +14,7 @@
 import assert from "node:assert/strict";
 import { preview } from "vite";
 import { chosen, launch } from "./browser.mjs";
-import { openSlice, pick } from "./slice-page-lib.mjs";
+import { cardOf, landed, openSlice, pick } from "./slice-page-lib.mjs";
 import { chooseFile, startWithBox } from "./start.mjs";
 
 const server = await preview({ preview: { port: 4197, strictPort: true }, logLevel: "error" });
@@ -121,15 +121,22 @@ for (const [width, tap] of [[1280, false], [375, true]]) {
       await page.waitForSelector(".save-name input", { timeout: 60000 });
       await Promise.all([page.waitForEvent("download"), press(".save-name .ok")]);
       await page.waitForFunction(() => document.getElementById("slice-page-status")?.textContent.startsWith("Saved"));
-      const saved = await page.textContent("#slice-page-status");
-      const words = (s) => s.match(/(\d+ layers?, .*?filament\), about .*? of printing)/)?.[1];
-      assert.ok(words(saved), saved);
+      const saved = await cardOf(page);
+      const [time, plastic] = /^(\d+ min) (.* g of PLA)$/.exec(saved.main)?.slice(1) ?? assert.fail(JSON.stringify(saved));
       await press("#slice-page-preview");
       await page.waitForSelector("#print-preview[open]", { timeout: 60000 });
-      const shown = await page.textContent("#print-preview-words");
-      assert.equal(words(shown), words(saved), "the preview says what the saved file says");
-      assert.equal(await page.$eval("#print-preview-words", (e) => e.getBoundingClientRect().width > 0 && e.getBoundingClientRect().height > 0), true, "and shows it, at any width");
-      assert.match(await page.textContent("#print-preview-legend"), /Support \(none\)/);
+      assert.equal(await page.textContent("#print-preview-words"), `${saved.layers} layers, ${plastic} (${saved.metres} of filament), about ${time} of printing with ${saved.filament} (plus heating and levelling).`, "the preview says what the saved file says");
+      // Shown at any width: whole on a desktop; on a phone the time and plastic, and the whole of it a tap away.
+      const words = page.locator("#print-preview-words");
+      if (tap) {
+        assert.equal(await page.textContent("#print-preview-short"), `${time}, ${plastic.replace(" of PLA", "")}`);
+        assert.equal(await words.isVisible(), false);
+        await page.tap("#print-preview-short");
+      }
+      assert.equal(await words.isVisible(), true);
+      if (tap) await page.tap("#print-preview-short");
+      assert.equal(await page.textContent("#print-preview-no-supports"), "No supports in this print.");
+      assert.doesNotMatch(await page.textContent("#print-preview-show"), /Support\b|Everything/, "nothing to switch for supports there are none of");
       if (shots) await page.screenshot({ path: `${shots}/slice-page-fixes-${width}-preview.png` });
       // 20 previews: before the fix Chrome dropped the oldest WebGL context at the 17th, the Design view's.
       for (let i = 0; i < 20; i++) {
@@ -172,9 +179,10 @@ for (const [width, tap] of [[1280, false], [375, true]]) {
       await page.waitForTimeout(3500);
       assert.equal((await page.$(".save-name")) === null, true, "no name box for a dropped slice"); // (a failing assert on a handle would dump the whole page object)
       assert.deepEqual(downloads, [], "nothing downloaded");
+      await page.evaluate(() => (window.kernelDelay = 400));
       await open(page, tap);
       await page.waitForFunction(() => !document.getElementById("slice-page-download").disabled, null, { timeout: 5000 });
-      assert.equal(await page.textContent("#slice-page-status"), "");
+      assert.equal((await landed(page)).said, "", "its own result by itself again, and not a word of a file saved");
       // A result, then a changed choice.
       await page.evaluate(() => (window.kernelDelay = 0));
       press("#slice-page-download");
@@ -182,9 +190,9 @@ for (const [width, tap] of [[1280, false], [375, true]]) {
       await Promise.all([page.waitForEvent("download"), press(".save-name .ok")]);
       await page.waitForFunction(() => document.getElementById("slice-page-status")?.textContent.startsWith("Saved"));
       await pick(page, "infill", "25");
-      assert.equal(await page.textContent("#slice-page-status"), "Working out the layers, plastic and time for these settings…", "the old result is gone at once");
+      assert.deepEqual(await cardOf(page).then((c) => [c.main, c.said, c.layers]), ["Working out time and plastic…", "", null], "the old result is gone at once");
       // ...and the new settings' own result comes back by itself (live result, Ben 16 Dec 2026).
-      await page.waitForFunction(() => /^\d+ layers, /.test(document.getElementById("slice-page-status")?.textContent ?? ""), null, { timeout: 60000 });
+      assert.equal((await landed(page)).layers, 100);
     } finally {
       await page.context().close();
     }
@@ -195,7 +203,9 @@ for (const [width, tap] of [[1280, false], [375, true]]) {
     const press = (sel) => (tap ? page.tap(sel) : page.click(sel));
     try {
       await open(page, tap);
+      await landed(page);
       await page.evaluate(() => (window.kernelDelay = 1500));
+      await pick(page, "infill", "25"); // no result for these yet: Preview slices
       await press("#slice-page-preview");
       assert.equal(await page.$eval("#slice-page-walls", (s) => s.disabled), true, "no choice can change while the preview slices");
       await page.waitForSelector("#print-preview[open]", { timeout: 60000 });
@@ -214,7 +224,7 @@ for (const [width, tap] of [[1280, false], [375, true]]) {
       await open(page, tap);
       press("#slice-page-download");
       await page.waitForSelector(".save-name input", { timeout: 60000 });
-      assert.equal(await page.inputValue(".save-name input"), "Garden bracket-0.2mm-2w-15pc-textured");
+      assert.equal(await page.inputValue(".save-name input"), "Garden bracket-0.2mm-2w-25pc-textured");
       if (shots) await page.screenshot({ path: `${shots}/slice-page-fixes-${width}-named.png` });
     } finally {
       await page.context().close();
@@ -226,8 +236,8 @@ for (const [width, tap] of [[1280, false], [375, true]]) {
     const press = (sel) => (tap ? page.tap(sel) : page.click(sel));
     try {
       await open(page, tap);
+      await landed(page);
       await page.evaluate(() => (window.floatingParts = true));
-      await pick(page, "supports", "Off");
       await press("#slice-page-download");
       await page.waitForFunction(() => /hangs in the air/.test(document.getElementById("slice-page-status")?.textContent ?? ""), null, { timeout: 20000 }).catch(async () => assert.fail("status: " + (await page.textContent("#slice-page-status"))));
       assert.equal(await page.textContent("#slice-page-status"), "Part of the model hangs in the air 20 mm above the plate, around (35, 5) mm, with nothing under it. Turn Supports on, or move it down onto the plate or the part.");
@@ -239,6 +249,13 @@ for (const [width, tap] of [[1280, false], [375, true]]) {
         return r.top >= 0 && r.bottom <= innerHeight;
       });
       assert.equal(seen, true, "the advice can be scrolled into view");
+      const danger = await page.$eval("#slice-page-status", (e) => { const probe = document.createElement("i"); probe.style.color = "var(--danger)"; e.append(probe); const at = getComputedStyle(probe).color; probe.remove(); return [getComputedStyle(e).color, at]; });
+      assert.equal(danger[0], danger[1], "in the colour of a thing that can't be done");
+      // What would mend it is a button, right there.
+      await press("#slice-page-supports-flip");
+      assert.equal((await landed(page)).said, "", "with supports on it slices");
+      await pick(page, "supports", "Off");
+      await landed(page, "refused");
       if (shots) await page.screenshot({ path: `${shots}/slice-page-fixes-${width}-floating.png` });
       await pick(page, "supports", "Normal");
       await press("#slice-page-download");
