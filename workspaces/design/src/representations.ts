@@ -6,7 +6,8 @@
 // profiles are one kind; sketches (step 21b) register as another type with
 // this same producer, so there is no sketch-only path.
 
-import type { BodyFaces, BodyReference, BodySpec, FaceFound, FaceReference, KernelCalls, LentBody, Outline, Plane, Producible, Producer, Project, RepresentationRegistry, SourceLookup } from "@fission/core";
+import type { BodiesDrawn, BodyFaces, BodyReference, BodySpec, FaceFound, FaceReference, KernelCalls, LentBody, Outline, Plane, Producible, Producer, Project, RepresentationRegistry, SourceLookup } from "@fission/core";
+import { colourOf } from "./body-colour.ts";
 import { bodyFeatures, designBodies, failedIds, oldShapes } from "./browser.ts";
 import { bodyHidden, bodyIdOf, bodyItem, bodyNumbers, buildingItems, isSketchExtrude, kernelHeld, profileLabel, readDesignDocument, type DesignDocument } from "./document.ts";
 import { endSpec, endStls } from "./move-tool.ts";
@@ -14,7 +15,7 @@ import { BodyCache, rebuildTimeline } from "./rebuild.ts";
 import { bodyWords } from "./body-uses.ts";
 import { outline } from "./profiles.ts";
 import { bodyReference, readDesignReference, profileReference, readProfileReference } from "./references.ts";
-import { bodyOf, findInScene, joinBodies, sceneHit, shownBodies, shownReference, type Scene } from "./scene.ts";
+import { bodyOf, findInScene, joinBodies, sceneHit, shownBodies, shownReference, type Scene, type ShownBody } from "./scene.ts";
 import { referenceLabel } from "./selection.ts";
 import { sketchOutline, sketchPlane, sketchSide } from "./sketch.ts";
 import { buildSpec } from "./spec.ts";
@@ -212,6 +213,34 @@ export function noteRebuild(data: object, failed: ReadonlySet<string>): void {
   rebuilt.set(data, failed);
 }
 
+/** The bodies Design's own last rebuild showed, and the design data it was for: only the last, so an old design's meshes aren't held. */
+let lastShown: { data: object; bodies: readonly ShownBody[] } | null = null;
+
+/** Design says which bodies its rebuild of `data` shows, so another workspace can draw them without a rebuild of its own (`drawnBodies`). */
+export function noteShown(data: object, bodies: readonly ShownBody[]): void {
+  lastShown = { data, bodies };
+}
+
+/**
+ * Every body the design shows now, side by side in one mesh (TestLab's part to pick): what Design's own last rebuild
+ * showed when it was of this very design, else one rebuild on a body store of its own. Hidden and failed bodies are not in it.
+ */
+export async function drawnBodies(kernel: KernelCalls, project: Project): Promise<BodiesDrawn> {
+  const data = project.workspaces.design as object;
+  const document = readDesignDocument(data);
+  const drawn = (bodies: readonly ShownBody[]): BodiesDrawn => ({
+    mesh: joinBodies(bodies).mesh,
+    bodies: bodies.map((b) => ({ ref: bodyReference(b.body) as BodyReference, faces: b.view.faces })),
+  });
+  if (lastShown !== null && lastShown.data === data) return drawn(lastShown.bodies);
+  const cache = BodyCache.ofItsOwn(kernel);
+  try {
+    return drawn(await shownBodies(document, await rebuildTimeline(document, cache, kernel), cache));
+  } finally {
+    await cache.close();
+  }
+}
+
 /** The rebuild `settled` is making of each design no one had rebuilt, so two asks share it. */
 const settling = new WeakMap<object, Promise<void>>();
 
@@ -244,7 +273,8 @@ export function registerDesign(registry: RepresentationRegistry, kernel: KernelC
       const key = pieces ? body : feature.id;
       if (bodyHidden(doc, body) || seen.has(key)) return [];
       seen.add(key);
-      return [{ type: "design.feature", id: feature.id, document: doc, label: `Body ${numbers.get(body) ?? "?"}`, ref: bodyReference(body) as BodyReference, ...(pieces && { body }) }];
+      const colour = colourOf(doc, body);
+      return [{ type: "design.feature", id: feature.id, document: doc, label: `Body ${numbers.get(body) ?? "?"}`, ref: bodyReference(body) as BodyReference, ...(colour !== null && { colour }), ...(pieces && { body }) }];
     });
   });
   // A design no one has rebuilt yet (a reload, an Open or an Undo while another workspace is on screen: app bug hunt
@@ -329,6 +359,8 @@ export function registerDesign(registry: RepresentationRegistry, kernel: KernelC
   });
   // Where a body's faces are now, by name (TestLab's held and pushed faces).
   registry.registerFaceFinder("design", (project, body, refs) => bodyFaces(kernel, project, body, refs));
+  // Every body at once, to click one (TestLab's part to test).
+  registry.registerBodiesDrawer("design", (project) => drawnBodies(kernel, project));
   registry.registerBodyLender("design", (project, body, refs, use) => lendBody(kernel, project, body, refs, use));
   // A body's exact STL file from the kernel (the file the slicer reads, a Combine's pieces too), as data: the files of every
   // body shown are made together, once for the design as it stands, since a Combine's rebuild is the costly part.

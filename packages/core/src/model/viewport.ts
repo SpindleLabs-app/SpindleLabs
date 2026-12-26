@@ -78,9 +78,11 @@ export type SketchXY = readonly [number, number];
 
 /**
  * What a click on the body can pick now (SharedViewport.pickWants): anything (a corner offered, an edge, a face), or
- * only faces (no corner or edge can take the click, and a finger's tap reaches a face too thin to hit).
+ * only faces (no corner or edge can take the click, and a finger's tap reaches a face too thin to hit), or whole bodies
+ * (TestLab's part to test: the face right under the pointer says which body, so a thin face of the body beside it never
+ * takes a finger's tap; a tap just off the part reaches the nearest).
  */
-export type PickWants = "any" | "faces";
+export type PickWants = "any" | "faces" | "bodies";
 
 /**
  * A sketch as the viewport draws it (step 21c): its lines in its plane's
@@ -472,6 +474,12 @@ export interface SharedViewport {
    * it with onPick and puts back null on hide.
    */
   pickWants?: (() => PickWants) | null;
+  /**
+   * Called when the face under a mouse changes while onPick is set (null: none, an edge, or the pointer gone), so a
+   * workspace can light what a click there would take (TestLab: the whole body and its row). The shown workspace sets it
+   * with onPick and puts back null on hide. Absent on a stand-in view.
+   */
+  onHover?: ((face: number | null) => void) | null;
   /** Draws these sketches (replacing the ones drawn before); an empty list draws none. While one is being edited the ground grid gives way to its own. */
   showSketches(drawings: readonly SketchDrawing[]): void;
   /**

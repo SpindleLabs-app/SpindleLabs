@@ -61,7 +61,7 @@ import { constructSnapPoints } from "./construct-snap.ts";
 import { CONSTRUCT_REF, type ConstructAnswer, type ConstructKind } from "./construct-data.ts";
 import { snapEnds, snappedValues, snapPart, type SnapPart } from "./move-snap.ts";
 import { PART_VIEW, syncGraph } from "./graph.ts";
-import { noteRebuild, registerDesign } from "./representations.ts";
+import { noteRebuild, noteShown, registerDesign } from "./representations.ts";
 import { builtFrom, DESIGN_COMMANDS, documentFor, DRAW_OPS, DRAW_STEPS, drawingFor, drawRefused, EXTRUDE_OP, commandDistance, extrudeTarget, RENAME_OP, renameTarget } from "./commands.ts";
 import { buildSpec } from "./spec.ts";
 import { SHAPE_LABELS, toolbarGroups, type ToolButton } from "./toolbar.ts";
@@ -1621,6 +1621,8 @@ function mount(ctx: WorkspaceContext): MountedWorkspace {
     // 35f1: a Combine's numbered piece this rebuild didn't make counts as failed, so no row or STL offers it.
     failedNow = failedIds(doc, build.results, new Set(Object.keys(build.bodies)));
     noteRebuild(doc, failedNow); // what other workspaces are handed (SL #761)
+    noteShown(doc, drawn);
+    shownNow = drawn;
     buildTimes.record(build, timing.times());
     rebuiltMs = performance.now() - started;
     builtFor = doc;
@@ -2139,6 +2141,8 @@ function mount(ctx: WorkspaceContext): MountedWorkspace {
   const lostSketches = () => new Set(warningsNow.flatMap((w) => (w.lost ? [w.item] : [])));
   /** The items the last rebuild failed (24f3: red in the bar and the browser's Timeline rows); the data's own failures are added by `timelineBarItems`. */
   let failedNow: ReadonlySet<string> = new Set();
+  /** The bodies the last rebuild showed (noteShown). */
+  let shownNow: readonly ShownBody[] = [];
   /** The design `failedNow` was last worked out for (the same design with its points followed counts, `takeIn`): an export reads nothing until it is the design as it is now (`builtNow`). */
   let builtFor: DesignDocument | null = null;
   /** The bodies the rebuild of `builtFor` made: a paste copies only these (SL #820 B-4). */
@@ -2703,6 +2707,7 @@ function mount(ctx: WorkspaceContext): MountedWorkspace {
     if (builtFor === doc) {
       builtFor = next;
       noteRebuild(next, failedNow);
+      noteShown(next, shownNow);
     }
     if (lastSceneFor === doc) lastSceneFor = next;
     ctx.history.amend(true);

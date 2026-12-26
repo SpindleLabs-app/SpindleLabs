@@ -318,3 +318,25 @@ test("what a click can pick (pickWants) is the pane's whose pick handler is used
   a.onPick = null;
   assert.equal(scene.pickWants ?? null, null);
 });
+
+test("who hears what the pointer is over (onHover) is the pane's whose pick handler is used", () => {
+  const { scene } = fakeScene();
+  const pane = paneViewports(scene);
+  const a = pane(fakeView("a", []));
+  const b = pane(fakeView("b", []));
+  const heard: (number | null)[] = [];
+  const hear = (f: number | null) => void heard.push(f);
+  a.onHover = hear;
+  assert.equal(scene.onHover ?? null, null, "no picking yet: nobody hears");
+  a.onPick = () => {};
+  scene.onHover!(4);
+  scene.onHover!(null);
+  assert.deepEqual(heard, [4, null]);
+  b.onPick = () => {}; // Design picks now and doesn't listen: TestLab must not light a body from it
+  assert.equal(scene.onHover ?? null, null);
+  assert.equal(a.onHover, hear, "a still reads back its own");
+  b.onPick = null;
+  assert.equal(scene.onHover, hear);
+  a.onHover = null;
+  assert.equal(scene.onHover ?? null, null);
+});
