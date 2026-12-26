@@ -1,10 +1,9 @@
 // File ▾ Export 3MF or OBJ… (step 77): one menu item that asks which, so
-// File ▾ still fits a 375 × 667 phone. A modal <dialog> like Start fresh's:
-// a button for each format with what it is for, Cancel (focused), Escape or
-// a click outside closing it; its keys never reach the app's shortcuts.
+// File ▾ still fits a 375 × 667 phone. The shared frame (dialog-shell.ts),
+// with a row for each format saying what it is for; choosing one saves it.
 // Styles: styles/export-choice.css.
 
-import { closeOnBackdrop } from "@fission/ui";
+import { dialogButton, dialogShell } from "@fission/ui";
 import { DOWNLOAD_3MF, DOWNLOAD_OBJ } from "./mesh-export.ts";
 
 /** The formats offered, in order: the action each runs and the words under its name. */
@@ -24,18 +23,11 @@ export interface ExportChoice {
 /** The dialog, in `slot`'s page; `choose` runs with the chosen format after it closes. */
 export function exportChoice(slot: HTMLElement, choose: (format: (typeof EXPORT_CHOICES)[number]) => void): ExportChoice {
   const document = slot.ownerDocument;
-  const dialog = document.createElement("dialog");
-  dialog.id = "export-choice-dialog";
-  dialog.className = "export-choice";
-  dialog.setAttribute("aria-labelledby", "export-choice-heading");
-  const heading = document.createElement("h2");
-  heading.id = "export-choice-heading";
-  heading.textContent = "Export every body shown as";
+  const box = dialogShell(document, { id: "export-choice-dialog", title: "Export every body shown as", className: "export-choice", size: "question", into: slot });
+  box.title.id = "export-choice-heading";
+  box.dialog.setAttribute("aria-labelledby", box.title.id);
   const list = document.createElement("div");
   list.className = "export-choice-list";
-  const close = () => {
-    if (dialog.open) dialog.close();
-  };
   for (const c of EXPORT_CHOICES) {
     const b = document.createElement("button");
     b.type = "button";
@@ -46,37 +38,21 @@ export function exportChoice(slot: HTMLElement, choose: (format: (typeof EXPORT_
     words.textContent = c.words;
     b.append(name, words);
     b.addEventListener("click", () => {
-      close();
+      box.finish();
       choose(c);
     });
     list.append(b);
   }
-  const actions = document.createElement("div");
-  actions.className = "export-choice-actions";
-  const cancel = document.createElement("button");
-  cancel.type = "button";
-  cancel.id = "export-choice-cancel";
-  cancel.textContent = "Cancel";
-  cancel.addEventListener("click", close);
-  actions.append(cancel);
-  dialog.append(heading, list, actions);
-  slot.append(dialog);
-  closeOnBackdrop(dialog, () => close());
-  dialog.addEventListener("keydown", (e) => {
-    if (e.key === "Escape") {
-      e.preventDefault();
-      close();
-    }
-    e.stopPropagation();
-  });
+  box.body.append(list);
+  const cancel = dialogButton(document, "Cancel", "plain", "export-choice-cancel");
+  cancel.addEventListener("click", () => box.finish());
+  box.foot.append(cancel);
   return {
     ask() {
-      if (typeof dialog.showModal === "function") dialog.showModal();
-      else dialog.setAttribute("open", "");
-      cancel.focus();
+      box.show(cancel);
     },
     get open() {
-      return dialog.open;
+      return box.open;
     },
   };
 }

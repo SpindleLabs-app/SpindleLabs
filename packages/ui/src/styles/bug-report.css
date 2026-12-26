@@ -1,23 +1,30 @@
-/* Report a bug (bug-report.ts): the Settings card dialog's look (settings.css), with one box, the design tick, a note and two buttons. */
-.bug-report .bug-report-field { display: grid; gap: 4px; font-size: 13px; }
-.bug-report .bug-report-field textarea { font: inherit; width: 100%; box-sizing: border-box; padding: 6px 8px; resize: vertical; color: inherit; background: var(--look-field); border: 1px solid var(--look-edge); border-radius: var(--look-radius-s); }
-.bug-report .bug-report-field textarea:focus { outline: 2px solid var(--look-accent); outline-offset: 0; }
-.bug-report .bug-report-note { color: var(--text-dim); }
+/* A message to the team (feedback.ts, and its Problem, bug-report.ts), in the shared frame (dialog-shell.css): each part's boxes, its tick, the note saying where it goes, and what became of it. */
+.bug-report .bug-report-part { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--look-space-3); }
+.bug-report .bug-report-part[hidden] { display: none; }
+.bug-report .bug-report-field { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--look-space-1); font-size: 13px; font-weight: 500; color: var(--text-soft); }
+.bug-report .bug-report-field > :is(textarea, input):not(#none) { box-sizing: border-box; width: 100%; min-height: 40px; padding: 9px 10px; font: inherit; font-size: 14px; font-weight: normal; line-height: 20px; color: var(--text-body); background: var(--look-field); border: 1px solid var(--look-edge); border-radius: var(--look-radius-s); }
+.bug-report .bug-report-field > textarea:not(#none) { min-height: 100px; max-height: 240px; field-sizing: content; resize: vertical; }
+.bug-report .bug-report-field > :is(textarea, input)::placeholder { color: var(--text-dim); opacity: 1; }
+.bug-report .bug-report-field > :is(textarea, input):focus:not(#none) { outline: 2px solid var(--look-accent); outline-offset: -1px; }
+.bug-report .bug-report-tick { display: flex; align-items: center; gap: var(--look-space-3); min-height: 40px; cursor: pointer; }
+.bug-report .bug-report-tick input { flex: none; width: 18px; height: 18px; margin: 0; accent-color: var(--look-accent); cursor: inherit; }
+.bug-report .bug-report-note { margin: 0; font-size: 13px; color: var(--text-dim); text-wrap: pretty; }
+.bug-report .bug-report-status { margin: 0; color: var(--danger); overflow-wrap: anywhere; }
 .bug-report .bug-report-status:empty { display: none; }
-.bug-report .bug-report-status { color: var(--danger); }
-.bug-report .bug-report-actions { display: flex; justify-content: flex-end; gap: var(--look-space-2); padding: var(--look-space-3) var(--look-space-4); border-top: 1px solid var(--look-edge); }
-@media (max-width: 640px) {
-  .bug-report .close, .bug-report .settings-action { min-height: var(--look-target-touch); }
-}
-.bug-report .bug-report-tick { display: flex; align-items: center; justify-content: flex-start; gap: var(--look-space-2); font-size: 13px; }
-.bug-report .bug-report-tick span { flex: 1; text-align: left; }
-.bug-report .bug-report-tick input { flex: none; width: 18px; height: 18px; margin: 0; accent-color: var(--look-accent); }
-.bug-report .bug-report-status.bug-report-calm { color: inherit; }
-.bug-report .bug-report-go:disabled { opacity: 0.5; cursor: progress; }
-@media (max-width: 640px) {
+.bug-report .bug-report-status.bug-report-calm { color: var(--text-body); }
+.bug-report .dialog-shell-main:disabled:not(#none) { cursor: progress; }
+/* Sent: only the answer is left to read. */
+.bug-report .bug-report-part[data-done] > :not(.bug-report-status) { display: none; }
+.bug-report .bug-report-part[data-done] > .bug-report-status { padding: var(--look-space-4) 0; font-size: 16px; font-weight: 600; text-align: center; }
+/* It grows with its words, so there is no corner to pull. */
+@supports (field-sizing: content) { .bug-report .bug-report-field > textarea:not(#none) { resize: none; } }
+/* 16 px to type in on a touch screen: smaller text makes iOS Safari zoom the page in on a tap. */
+@media (pointer: coarse), (max-width: 640px) {
+  .bug-report .bug-report-field > :is(textarea, input):not(#none) { min-height: var(--look-target-touch); font-size: 16px; }
+  .bug-report .bug-report-field > textarea:not(#none) { min-height: 100px; }
   .bug-report .bug-report-tick { min-height: var(--look-target-touch); }
 }
-/* The sending bar: a short block running along a track, over and over (bug-report.ts `progress`). */
+/* The sending bar: a short block running along a track, over and over (bug-report.ts `messageStatus`). */
 .bug-report .bug-report-progress { position: relative; height: 6px; overflow: hidden; border-radius: 3px; background: var(--look-edge); }
 .bug-report .bug-report-progress[hidden] { display: none; }
 .bug-report .bug-report-progress-run { position: absolute; top: 0; bottom: 0; left: 0; width: 35%; border-radius: 3px; background: var(--look-accent); animation: bug-report-run 1.2s ease-in-out infinite; }
@@ -26,8 +33,4 @@
 @media (prefers-reduced-motion: reduce) {
   .bug-report .bug-report-progress-run { width: 100%; animation: bug-report-wait 2s ease-in-out infinite alternate; }
   @keyframes bug-report-wait { from { opacity: 1; } to { opacity: 0.5; } }
-}
-/* 16 px to type in on a touch screen: smaller text makes iOS Safari zoom the page in on a tap. */
-@media (pointer: coarse), (max-width: 640px) {
-  .bug-report .bug-report-field textarea { font-size: 16px; }
 }

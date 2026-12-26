@@ -5,9 +5,11 @@
 // The account side (apps/fission src/my-designs.ts, @fission/account designs.ts and sync.ts) does the requests; this
 // file is the dialog and its words. Styles: src/styles/my-designs.css.
 
-import { closeOnBackdrop } from "./backdrop.ts";
 import { WORKSPACE_NAMES } from "@fission/core";
+import { dialogButton, dialogButtonLook, dialogShell } from "./dialog-shell.ts";
+import { iconSvg } from "./icons.ts";
 import { savedWhen } from "./project-list.ts";
+import { askInRow } from "./row-question.ts";
 
 /** What the dialog needs of a design in the account (@fission/account DesignRow). */
 export interface AccountDesign {
@@ -132,29 +134,31 @@ const message = (e: unknown) => (e instanceof Error ? e.message : String(e));
 /** The dialog, appended to `doc`'s body (id `my-designs`). */
 export function myDesigns(doc: Document, parts: MyDesignsParts): MyDesigns {
   const el = <K extends keyof HTMLElementTagNameMap>(tag: K, props: Partial<HTMLElementTagNameMap[K]> = {}) => Object.assign(doc.createElement(tag), props);
-  const dialog = el("dialog", { id: "my-designs", className: "my-designs" });
-  dialog.setAttribute("aria-labelledby", "my-designs-title");
-  const head = el("div", { className: "my-designs-head" });
-  const close = el("button", { type: "button", id: "my-designs-close", className: "my-designs-button", textContent: "Close" });
-  head.append(el("h2", { id: "my-designs-title", textContent: MY_DESIGNS_TITLE }), close);
+  const shell = dialogShell(doc, { id: "my-designs", title: MY_DESIGNS_TITLE, className: "my-designs", leave: () => finish() });
+  const { dialog, body } = shell;
   const note = el("p", { className: "my-designs-note", textContent: MY_DESIGNS_NOTE });
   const keepRow = el("label", { className: "my-designs-keep" });
   const keep: HTMLInputElement = doc.createElement("input");
   Object.assign(keep, { type: "checkbox", id: "my-designs-keep", disabled: true });
   const keepWords = doc.createElement("span");
   keepWords.textContent = "Keep my designs in my account";
-  keepRow.append(keep, keepWords);
+  keepRow.append(keepWords, keep);
   const space = el("p", { id: "my-designs-space", className: "my-designs-space" });
   const others = el("div", { id: "my-designs-others", className: "my-designs-others" });
   const goneRow = el("div", { id: "my-designs-gone", className: "my-designs-others my-designs-gone" });
   const status = el("p", { id: "my-designs-status", className: "my-designs-status" });
   status.setAttribute("role", "status"); // read out as it changes
   const items = el("ul", { id: "my-designs-items", className: "my-designs-items" });
-  const body = el("div", { className: "my-designs-body" });
-  body.append(note, keepRow, space, others, goneRow, status, items);
-  dialog.append(head, body);
-  doc.body.append(dialog);
+  const account = el("div", { className: "my-designs-account" }); // the switch, and how much room is used
+  account.append(keepRow, space);
+  body.append(others, goneRow, note, account, status, items);
 
+  /** A button on the frame, with the feature's own class for the checks. */
+  const button = (words: string, className: string): HTMLButtonElement => {
+    const b = dialogButton(doc, words);
+    b.classList.add(className);
+    return b;
+  };
   let filling = 0;
   let busy = false;
   const say = (words: string, bad = false) => {
@@ -186,23 +190,30 @@ export function myDesigns(doc: Document, parts: MyDesignsParts): MyDesigns {
     const o = keeping ? parts.others() : null;
     if (!o || o.count === 0) return others.replaceChildren();
     const words = el("p", { className: "my-designs-others-words", textContent: othersWords(o.state, o.count) });
-    const yes = el("button", { type: "button", className: "my-designs-button my-designs-keep-others", textContent: o.state === "ask" ? "Keep them in my account" : "Keep them too" });
+    const it = o.count === 1 ? "it" : "them";
+    const yes = button(o.state === "ask" ? `Keep ${it} in my account` : `Keep ${it} too`, "my-designs-keep-others");
+    // The question this opened to ask: the one thing to press.
+    if (o.state === "ask") dialogButtonLook(yes, "main");
     yes.addEventListener("click", () => void act(() => parts.keepOthers(true), false));
-    others.replaceChildren(words, yes);
+    const answers = el("div", { className: "my-designs-answers" });
     if (o.state === "ask") {
-      const no = el("button", { type: "button", className: "my-designs-button my-designs-leave-others", textContent: "Not now" });
+      const no = button("Not now", "my-designs-leave-others");
       no.addEventListener("click", () => void act(() => parts.keepOthers(false), false));
-      others.append(no);
+      answers.append(no);
     }
+    answers.append(yes);
+    others.replaceChildren(words, answers);
   }
 
   /** The offer to keep again the projects whose designs were deleted from the account (only while keeping is on). */
   function fillGone(keeping: boolean): void {
     const n = keeping && parts.keepGone ? (parts.gone?.() ?? 0) : 0;
     if (n === 0) return goneRow.replaceChildren();
-    const yes = el("button", { type: "button", className: "my-designs-button my-designs-keep-gone", textContent: KEEP_GONE });
+    const yes = button(KEEP_GONE, "my-designs-keep-gone");
     yes.addEventListener("click", () => void act(() => parts.keepGone!(), false));
-    goneRow.replaceChildren(el("p", { className: "my-designs-others-words", textContent: goneWords(n) }), yes);
+    const answers = el("div", { className: "my-designs-answers" });
+    answers.append(yes);
+    goneRow.replaceChildren(el("p", { className: "my-designs-others-words", textContent: goneWords(n) }), answers);
   }
 
   function rowFor(row: DesignRowWords): HTMLLIElement {
@@ -210,32 +221,34 @@ export function myDesigns(doc: Document, parts: MyDesignsParts): MyDesigns {
     li.dataset.id = row.id;
     if (row.open) li.dataset.open = "true";
     const picture = row.picture ? el("img", { className: "my-design-picture", src: row.picture, alt: "" }) : el("span", { className: "my-design-picture my-design-no-picture" });
-    if (row.picture) {
+    if (!row.picture) picture.append(iconSvg(doc, "body", 24));
+    else {
       (picture as HTMLImageElement).width = 96;
       (picture as HTMLImageElement).height = 64;
     }
     const words = el("div", { className: "my-design-words" });
     words.append(el("span", { className: "my-design-name", textContent: row.name }), el("span", { className: "my-design-tag", textContent: row.tag }), el("span", { className: "my-design-when", textContent: row.when }));
     const actions = el("div", { className: "my-design-actions" });
-    const plain = () => {
-      actions.replaceChildren();
-      const open = el("button", { type: "button", className: "my-designs-button my-design-open", textContent: row.newer ? "Open newer" : "Open", title: row.newer ? `Open the newer “${row.name}” in place of the one open here` : `Open “${row.name}” in this browser` });
-      const del = el("button", { type: "button", className: "my-designs-button my-design-delete", textContent: "Delete", title: `Delete “${row.name}” from your account (asks first)` });
+    const del = button("Delete", "my-design-delete");
+    del.title = `Delete “${row.name}” from your account (asks first)`;
+    del.addEventListener("click", () =>
+      askInRow(li, del, {
+        words: removeQuestion(row.name),
+        no: "Keep it",
+        yes: "Delete",
+        wordsClass: "my-design-question",
+        noClass: "my-design-keep",
+        yesClass: "my-design-delete-sure",
+        sure: () => void act(() => parts.remove(row.id), false),
+      }),
+    );
+    if (!row.open || row.newer) {
+      const open = button(row.newer ? "Open newer" : "Open", "my-design-open");
+      open.title = row.newer ? `Open the newer “${row.name}” in place of the one open here` : `Open “${row.name}” in this browser`;
       open.addEventListener("click", () => void act(() => parts.open(row.id), true));
-      del.addEventListener("click", asking);
-      if (!row.open || row.newer) actions.append(open);
-      actions.append(del);
-    };
-    const asking = () => {
-      const q = el("span", { className: "my-design-question", textContent: removeQuestion(row.name) });
-      const no = el("button", { type: "button", className: "my-designs-button my-design-keep", textContent: "Keep it" });
-      const sure = el("button", { type: "button", className: "my-designs-button my-design-delete-sure", textContent: "Delete" });
-      no.addEventListener("click", () => (plain(), actions.querySelector<HTMLButtonElement>(".my-design-delete")?.focus()));
-      sure.addEventListener("click", () => void act(() => parts.remove(row.id), false));
-      actions.replaceChildren(q, no, sure);
-      no.focus();
-    };
-    plain();
+      actions.append(open);
+    }
+    actions.append(del);
     li.append(picture, words, actions);
     return li;
   }
@@ -255,6 +268,7 @@ export function myDesigns(doc: Document, parts: MyDesignsParts): MyDesigns {
     } finally {
       busy = false;
       dialog.removeAttribute("aria-busy");
+      if (dialog.open && !dialog.contains(doc.activeElement)) shell.close.focus(); // what was pressed went with its row
     }
   }
 
@@ -270,33 +284,16 @@ export function myDesigns(doc: Document, parts: MyDesignsParts): MyDesigns {
     }, false);
   });
 
-  const finish = () => {
+  function finish() {
     filling++;
-    if (dialog.open) dialog.close();
-  };
-  close.addEventListener("click", finish);
-  dialog.addEventListener("cancel", (e) => {
-    e.preventDefault();
-    finish();
-  });
-  closeOnBackdrop(dialog, () => finish());
-  dialog.addEventListener("keydown", (e) => {
-    if (e.key === "Escape") {
-      e.preventDefault();
-      finish();
-    }
-    e.stopPropagation();
-  });
+    shell.finish();
+  }
 
   return {
     async show() {
       say("");
       items.replaceChildren();
-      if (!dialog.open) {
-        if (typeof dialog.showModal === "function") dialog.showModal();
-        else dialog.setAttribute("open", "");
-      }
-      close.focus();
+      shell.show();
       await fill();
     },
     close: finish,

@@ -12,7 +12,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { preview } from "vite";
 import { chosen, launch, listenErrors } from "./browser.mjs";
-import { TEST_DONE } from "../src/demo-steps.ts";
+import { testDone } from "../src/demo-steps.ts";
 
 const server = await preview({ preview: { port: 4897, strictPort: true }, logLevel: "error" });
 const url = "http://localhost:4897/";
@@ -73,6 +73,19 @@ function stlVolume(bytes) {
   return v;
 }
 
+/** The last card: no Play, no Next; Back and Watch again in a row, and the one main button, Start my own design, across the card under them, each on one line. */
+async function lastCard(page, what, tall) {
+  const row = await page.$$eval("#demo-tour .demo-tour-buttons button", (bs) => bs.filter((b) => b.checkVisibility()).map((b) => ({ words: b.textContent, top: Math.round(b.getBoundingClientRect().top), height: b.getBoundingClientRect().height, width: b.getBoundingClientRect().width, lines: ((r) => (r.selectNodeContents(b), new Set([...r.getClientRects()].map((q) => Math.round(q.top))).size))(document.createRange()), main: getComputedStyle(b).backgroundImage !== "none" })));
+  assert.deepEqual(row.map((b) => [b.words, b.main]), [["Back", false], ["Watch again", false], ["Start my own design", true]], what);
+  assert.equal(row[0].top, row[1].top, `${what}: one row`);
+  assert.ok(row[2].top >= row[0].top + row[0].height && row[2].width > row[0].width + row[1].width, `${what}: the main button a row of its own`);
+  for (const b of row) assert.ok(b.height >= tall && b.lines === 1, `${what}: ${b.words} is ${b.height} px tall, on ${b.lines} lines`);
+  const [card, view] = await page.evaluate(() => ["demo-tour", "viewport"].map((id) => document.getElementById(id).getBoundingClientRect().top));
+  assert.ok(card >= view, `${what}: the card (${card}) is on the view (${view}), not on the toolbar`);
+  const close = await page.$eval("#demo-tour-close", (b) => [b.getBoundingClientRect().width, b.getBoundingClientRect().height]);
+  assert.ok(close.every((n) => n >= tall), `${what}: close is ${close.join(" × ")}`);
+}
+
 let failed = 0;
 /**
  * Step 12 while it runs (website bug hunt 2026-12-11, Ben: "Building…" for 15 s, TestLab's "Solving…" below the fold):
@@ -126,7 +139,9 @@ try {
         await page.click("#demo-tour-next");
         if (i === 12) await testRunSaid(page, "1280 px");
         await onStep(page, i, 180000);
-        assert.equal(await page.textContent("#demo-tour-status"), i === 12 ? TEST_DONE : "", `step ${i} done with ${i === 12 ? "what to look at" : "nothing to say"}`);
+        assert.equal(await page.textContent("#demo-tour-status"), "", `step ${i} done with nothing more to say`);
+        if (i === 12) assert.equal(await page.textContent("#demo-tour-caption"), testDone("Holds"), "the verdict and what to look at");
+        assert.doesNotMatch(await page.textContent("#demo-tour-title"), /\d+\./, "the count says the number, the title doesn't again");
         if (i < 12 || i === 13) assert.equal(await markerPlace(page), places[i], `step ${i}'s marker`);
         await clearOfBars(page, `step ${i}`);
         if (i === 1) near(mm3(await volume(page)), 2 * Math.SQRT2 * 34 ** 2 * 5, "the octagon plate", 1e-8);
@@ -147,6 +162,8 @@ try {
           // The stress colours are on the frame: the key by it runs to a stress in MPa and names the biggest stress's dot.
           assert.match(await page.locator("#viewport .testlab-scale-row").first().innerText(), /\d+(\.\d+)? MPa/);
           assert.match(await page.locator("#viewport .testlab-scale").first().innerText(), /biggest stress/);
+          const [c, key] = await page.evaluate(() => [document.getElementById("demo-tour"), document.querySelector("#viewport .testlab-scale")].map((e) => e.getBoundingClientRect().toJSON()));
+          assert.ok(c.right <= key.left || c.top >= key.bottom || c.bottom <= key.top, `the card off the view's key: ${JSON.stringify([c, key])}`);
           assert.equal(await page.textContent(".testlab-results-verdict"), "Holds");
           assert.equal((await page.textContent(".testlab-results-factor-value")).trim(), "2.51");
         }
@@ -155,6 +172,14 @@ try {
         if (shots) await page.screenshot({ path: `${shots}/demo-${String(i).padStart(2, "0")}-1280.png` });
       }
       assert.equal(await page.textContent("#demo-tour-count"), "The end");
+      await lastCard(page, "1280 px", 40);
+      // A menu the person opens lies over the card, never under it.
+      await page.click("#insert");
+      await page.waitForSelector("#insert-box", { state: "visible" });
+      const under = await page.$$eval("#insert-menu [role=menuitem], .menu-button-menu:not([hidden]) [role=menuitem]", (bs) => bs.filter((b) => b.checkVisibility()).filter((b) => { const r = b.getBoundingClientRect(); const top = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2); return top?.closest("#demo-tour"); }).map((b) => b.id));
+      assert.deepEqual(under, [], "menu items under the card");
+      await page.keyboard.press("Escape");
+      assert.equal(await page.$eval("#demo-tour", (c) => c.isConnected), true, "Escape closed the menu only");
       assert.equal(await page.evaluate(() => document.body.dataset.activeWorkspace), "design");
       const [download] = await Promise.all([page.waitForEvent("download", { timeout: 60000 }), page.click("#demo-tour-export")]);
       assert.match(download.suggestedFilename(), /\.stl$/i);
@@ -207,16 +232,56 @@ try {
         await page.tap("#demo-tour-next");
         if (i === 12) await testRunSaid(page, "375 px");
         await onStep(page, i, 180000);
-        assert.equal(await page.textContent("#demo-tour-status"), i === 12 ? TEST_DONE : "", `step ${i} done`);
+        assert.equal(await page.textContent("#demo-tour-status"), "", `step ${i} done`);
         await clearOfBars(page, `375 px step ${i}`);
         const cut = await page.evaluate(() => {
-          const card = document.querySelector(".demo-tour-card").getBoundingClientRect();
-          return Math.max(...["back", "play", "next"].map((b) => document.getElementById(`demo-tour-${b}`)).concat([...document.querySelectorAll(".demo-tour-action")]).map((b) => b.getBoundingClientRect().bottom - card.bottom));
+          const card0 = document.querySelector(".demo-tour-card"), card = card0.getBoundingClientRect();
+          return Math.max(...[...card0.querySelectorAll("button")].filter((b) => b.checkVisibility()).map((b) => b.getBoundingClientRect().bottom - card.bottom));
         });
         assert.ok(cut <= 0, `step ${i}: the card's buttons cut off by ${cut} px`);
-        if (i === 12) assert.equal(await page.textContent(".testlab-results-verdict"), "Holds");
+        assert.equal(await page.$eval(".demo-tour-card", (c) => c.scrollHeight - c.clientHeight), 0, `step ${i}: the card's words all in sight, nothing to scroll`);
+        if (i === 12) {
+          assert.equal(await page.textContent(".testlab-results-verdict"), "Holds");
+          assert.equal(await page.textContent("#demo-tour-caption"), testDone("Holds"));
+          // The frame and its colours are what is on screen: TestLab's sheet put away, the card at the view's foot, and the
+          // room over it the 3D view's own.
+          const seen = await page.evaluate(() => {
+            const v = document.getElementById("viewport").getBoundingClientRect(), c = document.getElementById("demo-tour").getBoundingClientRect();
+            const mid = document.elementFromPoint(v.left + v.width / 2, (v.top + 50 + c.top) / 2);
+            return { sheet: document.getElementById("workspace").dataset.properties, free: (c.top - v.top) / v.height, view: !!mid?.closest("#viewport") };
+          });
+          assert.equal(seen.sheet, "closed");
+          assert.ok(seen.free > 0.4, `the card leaves ${(seen.free * 100).toFixed(0)}% of the view over it`);
+          assert.equal(seen.view, true, "nothing over the frame");
+          // The view frames the design in that room, between its key and the card.
+          await until(page, () => Number(document.querySelector("#viewport [data-view-cover], #viewport[data-view-cover]")?.dataset.viewCover ?? 0) > 0, null, "the frame moved up into the room over the card");
+          // Its pill opens the result's own words again, and the card gets out of their way.
+          await page.tap("#properties-toggle");
+          await until(page, () => document.getElementById("demo-tour").dataset.at === "top", null, "the card at the top");
+          await page.tap("#properties-toggle");
+          await until(page, () => document.getElementById("demo-tour").dataset.at === "foot", null, "the card at the foot again");
+        }
+        if (i === 11) {
+          // The six arms, not the panel's sheet over them; the bar's item still says 6.
+          assert.match(await itemTitle(page, "Four arms"), /\n6 of Arm\b/);
+          assert.equal(await page.evaluate(() => document.getElementById("workspace").dataset.properties), "closed", "step 11: no sheet over the arms");
+        }
+        if (i === 13) {
+          // The end card is taller: on this short phone there is no room for the frame over it, so it is at the top and
+          // the whole view is back; on a taller one it is at the foot with the frame over it.
+          const where = (want) => until(page, ([a, c]) => document.getElementById("demo-tour").dataset.at === a && (document.querySelector("#viewport [data-view-cover], #viewport[data-view-cover]") !== null) === c, want, `the end card: ${want}`);
+          await where(["top", false]);
+          await page.setViewportSize({ width: 375, height: 740 });
+          await where(["foot", true]);
+          await clearOfBars(page, "375 × 740 the end");
+          await page.setViewportSize({ width: 375, height: 667 });
+          await where(["top", false]);
+          await lastCard(page, "375 px", 44);
+        }
         if (shots && [1, 6, 11, 12, 13].includes(i)) await page.screenshot({ path: `${shots}/demo-${String(i).padStart(2, "0")}-375.png` });
       }
+      await page.tap("#demo-tour-close");
+      assert.equal(await page.$$eval("#viewport [data-view-cover], #viewport[data-view-cover]", (v) => v.length), 0, "the whole view is given back as the tour ends");
       assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true, "nothing wider than the page");
     } finally {
       await page.context().close();

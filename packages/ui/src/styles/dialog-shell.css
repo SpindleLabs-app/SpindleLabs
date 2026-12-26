@@ -7,7 +7,7 @@
 .dialog-shell .dialog-shell-head { flex: none; display: flex; align-items: center; justify-content: space-between; gap: var(--look-space-3); padding: var(--look-space-3) var(--look-space-4); border-bottom: 1px solid var(--look-edge); }
 .dialog-shell .dialog-shell-head h2 { margin: 0; min-width: 0; font-size: 16px; font-weight: 700; line-height: 1.3; overflow-wrap: anywhere; }
 .dialog-shell .dialog-shell-body { flex: 1 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior-y: contain; scrollbar-width: thin; scrollbar-color: var(--line-4a515c) transparent; padding: var(--look-space-4); display: grid; grid-template-columns: minmax(0, 1fr); align-content: start; gap: var(--look-space-3); }
-.dialog-shell .dialog-shell-body > p { margin: 0; overflow-wrap: anywhere; }
+.dialog-shell .dialog-shell-body > p { margin: 0; overflow-wrap: anywhere; text-wrap: pretty; }
 .dialog-shell .dialog-shell-foot { flex: none; display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: var(--look-space-2); padding: var(--look-space-3) var(--look-space-4); border-top: 1px solid var(--look-edge); }
 .dialog-shell .dialog-shell-foot:not(:has(> :not([hidden]))) { display: none; }
 /* Its buttons: 40 px, 44 to tap. One "main" at most, "danger" for what can't be undone. */
@@ -16,6 +16,9 @@
 .dialog-shell .dialog-shell-main:not(#none) { font-weight: 600; color: var(--look-on-accent); background: var(--look-primary-fill); border-color: transparent; box-shadow: var(--look-primary-glow); }
 .dialog-shell .dialog-shell-danger:not(#none) { color: var(--danger); border-color: var(--danger); }
 .dialog-shell .dialog-shell-button:disabled:not(#none) { opacity: 0.5; box-shadow: none; cursor: default; }
+/* The keys' ring, off until a key is pressed when a mouse or a finger opened it (key-focus.ts, focusQuietly). */
+.dialog-shell .dialog-shell-button:not(#none):focus-visible { outline: 2px solid var(--look-accent); outline-offset: 2px; }
+.dialog-shell[data-quiet] button:not(#none):focus-visible { outline: none; }
 @media (hover: hover) {
   .dialog-shell .dialog-shell-button:not(#none, .dialog-shell-main, .dialog-shell-danger, :disabled):hover { border-color: var(--look-accent); color: var(--look-accent-text); }
   .dialog-shell .dialog-shell-main:not(#none, :disabled):hover { filter: brightness(1.08); }
@@ -33,5 +36,5 @@
   .dialog-shell[data-size="question"] { width: 100vw; max-height: 85vh; max-height: 85dvh; margin: auto 0 0; border-width: 1px 0 0; border-radius: var(--look-radius-l) var(--look-radius-l) 0 0; }
   .dialog-shell[data-size="typed-question"] { margin-top: 8vh; }
   .dialog-shell .dialog-shell-foot { padding-bottom: max(var(--look-space-3), env(safe-area-inset-bottom)); }
-  .dialog-shell:is([data-size="question"], [data-size="typed-question"]) .dialog-shell-foot > .dialog-shell-button:not(#none) { flex: 1 1 auto; }
+  .dialog-shell:is([data-size="question"], [data-size="typed-question"]) .dialog-shell-foot > .dialog-shell-button:not(#none) { flex: 1 1 0; white-space: nowrap; }
 }

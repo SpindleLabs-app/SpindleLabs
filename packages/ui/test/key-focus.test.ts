@@ -3,7 +3,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { Window } from "happy-dom";
-import { startKeyFocus } from "../src/key-focus.ts";
+import { focusQuietly, startKeyFocus } from "../src/key-focus.ts";
 
 function page(html: string) {
   const window = new Window();
@@ -103,4 +103,24 @@ test("Tab goes first into a list just offered, once", () => {
   assert.equal(p.on(), "xy");
   p.$("other").focus();
   assert.equal(p.key("Tab"), false);
+});
+
+test("opened by a press, a pop-up's first button wears no ring until a key is pressed in it; opened from the keys it always does", () => {
+  const p = page(`<button id="opener">Open</button><section id="box"><button id="ok">OK</button></section>`);
+  const box = p.$("box");
+  const opener = (keys: boolean) => {
+    const b = p.$("opener");
+    b.focus();
+    b.matches = ((s: string) => s === ":focus-visible" && keys) as typeof b.matches; // happy-dom doesn't tell a mouse from keys
+    return b;
+  };
+  focusQuietly(box, p.$("ok"), opener(false));
+  assert.equal(p.on(), "ok");
+  assert.equal(box.dataset.quiet, "");
+  p.key("Tab");
+  assert.equal(box.dataset.quiet, undefined, "the keys are in use: the ring is back");
+  focusQuietly(box, p.$("ok"), p.doc.body);
+  assert.equal(box.dataset.quiet, "", "opened by itself");
+  focusQuietly(box, p.$("ok"), opener(true));
+  assert.equal(box.dataset.quiet, undefined, "opened from the keyboard, straight after a mouse did");
 });

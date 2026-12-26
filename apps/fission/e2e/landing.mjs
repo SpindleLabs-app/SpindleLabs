@@ -41,6 +41,37 @@ const counted = (page) => page.evaluate(() => [...(window.spindleLanding?.counte
 const landed = (page) => page.evaluate(() => localStorage.getItem("spindle-landed"));
 const press = (page, sel, tap) => (tap ? page.tap(sel) : page.click(sel));
 
+/**
+ * Words and targets: nothing under 13 px or in typewriter type, no lone word under the line over the title, and with a
+ * finger every link and button 44 px tall (a link inside a sentence is the sentence's own size).
+ */
+async function easyToRead(page, what) {
+  const wrong = await page.evaluate(() => {
+    const out = [];
+    const root = document.getElementById("landing");
+    const walk = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+    for (let n = walk.nextNode(); n; n = walk.nextNode()) {
+      const e = n.parentElement;
+      if (!n.textContent.trim() || !e.checkVisibility()) continue;
+      const s = getComputedStyle(e);
+      if (parseFloat(s.fontSize) < 13) out.push(`"${n.textContent.trim()}" is ${s.fontSize}`);
+      if (/mono|consolas|menlo/i.test(s.fontFamily)) out.push(`"${n.textContent.trim()}" is in typewriter type`);
+    }
+    const range = document.createRange();
+    range.selectNodeContents(root.querySelector(".landing-eyebrow"));
+    const lines = [...range.getClientRects()].map((r) => r.width);
+    if (lines.length > 1 && lines.at(-1) < lines[0] / 2) out.push(`the line over the title ends in a lone word: ${lines}`);
+    if (matchMedia("(pointer: coarse)").matches)
+      for (const e of root.querySelectorAll("a, button")) {
+        if (!e.checkVisibility() || (e.closest("p, li") && getComputedStyle(e).display === "inline")) continue;
+        const r = e.getBoundingClientRect();
+        if (r.height < 44 || r.width < 44) out.push(`"${e.textContent.trim() || e.getAttribute("aria-label")}" is ${r.width} × ${r.height}`);
+      }
+    return out;
+  });
+  assert.deepEqual(wrong, [], `${what}: easy to read and press`);
+}
+
 /** The page on a first visit: shown, the app hidden, the picks in the first screen, nothing sideways, one count. */
 async function opensOnLanding(page, width, height, what) {
   await page.goto(url);
@@ -55,6 +86,7 @@ async function opensOnLanding(page, width, height, what) {
   }
   const wide = await page.evaluate(() => ({ scroll: document.getElementById("landing").scrollWidth, client: document.getElementById("landing").clientWidth }));
   assert.ok(wide.scroll <= wide.client, `${what}: nothing spills sideways (${wide.scroll} > ${wide.client})`);
+  await easyToRead(page, what);
   assert.deepEqual(await counted(page), ["landing-shown"]);
   // Keys on the page never reach the app behind, once it has loaded: ? would open the shortcuts list.
   await page.waitForFunction(() => document.getElementById("workspace")?.getAttribute("aria-busy") !== "true", null, { timeout: 60000 });

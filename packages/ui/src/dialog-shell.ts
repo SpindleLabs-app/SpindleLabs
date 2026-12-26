@@ -6,6 +6,7 @@
 // in it, so no tool runs behind it. What goes in it, and its styles, are its feature's own.
 // Styles: src/styles/dialog-shell.css.
 import { closeOnBackdrop } from "./backdrop.ts";
+import { arrowKeys, focusQuietly } from "./key-focus.ts";
 
 /** How big a pop-up is, and where a phone puts it. */
 export type DialogSize = "question" | "typed-question" | "page";
@@ -18,6 +19,8 @@ export interface DialogShellParts {
   className?: string;
   /** "page" when not given. */
   size?: DialogSize;
+  /** Where it is put: the page's body when not given; a workspace's own slot, so it goes when the workspace does. */
+  into?: HTMLElement;
   /** What Close, Escape and a press on the page round it do; closing the dialog when not given. */
   leave?: () => void;
 }
@@ -57,7 +60,7 @@ export function dialogButtonLook(b: HTMLElement, look: DialogButtonLook): void {
   b.classList.toggle("dialog-shell-danger", look === "danger");
 }
 
-/** The pop-up, appended to `doc`'s body, closed. */
+/** The pop-up, closed, in `into` or `doc`'s body. */
 export function dialogShell(doc: Document, parts: DialogShellParts): DialogShell {
   const dialog = doc.createElement("dialog");
   dialog.id = parts.id;
@@ -77,7 +80,7 @@ export function dialogShell(doc: Document, parts: DialogShellParts): DialogShell
   const foot = doc.createElement("div");
   foot.className = "dialog-shell-foot";
   dialog.append(head, body, foot);
-  doc.body.append(dialog);
+  (parts.into ?? doc.body).append(dialog);
 
   const finish = () => {
     if (dialog.open) dialog.close();
@@ -95,7 +98,10 @@ export function dialogShell(doc: Document, parts: DialogShellParts): DialogShell
       e.preventDefault(); // else the browser's cancel follows, and `leave` runs twice
       leave();
     }
-    e.stopPropagation(); // the app's shortcuts listen on the document
+    if (!e.defaultPrevented) arrowKeys(e); // along a row of choices
+    // The app's shortcuts listen on the document: none hears a key pressed here, but for Ctrl+S, Ctrl+O and Ctrl+D, which
+    // the app runs nothing for over a dialog and keeps from the browser's own boxes (Save page, Open, Bookmark).
+    if (!((e.ctrlKey || e.metaKey) && ["s", "o", "d"].includes(e.key.toLowerCase()))) e.stopPropagation();
   });
 
   return {
@@ -106,12 +112,15 @@ export function dialogShell(doc: Document, parts: DialogShellParts): DialogShell
     body,
     foot,
     show(focus) {
-      if (!dialog.open) {
+      const from = doc.activeElement; // before the browser moves it
+      if (dialog.open) {
+        (focus ?? close).focus();
+      } else {
         if (typeof dialog.showModal === "function") dialog.showModal();
         else dialog.setAttribute("open", "");
         body.scrollTop = 0;
+        focusQuietly(dialog, focus ?? close, from);
       }
-      (focus ?? close).focus();
     },
     finish,
     get open() {

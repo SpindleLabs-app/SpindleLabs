@@ -17,8 +17,8 @@ function setup(parts: Partial<DialogShellParts> = {}) {
   document.addEventListener("keydown", (e) => heard.push((e as KeyboardEvent).key));
   return {
     shell, document, heard,
-    key: (key: string, on: Element = shell.body) => {
-      const e = new Key("keydown", { key, bubbles: true, cancelable: true });
+    key: (key: string, on: Element = shell.body, held: object = {}) => {
+      const e = new Key("keydown", { key, bubbles: true, cancelable: true, ...held });
       on.dispatchEvent(e);
       return e;
     },
@@ -83,14 +83,33 @@ test("an Escape something inside has used, and a file box's own cancel, leave it
   assert.equal(shell.open, true);
 });
 
-test("keys pressed in it never reach the page", () => {
+test("keys pressed in it never reach the page, but for the browser's own Save, Open and Bookmark", () => {
   const { shell, key, heard, document } = setup();
   shell.show();
   key("e");
   key("Escape");
   assert.deepEqual(heard, []);
+  key("z", shell.body, { ctrlKey: true });
+  assert.deepEqual(heard, []);
+  // The app runs nothing for these over a dialog, and stops Ctrl+S opening the browser's Save page.
+  key("s", shell.body, { ctrlKey: true });
+  key("o", shell.body, { metaKey: true });
+  assert.deepEqual(heard, ["s", "o"]);
   key("e", document.body);
-  assert.deepEqual(heard, ["e"], "the page's own keys are heard (the check can fail)");
+  assert.deepEqual(heard, ["s", "o", "e"], "the page's own keys are heard (the check can fail)");
+});
+
+test("the arrows choose along a row of choices in it, as they do on the page", () => {
+  const { shell, key, document } = setup();
+  shell.body.innerHTML = '<div role="radiogroup"><button role="radio" id="a">A</button><button role="radio" id="b">B</button></div>';
+  const a = document.getElementById("a")!;
+  const b = document.getElementById("b")!;
+  let chosen = 0;
+  b.addEventListener("click", () => chosen++);
+  shell.show(a);
+  assert.equal(key("ArrowRight", a).defaultPrevented, true);
+  assert.equal(document.activeElement, b);
+  assert.equal(chosen, 1);
 });
 
 test("a press on the dimmed page leaves it, not one inside it", async () => {

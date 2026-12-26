@@ -1,0 +1,4 @@
+/* A question asked in a list row, in place of what was in it (row-question.ts): the words, then the two answers at the right. */
+.row-question { flex: 1 1 100%; min-width: 0; display: grid; gap: var(--look-space-3); padding: var(--look-space-1) 0; }
+.row-question .row-question-words { margin: 0; font-size: 14px; line-height: 1.45; overflow-wrap: anywhere; }
+.row-question .row-question-answers { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: var(--look-space-2); }

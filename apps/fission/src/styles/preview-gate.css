@@ -1,15 +1,13 @@
-/* The preview password's dialog (src/preview-gate.ts); it also wears the account dialog's look (.account). */
-.preview-gate .preview-gate-form { display: flex; flex-direction: column; gap: var(--look-space-3); }
-.preview-gate .preview-gate-row { display: flex; flex-direction: column; gap: var(--look-space-1); }
-.preview-gate .preview-gate-input { font: inherit; min-height: var(--look-target); padding: 0 var(--look-space-3); color: inherit; background: var(--look-field); border: 1px solid var(--look-edge); border-radius: var(--look-radius-s); }
+/* What is in the preview password's pop-up (src/preview-gate.ts), on the shared frame; its note is the account pop-up's (.account). */
+.preview-gate .preview-gate-form { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--look-space-3); }
+.preview-gate .preview-gate-row { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--look-space-1); font-weight: 600; font-size: 13px; }
+.preview-gate .preview-gate-input { width: 100%; font: inherit; font-size: 14px; font-weight: 400; min-height: 40px; padding: 0 var(--look-space-3); color: inherit; background: var(--look-field); border: 1px solid var(--look-edge); border-radius: var(--look-radius-s); }
 .preview-gate .preview-gate-input:focus-visible { outline: 2px solid var(--look-accent); outline-offset: 1px; }
-.preview-gate .preview-gate-buttons { display: flex; flex-wrap: wrap; gap: var(--look-space-2); }
-.preview-gate .preview-gate-good { border-color: var(--look-accent); }
-/* Phones and touch screens: every control a 44 px target, as the Friends dialog's. */
-@media ((pointer: coarse) and (max-width: 1199px)), (max-width: 640px) {
-  .preview-gate.account .account-action, .preview-gate.account .account-close, .preview-gate .preview-gate-input { min-height: 44px; }
-}
-/* 16 px to type in on a touch screen: smaller text makes iOS Safari zoom the page in on a tap. */
+.preview-gate .preview-gate-note[hidden] { display: none; }
+.preview-gate .preview-gate-note.preview-gate-good { border-color: var(--look-accent); }
+/* The owner's other two, under the change of password. */
+.preview-gate .preview-gate-buttons { display: flex; flex-wrap: wrap; gap: var(--look-space-2); padding-top: var(--look-space-3); border-top: 1px solid var(--look-edge); }
 @media (pointer: coarse), (max-width: 640px) {
-  .preview-gate .preview-gate-input { font-size: 16px; }
+  /* 16 px to type in on a touch screen: smaller text makes iOS Safari zoom the page in on a tap. */
+  .preview-gate .preview-gate-input { min-height: var(--look-target-touch); font-size: 16px; }
 }

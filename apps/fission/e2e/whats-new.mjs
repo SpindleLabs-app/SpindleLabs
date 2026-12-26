@@ -1,6 +1,6 @@
 // Browser check of What's new (Settings > About > What's new): it opens over the app with every version the build
 // lists (whats-new.mjs, the same answer the build got), newest first, the whole history down to 0.0.0, in plain
-// words with nothing about tests, CI or the geometry engine's inside; the list scrolls under a header that stays
+// words with nothing about tests, CI or the geometry engine's inside; the list scrolls under a head that stays
 // put; it fits a phone with Close a 44 px target at the top; Close and Escape go back to Settings with the focus on
 // its Show. At 1280 px with the mouse and 375 px with taps.
 // Run with `npm run e2e` (after `npm run build`). SHOTS=dir saves screenshots.
@@ -31,6 +31,12 @@ async function fresh(width, height, touch, timezoneId) {
   return page;
 }
 const isOpen = (page, id) => page.evaluate((id) => document.getElementById(id)?.open ?? false, id);
+/** The top bar's number is in the list, or the line over the list says why it isn't; never both, and never neither. */
+async function namesItsVersion(page) {
+  const notes = await page.$$eval("#whats-new .whats-new-note", (n) => n.map((x) => x.textContent));
+  const listed = built.version === null || headings.includes(built.version);
+  assert.deepEqual(notes, listed ? [] : [`You have ${built.version}, which changed nothing you would notice.`]);
+}
 async function check(name, fn) {
   try {
     await fn();
@@ -60,11 +66,13 @@ try {
       assert.deepEqual(shown, headings);
       assert.equal(shown.at(-1), "0.0.0");
       const first = await page.textContent("#whats-new section:first-child h3");
-      assert.match(first, new RegExp(`^${headings[0].replace(/\./g, "\\.")} \\d{1,2} [A-Z][a-z]{2} \\d{4}$`));
+      assert.match(first, new RegExp(`^\\d{1,2} [A-Z][a-z]{2} \\d{4} ${headings[0].replace(/\./g, "\\.")}$`));
       // A line from early on, under its own version, as a person reads it.
       assert.equal(await page.textContent('#whats-new section[data-version="0.13.0"] li'), "Download your part as an STL file.");
-      const note = await page.textContent("#whats-new .whats-new-note");
-      if (built.version) assert.match(note, new RegExp(`^You have SpindleLabs ${built.version.replace(/\./g, "\\.")}\\.`));
+      await namesItsVersion(page);
+      // Each day is seen once: a version of the same day as the one above it shows its number alone.
+      const days = await page.$$eval("#whats-new section", (s) => s.map((x) => [x.querySelector("time").textContent, x.querySelector("time").getBoundingClientRect().width > 1]));
+      assert.deepEqual(days.map(([, seen]) => seen), days.map(([day], i) => i === 0 || days[i - 1][0] !== day));
       // Nothing about how SpindleLabs is made: the words the changelog's check keeps out of public lines.
       const words = await page.textContent("#whats-new .whats-new-body");
       assert.doesNotMatch(words, /\b(CI|kernel|nightly|fuzz\w*|mutants?|tolerances?|refactor\w*|XSS|vulnerab\w*)\b|\.rs\b|unit tests?|browser tests?/i);
@@ -120,7 +128,7 @@ try {
     if (built.version) {
       await page.click("#version");
       assert.equal(await isOpen(page, "whats-new"), true, "a press opens What's new");
-      assert.match(await page.textContent("#whats-new .whats-new-note"), new RegExp(`^You have ${name.replace(/\./g, "\\.")}\\.`));
+      await namesItsVersion(page);
       await page.keyboard.press("Escape");
       await page.waitForTimeout(300); // past the close event, which goes back to Settings only when opened from there
       assert.equal(await isOpen(page, "settings"), false, "and closes to the app, not to Settings");

@@ -29,7 +29,9 @@ const LICENCES = [
 
 function publishParts(over: Partial<PublishParts> = {}) {
   const sent: PublishForm[] = [];
+  const seen: string[] = [];
   const parts: PublishParts = {
+    see: () => void seen.push("see"),
     name: () => "  Cable clip ",
     picture: () => "data:image/png;base64,AAAA",
     licences: LICENCES,
@@ -37,7 +39,7 @@ function publishParts(over: Partial<PublishParts> = {}) {
     publish: async (f) => void sent.push(f),
     ...over,
   };
-  return { parts, sent };
+  return { parts, sent, seen };
 }
 
 test("hand-worked: tags as typed become the library's: lowercase, split on commas and spaces, no blanks", () => {
@@ -51,7 +53,7 @@ test("hand-worked: tags as typed become the library's: lowercase, split on comma
 
 test("Publish: the title from the design's name, the picture, the first licence and its sentence; publishing sends what was typed", async () => {
   const d = doc();
-  const { parts, sent } = publishParts();
+  const { parts, sent, seen } = publishParts();
   const dialog = publishDialog(d, parts);
   await dialog.show();
   assert.ok(dialog.open);
@@ -69,6 +71,16 @@ test("Publish: the title from the design's name, the picture, the first licence 
   assert.deepEqual(sent, [{ title: "Cable clip", description: "Clips on.", licence: "CC0-1.0", tags: ["desk", "clip"], picture: "data:image/png;base64,AAAA" }]);
   assert.equal((d.getElementById("publish-form") as HTMLElement).hidden, true);
   assert.equal(text(d, "#publish-status"), PUBLISHED_WORDS);
+  assert.equal(PUBLISHED_WORDS, "Published. It's in the library now.");
+  const shown = () => [...d.querySelectorAll<HTMLElement>("#publish .dialog-shell-foot button")].filter((b) => !b.hidden).map((b) => b.textContent);
+  assert.deepEqual(shown(), ["See it"], "Publish and Cancel are gone");
+  await click(d, "#publish-see");
+  assert.deepEqual([seen, dialog.open], [["see"], false]);
+  await dialog.show();
+  assert.deepEqual(shown(), ["Cancel", "Publish"]);
+  await click(d, "#publish-cancel");
+  assert.equal(dialog.open, false);
+  assert.equal(sent.length, 1, "Cancel publishes nothing");
 });
 
 test("Publish: a problem turns Publish off and says why; fixed, it goes on; a refusal is said and the form stays", async () => {

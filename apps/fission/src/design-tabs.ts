@@ -2,7 +2,7 @@
 // visit, and what a click, a "+" or a "×" does. The tabs are kept projects (each autosaves as before); switching opens
 // the project through the shell's `open` (the old one is finished, i.e. kept as it is), so nothing of a tab is lost by
 // leaving it. Only the project on screen can have unsaved changes, so only closing it can ask. A tab is the project's
-// name and the workspace it was last showing (a slicer job reads SLICE, a design DESIGN).
+// name and the workspace it was last showing; the top bar has no name then, and the tab on screen is where it is renamed.
 
 import { activateTab, addTab, confirmClose, designTabs, NO_TABS, removeTab, restoredTabs, storedTabs, tabName, updateTab, type DesignTab, type DesignTabsStrip, type TabsState } from "@fission/ui";
 import { STEPS_CHAR_LIMIT } from "@fission/storage";
@@ -93,6 +93,8 @@ export interface ShellTabsParts {
   apply(view: TabView): void;
   /** The 3D view: the phone's list of tabs never covers more than half of it (tabs hunt E3). */
   view?(): HTMLElement | null;
+  /** The open project's name box: a second press on the tab on screen renames it there. */
+  nameBox?(): HTMLInputElement;
   /** Where every window keeps the tabs for a new window (the last list written). */
   storage: Pick<Storage, "getItem" | "setItem"> | null;
   /** Where this window keeps its own tabs for a reload (tabs hunt C4: two windows took each other's). */
@@ -145,6 +147,7 @@ export function shellTabs(doc: Document, parts: ShellTabsParts): ShellTabs {
     close: (key) => void close(key),
     add: () => void go(null),
     view: parts.view,
+    nameBox: parts.nameBox,
   });
   parts.after.after(strip.element);
   // On a phone the tabs take no row of their own: their count button sits in the top bar (tabs T3a), which is marked so

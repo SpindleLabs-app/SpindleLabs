@@ -51,7 +51,9 @@ for (const scheme of ["dark", "light"]) {
     await page.waitForSelector("#tooltip:not([hidden])", { timeout: 300 });
     assert.equal(await page.evaluate(() => document.getElementById("extrude").matches("[title]")), false, "the browser's tooltip would show too");
     assert.equal(await page.evaluate(() => document.getElementById("extrude").title), title, "yet the element still answers for its title");
-    assert.equal(await box(page).locator(".words").textContent(), "Extrude");
+    // The button says "Extrude" itself at this width, so the box says what that does, and that there is more.
+    assert.match(await box(page).locator(".words").textContent(), /^Make a solid from a closed sketch/);
+    assert.equal(await box(page).locator(".hint").textContent(), "Right-click for more");
     // The box wears the theme: its background is the surface token, its text the text token.
     const [bg, surface, fg, text] = await page.evaluate(() => {
       const paint = (prop, value) => {
@@ -98,6 +100,29 @@ for (const scheme of ["dark", "light"]) {
     await page.context().close();
   });
 }
+
+await check("the top bar: a tip says what the button doesn't show, or stays away; no right-click is offered on plain words", async () => {
+  const page = await fresh("dark");
+  /** The box's words and hint over `sel`, null when no box shows. */
+  const tip = async (sel) => {
+    await page.mouse.move(5, 400);
+    await page.hover(sel);
+    await page.waitForTimeout(100);
+    return page.evaluate(() => { const t = document.getElementById("tooltip"); return t.hidden ? null : [t.querySelector(".words").textContent, t.querySelector(".hint").textContent]; });
+  };
+  await page.waitForFunction(() => document.getElementById("save-status").textContent === "Saved");
+  assert.equal(await tip("#save-status"), null, "Saved says so itself");
+  assert.deepEqual(await tip("#workspace-menu"), ["Go to another workspace", ""]);
+  assert.deepEqual(await tip("#file-menu"), ["New, Open, Save and Export", ""]);
+  assert.deepEqual(await tip("#save"), ["Save the whole project as a .spindle file (Ctrl+S)", ""]);
+  assert.deepEqual(await tip("#feedback-open"), ["Tell the SpindleLabs team an idea, a problem or something you like.", "Right-click for more"]);
+  assert.deepEqual(await tip("#settings-open"), ["Settings", ""], "an icon's name");
+  assert.deepEqual(await tip("#project-name"), ["The project's name: click to rename it", ""], "not a button: all of it at once");
+  // Where a tool shows no word (a narrower window) the box gives its name.
+  await page.setViewportSize({ width: 1100, height: 800 });
+  assert.deepEqual(await tip("#extrude"), ["Extrude", "Right-click for more"]);
+  await page.context().close();
+});
 
 await check("a right-click on the body in the 3D view still opens its own menu, with no tooltip", async () => {
   const page = await fresh("dark");

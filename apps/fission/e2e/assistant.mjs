@@ -6,11 +6,12 @@
 // browser's requests to Ollama and to the API are answered here
 // (page.route), so the real provider code runs and nothing leaves this
 // machine. Volumes are worked out by hand from V = width · depth · height.
-// AI6: opening the panel picks an AI that runs on this computer (the
-// browser's built-in model first, then a running Ollama), greys out what
+// AI6: opening the panel puts an AI that runs on this computer in the list
+// (the browser's built-in model first, then a running Ollama), greys out what
 // can't run, asks Ollama nothing until the user looks for it and lists it
 // only once it answers, recognises a pasted key
-// and lists the models it can use. WebGPU is taken away in every page so
+// and lists the models it can use. Nothing is on until Turn on is pressed,
+// and where the words go stands above it for each choice. WebGPU is taken away in every page so
 // the in-browser model is never found, whatever the machine running this,
 // and so is the browser's own built-in model (Chrome 156 has one, #238),
 // unless a check gives the page a fake one.
@@ -161,7 +162,19 @@ async function fresh(answers = [], { ollama = true, builtIn = false, open = true
   if (open) await page.click("#assistant-toggle");
   return { page: sheetsClearFor(page), asked, listed, builtInAsked, builtInCreated, ollamaHits, remoteHits };
 }
-const looked = (page) => page.waitForFunction(() => !/Looking/.test(document.querySelector("#ai-found").textContent) && document.querySelector("#ai-found").textContent !== "");
+const looked = (page) => page.waitForFunction(() => document.querySelector("#assistant").dataset.looked === "true");
+const isOn = (page) => page.$eval("#assistant", (e) => e.dataset.on === "true");
+const onStatus = (page) => page.textContent("#assistant-toggle").then((t) => t.trim());
+/** Opens the panel's fold `id` (ai-more, ai-can) if it is shut. */
+const openFold = async (page, id) => {
+  if (!(await page.$eval(`#${id}`, (d) => d.open))) await page.click(`#${id} > summary`);
+};
+/** Turns off what is on and chooses `kind`: still off, its words on screen. */
+async function choose(page, kind) {
+  if (await isOn(page)) await page.click("#ai-turn-off");
+  await page.selectOption("#ai-provider", kind);
+  assert.equal(await isOn(page), false, "choosing turns nothing on");
+}
 /** Pastes `text` into the key box the way a real paste arrives (an input event of type insertFromPaste). */
 async function paste(page, selector, text) {
   await page.evaluate(
@@ -182,11 +195,16 @@ async function volume(page, text) {
 }
 const undoTitle = (page) => page.getAttribute("#undo", "title");
 const setPart = (shape, width, depth, height) => JSON.stringify({ commands: [{ op: "set_part", shape, width, depth, height }] });
-/** Look for Ollama: it is found running and, with nothing chosen yet, chosen with the model it has. */
+/** Look for Ollama: it is found running and put in the list, still off; Turn on turns it on with the model it has. */
 async function useOllama(page) {
   await looked(page);
+  await openFold(page, "ai-more");
   await page.click("#ai-detect");
-  await page.waitForFunction(() => document.querySelector("#assistant-toggle").textContent === "AI Ollama");
+  await page.waitForFunction(() => document.querySelector("#ai-provider").value === "ollama");
+  assert.equal(await isOn(page), false, "found, and still off");
+  await page.waitForFunction(() => document.querySelector("#ai-model-pick").value === "qwen2.5:1.5b");
+  await page.click("#ai-turn-on");
+  await page.waitForFunction(() => document.querySelector("#assistant").dataset.on === "true");
   await page.waitForFunction(() => document.querySelector("#ai-model-pick").value === "qwen2.5:1.5b");
 }
 async function ask(page, words) {
@@ -206,23 +224,153 @@ async function check(name, fn) {
 }
 
 try {
-  await check("opening the panel asks Ollama nothing; Look for Ollama finds it and picks it with the model it has, asking the model nothing", async () => {
+  await check("opening the panel asks Ollama nothing and shows one question; Look for Ollama finds it and puts it in the list, off; Turn on turns it on, asking the model nothing", async () => {
     const { page, asked, ollamaHits } = await fresh([], { open: false });
     try {
-      assert.equal(await page.textContent("#assistant-toggle"), "AI off", "nothing is looked for before the panel opens");
+      assert.equal(await onStatus(page), "Assistant", "the bar says what it is, not that it is off");
       await page.click("#assistant-toggle");
       await looked(page);
       assert.deepEqual(ollamaHits, [], "no request to an address on this computer until the user asks");
       assert.equal(await page.$eval('#ai-provider option[value="ollama"]', (o) => o.hidden), true);
-      await useOllama(page);
-      await looked(page);
-      assert.match(await page.textContent("#ai-found"), /Chose Ollama on your computer for you/);
-      assert.equal(await page.isVisible("#ai-model"), false, "the model comes from the list, not a typed name");
+      // Off: one question and one main button, off with its reason; no ask box to type in for nothing.
+      assert.equal(await page.textContent("#ai-status-detail"), "The AI is off. Nothing is sent anywhere.");
+      assert.equal(await page.isVisible("#ai-ask"), false, "no Ask while it is off");
+      assert.equal(await page.isDisabled("#ai-turn-on"), true, "nothing chosen yet");
+      assert.equal(await page.textContent("#ai-found"), "This browser can't run an AI by itself. Pick another choice above.");
+      const mains = () => page.$$eval("#assistant .ai-main", (bs) => bs.filter((b) => b.checkVisibility()).map((b) => b.id));
+      assert.deepEqual(await mains(), ["ai-turn-on"]);
+      // Every word on screen (a list's hidden choices are not on it).
+      const seen = await page.$eval("#assistant", (el) => {
+        const words = [];
+        const walk = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
+        for (let n; (n = walk.nextNode()); ) if (!n.parentElement.closest("[hidden]") && (n.parentElement.closest("option") || n.parentElement.checkVisibility({ contentVisibilityAuto: true }))) words.push(n.textContent);
+        return words.join(" ");
+      });
+      assert.match(seen, /Turn on/);
+      assert.doesNotMatch(seen, /WebGPU|Ollama|Planned/, "no jargon and no plans until they are asked for");
+      await openFold(page, "ai-more");
+      await page.click("#ai-detect");
+      await page.waitForFunction(() => document.querySelector("#ai-provider").value === "ollama");
+      assert.equal(await isOn(page), false);
+      assert.equal(await onStatus(page), "Assistant");
+      assert.equal(await page.textContent("#ai-found"), "Found Ollama on this computer.");
+      assert.match(await page.textContent("#ai-choice"), /Nothing you ask leaves this computer/);
+      assert.equal(await page.evaluate(() => localStorage.getItem("fission.ai.settings")), null, "nothing kept as chosen before Turn on");
+      await page.click("#ai-turn-on");
+      assert.equal(await isOn(page), true);
+      assert.equal(await onStatus(page), "Assistant on");
+      assert.equal(await page.evaluate(() => document.activeElement?.id), "ai-prompt", "ready to type");
+      assert.deepEqual(await mains(), ["ai-ask-button"]);
       assert.equal(await page.isDisabled("#ai-ask-button"), false);
-      assert.match(await page.textContent("#ai-status-detail"), /nothing leaves your machine/);
+      assert.match(await page.textContent("#ai-status-detail"), /Nothing you ask leaves this computer/);
+      await openFold(page, "ai-more");
+      assert.equal(await page.isVisible("#ai-model"), false, "the model comes from the list, not a typed name");
+      assert.equal(await page.isVisible("#ai-model-pick"), true);
       await page.click("#ai-check");
       await page.waitForFunction(() => document.querySelector("#ai-check-result").textContent === "Ready.");
       assert.equal(asked.length, 0, "a check asks the model nothing");
+    } finally {
+      await page.close();
+    }
+  });
+
+  await check("each choice says where the words go before it can be turned on; choosing turns nothing on and sends nothing", async () => {
+    const { page, asked, listed, ollamaHits } = await fresh([], { builtIn: true, gpu: true });
+    try {
+      await looked(page);
+      const words = {
+        "in-browser": /runs on this computer.*Nothing you ask leaves this computer.*downloaded once, and you see its size first/s,
+        "api-key": /What you ask, with a short summary of your project.*goes to the company your key is from.*You see the first request in full before it is sent/s,
+        "browser-built-in": /comes with this browser.*Nothing you ask leaves this computer/s,
+      };
+      for (const [kind, want] of Object.entries(words)) {
+        await choose(page, kind);
+        assert.match(await page.textContent("#ai-choice"), want, kind);
+        const [said, button] = await Promise.all(["#ai-choice", "#ai-turn-on"].map((sel) => page.$eval(sel, (e) => (e.scrollIntoView({ block: "nearest" }), e.getBoundingClientRect().toJSON()))));
+        assert.ok(said.height > 0 && said.bottom <= button.top, `${kind}: its words above Turn on`);
+        assert.equal(await page.textContent("#ai-status-detail"), "The AI is off. Nothing is sent anywhere.");
+      }
+      assert.deepEqual([asked.length, listed.length, ollamaHits.length], [0, 0, 0]);
+      // A key needs one first, and says so.
+      await choose(page, "api-key");
+      assert.equal(await page.isDisabled("#ai-turn-on"), true);
+      assert.equal(await page.textContent("#ai-turn-on-note"), "Paste your key first.");
+    } finally {
+      await page.close();
+    }
+  });
+
+  await check("What it can do lists only what works, with what it never does", async () => {
+    const { page } = await fresh();
+    try {
+      await looked(page);
+      await openFold(page, "ai-can");
+      const said = await page.innerText("#ai-can");
+      assert.match(said, /Extrude a sketch into a solid/);
+      assert.match(said, /Nothing changes until you press Accept, and Undo takes it back in one step/);
+      assert.match(said, /never starts or sends anything to a printer, laser or CNC machine/);
+      assert.doesNotMatch(said, /Planned|STL/);
+    } finally {
+      await page.close();
+    }
+  });
+
+  await check("Close and Escape put the panel away and give the focus back; Escape in the view stays DesignLab's (1280 and 375 px)", async () => {
+    for (const width of [1280, 375]) {
+      const { page } = await fresh([], { open: false });
+      try {
+        if (width === 375) await page.setViewportSize({ width: 375, height: 800 });
+        const openIt = async () => {
+          if (width === 375) await page.click("#menu-toggle");
+          await page.click("#assistant-toggle");
+          await page.waitForFunction(() => !document.getElementById("assistant").hidden);
+        };
+        const shut = () => page.waitForFunction(() => document.getElementById("assistant").hidden && document.getElementById("assistant-toggle").getAttribute("aria-pressed") === "false");
+        const opener = width === 375 ? "menu-toggle" : "assistant-toggle";
+        await openIt();
+        const close = await page.$eval("#assistant-close", (e) => e.getBoundingClientRect().height);
+        assert.ok(close >= (width === 375 ? 44 : 40), `Close is ${close} px tall`);
+        await page.click("#assistant-close");
+        await shut();
+        assert.equal(await page.evaluate(() => document.activeElement?.id), opener);
+        await openIt();
+        await page.keyboard.press("Escape");
+        await shut();
+        assert.equal(await page.evaluate(() => document.activeElement?.id), opener);
+        if (width === 375) continue;
+        // A press on the panel's words, then Escape; and with the focus in the view a tool's Escape leaves the panel be.
+        await openIt();
+        await page.click("#ai-status-detail");
+        await page.keyboard.press("Escape");
+        await shut();
+        await openIt();
+        await page.click("#create-sketch");
+        await page.waitForFunction(() => [...document.querySelectorAll('[id^="sketch-plane-"]')].some((e) => e.checkVisibility()));
+        await page.evaluate(() => document.activeElement?.blur());
+        await page.keyboard.press("Escape");
+        await page.waitForFunction(() => ![...document.querySelectorAll('[id^="sketch-plane-"]')].some((e) => e.checkVisibility()));
+        assert.equal(await page.isVisible("#assistant"), true, "the panel stays");
+      } finally {
+        await page.close();
+      }
+    }
+  });
+
+  await check("turned off while the AI answers: the answer is dropped, nothing to accept", async () => {
+    const { page } = await fresh([], { held: true });
+    try {
+      await useOllama(page);
+      await page.evaluate((c) => (globalThis.heldLines = [JSON.stringify({ message: { role: "assistant", content: c }, done: false }) + "\n", '{"message":{"role":"assistant","content":""},"done":true}\n']), setPart("box", 50, 30, 20));
+      await ask(page, "Make it 50 mm wide.");
+      await page.waitForSelector("#ai-progress");
+      await page.click("#ai-turn-off");
+      await page.evaluate(() => (globalThis.allowLines = 2));
+      await page.waitForTimeout(400);
+      assert.equal(await page.$("#ai-preview"), null);
+      assert.equal(await page.textContent("#ai-result"), "");
+      assert.equal(await page.textContent("#ai-status-detail"), "The AI is off. Nothing is sent anywhere.");
+      await page.click("#ai-turn-on");
+      assert.equal(await page.isDisabled("#ai-ask-button"), false, "on again, it can be asked again");
     } finally {
       await page.close();
     }
@@ -979,12 +1127,14 @@ try {
     const { page, asked, listed } = await fresh([JSON.stringify({ commands: [{ op: "set_part", shape: "sphere", width: 30, depth: 30, height: 20 }] })]);
     try {
       await useOllama(page);
-      await page.selectOption("#ai-provider", "api-key");
-      assert.match(await page.textContent("#ai-key-state"), /No key saved for https:\/\/api.anthropic.com. Once one is saved, SpindleLabs asks you before it is sent to https:\/\/api.anthropic.com to list the models it can use\./);
+      await choose(page, "api-key");
+      assert.equal(await page.textContent("#ai-key-state"), "Your key is kept in this browser only, and goes only to https://api.anthropic.com.");
       await page.fill("#ai-key", KEY);
-      assert.match(await page.textContent("#ai-key-state"), /This is an Anthropic key: Save key to use it/, "a typed key waits for Save key");
+      const keptKeys = () => page.evaluate(() => Object.keys(localStorage).filter((k) => k.startsWith("fission.ai.key:")));
+      assert.deepEqual(await keptKeys(), [], "a typed key is kept only once it is turned on");
       assert.equal(listed.length, 0);
-      await page.click("#ai-key-save");
+      await page.click("#ai-turn-on");
+      assert.deepEqual(await keptKeys(), ["fission.ai.key:https://api.anthropic.com"]);
       // The question is beside the key, on screen, and nothing is sent while it waits.
       await page.waitForSelector("#ai-models-consent");
       const ask0 = await page.$eval("#ai-models-consent", (box) => {
@@ -997,25 +1147,28 @@ try {
       // No: said so, a name can be typed, and looking again (the panel closed and opened) doesn't ask again.
       await page.click("#ai-models-cancel");
       await page.waitForFunction(() => /You chose not to send your key/.test(document.querySelector("#ai-model-note").textContent));
+      await openFold(page, "ai-more");
       assert.equal(await page.isVisible("#ai-model"), true);
       await page.click("#assistant-toggle");
       await page.click("#assistant-toggle");
       await page.waitForTimeout(300);
       assert.equal(await page.isVisible("#ai-models-consent"), false);
       assert.equal(listed.length, 0);
-      // Another provider chosen while the question is up takes it away, unanswered.
+      // Turned off while the question is up: it goes, unanswered; on again, it is asked again.
       await page.click("#ai-check");
       await page.waitForSelector("#ai-models-consent");
-      await page.selectOption("#ai-vendor", "openai");
+      await page.click("#ai-turn-off");
       await page.waitForSelector("#ai-models-consent", { state: "detached" });
-      await page.selectOption("#ai-vendor", "anthropic");
+      assert.match(await page.textContent("#ai-key-state"), /A key is saved for https:\/\/api.anthropic.com, in this browser only/);
+      assert.equal(await page.inputValue("#ai-key"), "", "the box is emptied once saved");
+      assert.equal(listed.length, 0);
+      await page.click("#ai-turn-on");
       await page.waitForSelector("#ai-models-consent");
       await page.click("#ai-models-send");
       await page.waitForFunction(() => document.querySelector("#ai-model-pick").value === "claude-haiku-5-5");
       assert.deepEqual(listed.map((l) => [l.url, l.headers["x-api-key"]]), [["https://api.anthropic.com/v1/models?limit=1000", KEY]]);
-      assert.match(await page.textContent("#ai-key-state"), /A key is saved for https:\/\/api.anthropic.com, in this browser only/);
-      assert.equal(await page.inputValue("#ai-key"), "", "the box is emptied once saved");
-      assert.equal(await page.textContent("#assistant-toggle"), "AI API key");
+      assert.equal(await page.textContent("#ai-status-detail"), "The AI is on: what you ask goes to https://api.anthropic.com, and the first request is shown to you before it is sent.");
+      assert.equal(await onStatus(page), "Assistant on");
       await ask(page, "A ball with a radius of 15 mm.");
       await page.waitForSelector("#ai-consent");
       const shown = await page.textContent("#ai-consent");
@@ -1056,14 +1209,22 @@ try {
     const { page, asked, remoteHits } = await fresh([setPart("box", 50, 30, 20), setPart("box", 60, 30, 20)]);
     try {
       await useOllama(page);
+      await openFold(page, "ai-more");
       await page.fill("#ai-endpoint", REMOTE_OLLAMA);
       await page.press("#ai-endpoint", "Tab"); // a change event, as leaving the box gives
+      // Another computer: off until its words are read and it is turned on again, and asked nothing till then.
+      assert.equal(await isOn(page), false);
+      assert.match(await page.textContent("#ai-choice"), new RegExp(`^Uses Ollama at ${REMOTE_OLLAMA}, which is not this computer\\. What you ask, .*goes there\\. You see the first request in full before it is sent\\.$`));
+      await page.waitForTimeout(200);
+      assert.deepEqual(remoteHits, []);
+      await page.click("#ai-turn-on");
       await page.waitForFunction(() => document.querySelector("#ai-model-pick").value === "qwen2.5:1.5b");
       assert.equal(
         await page.textContent("#ai-status-detail"),
-        `Using Ollama at ${REMOTE_OLLAMA}, which is not this computer: your requests go there, and the first one is shown to you before it is sent.`,
+        `The AI is on, in Ollama at ${REMOTE_OLLAMA}, which is not this computer: what you ask goes there, and the first request is shown to you before it is sent.`,
       );
-      assert.match(await page.getAttribute("#assistant-toggle", "title"), /sends requests to the provider/);
+      assert.match(await page.getAttribute("#assistant-toggle", "title"), new RegExp(`What you ask goes to ${REMOTE_OLLAMA}`));
+      await openFold(page, "ai-more");
       // The check only asks it which models it has (GET /api/tags, nothing of the user's), so no box.
       await page.click("#ai-check");
       await page.waitForFunction(() => document.querySelector("#ai-check-result").textContent === "Ready.");
@@ -1094,7 +1255,8 @@ try {
       // Back to this computer: said so again.
       await page.fill("#ai-endpoint", "http://127.0.0.1:11434");
       await page.press("#ai-endpoint", "Tab"); // a change event, as leaving the box gives
-      assert.match(await page.textContent("#ai-status-detail"), /nothing leaves your machine/);
+      assert.equal(await isOn(page), true, "nothing leaves this computer, so it stays on");
+      assert.match(await page.textContent("#ai-status-detail"), /Nothing you ask leaves this computer/);
     } finally {
       await page.close();
     }
@@ -1105,13 +1267,16 @@ try {
     try {
       await useOllama(page);
       await reloadEmpty(page); // each load is a new, empty project here (U0c)
-      assert.equal(await page.textContent("#assistant-toggle"), "AI Ollama");
+      assert.equal(await onStatus(page), "Assistant on");
       await page.click("#assistant-toggle");
       await page.waitForFunction(() => document.querySelector("#ai-model-pick").value === "qwen2.5:1.5b");
       await switchTo(page, "laser");
       assert.equal(await page.isDisabled("#ai-ask-button"), true);
-      assert.match(await page.textContent("#ai-ask-note"), /can change DesignLab's part/);
-      assert.match(await page.textContent("#assistant"), /Planned in LaserLab.*finger-joint boxes/s);
+      assert.equal(await page.isVisible("#ai-ask"), false, "no box to type in there");
+      assert.equal(await page.textContent("#ai-ask-note"), "The assistant works in DesignLab for now. Open DesignLab to ask it something.");
+      assert.doesNotMatch(await page.textContent("#assistant"), /Planned/);
+      await switchTo(page, "design");
+      assert.equal(await page.isVisible("#ai-ask"), true);
     } finally {
       await page.close();
     }
@@ -1123,8 +1288,10 @@ try {
       await looked(page);
       const option = await page.$eval('#ai-provider option[value="in-browser"]', (o) => ({ disabled: o.disabled, text: o.textContent }));
       assert.deepEqual(option, { disabled: true, text: "In your browser (can't run here)" });
-      assert.match(await page.textContent("#ai-found"), /In your browser can't run here: this browser has no WebGPU/);
-      assert.match(await page.textContent("#ai-found"), /Ollama on your computer, or an API key, will work instead/);
+      assert.equal(await page.isVisible("#ai-why-not"), false, "the reason waits under More options");
+      await openFold(page, "ai-more");
+      assert.match(await page.innerText("#ai-why-not"), /In your browser can't run here: this browser has no WebGPU/);
+      assert.match(await page.innerText("#ai-why-not"), /Ollama on your computer, or an API key, will work instead/);
     } finally {
       await page.close();
     }
@@ -1139,39 +1306,44 @@ try {
       return route.fulfill({ headers: { "access-control-allow-origin": "*", "content-type": "application/json" }, body: JSON.stringify({ records: [{ nbytes: 3e8 }, { nbytes: 2e8 }] }) });
     });
     const dialogs = [];
-    let answers = [];
-    page.on("dialog", (d) => {
-      dialogs.push({ text: d.message(), hfBefore: hf.length });
-      return answers.shift() ? d.accept() : d.dismiss();
-    });
+    /** Asks, and answers the panel's questions in turn. */
+    const askThen = async (...answers) => {
+      await ask(page, "make it taller");
+      for (const yes of answers) {
+        await page.waitForFunction(() => document.querySelector("#ai-download") && globalThis.lastQuestion !== document.querySelector("#ai-download p").textContent, null);
+        const text = await page.evaluate(() => (globalThis.lastQuestion = document.querySelector("#ai-download p").textContent));
+        dialogs.push({ text, hfBefore: hf.length });
+        await page.click(yes ? "#ai-download-yes" : "#ai-download-no");
+      }
+      await page.evaluate(() => (globalThis.lastQuestion = undefined));
+    };
     const declined = () =>
       page.waitForFunction(() => /Nothing was downloaded or sent\./.test(document.querySelector("#ai-result").textContent) && document.querySelector("#ai-ask-button").disabled === false);
     try {
       await looked(page);
-      await page.selectOption("#ai-provider", "in-browser");
+      assert.equal(await page.inputValue("#ai-provider"), "in-browser", "it runs here, so it is the choice");
+      await page.click("#ai-turn-on");
       // 1. The default model: its size is known ahead, so the only question is the download itself, and No sends nothing at all.
-      answers = [false];
-      await ask(page, "make it taller");
+      await askThen(false);
       await declined();
       assert.equal(dialogs.length, 1);
-      assert.match(dialogs[0].text, /^Qwen2\.5-1\.5B-Instruct-q4f16_1-MLC is downloaded once from huggingface\.co to run in your browser: about 900 MB\. Download it now\?$/);
+      assert.match(dialogs[0].text, /^The AI model Qwen2\.5-1\.5B-Instruct-q4f16_1-MLC is downloaded once from huggingface\.co, about 900 MB, and then runs in your browser\. Download it now\?$/);
       assert.deepEqual(hf, [], "huggingface.co is asked nothing before a yes");
       // 2. A model whose size this build doesn't know: asked before the size is looked up, then the size is shown.
+      await openFold(page, "ai-more");
       await page.selectOption("#ai-model-pick", "");
       await page.fill("#ai-model", "Qwen2.5-0.5B-Instruct-q4f16_1-MLC");
       await page.dispatchEvent("#ai-model", "change");
-      answers = [false];
-      await ask(page, "make it taller");
+      await askThen(false);
       await declined();
       assert.equal(dialogs.length, 2);
       assert.match(dialogs[1].text, /asks huggingface\.co for the model's file list/);
       assert.deepEqual(hf, []);
-      answers = [true, false];
-      await ask(page, "make it taller");
+      await askThen(true, false);
       await declined();
       assert.equal(dialogs.length, 4);
       assert.equal(dialogs[2].hfBefore, 0, "the size question came before any request");
-      assert.match(dialogs[3].text, /: 500 MB\. Download it now\?$/);
+      assert.match(dialogs[3].text, /huggingface\.co, 500 MB, and then runs in your browser\. Download it now\?$/);
       assert.equal(hf.length, 1);
       assert.match(hf[0], /Qwen2\.5-0\.5B-Instruct-q4f16_1-MLC\/resolve\/main\/ndarray-cache\.json$/);
     } finally {
@@ -1187,7 +1359,9 @@ try {
       await page.route(/\/assets\/[^/]+\.js$/, (route) => route.fulfill({ status: 404, body: "" }));
       await page.click("#assistant-toggle");
       await looked(page);
-      const found = await page.textContent("#ai-found");
+      assert.match(await page.textContent("#ai-found"), /couldn't be loaded\. Reload the page to try again/, "said where it is seen, not only under More options");
+      await openFold(page, "ai-more");
+      const found = await page.innerText("#ai-why-not");
       assert.match(found, /In your browser can't run here: the in-browser model's code couldn't be loaded: SpindleLabs may have been updated since this page opened, or the connection dropped\. Reload the page to try again/);
       assert.doesNotMatch(found, /dynamically imported module/);
     } finally {
@@ -1202,14 +1376,17 @@ try {
     try {
       await looked(page);
       assert.equal(ollamaHits.length, 0);
-      assert.doesNotMatch(await page.textContent("#ai-found"), /OLLAMA_ORIGINS/, "no Ollama set-up talk until the user looks for it");
+      await openFold(page, "ai-more");
+      assert.doesNotMatch(await page.innerText("#assistant"), /OLLAMA_ORIGINS/, "no Ollama set-up talk until the user looks for it");
       await page.click("#ai-detect");
-      await page.waitForFunction(() => /OLLAMA_ORIGINS/.test(document.querySelector("#ai-found").textContent));
+      await page.waitForFunction(() => /OLLAMA_ORIGINS/.test(document.querySelector("#ai-why-not").textContent));
+      assert.equal(await page.textContent("#ai-check-result"), "Ollama didn't answer.");
+      assert.match(await page.innerText("#ai-notes"), /Install Ollama/, "how to set it up, under it");
       assert.equal(ollamaHits.length, 1);
-      assert.equal(await page.textContent("#assistant-toggle"), "AI off");
-      assert.equal(await page.isDisabled("#ai-ask-button"), true);
-      assert.match(await page.textContent("#ai-ask-note"), /Choose a provider/);
-      assert.match(await page.textContent("#ai-found"), /No AI that runs on this computer was found/);
+      assert.equal(await isOn(page), false);
+      assert.equal(await page.isDisabled("#ai-turn-on"), true);
+      assert.equal(await page.isVisible("#ai-ask-button"), false);
+      assert.equal(await page.textContent("#ai-found"), "This browser can't run an AI by itself. Pick another choice above.");
       assert.equal(await page.$eval('#ai-provider option[value="ollama"]', (o) => o.hidden && o.disabled), true, "Ollama is listed only while it runs");
       assert.equal(await page.$eval('#ai-provider option[value="api-key"]', (o) => o.disabled || o.hidden), false);
       assert.equal(asked.length, 0);
@@ -1218,11 +1395,14 @@ try {
     }
   });
 
-  await check("the browser's built-in model is picked first, and asking it works with nothing sent anywhere", async () => {
+  await check("the browser's built-in model is put in the list first, off until Turn on, and asking it works with nothing sent anywhere", async () => {
     const { page, asked, builtInAsked } = await fresh([setPart("box", 50, 30, 20)], { builtIn: true });
     try {
-      await page.waitForFunction(() => document.querySelector("#assistant-toggle").textContent === "AI built-in");
-      assert.match(await page.textContent("#ai-found"), /Chose Your browser's built-in AI for you/);
+      await looked(page);
+      assert.equal(await page.inputValue("#ai-provider"), "browser-built-in");
+      assert.equal(await isOn(page), false, "found is not turned on");
+      await page.click("#ai-turn-on");
+      await openFold(page, "ai-more");
       assert.equal(await page.isVisible("#ai-model-pick"), false, "the built-in model has no model to choose");
       await ask(page, "Make it 50 wide.");
       await page.waitForSelector("#ai-preview");
@@ -1240,13 +1420,15 @@ try {
   // on a download that never came. A model that isn't there yet is not an AI
   // that runs on this computer.
   for (const state of ["downloadable", "downloading"]) {
-    await check(`a built-in model the browser has yet to download ("${state}") is not picked: AI stays off, the panel says why, and no session (so no download) is started`, async () => {
+    await check(`a built-in model the browser has yet to download ("${state}") is not put forward: AI stays off, the panel says why, and no session (so no download) is started`, async () => {
       const { page, asked, builtInAsked, builtInCreated, ollamaHits } = await fresh([setPart("box", 50, 30, 20)], { builtIn: state, ollama: false });
       try {
         await looked(page);
-        assert.equal(await page.textContent("#assistant-toggle"), "AI off");
-        assert.match(await page.textContent("#ai-found"), /No AI that runs on this computer was found/);
-        assert.match(await page.textContent("#ai-found"), state === "downloading" ? /Your browser's built-in AI can't run here: this browser is still downloading its built-in model/ : /Your browser's built-in AI can't run here: this browser hasn't downloaded its built-in model yet/);
+        assert.equal(await isOn(page), false);
+        assert.equal(await page.inputValue("#ai-provider"), "", "not put forward either");
+        assert.equal(await page.isDisabled("#ai-turn-on"), true);
+        assert.equal(await page.textContent("#ai-found"), "This browser can't run an AI by itself. Pick another choice above.");
+        assert.match(await page.textContent("#ai-why-not"), state === "downloading" ? /Your browser's built-in AI can't run here: this browser is still downloading its built-in model/ : /Your browser's built-in AI can't run here: this browser hasn't downloaded its built-in model yet/);
         assert.equal(await page.$eval('#ai-provider option[value="browser-built-in"]', (o) => o.disabled && /can't run here/.test(o.textContent)), true, "the option is greyed out with the reason");
         assert.equal(await page.isDisabled("#ai-ask-button"), true);
         assert.deepEqual(builtInCreated, [], "no session was made of a model that is not there");
@@ -1259,34 +1441,41 @@ try {
     });
   }
 
-  await check("choosing Off is kept: the next visit doesn't pick for the user again", async () => {
+  await check("turned off is kept: the next visit is off too, whatever is found", async () => {
     const { page } = await fresh();
     try {
       await useOllama(page);
-      await page.selectOption("#ai-provider", "");
-      assert.equal(await page.textContent("#assistant-toggle"), "AI off");
+      await page.click("#ai-turn-off");
+      assert.equal(await onStatus(page), "Assistant");
+      assert.equal(await page.inputValue("#ai-provider"), "ollama", "what was on stays the choice, to turn on again");
       await reloadEmpty(page); // each load is a new, empty project here (U0c)
       await page.click("#assistant-toggle");
       await looked(page);
+      assert.equal(await isOn(page), false);
+      await openFold(page, "ai-more");
       await page.click("#ai-detect");
       await page.waitForFunction(() => document.querySelector('#ai-provider option[value="ollama"]').hidden === false);
-      assert.equal(await page.textContent("#assistant-toggle"), "AI off", "Ollama is offered, not chosen");
+      assert.equal(await onStatus(page), "Assistant", "Ollama is offered, not turned on");
     } finally {
       await page.close();
     }
   });
 
-  await check("a pasted OpenAI key switches to OpenAI, is saved at once and lists its chat models; a typed name still works", async () => {
+  await check("a pasted OpenAI key switches to OpenAI, is saved by Turn on and lists its chat models; a typed name still works", async () => {
     const { page, listed } = await fresh();
     try {
       await useOllama(page);
-      await page.selectOption("#ai-provider", "api-key");
+      await choose(page, "api-key");
       assert.equal(await page.inputValue("#ai-vendor"), "anthropic");
       await paste(page, "#ai-key", OPENAI_KEY);
+      assert.equal(await page.inputValue("#ai-vendor"), "openai");
+      assert.equal(await page.textContent("#ai-key-state"), "Your key is kept in this browser only, and goes only to https://api.openai.com.");
+      await page.click("#ai-turn-on");
       await page.click("#ai-models-send");
       await page.waitForFunction(() => document.querySelector("#ai-model-pick").value === "gpt-5-mini");
       assert.equal(await page.inputValue("#ai-vendor"), "openai");
-      assert.match(await page.textContent("#ai-key-state"), /A key is saved for https:\/\/api.openai.com/);
+      assert.match(await page.textContent("#ai-status-detail"), /what you ask goes to https:\/\/api\.openai\.com/);
+      await openFold(page, "ai-more");
       assert.equal(await page.inputValue("#ai-key"), "");
       // whisper-1 can't chat, so it is left out: gpt-5 and gpt-5-mini, sorted, then the typed choice.
       assert.deepEqual(await page.$$eval("#ai-model-pick option", (os) => os.map((o) => o.textContent)), ["gpt-5", "gpt-5-mini", "Another (type its name)"]);
@@ -1298,22 +1487,34 @@ try {
       await reloadEmpty(page); // each load is a new, empty project here (U0c)
       await page.click("#assistant-toggle");
       await page.waitForFunction(() => document.querySelector("#ai-model").value === "my-tuned-model");
+      await openFold(page, "ai-more");
       assert.equal(await page.isVisible("#ai-model"), true, "a name not in the list stays a typed name");
     } finally {
       await page.close();
     }
   });
 
-  await check("a key that can't be told apart isn't guessed: nothing is saved or sent until Save key", async () => {
+  await check("a key that can't be told apart isn't guessed: nothing is saved or sent until Turn on; Remove key takes it out and turns the AI off", async () => {
     const { page, listed } = await fresh();
     try {
       await useOllama(page);
-      await page.selectOption("#ai-provider", "api-key");
+      await choose(page, "api-key");
       await page.selectOption("#ai-vendor", "openai");
       await paste(page, "#ai-key", "sk-0123456789abcdef0123456789abcdef");
       assert.equal(await page.inputValue("#ai-vendor"), "openai", "the chosen provider is left as it is");
       assert.equal(await page.inputValue("#ai-key"), "sk-0123456789abcdef0123456789abcdef", "not saved by itself");
       assert.equal(listed.length, 0, "the key went nowhere");
+      const kept = () => page.evaluate(() => localStorage.getItem("fission.ai.key:https://api.openai.com"));
+      assert.equal(await kept(), null);
+      await page.click("#ai-turn-on");
+      assert.equal(await kept(), "sk-0123456789abcdef0123456789abcdef");
+      await page.click("#ai-models-cancel");
+      await openFold(page, "ai-more");
+      await page.click("#ai-key-remove");
+      assert.equal(await kept(), null);
+      assert.equal(await isOn(page), false, "with no key there is nothing to ask");
+      assert.equal(await page.textContent("#ai-turn-on-note"), "Paste your key first.");
+      assert.equal(listed.length, 0);
     } finally {
       await page.close();
     }

@@ -143,7 +143,8 @@ export function startPhoneFloat(workspace: HTMLElement, viewport: HTMLElement, c
     const why = state?.kind === "end" ? floatWhy(workspace, state.ender, okButton?.disabled ?? false) : "";
     // 59a3: the construction planes the panel offers too, each pressed by its own panel button (a plane may be off screen).
     const constructs = state?.kind === "pick" ? [...workspace.querySelectorAll<HTMLButtonElement>(CONSTRUCT_PLANES)].filter(shown) : [];
-    // Why the face tapped can't be sketched on: the panel is in the sheet, shut while the view is tapped.
+    // Why the face tapped can't be sketched on: the panel is in the sheet, shut while the view is tapped. Said here alone:
+    // phone-float.css hides the same words at the finger, where they lay over the plane buttons or the face.
     const refusal = workspace.querySelector("#sketch-pick-error");
     const refused = shown(refusal) ? (refusal.textContent ?? "") : "";
     // The panel's own Cancel words (Combine's reads Stop while the kernel checks).
@@ -168,7 +169,7 @@ export function startPhoneFloat(workspace: HTMLElement, viewport: HTMLElement, c
     bar.dataset.kind = state === null ? "" : state.kind === "pick" ? "pick" : state.ender.kind;
     if (state === null) return bar.replaceChildren();
     if (state.kind === "pick") {
-      const words = Object.assign(document.createElement("span"), { className: "phone-float-words", textContent: refused || "Tap a plane or face" });
+      const words = Object.assign(document.createElement("span"), { className: `phone-float-words${refused ? " phone-float-refused" : ""}`, textContent: refused || "Tap a plane or face" });
       const planes = PLANES.map(([p, name]) => proxy(`float-plane-${p}`, name, `#sketch-plane-${p}`, "phone-float-plane"));
       for (const b of constructs) planes.push(proxy(`float-${b.id.slice("sketch-".length)}`, b.textContent ?? "", `#${CSS.escape(b.id)}`, "phone-float-plane"));
       return bar.replaceChildren(words, ...planes, proxy("float-cancel", "Cancel", "#sketch-cancel"));

@@ -7,7 +7,7 @@
 // download need no extra click; save-name.mjs puts the real paths back.
 // Styles: styles/save-name.css.
 
-import { closeOnBackdrop } from "./backdrop.ts";
+import { dialogButton, dialogShell } from "./dialog-shell.ts";
 import { countUsage, savedFileEvent } from "./usage-counts.ts";
 
 /** What kind of file is saved: its words, type and ending (with the dot). */
@@ -130,27 +130,33 @@ function download(doc: Document, bytes: BlobPart, name: string, mime: string) {
 }
 
 /**
- * The small box that asks for a name: the name in a text box with the ending beside it, Save and Cancel; Enter saves,
- * Escape cancels, and a tap outside it cancels. Resolves with the name chosen (ending added), or null.
+ * The small pop-up that asks for a name (dialog-shell.ts): the name in a text box with the ending beside it, Save and
+ * Cancel; Enter saves, Escape cancels, and a tap outside it cancels. It opens over a pop-up already open (the Slice
+ * dialog, while a long slice runs) and goes from the page once answered. Resolves with the name chosen (ending added), or null.
  */
 export function askName(doc: Document, suggested: string, kind: SaveKind): Promise<string | null> {
   return new Promise((resolve) => {
     const previous = doc.activeElement as HTMLElement | null;
-    const root = doc.createElement("div");
-    root.className = "save-name";
-    root.innerHTML =
-      '<form role="dialog" aria-modal="true" aria-labelledby="save-name-title">' +
-      '<label id="save-name-title" for="save-name-input">Name this file</label>' +
-      '<div class="row"><input id="save-name-input" type="text" autocomplete="off" autocapitalize="off" spellcheck="false" maxlength="100" /><span class="ext"></span></div>' +
-      '<p class="note">It goes to your Downloads folder, or where your browser asks.</p>' +
-      '<div class="buttons"><button type="button" class="cancel">Cancel</button><button type="submit" class="ok">Save</button></div>' +
-      "</form>";
-    const form = root.querySelector("form")!;
-    const input = root.querySelector("input")!;
-    root.querySelector(".ext")!.textContent = kind.extension;
+    const shell = dialogShell(doc, { id: "save-name", title: "Name this file", className: "save-name", size: "typed-question", leave: () => done(null) });
+    const form = doc.createElement("form");
+    form.id = "save-name-form";
+    form.innerHTML =
+      '<div class="row"><input id="save-name-input" type="text" aria-labelledby="save-name-title" autocomplete="off" autocapitalize="off" spellcheck="false" maxlength="100" enterkeyhint="done" /><span class="ext"></span></div>' +
+      '<p class="note dialog-shell-note">It goes to your Downloads folder, or where your browser asks.</p>';
+    const input = form.querySelector("input")!;
+    form.querySelector(".ext")!.textContent = kind.extension;
     input.value = baseNameOf(fileNameFor(suggested, kind.extension), kind.extension);
+    shell.body.append(form);
+    const cancel = dialogButton(doc, "Cancel");
+    cancel.classList.add("cancel");
+    const save = dialogButton(doc, "Save", "main");
+    save.classList.add("ok");
+    save.type = "submit";
+    save.setAttribute("form", form.id);
+    shell.foot.append(cancel, save);
     const done = (name: string | null) => {
-      root.remove();
+      shell.finish();
+      shell.dialog.remove();
       previous?.focus?.();
       resolve(name);
     };
@@ -158,28 +164,19 @@ export function askName(doc: Document, suggested: string, kind: SaveKind): Promi
       e.preventDefault();
       done(fileNameFor(input.value, kind.extension));
     });
-    root.querySelector(".cancel")!.addEventListener("click", () => done(null));
-    closeOnBackdrop(root, () => done(null));
-    root.addEventListener("keydown", (e) => {
+    cancel.addEventListener("click", () => done(null));
+    shell.dialog.addEventListener("keydown", (e) => {
       const key = e.key.toLowerCase();
-      if (key === "escape") {
-        e.preventDefault();
-        done(null);
-      } else if (key === "s" && (e.ctrlKey || e.metaKey)) e.preventDefault(); // not the browser's own Save page
+      if (key === "s" && (e.ctrlKey || e.metaKey)) e.preventDefault(); // not the browser's own Save page
       else if (key === "tab") {
-        // The box is modal: Tab goes round it, never to the page behind.
-        const stops = [...form.querySelectorAll<HTMLElement>("input, button")];
+        // Tab goes round the box, never out to the browser's own bar.
+        const stops = [...shell.dialog.querySelectorAll<HTMLElement>("input, button")];
         const at = stops.indexOf(doc.activeElement as HTMLElement);
         e.preventDefault();
         stops[(at + (e.shiftKey ? stops.length - 1 : 1)) % stops.length].focus();
       }
-      // No key in the box is the design's (B5-1, B5-2: Delete on its Cancel button deleted the body behind it).
-      e.stopPropagation();
     });
-    // A modal <dialog> open now (the Slice dialog, while a long slice runs) is in the top layer and makes the rest of the
-    // page inert, so a box on the body would open behind it, unreachable (slicer hunt 2026-10-31): inside it, it works.
-    (doc.querySelector("dialog[open]") ?? doc.body).append(root);
-    input.focus();
+    shell.show(input);
     input.select();
   });
 }

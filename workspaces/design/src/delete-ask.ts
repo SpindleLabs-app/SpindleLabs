@@ -13,7 +13,7 @@
 // it can't promise a kept shape the rebuild then doesn't have.
 // Styles: src/styles/delete-ask.css.
 
-import { arrowKeys, closeOnBackdrop } from "@fission/ui";
+import { arrowKeys, closeOnBackdrop, dialogButton, dialogShell } from "@fission/ui";
 import type { Feature, KernelCalls } from "@fission/core";
 import { bodyItem, isMoveItem, isSketchExtrude, isSketchItem, type DesignDocument } from "./document.ts";
 import { movedBodies } from "./move.ts";
@@ -187,21 +187,21 @@ export function deleteAsk(slot: HTMLElement): DeleteAsk {
   menu.className = "delete-ask-menu";
   menu.setAttribute("role", "menu");
 
-  const box = make("dialog", "delete-ask");
-  box.className = "delete-ask-box";
-  box.setAttribute("aria-labelledby", "delete-ask-heading");
+  // The box is on the shared frame (dialog-shell.ts).
+  const shell = dialogShell(document, { id: "delete-ask", title: "", className: "delete-ask-box", size: "question", into: holder, leave: () => shut(box) });
+  const { dialog: box, title: heading } = shell;
+  heading.id = "delete-ask-heading";
+  box.setAttribute("aria-labelledby", heading.id);
   box.setAttribute("aria-describedby", "delete-ask-words delete-ask-each delete-ask-undo");
-  const heading = make("h2", "delete-ask-heading");
   const words = make("p", "delete-ask-words");
   const each = make("ul", "delete-ask-each");
   const undo = make("p", "delete-ask-undo", UNDO_WORDS);
-  const actions = document.createElement("div");
-  actions.className = "delete-ask-actions";
-  const cancel = button("delete-ask-cancel", "Cancel");
-  const go = button("delete-ask-confirm", "Delete");
-  actions.append(cancel, go);
-  box.append(heading, words, each, undo, actions);
-  holder.append(menu, box);
+  undo.className = "dialog-shell-note";
+  shell.body.append(words, each, undo);
+  const cancel = dialogButton(document, "Cancel", "plain", "delete-ask-cancel");
+  const go = dialogButton(document, "Delete", "danger", "delete-ask-confirm");
+  shell.foot.append(cancel, go);
+  holder.prepend(menu);
   slot.append(holder);
 
   let onConfirm = () => {};
@@ -230,25 +230,19 @@ export function deleteAsk(slot: HTMLElement): DeleteAsk {
     if (d.open) d.close();
     if (d === box) shutDone();
   };
-  const show = (d: HTMLDialogElement) => {
-    if (typeof d.showModal === "function") d.showModal();
-    else d.setAttribute("open", "");
-  };
-  for (const d of [menu, box]) {
-    // A click on the backdrop (outside the box) is a cancel.
-    closeOnBackdrop(d, () => shut(d));
-    // The app's shortcuts listen on the document: keep these keys to the dialog (Escape closes it).
-    d.addEventListener("keydown", (e) => {
-      if ((e as KeyboardEvent).key === "Escape") {
-        e.preventDefault();
-        shut(d);
-      }
-      e.stopPropagation();
-      arrowKeys(e as KeyboardEvent);
-    });
-    // A right-click inside is not the page's own menu.
-    d.addEventListener("contextmenu", (e) => e.preventDefault());
-  }
+  // A click on the backdrop (outside the menu) is a cancel.
+  closeOnBackdrop(menu, () => shut(menu));
+  // The app's shortcuts listen on the document: keep these keys to the menu (Escape closes it).
+  menu.addEventListener("keydown", (e) => {
+    if (e.key === "Escape") {
+      e.preventDefault();
+      shut(menu);
+    }
+    e.stopPropagation();
+    arrowKeys(e);
+  });
+  // A right-click inside is not the page's own menu.
+  for (const d of [menu, box]) d.addEventListener("contextmenu", (e) => e.preventDefault());
   cancel.addEventListener("click", () => shut(box));
   go.addEventListener("click", () => {
     shut(box);
@@ -282,7 +276,8 @@ export function deleteAsk(slot: HTMLElement): DeleteAsk {
           return b;
         }),
       );
-      show(menu);
+      if (typeof menu.showModal === "function") menu.showModal();
+      else menu.setAttribute("open", "");
       menuAt = at;
       placeMenu();
       document.defaultView?.addEventListener("resize", placeMenu);
@@ -302,8 +297,7 @@ export function deleteAsk(slot: HTMLElement): DeleteAsk {
           return li;
         }),
       );
-      show(box);
-      cancel.focus();
+      shell.show(cancel);
     },
     close() {
       shut(menu);

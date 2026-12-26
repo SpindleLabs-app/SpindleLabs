@@ -165,7 +165,7 @@ export function startPrintLogSync(client: AuthClient, store: SmallStore, storage
       const claim = doc.createElement("button");
       claim.type = "button";
       claim.id = "print-log-claim";
-      claim.className = "print-log-button";
+      claim.className = "dialog-shell-button"; // the pop-up frame's look (@fission/ui dialog-shell.ts)
       claim.textContent = "Keep these in my account";
       claim.addEventListener("click", () => {
         claimPrints(storage, user, new Date());
