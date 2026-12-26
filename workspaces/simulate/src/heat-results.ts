@@ -12,6 +12,7 @@
 import type { AnalysisOverlay, DisplayMesh, HeatLimits, HeatTest, HeatTestResult, TemperatureUnit } from "@fission/core";
 import { temperatureSign } from "@fission/core";
 import { changeOf, temperatureWords } from "./temperatures.ts";
+import { foldFor } from "./fold.ts";
 import { bentMesh, boxDiagonal, figure, FROM_CHECK, scaleColour, STALE_SUMMARY, vertexColours } from "./run.ts";
 import { coolerWords, groupName, heaterWords, heldWords, type HeatMesh, type HeatStudy } from "./heat-study.ts";
 
@@ -306,6 +307,56 @@ export function heatLimitWords(r: Pick<HeatTestResult, "hottest">, material: str
   return `Hot for ${material}: the hottest place, ${hot}, is ${past(soft)} ${soft}, where ${material} starts to soften and lose strength. The test treats the part as solid at any temperature, so a real part may sag or bend out of shape where it is this hot.`;
 }
 
+/** A warning as the card shows it: a headline and one plain line, always in sight, and the reason behind "Why?". */
+export interface WarningParts {
+  head: string;
+  line: string;
+  why: string;
+}
+
+/** outsideWords for the card: which numbers not to trust in sight, how that comes about behind Why?; null when nothing strays. */
+export function strayParts(r: StrayFacts, unit: TemperatureUnit = "C"): WarningParts | null {
+  const out = r.answer.outside;
+  if (!(out > 0)) return null;
+  const goes = `Somewhere the answer goes ${figure(changeOf(out, unit))} ${temperatureSign(unit)} past the temperatures you set, which the real part can't do.`;
+  const check = (shows: string) => (r.setUp.mesh === "fine" ? "" : ` Check the mesh, under the result, runs Fine and shows ${shows}.`);
+  const f = filmLayerOf(r.test, r.answer.size);
+  if (f === null || !(f.cells >= FILM_CELLS))
+    return {
+      head: "Part of this answer can't be right.",
+      line: `${goes} Don't trust the temperatures near there; further away they are less affected.`,
+      why: `The mesh is too coarse near where it strays.${check("whether it clears")}`,
+    };
+  const name = groupName("cooled", f.group);
+  return {
+    head: `Don't trust the numbers near ${name}.`,
+    line: `${goes} The heat moved through ${name}'s faces isn't to be trusted either; further away the temperatures are less affected.`,
+    why:
+      `${name} takes heat so strongly that where its faces meet a face held or cooled at another temperature, the temperature changes across a layer about ${figure(f.layer)} mm thin, far thinner than this mesh's points, about ${figure(r.answer.size)} mm apart, can follow.` +
+      ` A mesh clears it only once its points are about ${figure(f.clearsAt)} mm apart, about ${figure((r.answer.size / f.clearsAt) ** 3)} times the points of this run.${check("how much of it is left")}`,
+  };
+}
+
+/** heatLimitWords for the card: how hot, the material's own limits and what a real part would do in sight; null within them. */
+export function limitParts(r: Pick<HeatTestResult, "hottest">, material: string, limits?: HeatLimits, unit: TemperatureUnit = "C"): WarningParts | null {
+  if (limits === undefined || !(r.hottest > limits.softens)) return null;
+  const hot = temperatureWords(r.hottest, unit);
+  const soft = temperatureWords(limits.softens, unit);
+  const melts = temperatureWords(limits.melts, unit);
+  const spot = (limit: string) => `${hot === limit ? "Just past " : ""}${hot} at the hottest spot`;
+  if (r.hottest > limits.melts)
+    return {
+      head: `Far too hot for ${material}.`,
+      line: `${spot(melts)}; ${material} starts to soften at ${soft} and melts at ${melts}, so a real part would soften and melt long before it got this hot.`,
+      why: "The test treats the part as solid at any temperature, so its number keeps climbing. Read it as much more heat than the part can take, not as a temperature it would reach.",
+    };
+  return {
+    head: `Too hot for ${material}.`,
+    line: `${spot(soft)}; ${material} starts to soften and lose strength at ${soft}, so a real part may sag or bend out of shape there.`,
+    why: "The test treats the part as solid at any temperature, so nothing in its numbers shows the part softening.",
+  };
+}
+
 /** The card's lines, each a label and its words: the part, what it is made of, each group with the heat it moved. */
 export function heatCardLines(r: HeatResult, unit: TemperatureUnit = "C"): { label: string; words: string }[] {
   const watts = groupWatts(r);
@@ -381,19 +432,22 @@ export function heatResultSection(doc: Document, r: HeatResult, stale: boolean, 
   };
   head.append(extreme("Hottest", r.answer.hottest, "hottest"), extreme("Coldest", r.answer.coldest, "coldest"));
   card.append(head);
-  const limit = heatLimitWords(r.answer, r.setUp.material, r.setUp.limits, unit);
+  const warning = (cls: string, parts: WarningParts): HTMLElement => {
+    const w = el("div", cls);
+    w.setAttribute("role", "alert");
+    const why = foldFor(doc, r, "Why?", `testlab-heat-why ${cls}-why`);
+    why.append(el("p", undefined, parts.why));
+    w.append(el("strong", undefined, parts.head), el("p", undefined, parts.line), why);
+    card.append(w);
+    return w;
+  };
+  const limit = limitParts(r.answer, r.setUp.material, r.setUp.limits, unit);
   if (limit !== null) {
-    const w = el("p", "testlab-heat-limit", limit);
+    const w = warning("testlab-heat-limit", limit);
     w.dataset.past = r.setUp.limits !== undefined && r.answer.hottest > r.setUp.limits.melts ? "melts" : "softens";
-    w.setAttribute("role", "alert");
-    card.append(w);
   }
-  const warn = outsideWords(r, unit);
-  if (warn !== null) {
-    const w = el("p", "testlab-heat-outside", warn);
-    w.setAttribute("role", "alert");
-    card.append(w);
-  }
+  const stray = strayParts(r, unit);
+  if (stray !== null) warning("testlab-heat-outside", stray);
   const setUp = el("dl", "testlab-results-setup");
   for (const line of heatCardLines(r, unit)) setUp.append(el("dt", undefined, line.label), el("dd", undefined, line.words));
   card.append(setUp);
@@ -435,8 +489,7 @@ export function heatResultSection(doc: Document, r: HeatResult, stale: boolean, 
   bar.style.background = `linear-gradient(to right, ${[0, 0.25, 0.5, 0.75, 1].map((t) => `rgb(${scaleColour(t).map((c) => Math.round(c * 255)).join(", ")})`).join(", ")})`;
   legend.append(el("span", undefined, temperatureWords(r.answer.coldest, unit)), bar, el("span", undefined, temperatureWords(r.answer.hottest, unit)));
   box.append(legend);
-  const how = el("details", "testlab-results-how");
-  how.append(el("summary", undefined, "How it was worked out"));
+  const how = foldFor(doc, r, "How it was worked out", "testlab-results-how");
   const facts = el("dl", "testlab-results-facts");
   facts.append(el("dt", undefined, "Biggest heat flow"), el("dd", undefined, `${figure(r.answer.maxFlux)} W/m² through the material, where it is most crowded`));
   how.append(facts, el("p", "testlab-results-words", HEAT_ESTIMATE), el("p", undefined, heatMethodWords(r)));

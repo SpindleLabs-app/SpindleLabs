@@ -6,8 +6,8 @@
 // hand on the kernel's plate, at 0.9×/1.1× of FILM_CELLS, and never without a stray.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import type { HeatTest, HeatTestResult } from "@fission/core";
-import { changeWords, HEAT_CHECK_ABOUT, heatCheckLines, heatCheckOf, heatCheckSection, heatCheckText, heatMoved, heatVerdictWords, movedChangeWords, spanChange, strayWithin, strayWords, temperatureSpan, TINY, type HeatCheck, type HeatCheckUi } from "../src/heat-check.ts";
+import { setPlanGate, type HeatTest, type HeatTestResult } from "@fission/core";
+import { changeWords, HEAT_CHECK_ABOUT, heatCheckLines, heatCheckOf, heatCheckSection, heatCheckText, heatMoved, heatPlainWords, heatSeenWords, heatVerdictWords, movedChangeWords, spanChange, strayWithin, strayWords, temperatureSpan, TINY, type HeatCheck, type HeatCheckUi } from "../src/heat-check.ts";
 import { SETTLED } from "../src/mesh-check.ts";
 import { FILM_CELLS } from "../src/heat-results.ts";
 
@@ -192,7 +192,7 @@ test("500 seeded checks: the verdict matches a simple model of the rule, and no 
     // H4n: the film is named exactly when Fine strays with the strong cooling (100 layers per spacing, past FILM_CELLS).
     assert.equal(c.film !== null, f.outside > 0 && h === 20_000, `seed ${seed}`);
     assert.equal(heatCheckLines(c).some((l) => /film|layer/.test(l)), c.film !== null, `seed ${seed}`);
-    for (const line of [heatVerdictWords(c), ...heatCheckLines(c), ...heatCheckLines(c, "fine")]) assert.ok(!SUGGESTS.test(line), `seed ${seed}: "${line}" suggests a change`);
+    for (const line of [heatPlainWords(c), ...heatSeenWords(c), heatVerdictWords(c), ...heatCheckLines(c), ...heatCheckLines(c, "fine")]) assert.ok(!SUGGESTS.test(line), `seed ${seed}: "${line}" suggests a change`);
   }
 });
 
@@ -220,7 +220,11 @@ test("the section: before a check its words and button; a refusal; a check's ver
   assert.equal(refused.box.querySelector(".testlab-meshcheck-refused")!.textContent, "Not checked: the kernel said no.");
   const c: HeatCheck = heatCheckOf(answer({ hottest: 80, coldest: 20.8612, supplied: [0.32293], convected: [0.32293] }), answer({ hottest: 80, coldest: 23.6285, supplied: [0.28086], convected: [0.28086] }), L_TEST);
   const done = section({ outcome: c });
-  assert.equal(done.box.querySelector(".testlab-meshcheck-verdict")!.textContent, heatVerdictWords(c));
+  assert.equal(done.box.querySelector(".testlab-meshcheck-verdict")!.textContent, heatPlainWords(c));
+  assert.deepEqual([...done.box.querySelectorAll(":scope > .testlab-meshcheck-why")].map((p) => p.textContent), heatSeenWords(c));
+  const more = done.box.querySelector<HTMLDetailsElement>("details.fold.testlab-meshcheck-details")!;
+  assert.equal(more.open, false);
+  assert.equal(more.querySelector(".testlab-meshcheck-moved")!.textContent, heatVerdictWords(c));
   assert.equal(done.box.querySelector<HTMLElement>(".testlab-meshcheck-verdict")!.dataset.settles, "climbs");
   assert.deepEqual([...done.box.querySelectorAll(".testlab-meshcheck-lines li")].map((li) => li.textContent), heatCheckLines(c));
   assert.equal(done.box.querySelector("[data-testlab=check-mesh]")!.textContent, "Check again");
@@ -323,7 +327,7 @@ test("Show Fine's result (H4l): the button only with a Fine run, its words both 
   const fine = section({ outcome: c, fine: { shown: "fine", toggle: () => {} } }).box;
   assert.equal(fine.querySelector("[data-testlab=show-fine]")!.textContent, "Back to your run");
   assert.equal(fine.querySelector("[data-testlab=show-fine]")!.getAttribute("aria-pressed"), "true");
-  assert.equal([...fine.querySelectorAll(".testlab-meshcheck-lines li")].at(-1)!.textContent, "The result above is Fine's run from this check, not the run you made: Back to your run shows yours again.");
+  assert.equal([...fine.querySelectorAll(":scope > .testlab-meshcheck-why")].at(-1)!.textContent, "The result above is Fine's run from this check, not the run you made: Back to your run shows yours again.");
   assert.equal(heatCheckText(c, "fine").split("\n").at(-1), "The result above is Fine's run from this check, not the run you made: Back to your run shows yours again.");
   assert.equal(section({ outcome: c, busy: true, fine: { shown: "run", toggle: () => {} } }).box.querySelector<HTMLButtonElement>("[data-testlab=show-fine]")!.disabled, true);
   assert.equal(section({ outcome: c, stale: true, fine: { shown: "run", toggle: () => {} } }).box.querySelector<HTMLButtonElement>("[data-testlab=show-fine]")!.disabled, true);
@@ -387,4 +391,50 @@ test("the film can't be named without Fine's stray (H4n): a strong cooling that 
   assert.notEqual(h.film, null);
   assert.equal(heatCheckLines(h)[3], "Heat moved: 1 W, set by the heaters, so the same on any mesh.");
   assert.match(heatCheckLines(h)[4], /Cooling 1 changes the temperature across a layer about 0\.0182 mm thin/);
+});
+
+test("hand-worked: the heat check's answer in one plain sentence, with what not to trust in sight", () => {
+  const t: HeatTest = { conductivity: 1, held: [{ faces: [0], temperature: 100 }], cooled: [{ faces: [1], coefficient: 5, ambient: 0 }] };
+  const of = (cold: number, fineCold: number, w: number, fineW: number, test = t) => heatCheckOf(answer({ hottest: 100, coldest: cold, supplied: [w], convected: [w] }), answer({ hottest: 100, coldest: fineCold, supplied: [fineW], convected: [fineW] }), test);
+  const nearer = "Fine's numbers are the nearer of the two, and may still be off.";
+  assert.equal(heatPlainWords(of(50, 51, 1, 1)), "Sure: a finer check gives about the same temperatures and heat moved.");
+  assert.deepEqual(heatSeenWords(of(50, 51, 1, 1)), []);
+  // 50 to 60 °C is 10% of the 100 °C span, 1 to 2 W is 100%.
+  assert.equal(heatPlainWords(of(50, 60, 1, 1)), "Less sure: a finer check changes the coldest from 50 °C to 60 °C.");
+  assert.equal(heatPlainWords(of(50, 60, 1, 2)), "Less sure: a finer check changes the coldest from 50 °C to 60 °C and the heat moved from 1 W to 2 W.");
+  assert.deepEqual(heatSeenWords(of(50, 60, 1, 2)), [nearer]);
+  assert.equal(heatPlainWords(of(50, 60, 1, 2), "F"), "Less sure: a finer check changes the coldest from 122 °F to 140 °F and the heat moved from 1 W to 2 W.");
+  // Heaters only: the heat moved was set, so the sentence speaks of the temperatures alone.
+  const heater: HeatTest = { conductivity: 160, heated: [{ faces: [0], power: 5 }], cooled: [{ faces: [1], coefficient: 25, ambient: 20 }] };
+  assert.equal(heatPlainWords(heatCheckOf(answer({ hottest: 79, coldest: 63, heated: [5], convected: [5] }), answer({ hottest: 79, coldest: 63, heated: [5], convected: [5] }), heater)), "Sure: a finer check gives about the same temperatures.");
+  // Two different numbers that read the same to a tenth of a degree are said by how far apart they are: 20.01 and 20.04
+  // on a span of 0.1 (30%).
+  const tiny: HeatTest = { conductivity: 1, held: [{ faces: [0], temperature: 20.1 }], cooled: [{ faces: [1], coefficient: 5, ambient: 20 }] };
+  assert.equal(heatPlainWords(heatCheckOf(answer({ hottest: 20.1, coldest: 20.01, supplied: [1], convected: [1] }), answer({ hottest: 20.1, coldest: 20.04, supplied: [1], convected: [1] }), tiny)), "Less sure: a finer check changes the coldest by 0.03 °C.");
+});
+
+test("a finer check that still strays is never said to be sure, however little it strays", () => {
+  assert.equal(heatPlainWords(strayCheck(4, 2.88, 17.12)), "Fairly sure: a finer check gives about the same temperatures and heat moved, but it still goes 2.88 °C past the temperatures you set, which the real part can't do.");
+  assert.equal(heatPlainWords(strayCheck(0, 1, 17)), "Fairly sure: a finer check gives about the same temperatures and heat moved, but it goes 1 °C past the temperatures you set, which the real part can't do.");
+  assert.equal(heatPlainWords(strayCheck(4, 0, 17)), "Sure: a finer check gives about the same temperatures and heat moved, and stays within the temperatures you set.");
+  assert.equal(heatPlainWords(strayCheck(4, 3.52, 16.48)), "Less sure: a finer check still goes 3.52 °C past the temperatures you set, which the real part can't do.");
+  // The kernel's plate: the heat moved unsettled, the stray, and a film neither mesh can follow.
+  const plate = plateCheck();
+  assert.equal(heatPlainWords(plate), "Less sure: a finer check changes the heat moved from 4.17 W to 2.51 W, and still goes 15.6 °C past the temperatures you set, which the real part can't do.");
+  assert.deepEqual(heatSeenWords(plate), ["Don't trust the heat moved through Cooling 1's faces on either mesh. Fine's number is the nearer of the two, and may still be well off."]);
+  const { box } = section({ outcome: strayCheck(4, 2.88, 17.12) });
+  assert.equal(box.querySelector<HTMLElement>(".testlab-meshcheck-verdict")!.dataset.sure, "less", "never the colour of sure");
+});
+
+test("the heat check's button says when it comes with a plan the person doesn't have, and only then", () => {
+  const words = () => section({}).box.querySelector("[data-testlab=check-mesh]")!.textContent;
+  assert.equal(words(), "Check the mesh");
+  try {
+    setPlanGate({ locked: true, paid: false });
+    assert.equal(words(), "Check the mesh (Pro)");
+    setPlanGate({ locked: true, paid: true });
+    assert.equal(words(), "Check the mesh");
+  } finally {
+    setPlanGate(null);
+  }
 });

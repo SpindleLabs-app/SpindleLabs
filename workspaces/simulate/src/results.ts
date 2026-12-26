@@ -6,10 +6,11 @@
 // it is an estimate. Results are never saved in the file: a Run makes them,
 // and a design edit marks them out of date. Styles: styles/testlab-results.css.
 //
-// The panel leads with a card a person reads at a glance and can screenshot
-// or copy as text: the verdict, the set-up as it was run (the part, what it is
-// made of, where it is pushed and held) and the load at which it would start
-// to break. Every other number is behind "How it was worked out". Past
+// The panel leads with a card a person reads at a glance: the verdict and the
+// safety factor, what that means for the load, the bend, and everything that
+// warns, never folded. The set-up as it was run (the part, what it is made of,
+// where it is pushed and held) and the factor's sum are behind its Details, and
+// in Copy summary; every other number behind "How it was worked out". Past
 // breaking, the linear answer's stress and bend are not what a real part
 // would do, so the card never shows them and the details say so.
 
@@ -21,6 +22,7 @@ import { bends, bentMesh, boxDiagonal, loadSize, drawnScale, ESTIMATE, factorFig
 import { amountWords, directionWords, isPressure, type HeldFace, type Load, type MeshSize, type Study } from "./study.ts";
 import { downloadTestFile, fineRecordOf, testFileOf, type RunRecord } from "./test-file.ts";
 import { atMost, suggestSection } from "./suggest.ts";
+import { foldFor } from "./fold.ts";
 import { meshCheckSection, type MeshCheckUi } from "./mesh-check.ts";
 
 /** What the view's colours show. */
@@ -189,6 +191,8 @@ export function methodWords(r: Result): string {
  * read as more than it is. The link opens the guide's TestLab chapter (SCOPE_CHAPTER, packages/viewport's guide) in place.
  */
 export const SCOPE_WORDS = "Linear static estimate: no own weight, buckling, fatigue, contact, big bends or impacts.";
+/** The same limits on the card, in plain words: static is a load that stays still, fatigue cracks from repeated loads, contact parts touching. */
+export const LIMITS_WORDS = "An estimate, not a promise, for a load that stays still. It leaves out the part's own weight, buckling, cracks from repeated loads, parts touching, big bends and knocks.";
 export const SCOPE_LINK = "What it leaves out";
 export const SCOPE_CHAPTER = "testlab";
 
@@ -243,6 +247,42 @@ export function limitWords(r: Result): string | null {
   if (factor > 1000) return `It could take over 1,000 times these loads before it starts to ${verb}.`;
   const at = loads.length === 1 ? `${atMost(loads[0].amount * factor)} ${loads[0].unit}` : `${atMost(factor)} times these loads`;
   return factor < 1 ? `It would start to ${verb} at about ${at}.` : `It could take about ${at} before it starts to ${verb}.`;
+}
+
+/** Shares said by name; one is used when it is at most NAMED_OVER more than the factor, or a tenth less. */
+const SHARES: readonly (readonly [number, string])[] = [[0.1, "a tenth"], [0.2, "a fifth"], [0.25, "a quarter"], [1 / 3, "a third"], [0.5, "half"], [2 / 3, "two thirds"], [0.75, "three quarters"], [0.9, "nine tenths"]];
+const NAMED_OVER = 0.03;
+
+/** The share of the load a part that would break takes, in words before "this load": a named share close by, else a percentage rounded down. */
+export function shareWords(factor: number): string {
+  if (factor >= 0.95) return "just under";
+  if (factor < 0.01) return "less than a hundredth of";
+  const near = SHARES.filter(([s]) => s <= factor * (1 + NAMED_OVER) && s >= factor / 1.1).sort((a, b) => Math.abs(a[0] - factor) - Math.abs(b[0] - factor))[0];
+  return near ? `about ${near[1]} of` : `about ${Math.floor(Number((factor * 100).toPrecision(12)))}% of`;
+}
+
+/** The card's plain line where the load it takes doesn't say enough: only just over 1, and nothing stressed. Else null. */
+export function meansWords(r: Result): string | null {
+  const factor = r.answer.safetyFactor;
+  if (factor === null) return "Nothing in the part is stressed by these loads, so there is no safety factor to give.";
+  const m = r.material.mechanical;
+  return safetyBand(factor) === "close" ? `It holds, but with little to spare: a weaker ${m.printed ? "print" : "piece of the material"} or a bigger load could make it ${brokenVerb(m)}.` : null;
+}
+
+/**
+ * limitWords as the card says it: with what that is of the load tested, which is what the safety factor means. Several
+ * loads are only ever a multiple of them all, so that is said once.
+ */
+export function cardLimitWords(r: Result): string | null {
+  const factor = r.answer.safetyFactor;
+  const words = limitWords(r);
+  if (factor === null || words === null || factor > 1000) return words;
+  const verb = brokenVerb(r.material.mechanical);
+  const one = r.setUp.loads.length === 1;
+  if (factor < 1) return one ? `${words.slice(0, -1)}, ${shareWords(factor)} this load.` : `It would start to ${verb} at ${shareWords(factor)} these loads.`;
+  const times = atMost(factor);
+  if (!one) return times === "1" ? `It could take about these loads, and no more, before it starts to ${verb}.` : words;
+  return `${words.slice(0, -1)}: ${times === "1" ? "about this load and no more" : `about ${factorFigure(factor)} times this load`}.`;
 }
 
 /**
@@ -387,19 +427,23 @@ export function resultSection(doc: Document, r: Result, by: ColourBy, stale: boo
   }
   card.append(head);
   if (wallsTooThin(r.answer)) card.append(el("p", "testlab-rest testlab-thin", THIN_WORDS));
-  card.append(setUp);
-  const limit = limitWords(r);
+  const means = meansWords(r);
+  if (means !== null) card.append(el("p", "testlab-results-means", means));
+  const limit = cardLimitWords(r);
   if (limit !== null) card.append(el("p", "testlab-results-limit", limit));
   if (band !== "fails") card.append(el("p", "testlab-results-bend", `Bends at most ${figure(r.answer.maxDisplacement)} mm.`));
-  const sum = factorSum(r);
-  if (sum !== null) card.append(el("p", "testlab-results-sum", sum));
   if (couldRest(r.setUp)) card.append(el("p", "testlab-rest", REST_WORDS));
-  const scope = el("p", "testlab-results-scope", `${SCOPE_WORDS} `);
+  const scope = el("p", "testlab-results-scope", `${LIMITS_WORDS} `);
   const guide = el("a", undefined, SCOPE_LINK);
   guide.href = `?guide=${SCOPE_CHAPTER}`;
   guide.dataset.guide = SCOPE_CHAPTER;
   scope.append(guide);
   card.append(scope);
+  const details = foldFor(doc, r, "Details", "testlab-results-details");
+  details.append(setUp);
+  const sum = factorSum(r);
+  if (sum !== null) details.append(el("p", "testlab-results-sum", sum));
+  card.append(details);
   const foot = el("div", "testlab-results-foot");
   const copy = el("button", undefined, "Copy summary");
   copy.type = "button";
@@ -410,7 +454,7 @@ export function resultSection(doc: Document, r: Result, by: ColourBy, stale: boo
     if (!clip) return failed();
     clip.writeText(summaryText(r, stale)).then(() => void (copied.textContent = "Copied."), failed);
   });
-  foot.append(el("span", "testlab-results-estimate", "An estimate, not a promise."), copy);
+  foot.append(copy);
   // Export test file (Ben, 19 Nov): the whole run in one file to send for checking: the design, the set-up, the test as
   // sent and the kernel's whole answer (test-file.ts).
   const record = r.record;
@@ -457,10 +501,9 @@ export function resultSection(doc: Document, r: Result, by: ColourBy, stale: boo
   legend.append(el("span", undefined, by === "stress" ? "0 MPa" : "0 mm"), bar, el("span", undefined, top));
   box.append(choose, legend);
   // H4h: Check the mesh, Normal against Fine (mesh-check.ts), when the page can run one.
-  if (check) box.append(meshCheckSection(doc, check));
+  if (check) box.append(meshCheckSection(doc, { ran: r.setUp.mesh ?? "normal", ...check }));
   // Everything else, behind "How it was worked out": past breaking, first that the numbers are not real.
-  const how = el("details", "testlab-results-how");
-  how.append(el("summary", undefined, "How it was worked out"));
+  const how = foldFor(doc, r, "How it was worked out", "testlab-results-how");
   const broken = brokenWords(r);
   if (broken !== null) how.append(el("p", "testlab-results-broken", broken));
   how.append(el("p", "testlab-results-words", safetyWords(r.answer.safetyFactor, r.material.mechanical.strengthKind, governingPull(r) === null ? "stress" : "pull")));

@@ -846,7 +846,8 @@ test("Check the mesh (H4h): after a Normal Run only Fine is solved, on one lent 
   const box = last<HTMLElement>(c, ".testlab-meshcheck")!;
   assert.equal(box.dataset.settles, "climbs");
   // (13 − 10) / 10 = 30%.
-  assert.equal(box.querySelector(".testlab-meshcheck-verdict")!.textContent, "Not settled: the biggest stress rose 30% from Normal to Fine.");
+  assert.equal(box.querySelector(".testlab-meshcheck-verdict")!.textContent, "Less sure: a finer check gives a safety factor of 2.69, not 3.5."); // 35 / 13
+  assert.equal(box.querySelector(".testlab-meshcheck-details .testlab-meshcheck-moved")!.textContent, "Not settled: the biggest stress rose 30% from Normal to Fine.");
   assert.match(box.textContent!, /Normal: 10 MPa, 10 points about 0\.693 mm apart\. Fine: 13 MPa, 80 points about 0\.346 mm apart\./);
   // The result shown is still the Run's: 35 / 10.
   assert.equal(last(c, ".testlab-results-factor-value")!.textContent, "3.5");
@@ -986,7 +987,8 @@ test("Check the mesh (H4h): after a Coarse Run both Normal and Fine are solved; 
   for (let i = 0; i < 6; i++) await c.settle();
   assert.deepEqual(c.kernel.tests.map((t) => t.test.size), [1.38, 0.693, 0.346], "Coarse's Run, then Normal and Fine");
   assert.equal(last<HTMLElement>(c, ".testlab-meshcheck")!.dataset.settles, "settled", "the stand-in's 10 MPa on both");
-  assert.match(last(c, ".testlab-meshcheck-verdict")!.textContent!, /^Settled: the biggest stress changed by 0% from Normal to Fine, within 5%\.$/);
+  assert.equal(last(c, ".testlab-meshcheck-verdict")!.textContent, "Sure: the safety factor is 3.5 on both Normal and Fine.", "after a Coarse Run the card's own number is neither's: both meshes are named");
+  assert.match(last(c, ".testlab-meshcheck-details .testlab-meshcheck-moved")!.textContent!, /^Settled: the biggest stress changed by 0% from Normal to Fine, within 5%\.$/);
   choose("fine");
   c.click("[data-testlab=run]");
   for (let i = 0; i < 4; i++) await c.settle();

@@ -23,6 +23,7 @@
 
 import { weakerWay, type Mechanical, type StressTestResult } from "@fission/core";
 import { mpaWords, testMaterials } from "./materials.ts";
+import { foldFor } from "./fold.ts";
 import { figure, safetyBand } from "./run.ts";
 import type { Result } from "./results.ts";
 
@@ -37,13 +38,21 @@ export const TARGET = 2;
  */
 export const SHARP_TURN = (10 * Math.PI) / 180;
 
-/** One suggestion: what to do, why, and the safety factor it gives (each kind left works one out; the hold and shape
- * suggestions, which had none, were removed with the patent rule). */
+/** How far a suggestion gets by itself: to TARGET, to 1 or more but short of that, or still under 1. */
+export type Reach = "target" | "short" | "breaks";
+
+/** One suggestion: what to do, the one line saying what it gives, whether that is enough, and the sums behind it (each
+ * kind left works a safety factor out; the hold and shape suggestions, which had none, were removed with the patent rule). */
 export interface Suggestion {
   id: "material" | "layers" | "load";
   title: string;
+  line: string;
   words: string;
+  /** The safety factor it gives, in words. */
   gain: string;
+  reach: Reach;
+  /** Said beside it when it isn't enough by itself for a part that would break; null when nothing needs saying. */
+  mark: string | null;
 }
 
 type Vec = [number, number, number];
@@ -123,8 +132,9 @@ export function atMost(x: number): string {
 
 const verbOf = (m: Mechanical) => (m.strengthKind === "yield" ? "bend for good" : "break");
 
-/** The safety factor it would have, in words: "about 1.44 (now 0.182)". */
-const gainWords = (about: boolean, upTo: boolean, now: number, then: number) => `${upTo ? "up to " : about ? "about " : ""}${figure(then)} (now ${figure(now)})`;
+/** How far a factor gets; one that is only ever at most `then` never counts as reaching the target. */
+const reachOf = (then: number, atBest: boolean): Reach => (then < 1 ? "breaks" : then >= TARGET && !atBest ? "target" : "short");
+const REACHES: readonly Reach[] = ["target", "short", "breaks"];
 
 /**
  * The most stronger materials suggested, the strongest first, all made the same way as the part's own (printed or
@@ -134,8 +144,8 @@ const gainWords = (about: boolean, upTo: boolean, now: number, then: number) => 
 export const MOST_MATERIALS = 3;
 
 /**
- * The suggestions for a result, in order: stronger materials, the print's layers, a
- * smaller load. None when nothing is stressed, or when none of them helps.
+ * The suggestions for a result, those that get furthest first (stronger materials, a smaller load, then the print's
+ * layers where they get as far). None when nothing is stressed, or when none of them helps.
  */
 export function suggestionsOf(r: Result): Suggestion[] {
   const sf = r.answer.safetyFactor;
@@ -143,40 +153,56 @@ export function suggestionsOf(r: Result): Suggestion[] {
   const m = r.material.mechanical;
   const strength = weakerWay(m).strength;
   const out: Suggestion[] = [];
+  const fails = safetyBand(sf) === "fails";
+  const mark = (reach: Reach, short: string) => (!fails || reach === "target" ? null : reach === "short" ? short : `Not enough on its own: it would still ${verbOf(m)}.`);
   const better = testMaterials()
     .filter((x) => x.name !== r.material.name && x.mechanical!.printed === m.printed)
     .map((x) => ({ name: x.name, mechanical: x.mechanical!, then: (sf * weakerWay(x.mechanical!).strength) / strength }))
     .filter((x) => x.then >= MATERIAL_MARGIN * sf)
     .sort((a, b) => b.then - a.then)
     .slice(0, MOST_MATERIALS);
-  if (better.length > 0)
+  if (better.length > 0) {
+    const reach = reachOf(better[0].then, false);
     out.push({
       id: "material",
       title: "Use a stronger material",
+      line: `${better[0].name}: safety factor about ${figure(better[0].then)}.`,
       words: `${better.map((x) => `${x.name}: about ${figure(x.then)}`).join("; ")}. The stress in this test depends little on the material, so each is this result's safety factor times that material's strength over ${r.material.name}'s (${mpaWords(strength)}). It can be out by a fifth: choose it in Material and Run again to be sure.`,
-      gain: gainWords(true, false, sf, better[0].then),
+      gain: `about ${figure(better[0].then)}`,
+      reach,
+      mark: mark(reach, "It may hold, with little to spare: Run again to be sure."),
     });
+  }
   if (m.printed && m.strength.alongLayers > m.strength.acrossLayers) {
     const then = (sf * m.strength.alongLayers) / m.strength.acrossLayers;
+    const reach = reachOf(then, true);
     out.push({
       id: "layers",
       title: "Print it so the layers run along the stress",
+      line: `Safety factor up to ${figure(then)}.`,
       words: `TestLab uses ${r.material.name}'s weaker strength, across the layers (${mpaWords(m.strength.acrossLayers)}). Along the layers it is ${mpaWords(m.strength.alongLayers)}, so laying the part so the stress runs along its layers could raise the safety factor to at most ${figure(then)}. TestLab can't yet tell which way the stress runs; that comes with the print direction from SliceLab.`,
-      gain: gainWords(false, true, sf, then),
+      gain: `up to ${figure(then)}`,
+      reach,
+      mark: mark(reach, "At best it would hold, with little to spare."),
     });
   }
   if (safetyBand(sf) !== "safe") {
     const share = sf / TARGET;
     const loads = r.setUp.loads;
     const keep = loads.length === 1 ? `${atMost(loads[0].amount * share)} ${loads[0].unit}` : `${atMost(share)} times these loads`;
+    const less = loads.length === 1 ? `keep it to about ${keep}` : `keep to about ${keep}`;
+    const only = fails && out.every((x) => x.reach === "breaks");
     out.push({
       id: "load",
-      title: "Or load it less",
+      title: only ? `Only a smaller load fixes this by itself: ${less}.` : "Load it less",
+      line: only ? `Safety factor ${TARGET}.` : `${less.charAt(0).toUpperCase()}${less.slice(1)} for a safety factor of ${TARGET}.`,
       words: `To hold with a safety factor of ${TARGET}, keep the load to about ${keep}. Worked out exactly from this result: the stress grows in step with the load.`,
-      gain: gainWords(false, false, sf, TARGET),
+      gain: `${TARGET}`,
+      reach: "target",
+      mark: null,
     });
   }
-  return out;
+  return out.sort((a, b) => REACHES.indexOf(a.reach) - REACHES.indexOf(b.reach));
 }
 
 /** The suggestions as the panel shows them, open when the part would break or holds only just; null when there are none. */
@@ -190,18 +216,20 @@ export function suggestSection(doc: Document, r: Result): HTMLElement | null {
     return e;
   };
   const band = safetyBand(r.answer.safetyFactor);
-  const box = el("details", "testlab-suggest");
-  box.open = band !== "safe";
-  box.append(el("summary", undefined, band === "fails" ? `How to make it hold` : "How to make it stronger"));
-  box.append(el("p", "testlab-suggest-intro", `Read from this result's safety factor. Aim for ${TARGET} or more, so it doesn't ${verbOf(r.material.mechanical)}.`));
+  const box = foldFor(doc, r, band === "fails" ? "How to make it hold" : "How to make it stronger", "testlab-suggest", band !== "safe");
+  // Where only the load works, that opens the list and says what it gives.
+  const only = band === "fails" && list.every((s) => s.id === "load" || s.reach === "breaks");
+  if (!only) box.append(el("p", "testlab-suggest-intro", `Aim for a safety factor of ${TARGET} or more, so it doesn't ${verbOf(r.material.mechanical)}.`));
   const ol = el("ol", "testlab-suggest-list");
   for (const s of list) {
     const li = el("li");
     li.dataset.suggest = s.id;
-    const head = el("div", "testlab-suggest-head");
-    head.append(el("strong", undefined, s.title));
-    head.append(el("span", "testlab-suggest-gain", `Safety factor ${s.gain}`));
-    li.append(head, el("p", undefined, s.words));
+    li.dataset.reach = s.reach;
+    li.append(el("strong", undefined, s.title), el("p", "testlab-suggest-gain", s.line));
+    if (s.mark !== null) li.append(el("p", "testlab-suggest-mark", s.mark));
+    const sums = foldFor(doc, r, "Details", `testlab-suggest-sums testlab-suggest-sums-${s.id}`);
+    sums.append(el("p", undefined, s.words));
+    li.append(sums);
     ol.append(li);
   }
   box.append(ol);
