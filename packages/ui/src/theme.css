@@ -423,7 +423,7 @@ input:is([type="checkbox"], [type="radio"]):not(#none):disabled { opacity: 0.55;
 /* A phone or touch tablet: a finger's height, and 16 px, as smaller text makes iOS Safari zoom the page in. */
 @media (max-width: 700px), ((pointer: coarse) and (max-width: 1199px)) {
   select:not(#none) { min-height: var(--look-target-touch); font-size: 16px; }
-  input:where([type="checkbox"], [type="radio"]) { width: 22px; height: 22px; }
+  input:where([type="checkbox"], [type="radio"]) { width: 20px; height: 20px; }
 }
 /* Forced colours: the browser draws its own, which it knows how to show. */
 @media (forced-colors: active) { select:not(#none):not(#none), input:is([type="checkbox"], [type="radio"]):not(#none) { appearance: auto; } }
