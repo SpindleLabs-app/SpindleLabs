@@ -154,6 +154,7 @@ try {
         await until(page, () => document.getElementById("measure-first-area")?.textContent === "400 mm²", null, "Box 1's top measured: 20 × 20 = 400 mm²");
         assert.equal(await picks(page), "Flat face of Body 1 | Nothing picked");
         assert.equal(await text(page, "measure-view-hint"), "Now click or tap a second thing");
+        assert.deepEqual(await legend(page), [], "the hint is enough: no second Measure sign over the view");
         if (tap) assert.equal(await sheetOpen(page), false, "still shut with one pick");
         // A click while measuring selects nothing: no Body facts change, no row selected in the browser.
         assert.equal(await page.$$eval("#browser .tree-row[aria-selected=true]", (rs) => rs.length), 0, "nothing selected");

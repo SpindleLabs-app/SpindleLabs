@@ -53,7 +53,7 @@ test("regression (hunt 2026-10-21): the only body suppressed, then another works
   assert.deepEqual(items(a.doc()), ["feature-1 (suppressed)"], "the timeline holds only the suppressed box: no new item");
   // Nothing builds, so nothing is drawn: 0 mm³.
   assert.ok(close(a.volume(), 0), `nothing is drawn, ${a.volume()} mm³`);
-  assert.deepEqual(await undoAll(a), ["Suppress Box 1"], "one undo step, the user's");
+  assert.deepEqual(await undoAll(a), ["Turn off Box 1"], "one undo step, the user's");
   assert.ok(await a.close(), "every body freed");
 });
 
@@ -76,7 +76,7 @@ test("regression (hunt 2026-10-21): with a body shown, a marker move and a quick
   assert.equal(a.doc().timeline.marker, "feature-1");
   // Only the box builds: 1000 mm³.
   assert.ok(close(a.volume(), 1000), `the box is drawn, ${a.volume()} mm³`);
-  assert.deepEqual(await undoAll(a), ["Move the rollback marker"]);
+  assert.deepEqual(await undoAll(a), ["Go to another step"]);
   assert.ok(await a.close(), "every body freed");
 });
 
@@ -120,7 +120,7 @@ test("regression (hunt 2026-10-21): a suppressed sketch is not offered by Extrud
   const panel = await openExtrude(a);
   assert.deepEqual(panel.offered, [], "Sketch 1 is suppressed: an extrude of it would only fail");
   assert.equal(panel.ok, false, "OK is off");
-  assert.match(panel.status, /suppressed/, "the status says why");
+  assert.match(panel.status, /turned off/, "the status says why");
   assert.ok(await a.close(), "every body freed");
 });
 
@@ -168,7 +168,7 @@ function faceSketchDesign(): DesignDocument {
   return insertPreset(drawRectangle(fs.doc, fs.id, [5, 5], [15, 15]).doc, "box", 10, 10, 10).doc;
 }
 
-test("regression (app hunt 2026-11-04): slow kernel: Suppress Box 2, Delete Sketch 1, Unsuppress Box 2: the view shows both boxes", async () => {
+test("regression (app hunt 2026-11-04): slow kernel: Turn off Box 2, Delete Sketch 1, Unsuppress Box 2: the view shows both boxes", async () => {
   const a = await app(faceSketchDesign());
   const [box1, sketch, box2] = a.doc().timeline.features.map((f) => f.id);
   // 40·30·20 + 10·10·10 = 25000.
@@ -189,7 +189,7 @@ test("regression (app hunt 2026-11-04): slow kernel: Suppress Box 2, Delete Sket
   assert.ok(await a.close());
 });
 
-test("regression (app hunt 2026-11-04): slow kernel: from the marker at the start, End, Delete Sketch 1, Suppress Box 2: the view shows Box 1 alone", async () => {
+test("regression (app hunt 2026-11-04): slow kernel: from the marker at the start, End, Delete Sketch 1, Turn off Box 2: the view shows Box 1 alone", async () => {
   const start = moveMarker(faceSketchDesign(), "start");
   const a = await app(start);
   const [box1, sketch, box2] = a.doc().timeline.features.map((f) => f.id);

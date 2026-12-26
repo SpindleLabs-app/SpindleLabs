@@ -31,7 +31,7 @@ function keptFor(before: DesignDocument, after: DesignDocument, ids: string[]): 
   return { ...after, kept: Object.fromEntries(ids.map((id) => [id, { points: s.points, curves: s.curves }])) };
 }
 
-const USED_KEPT = "Extrude 1 is built from Sketch 1. If you delete it, Extrude 1 keeps its last shape and shows a warning. Undo brings Sketch 1 back.";
+const USED_KEPT = { words: "Extrude 1 is built from Sketch 1.", each: ["Extrude 1 keeps its last shape, with a warning"] };
 
 test("listWords: one name, two with 'and', three with commas then 'and'", () => {
   assert.equal(listWords([]), "");
@@ -45,7 +45,7 @@ test("a used sketch whose extrude keeps its shape: the box names the extrude, sa
   // Sketch 1 closed (a rectangle), so deleting it keeps the rectangle for Extrude 1 (feature-11): settleKept's rule.
   const after = keptFor(d, deleteItem(d, "sketch-2"), ["feature-11"]);
   // Batch 3: nothing goes with it but the sketch itself (Extrude 1 stays, with its last shape).
-  assert.deepEqual(deleteWords(d, after, "sketch-2"), { heading: "Delete Sketch 1?", words: USED_KEPT, goes: ["sketch-2"] });
+  assert.deepEqual(deleteWords(d, after, "sketch-2"), { heading: "Delete Sketch 1?", ...USED_KEPT, goes: ["sketch-2"] });
 });
 
 test("a used sketch whose extrude has nothing to keep: the box says it fails, never that it keeps a shape", () => {
@@ -55,28 +55,24 @@ test("a used sketch whose extrude has nothing to keep: the box says it fails, ne
   assert.equal(after.kept, undefined);
   assert.deepEqual(deleteWords(d, after, "sketch-2"), {
     heading: "Delete Sketch 1?",
-    words: "Extrude 1 is built from Sketch 1. If you delete it, Extrude 1 has no shape to keep and fails. Undo brings Sketch 1 back.",
+    words: "Extrude 1 is built from Sketch 1.",
+    each: ["Extrude 1 stops working"],
     goes: ["sketch-2", "feature-11"], // Extrude 1 fails, so its body goes too (drawn red while the box asks)
   });
 });
+
+/** What the box says of a delete: its sentence, then its lines. */
+const said = (q: ReturnType<typeof deleteWords>) => [q!.words, ...q!.each];
 
 test("two extrudes of one sketch, counted by hand: plural words, and each told apart when only one keeps a shape", () => {
   // Extrude 1 is feature-11 (counter 12), Extrude 2 is feature-12.
   const two = extrudeSketch(part(), "sketch-2", 5).doc;
   assert.deepEqual(two.timeline.features.map((f) => f.id), ["feature-1", "sketch-2", "feature-11", "feature-12"]);
   const gone = deleteItem(two, "sketch-2");
-  assert.equal(
-    deleteWords(two, keptFor(two, gone, ["feature-11", "feature-12"]), "sketch-2")!.words,
-    "Extrude 1 and Extrude 2 are built from Sketch 1. If you delete it, Extrude 1 and Extrude 2 keep their last shapes and show a warning. Undo brings Sketch 1 back.",
-  );
-  assert.equal(
-    deleteWords(two, keptFor(two, gone, ["feature-12"]), "sketch-2")!.words,
-    "Extrude 1 and Extrude 2 are built from Sketch 1. If you delete it, Extrude 2 keeps its last shape and shows a warning, and Extrude 1 has no shape to keep and fails. Undo brings Sketch 1 back.",
-  );
-  assert.equal(
-    deleteWords(two, gone, "sketch-2")!.words,
-    "Extrude 1 and Extrude 2 are built from Sketch 1. If you delete it, Extrude 1 and Extrude 2 have no shapes to keep and fail. Undo brings Sketch 1 back.",
-  );
+  const both = "Extrude 1 and Extrude 2 are built from Sketch 1.";
+  assert.deepEqual(said(deleteWords(two, keptFor(two, gone, ["feature-11", "feature-12"]), "sketch-2")), [both, "Extrude 1 keeps its last shape, with a warning", "Extrude 2 keeps its last shape, with a warning"]);
+  assert.deepEqual(said(deleteWords(two, keptFor(two, gone, ["feature-12"]), "sketch-2")), [both, "Extrude 1 stops working", "Extrude 2 keeps its last shape, with a warning"]);
+  assert.deepEqual(said(deleteWords(two, gone, "sketch-2")), [both, "Extrude 1 stops working", "Extrude 2 stops working"]);
 });
 
 test("what goes (batch 3's red in the view), by hand: the item, and of what is built from it only what fails; a face sketch that stays and an extrude that keeps its shape do not go", () => {
@@ -99,7 +95,7 @@ test("nothing built from it, nothing to ask: an unused sketch, the extrude itsel
   assert.equal(deleteWords(d, deleteItem(d, "feature-1"), "feature-1"), null, "the box");
 });
 
-test("a box with sketches on its faces: the box says each stays where it is with its plane lost, never that it fails (26c, Q1)", () => {
+test("a box with sketches on its faces: the box says each stays where it is but loses its face, never that it stops working (26c, Q1)", () => {
   // The box (feature-1), Sketch 1 on its top (sketch-2) with a circle
   // (point-3, circle-4), Extrude 1 of it (feature-5): deleting the box asks
   // first; the sketch stays, held where it is, and the extrude with it.
@@ -108,17 +104,34 @@ test("a box with sketches on its faces: the box says each stays where it is with
   assert.deepEqual(deleteWords(one, deleteItem(one, "feature-1"), "feature-1"), {
     heading: "Delete Box 1?",
     // 26e (Q1): Extrude 1, built from the sketch, is named too: it stays, its source lost.
-    words: "Sketch 1 is drawn on a face of Box 1. If you delete it, Sketch 1 stays where it is and shows its plane is lost, and what is built from it, Extrude 1, stays where it is and shows its source is lost. Undo brings Box 1 back.",
+    words: "Sketch 1 and Extrude 1 are built on Box 1.",
+    each: ["Sketch 1 stays where it is, but loses its face", "Extrude 1 stays where it is, with a warning"],
     goes: ["feature-1"],
   });
   // With nothing built from the sketch, only the sketch is named.
-  assert.equal(deleteWords(top.doc, deleteItem(top.doc, "feature-1"), "feature-1")!.words, "Sketch 1 is drawn on a face of Box 1. If you delete it, Sketch 1 stays where it is and shows its plane is lost. Undo brings Box 1 back.");
+  assert.deepEqual(said(deleteWords(top.doc, deleteItem(top.doc, "feature-1"), "feature-1")), ["Sketch 1 is built on Box 1.", "Sketch 1 stays where it is, but loses its face"]);
   // A second, on its front (sketch-6): plural words.
   const two = addFaceSketch(one, { plane: "face:feature-1/front", feature: "feature-1" }, drawnFrame([0, -1, 0], [20, 0, 10])).doc;
-  assert.deepEqual(deleteWords(two, deleteItem(two, "feature-1"), "feature-1")!.words, "Sketch 1 and Sketch 2 are drawn on faces of Box 1. If you delete it, Sketch 1 and Sketch 2 stay where they are and show their planes are lost, and what is built from them, Extrude 1, stays where it is and shows its source is lost. Undo brings Box 1 back.");
+  assert.deepEqual(said(deleteWords(two, deleteItem(two, "feature-1"), "feature-1")), ["Sketch 1, Extrude 1 and Sketch 2 are built on Box 1.", "Sketch 1 stays where it is, but loses its face", "Extrude 1 stays where it is, with a warning", "Sketch 2 stays where it is, but loses its face"]);
   // Sketch 2 extruded too (feature-7): two extrudes stay.
   const both = extrudeSketch(drawCircle(two, "sketch-6", [20, 10], 3).doc, "sketch-6", 4).doc;
-  assert.match(deleteWords(both, deleteItem(both, "feature-1"), "feature-1")!.words, /what is built from them, Extrude 1 and Extrude 2, stay where they are and show their sources are lost\./);
+  assert.deepEqual(deleteWords(both, deleteItem(both, "feature-1"), "feature-1")!.each.filter((l) => l.startsWith("Extrude")), ["Extrude 1 stays where it is, with a warning", "Extrude 2 stays where it is, with a warning"]);
+});
+
+test("regression: a cut of the box by a sketch on its face is both built from that sketch and out of a body to cut; it is named once, as what stops working", () => {
+  // Box 1 (feature-1), Sketch 1 on its top (sketch-2), Extrude 1 (feature-5) made a cut of Box 1's body, so it depends on both.
+  const top = addFaceSketch(partDocument("box", 40, 30, 20), { plane: "face:feature-1/top", feature: "feature-1" }, drawnFrame([0, 0, 1], [20, 15, 20]));
+  const one = extrudeSketch(drawCircle(top.doc, top.id, [20, 15], 5).doc, top.id, 10);
+  const cut = { ...one.doc, timeline: { features: one.doc.timeline.features.map((f) => (f.id === one.id ? { ...f, dependsOn: [...f.dependsOn, "feature-1"], intent: { ...f.intent, parameters: { ...f.intent.parameters, operation: "cut", bodies: ["body:feature-1"] } } } : f)) } } as DesignDocument;
+  assert.deepEqual(said(deleteWords(cut, deleteItem(cut, "feature-1"), "feature-1")), ["Sketch 1 and Extrude 1 are built on Box 1.", "Sketch 1 stays where it is, but loses its face", "Extrude 1 stops working"]);
+});
+
+test("past six built on it the sentence counts them, and the list still has a line for each", () => {
+  let d = part(); // Extrude 1 of Sketch 1, and six more: seven
+  for (let i = 0; i < 6; i++) d = extrudeSketch(d, "sketch-2", 5).doc;
+  const q = deleteWords(d, deleteItem(d, "sketch-2"), "sketch-2")!;
+  assert.equal(q.words, "7 later items are built from Sketch 1.");
+  assert.deepEqual(q.each, [1, 2, 3, 4, 5, 6, 7].map((n) => `Extrude ${n} stops working`));
 });
 
 test("an item that isn't there is refused by name", () => {
@@ -151,8 +164,8 @@ const press = (window: InstanceType<typeof Window>, on: HTMLElement, at: object)
 /** The timeline's item menu (24f3): Delete runs `onDelete`; the other entries do nothing. */
 const entries = (onDelete: () => void, off: Partial<Record<string, string>> = {}) =>
   [
-    { action: "marker", label: "Move the marker here" },
-    { action: "suppress", label: "Suppress" },
+    { action: "marker", label: "Go back to this step" },
+    { action: "suppress", label: "Turn off" },
     { action: "delete", label: "Delete" },
   ].map((e) => ({ ...e, off: off[e.action] ?? null, run: e.action === "delete" ? onDelete : () => {} }));
 
@@ -165,8 +178,8 @@ test("the menu: each entry named for the row, at the pointer; Delete runs the de
   assert.deepEqual(
     [...$("row-menu").querySelectorAll("button")].map((b) => [b.id, b.textContent, b.getAttribute("aria-label")]),
     [
-      ["row-menu-marker", "Move the marker here", "Move the marker to just after Sketch 1"],
-      ["row-menu-suppress", "Suppress", "Suppress Sketch 1"],
+      ["row-menu-marker", "Go back to this step", "Go back to Sketch 1"],
+      ["row-menu-suppress", "Turn off", "Turn off Sketch 1"],
       ["row-menu-delete", "Delete", "Delete Sketch 1"],
     ],
   );
@@ -192,7 +205,7 @@ test("the menu stays on the screen near the right and bottom edges, and never go
 test("an off entry is greyed with why under its words and as its title, never runs, and the keyboard skips it", () => {
   const { ask, $, runs, doc } = setup();
   const why = "Sketch 1 is being edited: finish the sketch first";
-  ask.menu("Sketch 1", { x: 0, y: 0 }, entries(() => runs.deleted++, { marker: "The marker is already here", delete: why }));
+  ask.menu("Sketch 1", { x: 0, y: 0 }, entries(() => runs.deleted++, { marker: "You are at this step already", delete: why }));
   const del = $("row-menu-delete") as HTMLButtonElement;
   assert.equal(del.disabled, true);
   assert.equal(del.title, why);
@@ -219,10 +232,13 @@ test("Escape closes the menu without deleting, and no key pressed in it reaches 
 
 test("the box asks with the words given; Cancel has the focus and closes it with nothing deleted", () => {
   const { ask, $, runs, doc } = setup();
-  ask.ask({ heading: "Delete Sketch 1?", words: USED_KEPT }, () => runs.confirmed++);
+  ask.ask({ heading: "Delete Sketch 1?", ...USED_KEPT, goes: [] }, () => runs.confirmed++);
   assert.equal(ask.open, "ask");
   assert.equal($("delete-ask-heading").textContent, "Delete Sketch 1?");
-  assert.equal($("delete-ask-words").textContent, USED_KEPT);
+  assert.equal($("delete-ask-words").textContent, USED_KEPT.words);
+  assert.deepEqual([...$("delete-ask-each").children].map((li) => [li.tagName, li.textContent]), [["LI", USED_KEPT.each[0]]]);
+  assert.equal($("delete-ask-undo").textContent, "Undo brings it all back.");
+  assert.equal($("delete-ask").getAttribute("aria-describedby"), "delete-ask-words delete-ask-each delete-ask-undo");
   assert.equal(doc.activeElement?.id, "delete-ask-cancel", "Enter alone never deletes");
   $("delete-ask-cancel").click();
   assert.equal(ask.open, null);
@@ -231,17 +247,17 @@ test("the box asks with the words given; Cancel has the focus and closes it with
 
 test("the box: Escape cancels, keys stay in it; Delete confirms exactly once", () => {
   const { ask, $, key, shortcutKeys, runs } = setup();
-  ask.ask({ heading: "Delete Sketch 1?", words: USED_KEPT }, () => runs.confirmed++);
+  ask.ask({ heading: "Delete Sketch 1?", ...USED_KEPT, goes: [] }, () => runs.confirmed++);
   key($("delete-ask-cancel"), "Escape");
   assert.deepEqual(shortcutKeys, []);
   assert.equal(ask.open, null);
   assert.equal(runs.confirmed, 0);
-  ask.ask({ heading: "Delete Sketch 1?", words: USED_KEPT }, () => runs.confirmed++);
+  ask.ask({ heading: "Delete Sketch 1?", ...USED_KEPT, goes: [] }, () => runs.confirmed++);
   $("delete-ask-confirm").click();
   assert.equal(runs.confirmed, 1);
   assert.equal(ask.open, null);
   // A later click on a closed box's button can't confirm a second time with an old callback: it is replaced on every ask.
-  ask.ask({ heading: "Delete Sketch 2?", words: "…" }, () => (runs.confirmed += 10));
+  ask.ask({ heading: "Delete Sketch 2?", words: "…", each: [], goes: [] }, () => (runs.confirmed += 10));
   $("delete-ask-confirm").click();
   assert.equal(runs.confirmed, 11);
 });
@@ -250,7 +266,7 @@ test("a click on the backdrop, outside the box, cancels; a click inside it does 
   let clock = 0;
   t.mock.method(performance, "now", () => (clock += 1000)); // each press well after it opened (backdrop.ts)
   const { ask, $, runs, window } = setup();
-  ask.ask({ heading: "Delete Sketch 1?", words: USED_KEPT }, () => runs.confirmed++);
+  ask.ask({ heading: "Delete Sketch 1?", ...USED_KEPT, goes: [] }, () => runs.confirmed++);
   const box = $("delete-ask");
   // happy-dom gives the box a 0 × 0 rectangle at (0, 0): (0, 0) is inside its edge, (50, 50) outside.
   press(window, box, { bubbles: true, clientX: 0, clientY: 0 });
@@ -263,7 +279,7 @@ test("a click on the backdrop, outside the box, cancels; a click inside it does 
 test("opening one closes the other, and close() shuts both", () => {
   const { ask } = setup();
   ask.menu("Sketch 1", { x: 0, y: 0 }, entries(() => {}));
-  ask.ask({ heading: "h", words: "w" }, () => {});
+  ask.ask({ heading: "h", words: "w", each: [], goes: [] }, () => {});
   assert.equal(ask.open, "ask");
   ask.menu("Sketch 1", { x: 0, y: 0 }, entries(() => {}));
   assert.equal(ask.open, "menu");
@@ -276,7 +292,7 @@ test("the box's onShut (batch 3: the view's red put away) runs once however it c
   t.mock.method(performance, "now", () => (clock += 1000)); // each press well after it opened (backdrop.ts)
   const { ask, $, key, window } = setup();
   const shut: string[] = [];
-  const open = (how: string) => ask.ask({ heading: "h", words: "w", goes: ["sketch-2"] }, () => shut.push(`${how}:confirmed`), () => shut.push(how));
+  const open = (how: string) => ask.ask({ heading: "h", words: "w", each: [], goes: ["sketch-2"] }, () => shut.push(`${how}:confirmed`), () => shut.push(how));
   open("cancel");
   $("delete-ask-cancel").click();
   open("escape");

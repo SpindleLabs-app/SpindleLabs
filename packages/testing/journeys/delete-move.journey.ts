@@ -16,13 +16,13 @@ test("hunt: deleting Box 1, which Move 1 moves with Cylinder 1, asks in a Move's
   assert.ok("refused" in re && /is a move of Box 1/.test(re.message), JSON.stringify(re));
   const a = await app(m.doc);
   await a.menu("feature-1", "delete");
-  const words = a.$("#delete-ask-words")!.textContent!;
+  const words = `${a.$("#delete-ask-words")!.textContent} ${a.$("#delete-ask-each")!.textContent}`;
   (a.$("#delete-ask-cancel") as HTMLButtonElement).click();
   await a.close();
   // Rule (written apart): a Move has no shape of its own (makesBody is false), so "has no shape to keep" is
   // wrong; Move 1 keeps moving Cylinder 1 with a warning (SL #506 item 4, rebuild.ts moveBodies), so it must be named.
-  assert.doesNotMatch(words, /Move 1 is built from Box 1/, "a Move is not built from the body it moves");
-  assert.doesNotMatch(words, /Move 1 has no shape to keep/, "a Move has no shape of its own");
+  assert.doesNotMatch(words, /Move 1 is built (from|on) Box 1/, "a Move is not built from the body it moves");
+  assert.doesNotMatch(words, /Move 1 (has no shape to keep|stops working)/, "a Move has no shape of its own");
   assert.match(words, /Cylinder 1/, "Cylinder 1, which Move 1 still moves, is named");
-  assert.match(words, /Move 1 moves only Cylinder 1 and shows a warning/);
+  assert.match(words, /^Move 1 moves Box 1\. Move 1 moves only Cylinder 1, with a warning$/);
 });

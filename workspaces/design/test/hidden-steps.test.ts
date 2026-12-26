@@ -22,10 +22,10 @@ test("the steps after the marker are counted; at the end there are none", () => 
 
 test("a suppressed step is named only when just suppressed, or when nothing at all is left to see", () => {
   assert.equal(hiddenSteps(off(doc, 1), null), null);
-  assert.deepEqual(hiddenSteps(off(doc, 1), b2), { words: "Box 2 is suppressed, not deleted.", go: "Unsuppress", does: "unsuppress", id: b2 });
+  assert.deepEqual(hiddenSteps(off(doc, 1), b2), { words: "Box 2 is turned off, not deleted.", go: "Turn on", does: "unsuppress", id: b2 });
   // Unsuppressed since: nothing to say of it.
   assert.equal(hiddenSteps(doc, b2), null);
-  assert.equal(hiddenSteps(off(doc, 0, 1), null)?.words, "Box 2 is suppressed, not deleted.");
+  assert.equal(hiddenSteps(off(doc, 0, 1), null)?.words, "Box 2 is turned off, not deleted.");
   // Later steps come first: Unsuppress would show nothing of them.
   assert.equal(hiddenSteps(at(off(doc, 0), b1), b1)?.does, "end");
 });

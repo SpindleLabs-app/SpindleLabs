@@ -371,6 +371,8 @@ export interface SharedViewport {
    */
   setQuiet?(on: boolean, owner?: object): void;
   showBody(mesh: DisplayMesh): void;
+  /** The mesh on show now, whoever drew it (the very object given to showBody), so a workspace coming back knows whether its own still is. Absent on a stand-in view. */
+  bodyShown?(): DisplayMesh | null;
   /**
    * Paints the body on show vertex by vertex (TestLab's results, T5b): `colours` are sRGB, 0 to 1, three a vertex of
    * the mesh last given to showBody, in place of its face colours, overlays and selection tints, until null or a new

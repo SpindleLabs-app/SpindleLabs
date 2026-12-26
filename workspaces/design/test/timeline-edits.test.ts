@@ -40,9 +40,9 @@ test("the setup is the one worked out above", () => {
 test("each edit's undo step has its name", () => {
   assert.equal(TIMELINE_STEPS.delete("Sketch 1"), "Delete Sketch 1");
   assert.equal(TIMELINE_STEPS.reorder("Box 1"), "Move Box 1 in the timeline");
-  assert.equal(TIMELINE_STEPS.suppress("Extrude 1"), "Suppress Extrude 1");
-  assert.equal(TIMELINE_STEPS.unsuppress("Extrude 1"), "Unsuppress Extrude 1");
-  assert.equal(TIMELINE_STEPS.marker, "Move the rollback marker");
+  assert.equal(TIMELINE_STEPS.suppress("Extrude 1"), "Turn off Extrude 1");
+  assert.equal(TIMELINE_STEPS.unsuppress("Extrude 1"), "Turn on Extrude 1");
+  assert.equal(TIMELINE_STEPS.marker, "Go to another step");
 });
 
 test("deleting a sketch an extrude uses takes the sketch and its content, and leaves the extrude depending on it", () => {

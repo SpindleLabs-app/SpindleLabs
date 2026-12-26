@@ -56,6 +56,7 @@ async function openTimelineRows(page, tap) {
   if (await page.isVisible("#browser-toggle")) {
     if ((await page.getAttribute("#browser-toggle", "aria-expanded")) !== "true") await press(page, "#browser-toggle", tap);
   } else if (!(await page.$eval("#browser .browser-fold", (d) => d.open))) await press(page, "#browser .browser-fold > summary", tap);
+  await page.waitForSelector('#browser details[data-node="timeline"]', { state: "attached", timeout: 30000 }); // a design's own: not there until it is open
   if (!(await page.$eval('#browser details[data-node="timeline"]', (d) => d.open))) await press(page, '#browser details[data-node="timeline"] > summary', tap);
 }
 
@@ -98,7 +99,7 @@ try {
           const total = await page.$eval('#browser details[data-node="timeline"] > summary > .build-time', (t) => ({ words: t.textContent, title: t.title }));
           assert.match(total.words, WORDS);
           assert.equal(total.title, `Rebuilt in ${total.words}`);
-          // Quiet: the time's colour is the dim text colour, smaller than the row's words; a slow one is the warning colour.
+          // Quiet: the time's colour is the dim text colour, no bigger than the row's words and never under 13 px; a slow one is the warning colour.
           const look = await page.evaluate(() => {
             const t = document.querySelector('#browser details[data-node="timeline"] .build-time:not([data-slow])');
             const row = t.parentElement.querySelector(".tree-row");
@@ -110,7 +111,7 @@ try {
             return { colour: getComputedStyle(t).color, dim, size: parseFloat(getComputedStyle(t).fontSize), rowSize: parseFloat(getComputedStyle(row).fontSize), oneLine: t.getBoundingClientRect().height < 24 };
           });
           assert.equal(look.colour, look.dim, "dim text");
-          assert.ok(look.size < look.rowSize, `smaller than the row (${look.size} < ${look.rowSize})`);
+          assert.ok(look.size >= 13 && look.size <= look.rowSize, `readable, no bigger than the row (${look.size}, ${look.rowSize})`);
           assert.ok(look.oneLine, "on one line");
           // Nothing new on the bottom bar: its items hold no time.
           assert.equal(await page.$$eval("#timeline .build-time", (t) => t.length), 0);
@@ -139,7 +140,8 @@ try {
   }
 
   await check("1280 px: never saved; Show build times off: only the hovered and the picked rows show theirs; kept through a reload; on again shows all", async () => {
-    const page = await fresh(1280, false, "dark");
+    // Kept through the reload (a new context starts empty anyway), so the rows checked after it are the design's.
+    const page = await fresh(1280, false, "dark", true);
     try {
       await robotArm(page, false);
       // Never saved: what the browser stores for the design holds no time.
@@ -185,6 +187,7 @@ try {
       await openTimelineRows(page, false);
       await page.mouse.move(640, 400);
       all = await rows(page);
+      assert.equal(all.length, 273, "the design came back");
       assert.deepEqual(all.filter((r) => r.shown).map((r) => r.id), [], "still off after a reload");
       await page.click("#settings-open");
       await page.waitForSelector("#settings[open]");

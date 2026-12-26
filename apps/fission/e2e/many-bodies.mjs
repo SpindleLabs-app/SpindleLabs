@@ -120,7 +120,7 @@ try {
     await page.keyboard.press("Delete");
     await until(page, () => document.getElementById("delete-ask")?.open === true, null, "the question opens");
     assert.equal(await page.textContent("#delete-ask-heading"), "Delete 4 bodies?");
-    assert.equal(await page.textContent("#delete-ask-words"), "4 items go: Box 1, Box 2, Box 3 and Box 4. Undo brings them all back.");
+    assert.equal(await page.$$eval("#delete-ask p, #delete-ask li", (es) => es.map((e) => e.textContent).join("|")), "4 items go: Box 1, Box 2, Box 3 and Box 4.|Undo brings it all back.");
     if (shots) await page.screenshot({ path: `${shots}/many-delete-ask-1280.png` });
     await page.click("#delete-ask-cancel");
     await page.waitForTimeout(300);

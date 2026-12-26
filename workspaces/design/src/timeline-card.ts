@@ -19,11 +19,13 @@
 import { boxShown, summaryInUnit, type Feature, type Unit } from "@fission/core";
 import { currentUnit } from "@fission/ui";
 import { CONSTRUCT_KINDS, isConstructKind } from "./construct-data.ts";
-import { bodyIdOf, isSketchExtrude, type DesignDocument, type Sketch, type SketchPoint } from "./document.ts";
-import { endSaid, isFlipped } from "./extrude.ts";
+import { bodyLabel } from "./browser.ts";
+import { bodyIdOf, extrudeOperation, isSketchExtrude, makesBody, type DesignDocument, type Sketch, type SketchPoint } from "./document.ts";
+import { endSaid } from "./extrude.ts";
 import { endIsFound } from "./extrude-end.ts";
 import { moveKindOf, MOVE_VERBS } from "./move.ts";
 import { mirrorOf } from "./duplicate.ts";
+import { listWords } from "./misses.ts";
 import type { Scene } from "./scene.ts";
 import { itemName } from "./timeline-edits.ts";
 import type { TimelineBarItem } from "./timeline-bar.ts";
@@ -51,6 +53,14 @@ export function sketchContent(sketch: Sketch | undefined): string {
   const count = (k: string) => sketch.curves.filter((c) => c.kind === k).length;
   const parts = [["line", count("line")], ["arc", count("arc")], ["circle", count("circle")]].filter(([, n]) => (n as number) > 0).map(([k, n]) => plural(n as number, k as string));
   return parts.length === 1 ? parts[0] : `${parts.slice(0, -1).join(", ")} and ${parts.at(-1)}`;
+}
+
+/** What an extrude makes: "A new body", or what it does to the bodies it works on, by their names in the browser ("Cut from Body 1"). */
+function madeWords(doc: DesignDocument, f: Feature): string {
+  const op = extrudeOperation(f);
+  if (op === null) return "A new body";
+  const names = listWords(op.bodies.map((b) => bodyLabel(doc, b, undefined, f)));
+  return op.operation === "cut" ? `Cut from ${names}` : op.operation === "join" ? `Added to ${names}` : `Keeps what it shares with ${names}`;
 }
 
 /**
@@ -88,7 +98,7 @@ export function cardFacts(doc: DesignDocument, f: Feature, item: TimelineBarItem
     if (isSketchExtrude(f)) {
       const from = doc.timeline.features.find((g) => g.id === p.sketch);
       const end = endIsFound(p) ? endSaid(f, 0) : "";
-      details = [`${end === "" ? len(p.distance) : end[0].toUpperCase() + end.slice(1)} from ${from ? itemName(from) : "a sketch that is gone"}${isFlipped(f) ? ", flipped" : ""}`, "A new body"];
+      details = [`${end === "" ? len(p.distance) : end[0].toUpperCase() + end.slice(1)} from ${from ? itemName(from) : "a sketch that is gone"}`, madeWords(doc, f)];
     } else details = [summary.replace(/^Extrude: /, "")];
   } else if (type === "move") {
     kind = MOVE_VERBS[moveKindOf(f)];
@@ -120,9 +130,9 @@ export function cardFacts(doc: DesignDocument, f: Feature, item: TimelineBarItem
     details = [summary];
   }
   let status: CardFacts["status"] = null;
-  if (item.suppressed) status = { words: "Suppressed: not built", tone: "off" };
-  else if (item.rolledBack) status = { words: "After the rollback marker: not built yet", tone: "off" };
-  else if (item.greyed !== null) status = { words: `Not built: ${item.greyed} is suppressed`, tone: "off" };
+  if (item.suppressed) status = { words: "Turned off: not built", tone: "off" };
+  else if (item.rolledBack) status = { words: "A later step: not built yet", tone: "off" };
+  else if (item.greyed !== null) status = { words: `Not built: ${item.greyed} is turned off`, tone: "off" };
   else if (item.failed) status = { words: slow.has(f.id) ? "Failed: this took too long to build" : item.reason !== null ? `Failed: ${item.reason}` : "Failed to build", tone: "bad" };
   else if (item.warning !== null) status = { words: `Warning: ${item.warning}`, tone: "bad" };
   return { name, number: index + 1, kind, details, status };
@@ -431,6 +441,10 @@ export function ownBodies(scene: Scene, f: Feature): Set<number> {
   } else if (f.intent.type === "shell") {
     // A Shell's own bodies are the one it hollows (made by another item) and any pieces its walls fell apart into.
     wanted = (b) => b.body === f.intent.parameters.body || b.feature === f.id;
+  } else if (extrudeOperation(f) !== null) {
+    // A cut, a join or an intersect works on other items' bodies, and may leave pieces of its own.
+    const { bodies } = extrudeOperation(f)!;
+    wanted = (b) => bodies.includes(b.body) || b.feature === f.id;
   } else if (f.intent.type === "sketch" || f.intent.type === "construct") return own; // a construction has no body
   scene.bodies.forEach((b, i) => wanted(b) && own.add(i));
   return own;
@@ -522,15 +536,13 @@ export function showCard(anchor: HTMLElement, doc: DesignDocument, at: CardItem,
   const name = page.createElement("span");
   name.className = "timeline-card-name";
   name.textContent = facts.name;
-  const number = page.createElement("span");
-  number.className = "timeline-card-number";
-  number.textContent = `#${facts.number}`;
-  head.append(name, number);
+  card.dataset.number = String(facts.number); // its place, read by the tests; the bar itself shows it
+  head.append(name);
   const kind = page.createElement("div");
   kind.className = "timeline-card-kind";
   kind.textContent = facts.kind;
   card.append(head, kind);
-  // The picture: a sketch's outline, or the bodies with the item's own picked out.
+  // The picture: a sketch's outline, or the bodies with the item's own picked out; none for a step that made nothing.
   const picture = page.createElement("div");
   picture.className = "timeline-card-picture";
   if (at.feature.intent.type === "sketch") {
@@ -547,7 +559,7 @@ export function showCard(anchor: HTMLElement, doc: DesignDocument, at: CardItem,
       picture.append(svg);
       picture.dataset.picture = "outline";
     }
-  } else if (scene && scene.bodies.length > 0 && !at.item.rolledBack && !at.item.suppressed && at.item.greyed === null) {
+  } else if (scene && scene.bodies.length > 0 && !at.item.rolledBack && !at.item.suppressed && at.item.greyed === null && !at.item.failed) {
     const style = page.defaultView?.getComputedStyle(card);
     const read = (name: string, or: string) => style?.getPropertyValue(name).trim() || or;
     // The other bodies dimmed: their colour a third of the way to the picture's ground, in either theme.
@@ -570,7 +582,8 @@ export function showCard(anchor: HTMLElement, doc: DesignDocument, at: CardItem,
     d.textContent = line;
     card.append(d);
   }
-  if (picture.dataset.picture === "others") {
+  // Only an item with a body of its own can have it hidden: a cut has none.
+  if (picture.dataset.picture === "others" && makesBody(at.feature)) {
     const d = page.createElement("div");
     d.className = "timeline-card-note";
     d.textContent = "Its body isn't shown now (hidden, or used by a later item)";
@@ -584,7 +597,7 @@ export function showCard(anchor: HTMLElement, doc: DesignDocument, at: CardItem,
     card.append(s);
   }
   // Its build time (Ben, 2026-12-11; build-times.ts), last and quiet: "Built in 12 ms", marked when slow.
-  if (time) {
+  if (time && !at.item.failed) {
     const t = page.createElement("div");
     t.className = "build-time";
     t.dataset.in = "card";
@@ -617,9 +630,12 @@ function placeCard(card: HTMLElement, anchor: HTMLElement) {
     const nr = n.getBoundingClientRect();
     if (nr.width > 0 && nr.height > 0 && nr.top < rowTop) rowTop = nr.top;
   }
+  const left = Math.min(Math.max(CARD_EDGE, r.left + r.width / 2 - b.width / 2), Math.max(CARD_EDGE, vw - CARD_EDGE - b.width));
+  // Nor over the view's own bar, which on a phone is as wide as the screen: the card goes above it too.
+  const bar = anchor.ownerDocument.querySelector("#viewport .view-controls")?.getBoundingClientRect();
+  if (bar && bar.width > 0 && bar.top < rowTop && bar.bottom > rowTop - CARD_GAP - b.height && bar.left < left + b.width && bar.right > left) rowTop = bar.top;
   let top = rowTop - CARD_GAP - b.height;
   if (top < CARD_EDGE) top = r.bottom + CARD_GAP;
-  const left = Math.min(Math.max(CARD_EDGE, r.left + r.width / 2 - b.width / 2), Math.max(CARD_EDGE, vw - CARD_EDGE - b.width));
   card.style.left = `${Math.round(left)}px`;
   card.style.top = `${Math.round(top)}px`;
 }

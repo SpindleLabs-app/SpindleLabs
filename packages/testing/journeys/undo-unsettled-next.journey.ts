@@ -253,7 +253,7 @@ test("1 then 12 typed in the distance box, then Suppress on Extrude 1, all befor
   await turns();
   await a.release();
   await a.settle();
-  assert.deepEqual(labels(a), ["Change extrude distance", "Suppress Extrude 1"]);
+  assert.deepEqual(labels(a), ["Change extrude distance", "Turn off Extrude 1"]);
   assert.equal(distance(a), "Extrude Sketch 1 by 12 mm");
   assert.equal(extrudeOf(a).suppressed, true);
   assert.equal(Math.round(a.volume()), 24000, "Box 1 alone");

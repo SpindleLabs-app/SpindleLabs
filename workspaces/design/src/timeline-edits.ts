@@ -25,9 +25,9 @@ import { deleteCurves } from "./sketch-select.ts";
 export const TIMELINE_STEPS = {
   delete: (name: string) => `Delete ${name}`,
   reorder: (name: string) => `Move ${name} in the timeline`,
-  suppress: (name: string) => `Suppress ${name}`,
-  unsuppress: (name: string) => `Unsuppress ${name}`,
-  marker: "Move the rollback marker",
+  suppress: (name: string) => `Turn off ${name}`,
+  unsuppress: (name: string) => `Turn on ${name}`,
+  marker: "Go to another step",
   edit: (name: string) => `Edit ${name}`,
   newFace: (name: string) => `Pick a new face for ${name}`,
   rename: (name: string) => `Rename ${name}`,

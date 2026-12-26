@@ -114,7 +114,17 @@ for (const [width, height, tap] of [[1280, 800, false], [375, 667, true]]) {
       await openPanel(page, "browser", tap);
       await press('#browser [data-eye="body-2"]');
       await page.waitForFunction(() => document.querySelector("#viewport")?.dataset.printCheck === "supports 0 thin 0 sag 0 weakest 0");
-      assert.deepEqual(await legend(page), ["Print check: nothing to fix (P1S, 0.2 mm layers)"]);
+      assert.deepEqual(await legend(page), ["Ready to print on a P1S at 0.2 mm"]);
+      // Good news in the app's green, not the violet of a bridge that may sag.
+      const [colour, ok] = await page.evaluate(() => {
+        const probe = document.body.appendChild(document.createElement("i"));
+        probe.style.color = "var(--ok)";
+        const out = [getComputedStyle(document.querySelector(".overlay-legend li")).color, getComputedStyle(probe).color];
+        probe.remove();
+        return out;
+      });
+      assert.equal(colour, ok);
+      if (shots) await page.screenshot({ path: `${shots}/print-check-${width}-ready.png` });
       await press('#browser [data-eye="body-2"]');
       await page.waitForFunction(() => document.querySelector("#viewport")?.dataset.printCheck === "supports 2 thin 0 sag 0 weakest 0");
       await closePanels(page, tap);
@@ -126,6 +136,18 @@ for (const [width, height, tap] of [[1280, 800, false], [375, 667, true]]) {
       assert.equal(await page.getAttribute("#inspect-print-check", "aria-pressed"), "true");
       // Off: nothing painted, no legend.
       await toggle();
+      await page.waitForFunction(() => document.querySelector("#viewport")?.dataset.printCheck === undefined);
+      assert.deepEqual(await legend(page), []);
+      assert.equal(await page.getAttribute("#inspect-print-check", "aria-pressed"), "false");
+      // On again, then off by the ✕ at the end of its words: big enough to hit, and the pointer reaches it.
+      await toggle();
+      const close = page.locator('.overlay-legend button[aria-label="Turn off the print check"]');
+      await close.waitFor();
+      const at = await close.boundingBox();
+      const least = tap ? 44 : 24;
+      assert.ok(at.width >= least && at.height >= least, `the ✕ is ${at.width} × ${at.height} px`);
+      assert.ok(at.x >= 0 && at.x + at.width <= width, "the ✕ is on the screen");
+      await (tap ? close.tap() : close.click());
       await page.waitForFunction(() => document.querySelector("#viewport")?.dataset.printCheck === undefined);
       assert.deepEqual(await legend(page), []);
       assert.equal(await page.getAttribute("#inspect-print-check", "aria-pressed"), "false");

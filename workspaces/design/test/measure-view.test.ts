@@ -89,6 +89,7 @@ test("hand-worked on the real kernel: the facing faces of two cubes are 15 mm ap
   assert.equal(s.text("measure-second-name"), NOTHING_PICKED);
   assert.equal(s.text("measure-first-area"), "100 mm²"); // 10 × 10
   assert.equal(s.overlays.get(MEASURE_OVERLAY)?.places.length, 0, "one face: tinted, no line");
+  assert.equal(s.overlays.get(MEASURE_OVERLAY)?.label, "", "no words over the view: its hint says what to do");
   assert.equal(s.overlays.get(MEASURE_OVERLAY)?.marks.length, 1);
   assert.deepEqual([hint.hidden, hint.textContent], [false, VIEW_HINTS[1]]);
   assert.equal(s.reveals(), 0, "a phone's sheet stays shut while picking");

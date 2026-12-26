@@ -121,6 +121,7 @@ export class ViewportView {
   private raycaster = new THREE.Raycaster();
   private cube: ViewCube;
   private legend = document.createElement("ul");
+  private legendLines: AnalysisOverlay[] = [];
   private resizer: ResizeObserver;
   /** Where a phone sheet that stays open over this view starts (client y of its top edge), or null (setCover, cover.ts). */
   private coverTop: number | null = null;
@@ -494,16 +495,30 @@ export class ViewportView {
     const { body, faces, edges } = highlight;
     this.element.dataset.highlight = `${body ? "body " : ""}faces ${faces.join(",")} edges ${edges.join(",")}`;
     this.element.dataset.hover = hover.corner !== null ? `corner ${hover.corner}` : hover.edge !== null ? `edge ${hover.edge}` : hover.face !== null ? `face ${hover.face}` : "";
-    this.legend.hidden = overlays.length === 0;
+    const lines = overlays.filter((o) => o.label !== "");
+    // Written again only when they change, so a ✕ under a press or with the keyboard on it is not swapped away by a hover.
+    if (lines.length === this.legendLines.length && lines.every((o, i) => o === this.legendLines[i])) return;
+    this.legendLines = lines;
+    this.legend.hidden = lines.length === 0;
     this.legend.replaceChildren(
-      ...overlays.map((o) => {
+      ...lines.map((o) => {
         const li = document.createElement("li");
         li.textContent = o.label;
         if (o.detail) li.title = o.detail;
         // In the colour of its worst mark or place, as they are drawn (an error red, not the warnings' amber: 36d).
-        li.dataset.severity = worstSeverity(o);
+        li.dataset.severity = o.good ? "good" : worstSeverity(o);
         // Its swatch round for an overlay of dots only, so "Red dot" reads as one mark, not a square and a dot (R3c).
         li.dataset.swatch = legendSwatch(o);
+        const { close } = o;
+        if (close) {
+          const button = document.createElement("button");
+          button.type = "button";
+          button.className = "overlay-legend-close"; // its ✕ is the css's, so the line's text is its words alone
+          button.title = close.label;
+          button.setAttribute("aria-label", close.label);
+          button.addEventListener("click", () => close.run());
+          li.append(button);
+        }
         return li;
       }),
     );
@@ -2215,6 +2230,16 @@ export class Viewer implements SharedViewport {
     }
     before?.();
     if (shapes !== null && this.savedGone === null) gone?.(); // nothing to show: gone at once
+  }
+
+  /** The mesh on show, as it was given to showBody; null with none. */
+  bodyShown(): DisplayMesh | null {
+    return this.mesh;
+  }
+
+  /** How many sketches are drawn (read by the e2e tests). */
+  get sketchesShown(): number {
+    return this.lastSketches?.length ?? 0;
   }
 
   showBody(mesh: DisplayMesh) {

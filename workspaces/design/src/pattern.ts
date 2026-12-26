@@ -38,7 +38,7 @@ export function turnAxisProblem(doc: DesignDocument, axis: TurnAxis, at: number)
   const f = doc.timeline.features[where];
   if (f === undefined || !isConstructItem(f) || CONSTRUCT_KINDS[constructOf(f).make].makes !== "axis") return `${JSON.stringify(axis)} is not a construction axis in the design`;
   if (where >= at) return `${f.provenance.self.label} comes after the Pattern, so it can't turn round it`;
-  if (f.suppressed) return `${f.provenance.self.label} is suppressed: turn it back on to pattern round it`;
+  if (f.suppressed) return `${f.provenance.self.label} is turned off: turn it on to pattern round it`;
   return null;
 }
 

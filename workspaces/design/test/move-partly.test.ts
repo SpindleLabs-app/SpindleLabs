@@ -82,7 +82,7 @@ test("#506 item 4: deleting one of two boxes a Move lifts asks, saying the Move 
   doc = insertMove(doc, [`body:${id}`], { ...NO_MOVE, x: 20 }).doc;
   const lift = insertMove(doc, ["body:feature-1", `body:${id}`], { ...NO_MOVE, z: 5 });
   const ask = deleteWords(lift.doc, deleteItem(lift.doc, "feature-1"), "feature-1");
-  assert.ok(ask !== null && ask.words.includes("Move 2 moves only Box 2 and shows a warning"), ask?.words);
+  assert.ok(ask !== null && ask.each.includes("Move 2 moves only Box 2, with a warning"), JSON.stringify(ask));
   const b = await built(deleteItem(lift.doc, "feature-1"));
   // Box 2 lifted by 5 after its shift by 20: x 20..30, y 0..10, z 5..15.
   assert.deepEqual(await b.bounds(`body:${id}`), [[20, 0, 5], [30, 10, 15]]);
@@ -111,6 +111,6 @@ test("SL #760 item 3 (#820): deleting the bar whose two pieces a Move lifts says
   await b.cache.close();
   const ask = deleteWords(lift.doc, after, "feature-1");
   assert.ok(ask !== null, "asked first");
-  assert.ok(ask.words.includes("Move 2 has nothing left to move and fails"), ask.words);
-  assert.ok(!ask.words.includes("moves only"), ask.words);
+  assert.ok(ask.each.includes("Move 2 stops working: nothing is left for it to move"), JSON.stringify(ask));
+  assert.ok(!JSON.stringify(ask).includes("moves only"), JSON.stringify(ask));
 });

@@ -120,21 +120,20 @@ test("hand-listed: every row's icon, and the eye on each Body, sketch and origin
   const d = hideBody(part(), "body:feature-11", true);
   const tree = browserTree(d);
   assert.deepEqual(icons(tree), [
-    ["Timeline", "folder", [["Box 1", "box"], ["Sketch 1", "sketch"], ["Extrude 1", "extrude"]]],
-    ["Sketches", "folder", [["Sketch 1", "sketch"]]],
-    ["Profiles", "folder", []],
     ["Bodies", "folder", [["Body 1", "body"], ["Body 2", "body"]]],
+    ["Sketches", "folder", [["Sketch 1", "sketch"]]],
+    ["Timeline", "folder", [["Box 1", "box"], ["Sketch 1", "sketch"], ["Extrude 1", "extrude"]]],
     ["Origin", "origin", [["XY plane", "plane"], ["XZ plane", "plane"], ["YZ plane", "plane"], ["X axis", "axis"], ["Y axis", "axis"], ["Z axis", "axis"], ["Build area (P1S)", "box"]]],
   ]);
   // `hidden` is set (false or true) on the rows that draw something and their folders (Ben, 2026-10-29: an eye on everything), the origin's planes hidden at
   // first as in Fusion; left out on the Timeline and its rows and the Profiles (drawn by nothing of their own).
   const flat = (nodes: BrowserNode[]): BrowserNode[] => nodes.flatMap((n) => [n, ...flat(n.children ?? [])]);
   assert.deepEqual(flat(tree).filter((n) => n.hidden !== undefined).map((n) => [n.id, n.hidden]), [
-    ["sketches", false],
-    ["sketches/sketch-2", false],
     ["bodies", false],
     ["body-1", false],
     ["body-2", true],
+    ["sketches", false],
+    ["sketches/sketch-2", false],
     ["origin", false],
     ["origin-xy", true],
     ["origin-xz", true],

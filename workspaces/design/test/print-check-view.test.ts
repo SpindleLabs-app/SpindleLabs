@@ -87,11 +87,15 @@ test("each finding's legend line, its numbers by hand, in its colour", () => {
   assert.equal(printCheckOverlays({ ...none, supports: [0], supportsArea: 25 }, P1S_RULES)[0].label, "Needs supports: 25 mm²");
 });
 
-test("nothing found: one calm line naming the printer and layers; too big: a line saying so", () => {
+test("nothing found: one good line naming the printer and layers; too big: a line saying so", () => {
   assert.deepEqual(
     printCheckOverlays(none, { ...P1S_RULES, layerHeight: 0.16 }).map((x) => [x.id, x.label]),
-    [[PRINT_CHECK_IDS.clear, "Print check: nothing to fix (P1S, 0.16 mm layers)"]],
+    [[PRINT_CHECK_IDS.clear, "Ready to print on a P1S at 0.16 mm"]],
   );
+  // Good news reads as good; a finding or a part too big to check never does.
+  assert.equal(printCheckOverlays(none, P1S_RULES)[0].good, true);
+  assert.equal(printCheckOverlays({ ...none, skipped: true }, P1S_RULES)[0].good, undefined);
+  assert.equal(printCheckOverlays({ ...none, supports: [0], supportsArea: 25 }, P1S_RULES)[0].good, undefined);
   assert.deepEqual(
     printCheckOverlays({ ...none, skipped: true }, P1S_RULES).map((x) => [x.id, x.label]),
     [[PRINT_CHECK_IDS.clear, "Print check: too detailed to check live"]],
@@ -133,5 +137,5 @@ test("issue #519: with inches chosen the words are in inches, worked by hand", (
   // A small area exactly: 25 / 645.16 = 0.03875 in², 3 significant figures 0.0388.
   assert.equal(printCheckOverlays({ ...none, supports: [0], supportsArea: 25 }, P1S_RULES, "in")[0].label, "Needs supports: 0.0388 in²");
   // Nothing found: 0.16 mm layers are 0.16 / 25.4 = 0.0062992 in, 0.0063 in.
-  assert.equal(printCheckOverlays(none, { ...P1S_RULES, layerHeight: 0.16 }, "in")[0].label, "Print check: nothing to fix (P1S, 0.0063 in layers)");
+  assert.equal(printCheckOverlays(none, { ...P1S_RULES, layerHeight: 0.16 }, "in")[0].label, "Ready to print on a P1S at 0.0063 in");
 });

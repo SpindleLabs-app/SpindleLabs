@@ -3,7 +3,7 @@
 // 10, so the timeline is Box, Sketch 1, Extrude 1. From the timeline bar
 // (a right-click on an item with the mouse; at 375 px a tap on the item,
 // then its ⋯) and from the browser's Timeline rows (a right-click, or the
-// row's ⋯): Suppress and Unsuppress, Move the marker here, Delete (at once
+// row's ⋯): Suppress and Unsuppress, Go back to this step, Delete (at once
 // when nothing is built from the item, asking first when something is), a
 // failed item red in the bar and the browser (from 26e an extrude of a
 // suppressed sketch is greyed instead, as Fusion does), and (24f4) a design with no
@@ -304,24 +304,24 @@ try {
       const all = { bar: ["feature-1", "sketch-2", "feature-15", "|"], drawn: { box: true, square: true }, volume: V, red: [] };
       assert.deepEqual(await state(), all);
 
-      // 1. Suppress Extrude 1 from the bar: the square goes, the box stays and is the part (24,000 mm³).
+      // 1. Turn off Extrude 1 from the bar: the square goes, the box stays and is the part (24,000 mm³).
       await barMenu("feature-15");
       assert.deepEqual(
         await page.$$eval("#row-menu button", (bs) => bs.map((b) => [b.id, b.disabled, b.getAttribute("aria-label")])),
         [
           ["row-menu-edit", false, "Edit Extrude 1"],
-          ["row-menu-marker", true, "Move the marker to just after Extrude 1"],
-          ["row-menu-suppress", false, "Suppress Extrude 1"],
+          ["row-menu-marker", true, "Go back to Extrude 1"],
+          ["row-menu-suppress", false, "Turn off Extrude 1"],
           ["row-menu-rename", false, "Rename Extrude 1"],
           ["row-menu-delete", false, "Delete Extrude 1"],
         ],
       );
-      assert.equal(await page.textContent("#row-menu-marker .delete-ask-off"), "The marker is already here");
+      assert.equal(await page.textContent("#row-menu-marker .delete-ask-off"), "You are at this step already");
       const menuBox = await page.locator("#row-menu").boundingBox();
       assert.ok(menuBox.x >= 0 && menuBox.x + menuBox.width <= width && menuBox.y >= 0 && menuBox.y + menuBox.height <= 800, `the menu fits the screen: ${JSON.stringify(menuBox)}`);
       if (shots) await page.screenshot({ path: `${shots}/bar-menu-${width}.png` });
       await choose("suppress");
-      await undoIs(page, "Suppress Extrude 1");
+      await undoIs(page, "Turn off Extrude 1");
       await until(page, () => document.querySelector("#volume")?.textContent === "24,000 mm³", null, "the box is the part");
       const suppressed = { bar: ["feature-1", "sketch-2", "feature-15 suppressed", "|"], drawn: { box: true, square: false }, volume: "24,000 mm³", red: [] };
       assert.deepEqual(await state(), suppressed);
@@ -331,29 +331,29 @@ try {
       await until(page, (v) => document.querySelector("#volume")?.textContent === v, V, "undone");
       assert.deepEqual(await state(), all);
       await redo();
-      await undoIs(page, "Suppress Extrude 1");
+      await undoIs(page, "Turn off Extrude 1");
       assert.deepEqual(await state(), suppressed);
       // Unsuppress from the browser's Timeline row.
       await rowMenu("feature-15");
-      assert.equal(await page.textContent("#row-menu-unsuppress"), "Unsuppress");
+      assert.equal(await page.textContent("#row-menu-unsuppress"), "Turn on");
       await choose("unsuppress");
-      await undoIs(page, "Unsuppress Extrude 1");
+      await undoIs(page, "Turn on Extrude 1");
       await until(page, (v) => document.querySelector("#volume")?.textContent === v, V, "unsuppressed");
       assert.deepEqual(await state(), all);
 
-      // 2. Move the marker here on Sketch 1, from the bar: Extrude 1 after it is rolled back, the square not drawn.
+      // 2. Go back to this step on Sketch 1, from the bar: Extrude 1 after it is rolled back, the square not drawn.
       await barMenu("sketch-2");
       await choose("marker");
-      await undoIs(page, "Move the rollback marker");
+      await undoIs(page, "Go to another step");
       await until(page, () => document.querySelector("#volume")?.textContent === "24,000 mm³", null, "rolled back");
       const rolled = { bar: ["feature-1", "sketch-2", "|", "feature-15 rolled back"], drawn: { box: true, square: false }, volume: "24,000 mm³", red: [] };
       assert.deepEqual(await state(), rolled);
       await undo();
-      await undoIs(page, "Unsuppress Extrude 1");
+      await undoIs(page, "Turn on Extrude 1");
       await until(page, (v) => document.querySelector("#volume")?.textContent === v, V, "undone");
       assert.deepEqual(await state(), all);
       await redo();
-      await undoIs(page, "Move the rollback marker");
+      await undoIs(page, "Go to another step");
       assert.deepEqual(await state(), rolled);
       // And back to the end from Extrude 1's row in the browser.
       await rowMenu("feature-15");
@@ -361,17 +361,17 @@ try {
       await until(page, (v) => document.querySelector("#volume")?.textContent === v, V, "everything built");
       assert.deepEqual(await state(), all);
 
-      // 3. Suppress Sketch 1: Extrude 1, built from it, is greyed (26e, the reference app's answer Q3): not red, no
+      // 3. Turn off Sketch 1: Extrude 1, built from it, is greyed (26e, the reference app's answer Q3): not red, no
       // warning, its row greyed in the browser saying why, its body gone.
       await barMenu("sketch-2");
       await choose("suppress");
-      await undoIs(page, "Suppress Sketch 1");
+      await undoIs(page, "Turn off Sketch 1");
       await until(page, () => document.querySelector("#volume")?.textContent === "24,000 mm³", null, "the box is the part");
       await browserOpen();
       const greying = { bar: ["feature-1", "sketch-2 suppressed", "feature-15 greyed", "|"], drawn: { box: true, square: false }, volume: "24,000 mm³", red: [] };
       assert.deepEqual(await state(), greying);
-      assert.equal(await page.getAttribute('#timeline [data-item="feature-15"]', "title"), `3. Extrude 1\nExtrude Sketch 1 by ${layout.distance} mm (greyed: Sketch 1 is suppressed)`);
-      assert.equal(await page.getAttribute('#browser [data-node="timeline"] .tree-row[data-node="feature-15"]', "title"), "Greyed: Sketch 1 is suppressed");
+      assert.equal(await page.getAttribute('#timeline [data-item="feature-15"]', "title"), `3. Extrude 1\nExtrude Sketch 1 by ${layout.distance} mm (off while Sketch 1 is turned off)`);
+      assert.equal(await page.getAttribute('#browser [data-node="timeline"] .tree-row[data-node="feature-15"]', "title"), "Off while Sketch 1 is turned off");
       assert.equal(await page.isVisible("#kept-warning"), false, "no warning");
       if (shots) await page.screenshot({ path: `${shots}/greyed-${width}.png` });
       await browserClosed();
@@ -382,7 +382,7 @@ try {
       // 4. Suppress the box: the square alone; then suppressing Extrude 1 leaves no body (24f4): on, and the view is empty.
       await rowMenu("feature-1");
       await choose("suppress");
-      await undoIs(page, "Suppress Box 1");
+      await undoIs(page, "Turn off Box 1");
       await until(page, (v) => document.querySelector("#volume")?.textContent === v, V, "the square is the part");
       const squareOnly = { bar: ["feature-1 suppressed", "sketch-2", "feature-15", "|"], drawn: { box: false, square: true }, volume: V, red: [] };
       assert.deepEqual(await state(), squareOnly);
@@ -390,7 +390,7 @@ try {
       assert.equal(await page.isDisabled("#row-menu-suppress"), false);
       assert.equal(await page.locator("#row-menu-suppress .delete-ask-off").count(), 0, "no reason it is off");
       await choose("suppress");
-      await undoIs(page, "Suppress Extrude 1");
+      await undoIs(page, "Turn off Extrude 1");
       await until(page, () => document.querySelector("#viewport").dataset.shape === "none", null, "nothing on screen");
       const noBody = { bar: ["feature-1 suppressed", "sketch-2", "feature-15 suppressed", "|"], drawn: { box: false, square: false }, volume: "—", red: [] };
       assert.deepEqual(await state(), noBody);
@@ -410,12 +410,12 @@ try {
       }
       // One undo step each way.
       await undo();
-      await undoIs(page, "Suppress Box 1");
+      await undoIs(page, "Turn off Box 1");
       await until(page, (v) => document.querySelector("#volume")?.textContent === v, V, "the square back");
       assert.deepEqual(await state(), squareOnly);
       assert.equal(await page.isVisible("#no-part"), false);
       await redo();
-      await undoIs(page, "Suppress Extrude 1");
+      await undoIs(page, "Turn off Extrude 1");
       await until(page, () => document.querySelector("#viewport").dataset.shape === "none", null, "nothing on screen again");
       assert.deepEqual(await state(), noBody);
       // Insert ▾ (the panel shows no size boxes without a body) adds a new box at the marker (the end): feature-16,
@@ -534,7 +534,7 @@ try {
       const button = (b) => press(page, `#timeline [data-button="${b}"]`, dragTap);
       const undo = async () => press(page, "#undo", dragTap);
       const redo = async () => press(page, "#redo", dragTap);
-      const MOVE = "Move the rollback marker";
+      const MOVE = "Go to another step";
       const settled = (want) => until(page, (w) => document.querySelector("#volume")?.textContent === w, want, `the panel showing ${want}`);
 
       // The states the marker gives, worked out from the timeline Box, Sketch 1, Extrude 1: after Extrude 1 (place 3)
@@ -1078,7 +1078,7 @@ try {
 
       // 1. The box's menu from the bar: Edit feature first, reading "Edit Box 1".
       await barMenu("feature-1");
-      assert.deepEqual(await page.$eval("#row-menu button", (b) => [b.id, b.disabled, b.getAttribute("aria-label"), b.textContent]), ["row-menu-edit", false, "Edit Box 1", "Edit feature"]);
+      assert.deepEqual(await page.$eval("#row-menu button", (b) => [b.id, b.disabled, b.getAttribute("aria-label"), b.textContent]), ["row-menu-edit", false, "Edit Box 1", "Edit sizes"]);
       await openEdit("Box 1");
       assert.deepEqual(await boxes(), [["edit-width", "40"], ["edit-depth", "30"], ["edit-height", "20"]]);
       const box = await page.locator("#feature-edit").boundingBox();

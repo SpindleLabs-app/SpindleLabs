@@ -420,7 +420,7 @@ try {
       };
       await ask();
       assert.equal(await page.textContent("#delete-ask-heading"), "Delete Sketch 1?");
-      assert.equal(await page.textContent("#delete-ask-words"), "Extrude 1 is built from Sketch 1. If you delete it, Extrude 1 keeps its last shape and shows a warning. Undo brings Sketch 1 back.");
+      assert.equal(await page.$$eval("#delete-ask p, #delete-ask li", (es) => es.map((e) => e.textContent).join("|")), "Extrude 1 is built from Sketch 1.|Extrude 1 keeps its last shape, with a warning|Undo brings it all back.");
       assert.equal(await page.evaluate(() => document.activeElement?.id), "delete-ask-cancel", "Cancel has the focus");
       const box = await page.locator("#delete-ask").boundingBox();
       assert.ok(box.x >= 0 && box.x + box.width <= width, `the box fits the screen: ${box.x} to ${box.x + box.width} of ${width}`);
