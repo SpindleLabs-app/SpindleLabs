@@ -40,18 +40,23 @@ test("small-plate by hand: the size read from the files, and each of the three l
   assert.deepEqual(plateSize([]), { triangles: 0, height: 0, box: 0 });
   // A file cut short: its header says 3 triangles, and one is there.
   assert.equal(plateSize([stl(filling(3, [0, 0, 0], [1, 1, 1])).slice(0, 84 + 50)]).triangles, 1);
+  const usual = { layerHeight: 0.2, infill: 15 };
   // Triangles alone: one layer.
-  assert.equal(smallPlate({ triangles: SMALL_TRIANGLES, height: 0.2, box: 1 }, 0.2), true);
-  assert.equal(smallPlate({ triangles: SMALL_TRIANGLES + 1, height: 0.2, box: 1 }, 0.2), false);
-  // Triangles times layers: 600 triangles x 100 layers (20 mm at 0.2) is 60,000, the most; 0.12 mm layers make it 167.
-  assert.equal(SMALL_WORK, 600 * 100);
-  assert.equal(smallPlate({ triangles: 600, height: 20, box: 1 }, 0.2), true);
-  assert.equal(smallPlate({ triangles: 601, height: 20, box: 1 }, 0.2), false);
-  assert.equal(smallPlate({ triangles: 600, height: 20, box: 1 }, 0.12), false, "finer layers are more work");
-  // The room it takes: a litre.
-  assert.equal(smallPlate({ triangles: 12, height: 100, box: SMALL_BOX_MM3 }, 0.2), true);
-  assert.equal(smallPlate({ triangles: 12, height: 100, box: SMALL_BOX_MM3 * 1.001 }, 0.2), false);
-  for (const bad of [Number.NaN, Infinity]) assert.equal(smallPlate({ triangles: 12, height: bad, box: 1 }, 0.2), false, `a height of ${bad}`);
+  assert.equal(smallPlate({ triangles: SMALL_TRIANGLES, height: 0.2, box: 1 }, usual), true);
+  assert.equal(smallPlate({ triangles: SMALL_TRIANGLES + 1, height: 0.2, box: 1 }, usual), false);
+  // Triangles times layers: 450 triangles x 100 layers (20 mm at 0.2) is 45,000, the most; 0.12 mm layers make it 167.
+  assert.equal(SMALL_WORK, 450 * 100);
+  assert.equal(smallPlate({ triangles: 450, height: 20, box: 1 }, usual), true);
+  assert.equal(smallPlate({ triangles: 451, height: 20, box: 1 }, usual), false);
+  assert.equal(smallPlate({ triangles: 450, height: 20, box: 1 }, { layerHeight: 0.12, infill: 15 }), false, "finer layers are more work");
+  // The room it takes: a litre as SliceLab starts; half the layer height or twice the infill halves it; less infill than
+  // the usual gives no more (the walls and the solid layers are still there).
+  const room = (box: number, layerHeight: number, infill: number) => smallPlate({ triangles: 12, height: 100, box }, { layerHeight, infill });
+  assert.deepEqual([room(SMALL_BOX_MM3, 0.2, 15), room(SMALL_BOX_MM3 * 1.001, 0.2, 15)], [true, false]);
+  assert.deepEqual([room(SMALL_BOX_MM3 / 2, 0.1, 15), room(SMALL_BOX_MM3 * 0.501, 0.1, 15)], [true, false]);
+  assert.deepEqual([room(SMALL_BOX_MM3 / 2, 0.2, 30), room(SMALL_BOX_MM3 * 0.501, 0.2, 30)], [true, false]);
+  assert.deepEqual([room(SMALL_BOX_MM3, 0.2, 0), room(SMALL_BOX_MM3 * 1.001, 0.2, 0)], [true, false]);
+  for (const bad of [Number.NaN, Infinity]) assert.equal(smallPlate({ triangles: 12, height: bad, box: 1 }, usual), false, `a height of ${bad}`);
 });
 
 test("plateEdges by hand: four edges round the plate, and twelve of the whole box for bodies too tall", () => {

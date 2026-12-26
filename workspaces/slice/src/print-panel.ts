@@ -641,10 +641,10 @@ export function printPanel(doc: Document, parts: PrintPanelParts): PrintPanel {
     run: (key) => {
       const read = filesOf(parts.objects());
       const small = onlySmall;
-      const height = choices.layerHeight;
+      const asked = choices;
       const done = sliceNow(async () => {
         const files = await read();
-        if (small && !smallPlate(plateSize(files), height)) throw new BigPlate();
+        if (small && !smallPlate(plateSize(files), asked)) throw new BigPlate();
         return files;
       });
       const mine = { key, done };
