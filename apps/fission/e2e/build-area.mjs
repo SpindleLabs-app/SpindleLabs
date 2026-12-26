@@ -74,12 +74,12 @@ for (const [width, height, tap] of [[1280, 800, false], [393, 852, true]]) {
       if (tap) await page.evaluate(() => document.querySelector("#properties-toggle")?.getAttribute("aria-expanded") === "true" && document.querySelector("#properties-toggle").click());
       if (shots) await page.screenshot({ path: `${shots}/build-area-${width}-outside.png` });
       // 250 mm wide fits alone, but not with the warm-up loop round it (250 + 7.9 = 257.9): red, saying to turn it
-      // off; unticked in Slice for printing, the box goes back to fitting, and ticked again it is red again.
+      // off; unticked in SliceLab, the box goes back to fitting, and ticked again it is red again.
       await openPanel(page, "properties", tap);
       await page.fill("#width", "250");
       await page.press("#width", "Enter");
       await page.waitForFunction(() => document.querySelector(".build-area")?.textContent.includes("250 mm wide, 257.9 mm with the warm-up loop"));
-      assert.match(await page.textContent(".build-area"), /Turn Warm-up loop off in Slice for printing and they fit\.$/);
+      assert.match(await page.textContent(".build-area"), /Turn Warm-up loop off in SliceLab and they fit\.$/);
       if (tap) await page.evaluate(() => document.querySelector("#properties-toggle")?.getAttribute("aria-expanded") === "true" && document.querySelector("#properties-toggle").click());
       await openSlice(page, tap);
       await press("#slice-page-warm-up");

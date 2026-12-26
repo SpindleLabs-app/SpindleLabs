@@ -1,4 +1,4 @@
-// The live result (Ben's rule, 16 Dec 2026: every change previews its end result): when a print setting changes, the
+// The live result (every change shows its end result): when a print setting changes, the
 // panel slices again by itself after a short pause, so the layers, plastic, time, cost and supports hint always follow
 // the settings on screen without pressing Slice. This file is only the timing, kept apart so it can be tested against a
 // model: one slice at a time (a change while one runs waits for it, the engine is never stopped and restarted for a
@@ -24,8 +24,8 @@ export interface LiveResultParts<R> {
 }
 
 export interface LiveResult {
-  /** The settings named by `key` are on screen now: slice for them after the pause (or once the slice running ends). */
-  request(key: string): void;
+  /** The settings named by `key` are on screen now: slice for them after the pause, or after `delayMs` (0 as a page opens), or once the slice running ends. */
+  request(key: string, delayMs?: number): void;
   /** Drops what was asked: no slice starts and no result is shown until the next request. A slice running is left to end. */
   cancel(): void;
   /** Whether a slice of ours is with the engine now. */
@@ -66,10 +66,10 @@ export function liveResult<R>(parts: LiveResultParts<R>): LiveResult {
     promise.then((value) => settle({ ok: true, value }), (error) => settle({ ok: false, error }));
   };
   return {
-    request(key) {
+    request(key, delayMs = parts.delayMs) {
       wanted = key;
       clearTimer();
-      timer = parts.timers.set(start, parts.delayMs);
+      timer = parts.timers.set(start, delayMs);
     },
     cancel() {
       wanted = null;

@@ -43,6 +43,9 @@
 @media (max-width: 640px), ((pointer: coarse) and (max-width: 1199px)) {
   .lab-panel button:not(#none), .lab-panel .lab-panel-row :is(input:not([type="checkbox"], [type="radio"]), select) { min-height: var(--look-target-touch); }
   .lab-panel .lab-panel-tick { padding: var(--look-space-3) 0; }
+  /* Its row is what is 44 px tall: phone-sheet.css's height for a box to type in would stretch the tick. */
+  .lab-panel:not(#none) .lab-panel-tick > input:not(#none) { width: 20px; height: 20px; min-height: 0; margin: 0; }
+  .lab-panel .lab-panel-tick { grid-template-columns: 20px minmax(0, 1fr); }
   .lab-panel .lab-panel-list > li { padding-block: var(--look-space-2); }
 }
 /* A phone's sheet has its own padding at the bottom, which the buttons sit over. */

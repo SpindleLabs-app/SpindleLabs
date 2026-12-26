@@ -1,15 +1,10 @@
-// The print preview and its time-lapse (H2b, H2c): Slice for printing's
-// Preview button slices the bodies shown and opens this full-screen view of
-// the print in 3D (orbit, pan, zoom), every line coloured by what it is.
-// The layer slider shows the print up to a layer; Play lays it down move by
-// move with the nozzle, at 1× to 1,000× the clock, and the bar under it
-// scrubs. All three share one clock, the G-code played through the
-// replayer (core's print/playback.ts), so what plays is what the printer
-// gets. The Show card turns each kind of line on and off (walls, infill,
-// supports, the prime line, and the travel moves between them), with
-// "Everything", "No supports" and "Only supports" one tap away; hiding a
-// kind never changes the clock. Nothing is saved into the project. Styles:
-// src/styles/print-preview.css.
+// The print preview and its time-lapse: SliceLab's Preview button opens this full-screen view of the print in 3D (orbit,
+// pan, zoom), every line coloured by what it is. The Layer slider shows the print up to a layer; Play lays it down move by
+// move with the nozzle, at 1× to 1,000× the clock, and the Time slider scrubs. All three share one clock, the G-code
+// played through the replayer (core's print/playback.ts), so what plays is what the printer gets. The Show card turns each
+// kind of line on and off (walls, infill, supports, the prime line, and the moves without plastic between them); a print
+// with supports also has "Everything", "No supports" and "Only supports" one tap away. Hiding a kind never changes the
+// clock. Nothing is saved into the project. Styles: src/styles/print-preview.css.
 
 import { layerDone, momentAt, PRINT_KINDS, type Playback, type PrintKind } from "@fission/core";
 
@@ -45,23 +40,18 @@ export function defaultSpeed(seconds: number): number {
 export const KIND_NAMES: Record<PrintKind, string> = {
   "outer-wall": "Outer wall",
   "inner-wall": "Inner wall",
-  "solid-infill": "Solid infill",
-  "sparse-infill": "Sparse infill",
+  "solid-infill": "Solid layers",
+  "sparse-infill": "Infill",
   support: "Support",
   prime: "Prime line, warm-up loop and brim",
   other: "Other",
 };
+export const TRAVEL_NAME = "Moves without plastic";
 
 /** The kinds this print has, in the legend's order. */
 export function kindsIn(p: Playback): PrintKind[] {
   const has = new Set<PrintKind>();
   for (let i = 0; i < p.count; i++) if (p.plastic[i]) has.add(p.kind[i]);
-  return PRINT_KINDS.filter((k) => has.has(k));
-}
-
-/** The Show card's chips: the print's own kinds, and Support always, so supports have their switch the day the slicer makes them. */
-export function chipKinds(p: Playback): PrintKind[] {
-  const has = new Set<PrintKind>([...kindsIn(p), "support"]);
   return PRINT_KINDS.filter((k) => has.has(k));
 }
 
@@ -78,7 +68,7 @@ export function presetKinds(preset: ShowPreset, present: readonly PrintKind[]): 
 }
 
 /** The words when the slice has no supports to show. */
-export const NO_SUPPORTS = "No supports in this slice: they were off, or nothing hangs out far enough to need them.";
+export const NO_SUPPORTS = "No supports in this print.";
 
 /** The layer readout: "Layer 12 of 100 · 2.40 mm". */
 export function layerWords(p: Playback, layer: number): string {
@@ -108,9 +98,10 @@ export interface PrintPreview {
  * the time-lapse. It opens
  * showing the finished print; Play starts the time-lapse from the first
  * layer (or carries on from where the scrubber is). Close or Escape close
- * it and free the view.
+ * it and free the view. `short` is the time and the plastic alone ("14 min, 8.3 g"): on a phone it stands in the heading,
+ * and a tap on it shows `words`.
  */
-export function openPrintPreview(slot: HTMLElement, p: Playback, words: string, makeView: (host: HTMLElement, p: Playback) => PreviewView, warning?: string, returnTo?: () => HTMLElement | null): PrintPreview {
+export function openPrintPreview(slot: HTMLElement, p: Playback, words: string, makeView: (host: HTMLElement, p: Playback) => PreviewView, warning?: string, returnTo?: () => HTMLElement | null, short?: string): PrintPreview {
   const document = slot.ownerDocument;
   const window = document.defaultView!;
   const el = <K extends keyof HTMLElementTagNameMap>(tag: K, id: string, text = "") => {
@@ -132,7 +123,15 @@ export function openPrintPreview(slot: HTMLElement, p: Playback, words: string, 
   close.type = "button";
   close.setAttribute("aria-label", "Close the preview");
   close.title = "Close (Esc)";
-  head.append(heading, summary, close);
+  if (short) {
+    const more = el("button", "print-preview-short", short);
+    more.type = "button";
+    more.setAttribute("aria-expanded", "false");
+    more.setAttribute("aria-controls", summary.id);
+    more.addEventListener("click", () => more.setAttribute("aria-expanded", String(head.classList.toggle("print-preview-told"))));
+    head.classList.add("print-preview-brief");
+    head.append(heading, more, summary, close);
+  } else head.append(heading, summary, close);
   const host = el("div", "print-preview-view");
   const present = kindsIn(p);
   const hasSupports = present.includes("support");
@@ -146,11 +145,6 @@ export function openPrintPreview(slot: HTMLElement, p: Playback, words: string, 
     const b = el("button", `print-preview-preset-${preset}`, PRESET_NAMES[preset]);
     b.type = "button";
     b.className = "print-preview-preset";
-    // Without supports, both supports choices would show the same as Everything or nothing at all.
-    if (preset !== "all" && !hasSupports) {
-      b.disabled = true;
-      b.title = NO_SUPPORTS;
-    }
     presets.append(b);
     presetButtons.set(preset, b);
   }
@@ -167,19 +161,11 @@ export function openPrintPreview(slot: HTMLElement, p: Playback, words: string, 
     chips.set(key, b);
     return b;
   };
-  for (const k of chipKinds(p)) {
-    const b = chip(k, present.includes(k) ? KIND_NAMES[k] : `${KIND_NAMES[k]} (none)`);
-    if (!present.includes(k)) {
-      b.disabled = true;
-      b.title = NO_SUPPORTS;
-    }
-  }
-  chip("travel", "Travel");
-  card.append(presets, legend);
-  if (!hasSupports) {
-    const note = el("p", "print-preview-no-supports", NO_SUPPORTS);
-    card.append(note);
-  }
+  for (const k of present) chip(k, KIND_NAMES[k]);
+  chip("travel", TRAVEL_NAME);
+  // The one-tap choices are all about supports: with none in the print there is nothing for them to choose.
+  if (hasSupports) card.append(presets, legend);
+  else card.append(legend, el("p", "print-preview-no-supports", NO_SUPPORTS));
   const bar = el("div", "", "");
   bar.className = "print-preview-bar";
   const play = el("button", "print-preview-play", "Play");
@@ -199,19 +185,21 @@ export function openPrintPreview(slot: HTMLElement, p: Playback, words: string, 
   scrub.min = "0";
   scrub.max = "1000";
   scrub.step = "1";
-  scrub.setAttribute("aria-label", "Time-lapse position");
-  const layerLabel = el("label", "", "");
-  layerLabel.className = "print-preview-layer";
+  const label = (id: string, text: string) => {
+    const l = el("label", "", text);
+    l.className = `print-preview-label ${id}-label`;
+    l.setAttribute("for", id);
+    return l;
+  };
   const layerSlider = el("input", "print-preview-layers");
   layerSlider.type = "range";
   layerSlider.min = "1";
   layerSlider.max = String(Math.max(1, p.layers.length));
   layerSlider.step = "1";
-  layerSlider.setAttribute("aria-label", "Show up to layer");
+  layerSlider.title = "Shows the print up to a layer.";
   const layerText = el("span", "print-preview-layer-words");
   layerText.setAttribute("aria-live", "polite");
-  layerLabel.append(layerSlider, layerText);
-  bar.append(play, speed, scrub, layerLabel);
+  bar.append(play, label("print-preview-scrub", "Time"), scrub, speed, label("print-preview-layers", "Layer"), layerSlider, layerText);
   // A warning (the slice is of earlier choices) is a line of its own over the time-lapse, never cut short as the
   // heading's words are (slicer hunt 2026-11-04 leftover).
   if (warning) {
@@ -277,7 +265,7 @@ export function openPrintPreview(slot: HTMLElement, p: Playback, words: string, 
     for (const [key, b] of chips) b.setAttribute("aria-pressed", String(key === "travel" ? travel : shown.has(key)));
     for (const [preset, b] of presetButtons) {
       const want = presetKinds(preset, present);
-      b.setAttribute("aria-pressed", String(!b.disabled && want.size === shown.size && [...want].every((k) => shown.has(k))));
+      b.setAttribute("aria-pressed", String(want.size === shown.size && [...want].every((k) => shown.has(k))));
     }
     view?.setShown(shown, travel);
   };
@@ -320,8 +308,7 @@ export function openPrintPreview(slot: HTMLElement, p: Playback, words: string, 
     view?.dispose();
     view = null;
     dialog.remove();
-    // The Slice dialog closed when the preview opened, so focus would fall to the page: put it on File ▾, where Slice for printing is
-    // (slicer hunt 2026-10-31). The Slice page stays open under the preview: `returnTo` names its Preview button.
+    // Back to what opened it: `returnTo` names SliceLab's Preview button.
     (returnTo?.() ?? slot.ownerDocument.getElementById("file-menu"))?.focus();
   });
   window.addEventListener("resize", onResize);

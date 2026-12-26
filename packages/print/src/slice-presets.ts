@@ -1,4 +1,4 @@
-// Slicer printer presets (Ben, 2026-11-04): Slice for printing's settings (the file, plate and nozzle, and the
+// Slicer printer presets (Ben, 2026-11-04): SliceLab's settings (the file, plate and nozzle, and the
 // beginner's choices) saved under a name such as "home P1S" or "work P2S", picked again from a list at the top of the
 // dialog, updated, renamed and deleted. Kept in this browser's storage only: offline, no account. The stored shape is
 // ready to sync later (Pro's cloud sync): each preset has its own id and the time it last changed, and holds the
@@ -209,12 +209,14 @@ export function presetBar(document: Document, storage: Storage | null, events: P
   const nameBox = el("input", "slice-presets-name");
   nameBox.type = "text";
   nameBox.maxLength = NAME_MAX;
-  nameBox.placeholder = "Name, such as home P1S";
-  nameBox.setAttribute("aria-label", "Preset name");
+  nameBox.placeholder = "Such as home P1S";
   nameBox.autocomplete = "off";
   const nameOk = button("slice-presets-name-ok", "Save", "Saves the preset under this name.");
   const nameCancel = button("slice-presets-name-cancel", "Cancel", "Leaves the presets as they were.");
-  naming.append(nameBox, nameOk, nameCancel);
+  const nameLabel = el("label", "", "Preset name");
+  nameLabel.className = "slice-presets-label";
+  nameLabel.append(nameBox);
+  naming.append(nameLabel, nameOk, nameCancel);
 
   // Confirming a delete.
   const asking = el("div", "");
@@ -262,6 +264,7 @@ export function presetBar(document: Document, storage: Storage | null, events: P
     select.replaceChildren(...options);
     select.value = picked ?? "";
     edit.disabled = locked || picked === null;
+    edit.hidden = picked === null; // nothing to edit until one is picked
     editName.textContent = p?.name ?? "";
     update.disabled = !differs;
     update.title = differs ? "Saves the settings below into this preset, replacing what it held." : "The settings below already match this preset.";
