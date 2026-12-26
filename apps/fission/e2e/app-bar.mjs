@@ -59,8 +59,10 @@ const NEW_ON = "New: clear the whole design and start again from an empty one. I
  * Save, its words out of sight. Empty when all is well.
  */
 // Measured once the menu's opening slide has finished: mid-slide a 16 px icon reads 15.999996 px.
-const barProblems = (page) =>
-  page.evaluate(async () => {
+const barProblems = async (page) => {
+  // A press sinks its button a little until the browser lets go of it, some time after a tap: judged at rest.
+  await page.waitForFunction(() => document.querySelector("#topbar button:active") === null, null, { timeout: 5000 });
+  return page.evaluate(async () => {
     await Promise.all(document.getAnimations().map((a) => a.finished.catch(() => {})));
     const out = [];
     const sels = ["#save", "#undo", "#redo", "#file-menu-menu [role=menuitem]", "#assistant-toggle", "#guide-open", "#community"];
@@ -89,6 +91,7 @@ const barProblems = (page) =>
     }
     return out;
   });
+};
 
 /** The bar's things left to right, as ids, those on screen only. */
 const barOrder = (page) =>
