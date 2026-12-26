@@ -17,15 +17,20 @@
 .testlab-results .testlab-results-setup { display: grid; grid-template-columns: auto 1fr; align-items: baseline; gap: 4px var(--look-space-3); margin: var(--look-space-3) 0; }
 .testlab-results .testlab-results-setup dt { color: var(--text-dim); }
 .testlab-results .testlab-results-setup dd { margin: 0; overflow-wrap: anywhere; }
-.testlab-results .testlab-results-limit { margin: var(--look-space-2) 0 0; font-weight: 600; }
-.testlab-results .testlab-results-bend { margin: 2px 0 0; }
-.testlab-results .testlab-results-sum { margin: 2px 0 0; font-size: 13px; }
+/* What the factor means and what the part could take: the lines read first, a step larger than the rest. */
+.testlab-results .testlab-results-means, .testlab-results .testlab-results-limit { margin: var(--look-space-2) 0 0; font-size: 14px; line-height: 1.45; font-weight: 600; }
+.testlab-results .testlab-results-means + .testlab-results-limit { margin-top: var(--look-space-1); }
+.testlab-results .testlab-results-bend { margin: var(--look-space-1) 0 0; }
+.testlab-results .testlab-results-sum { margin: 0 0 var(--look-space-2); }
+/* The set-up as it was run, and the factor's sum: the card's own fold. */
+.testlab-results .testlab-results-details { margin: var(--look-space-1) 0 0; }
+.testlab-results .testlab-results-details .testlab-results-setup { margin: 0 0 var(--look-space-2); }
 /* TV3: the kind of answer this is, with a link to the guide's TestLab chapter. */
-.testlab-results .testlab-results-scope { margin: var(--look-space-1) 0 0; font-size: 13px; color: var(--text-dim); }
+.testlab-results .testlab-results-scope { margin: var(--look-space-2) 0 0; line-height: 1.45; color: var(--text-dim); }
 .testlab-results .testlab-results-scope a { color: inherit; text-decoration: underline; }
 .testlab-results .testlab-results-foot { display: flex; flex-wrap: wrap; align-items: center; gap: var(--look-space-2); margin: var(--look-space-2) 0 0; font-size: 13px; }
 .testlab-results .testlab-results-foot .testlab-results-estimate { margin: 0; flex: 1 1 100%; }
-.testlab-results .testlab-results-foot button:not(#none) { flex: 1 1 0; min-height: 36px; margin: 0; padding: 4px 8px; font-size: 13px; white-space: nowrap; }
+.testlab-results .testlab-results-foot button:not(#none) { flex: 1 1 0; min-height: var(--look-target); margin: 0; padding: 4px 8px; font-size: 13px; white-space: nowrap; }
 .testlab-results .testlab-results-foot .testlab-results-copied { flex: 1 1 100%; }
 .testlab-results .testlab-results-copied { color: var(--text-dim); }
 .testlab-results .testlab-results-copied:empty { display: none; }
@@ -48,12 +53,12 @@
 .testlab-results .testlab-results-by { display: grid; grid-template-columns: 1fr 1fr; gap: 2px; margin: var(--look-space-3) 0 0; padding: 3px; border: 1px solid var(--look-edge); border-radius: var(--look-radius-m); background: var(--surface); }
 .testlab-results .testlab-results-by button:not(#none) { min-height: 32px; margin: 0; border-color: transparent; background: transparent; box-shadow: none; color: var(--text-dim); }
 .testlab-results .testlab-results-by button[aria-pressed="true"]:not(#none) { border-color: var(--look-accent); background: var(--look-active-fill); color: var(--look-accent-text); font-weight: 600; }
-.testlab-results .testlab-results-legend { display: flex; align-items: center; gap: var(--look-space-1); margin: var(--look-space-2) 0 0; font-size: 13px; }
-.testlab-results .testlab-results-bar { flex: 1; height: 10px; border-radius: 5px; border: 1px solid var(--look-edge); }
+/* What red means, on a phone only: a wide screen says it in the key by the part (testlab-scale.css). */
+.testlab-results .testlab-results-red { display: none; margin: var(--look-space-1) 0 0; font-size: 13px; line-height: 1.45; }
+@media (max-width: 640px) {
+  .testlab-results .testlab-results-red { display: block; }
+}
 .testlab-results .testlab-results-how { margin: var(--look-space-2) 0 0; font-size: 13px; color: var(--text-dim); }
-.testlab-results .testlab-results-how summary { min-height: 32px; display: flex; align-items: center; cursor: pointer; }
-.testlab-results .testlab-results-how summary::before { content: "›"; width: 10px; margin-right: 6px; flex: none; font-size: 16px; line-height: 1; } /* the fold's mark: flex takes the browser's own */
-.testlab-results .testlab-results-how[open] summary::before { transform: rotate(90deg); }
 /* A face named on the card is a button that turns the view to it (Ben, 19 Nov): a chip inside the sentence, big enough
    for a finger (28 px tall), a target mark before the name; one the design no longer has is struck through and dim. */
 .testlab-results .testlab-results-setup .testlab-results-face { display: inline-flex; align-items: center; gap: 4px; min-height: 28px; margin: 1px 0; padding: 0 8px; border: 1px solid var(--accent); border-radius: 14px; background: transparent; color: var(--accent-text); font: inherit; line-height: 1.2; text-align: left; cursor: pointer; }
@@ -61,6 +66,6 @@
 .testlab-results .testlab-results-setup .testlab-results-face:hover { background: color-mix(in srgb, var(--accent) 18%, transparent); }
 .testlab-results .testlab-results-setup .testlab-results-face:focus-visible { outline: 2px solid var(--accent-bright); outline-offset: 1px; }
 .testlab-results .testlab-results-setup .testlab-results-face[aria-disabled="true"]:not(#none) { opacity: 1; border-style: dashed; border-color: var(--look-edge); color: var(--text-dim); text-decoration: line-through; cursor: help; }
-@media (max-width: 640px) {
-  .testlab-results .testlab-results-foot button:not(#none), .testlab-results .testlab-results-by button:not(#none) { min-height: 44px; }
+@media (max-width: 640px), ((pointer: coarse) and (max-width: 1199px)) {
+  .testlab-results .testlab-results-foot button:not(#none), .testlab-results .testlab-results-by button:not(#none) { min-height: var(--look-target-touch); }
 }

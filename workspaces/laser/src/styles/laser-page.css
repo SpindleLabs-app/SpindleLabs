@@ -1,36 +1,67 @@
-/* The Laser page (page.ts): the parts listed in the browser, the bed and the files in the properties. Colours are tokens only. */
-.laser-page { padding: var(--look-space-3); color: var(--text-body); }
-.laser-page h2 { margin: 0 0 var(--look-space-2); font-size: 15px; }
-.laser-page .laser-page-parts { list-style: none; margin: 0; padding: 0; display: grid; gap: 2px; }
-.laser-page .laser-page-parts li { padding: 6px 8px; background: var(--surface-raised); border: 1px solid var(--look-edge); border-radius: var(--look-radius-s); }
-.laser-page .laser-page-parts label { display: flex; gap: 6px; align-items: center; min-height: 24px; }
-.laser-page .laser-page-refused { color: var(--text-dim); }
-.laser-page .laser-page-field { display: flex; gap: 6px; align-items: center; margin: 0 0 var(--look-space-2); }
-.laser-page .laser-page-field input { width: 6em; }
-.laser-page .laser-page-words { margin: var(--look-space-2) 0; font-size: 13px; }
-.laser-page .laser-page-files { display: flex; gap: var(--look-space-2); flex-wrap: wrap; }
-.laser-page .laser-page-files button { min-height: 32px; }
-.laser-page .laser-page-note { margin: var(--look-space-2) 0 0; font-size: 13px; color: var(--text-dim); }
-/* A part placed by hand (L1b): its numbers under the bed's, in a box of its own named for the part. */
-.laser-page .laser-page-arrange { min-height: 32px; margin: 0 0 var(--look-space-2); }
-.laser-page .laser-page-arrange[hidden] { display: none; }
-.laser-page .laser-page-part { margin: 0 0 var(--look-space-3); padding: var(--look-space-2); border: 1px solid var(--look-edge); border-radius: var(--look-radius-s); min-width: 0; }
-.laser-page .laser-page-part[hidden] { display: none; }
-.laser-page .laser-page-part legend { padding: 0 4px; font-weight: 600; }
-.laser-page .laser-page-part-words { margin: 0 0 var(--look-space-2); font-size: 13px; color: var(--text-dim); }
-.laser-page .laser-page-part-words:empty { display: none; }
-.laser-page .laser-page-turns { display: flex; gap: var(--look-space-2); flex-wrap: wrap; }
-.laser-page .laser-page-turns button { min-height: 32px; }
-.laser-page .laser-page-turns button[hidden] { display: none; }
-/* A part's layer (L1c): under its name in its row, in the app's field look; 32 px tall (44 on a touch screen). */
-.laser-page .laser-page-op { display: block; margin: 4px 0 0 26px; min-height: 32px; padding: 2px 6px; background: var(--look-field); color: var(--text-body); border: 1px solid var(--look-edge); border-radius: var(--look-radius-s); font: inherit; font-size: 13px; }
-@media (pointer: coarse) { .laser-page .laser-page-op { min-height: 44px; font-size: 16px; } }
-/* The long help is folded under a one-line heading, like the TestLab's sources (UI review 2026-11-18, finding 4). */
-.laser-page details.laser-page-note summary { min-height: 32px; display: flex; align-items: center; cursor: pointer; color: var(--text-body); }
-.laser-page details.laser-page-note p { margin: var(--look-space-1) 0; }
+/* The Laser page (page.ts): the parts listed in the browser; the part picked or the bed, and the file, in the properties.
+   Both are the labs' shared panel (packages/ui styles/lab-panel.css, fold.css); here is only what LaserLab adds. */
 
-/* The laser-page panel in the properties as a rounded floating card like Design's, on wide screens (UI review 2026-11-18, finding 2): it was a flat grey column docked down the right edge. theme.css makes the room round it. Tokens only. */
-@media (min-width: 641px) {
-  .laser-page:is(#workspace:not([data-split="on"]) #properties > .laser-page) { align-self: flex-start; box-sizing: border-box; max-height: 100%; overflow-y: auto; padding: 16px; background: var(--look-float); border: 1px solid var(--look-edge); border-radius: var(--look-radius-l); box-shadow: var(--look-top-light), var(--look-shadow-2); scrollbar-width: thin; scrollbar-color: transparent transparent; }
-  .laser-page:is(#workspace:not([data-split="on"]) #properties > .laser-page):is(:hover, :focus-within) { scrollbar-color: var(--line-4a515c) transparent; }
+/* A part: its box, its name and size, and under them what the laser does to it. */
+.laser-page .laser-page-parts > li { display: grid; gap: var(--look-space-1); }
+.laser-page .laser-page-parts label { align-items: flex-start; min-height: 24px; line-height: 20px; }
+.laser-page .laser-page-parts b { font-weight: 600; }
+.laser-page .laser-page-parts .laser-page-layer { margin-left: 26px; }
+.laser-page .laser-page-pick .laser-page-name { cursor: pointer; }
+.laser-page .laser-page-parts > li[aria-current] { background: var(--look-active-fill); border-color: var(--look-accent); }
+@media (hover: hover) { .laser-page .laser-page-pick:not([aria-current]):hover { background: var(--look-active-fill); } }
+.laser-page .laser-page-refused { color: var(--text-dim); font-size: 13px; line-height: 1.45; }
+
+/* A layer's choice with its swatch before it, painted as the key on the bed is (laser-flat.css). */
+.laser-page .laser-page-layer { display: flex; align-items: center; gap: var(--look-space-2); min-width: 0; }
+.laser-page .laser-page-layer select { flex: 1; min-width: 0; }
+.laser-page .laser-page-swatch { flex: none; box-sizing: border-box; width: 14px; height: 14px; border: 2px solid var(--look-accent); border-radius: 3px; background: var(--shade-74-168-255-016); }
+.laser-page .laser-page-swatch-score { border-color: var(--text-info); background: transparent; }
+.laser-page .laser-page-swatch-engrave { border-color: var(--text-body); background: var(--text-dim); }
+
+/* The part picked. */
+.laser-page .laser-page-head { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 0 var(--look-space-3); }
+.laser-page .laser-page-size { font-variant-numeric: tabular-nums; }
+.laser-page .laser-page-part, .laser-page .laser-page-bed-boxes { display: flex; flex-direction: column; gap: var(--look-space-1); }
+.laser-page .laser-page-part > .laser-page-turns, .laser-page button:is([data-rows], [data-arrange]) { margin-top: var(--look-space-1); }
+.laser-page .laser-page-does-says { margin: -2px 0 var(--look-space-1) calc(var(--lab-label) + var(--look-space-2) + 22px); }
+.laser-page h2:focus { outline: none; }
+/* With no part picked the panel is about the bed: its title says so, and its boxes are simply there. */
+.laser-page .laser-page-bed-alone > summary { display: none; }
+.laser-page .laser-page-note p { font-size: 13px; color: var(--text-dim); }
+.laser-page .laser-page-note p + p { margin-top: var(--look-space-2); }
+
+/* Over Save: what the file will hold and what to check first. It scrolls by itself when there is a lot, so Save stays. */
+.laser-page .laser-page-check { display: flex; flex-direction: column; gap: var(--look-space-2); max-height: 172px; overflow-y: auto; scrollbar-width: thin; }
+.laser-page .laser-page-words { font-size: 13px; overflow-wrap: anywhere; }
+.laser-page .laser-page-saved { font-weight: 600; }
+.laser-page .laser-page-heard { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.laser-page .laser-page-warnings { display: flex; flex-direction: column; gap: var(--look-space-2); padding: 0; list-style: none; }
+.laser-page .laser-page-warnings > li:not(#none) { padding-right: 0; }
+.laser-page .laser-page-warnings > li { display: flex; align-items: center; gap: var(--look-space-2); line-height: 1.4; }
+.laser-page .laser-page-warnings span { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+
+/* The file's type: two choices side by side, the one chosen lit. */
+.laser-page .laser-page-types { display: flex; gap: var(--look-space-1); }
+.laser-page .laser-page-types label { position: relative; flex: 1; gap: 0; cursor: pointer; }
+.laser-page .laser-page-types input:not(#none) { position: absolute; inset: 0; width: 100%; height: 100%; min-height: 0; margin: 0; opacity: 0; cursor: pointer; }
+.laser-page .laser-page-types span { flex: 1; display: grid; place-items: center; min-height: var(--look-target); box-sizing: border-box; border: 1px solid var(--look-edge); border-radius: var(--look-radius-s); background: var(--look-field); }
+.laser-page .laser-page-types input:checked + span { background: var(--look-active-fill); border-color: var(--look-accent); font-weight: 600; }
+.laser-page .laser-page-types input:focus-visible + span { outline: 2px solid var(--look-accent); outline-offset: 2px; }
+@media (hover: hover) { .laser-page .laser-page-types label:hover span { border-color: var(--look-accent); } }
+@media (max-width: 640px), ((pointer: coarse) and (max-width: 1199px)) { .laser-page .laser-page-types span { min-height: var(--look-target-touch); } }
+
+/* A phone's sheet is short: the file's type and Save share a row, and one warning shows with the next one's edge. */
+@media (max-width: 640px) {
+  .laser-page .laser-page-save { display: grid; grid-template-columns: 112px minmax(0, 1fr); gap: 0 var(--look-space-2); }
+  .laser-page .laser-page-save > .laser-page-check { margin-bottom: var(--look-space-2); }
+  .laser-page .laser-page-save > .laser-page-type-says { margin-top: var(--look-space-2); }
+  .laser-page .laser-page-save > .laser-page-check { grid-area: 1 / 1 / 2 / -1; }
+  .laser-page .laser-page-save > .laser-page-type-says { grid-area: 3 / 1 / 4 / -1; }
+  .laser-page .laser-page-save > .laser-page-type { grid-row: 2; display: block; min-height: 0; }
+  .laser-page .laser-page-save > .laser-page-type > span:first-child { display: none; }
+  .laser-page .laser-page-save > button { grid-row: 2; }
+  .laser-page .laser-page-check { max-height: 92px; }
+  .laser-page .laser-page-part:not([hidden]) ~ .laser-page-save .laser-page-count { display: none; }
+  .laser-page .laser-page-part:not([hidden]) ~ .laser-page-save .laser-page-check:not(:has(li)):has(.laser-page-count) { display: none; }
+  .laser-page .laser-page-type-says > span:first-child { display: none; }
 }

@@ -61,7 +61,7 @@ export function faceListSection(doc: Document, ui: FaceListUi): HTMLElement {
     if (text !== undefined) e.textContent = text;
     return e;
   };
-  const box = el("details", "testlab-face-list");
+  const box = el("details", "fold testlab-face-list");
   box.open = ui.open;
   box.append(el("summary", undefined, FACE_LIST_WORDS));
   box.addEventListener("toggle", () => {

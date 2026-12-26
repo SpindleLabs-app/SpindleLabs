@@ -159,11 +159,11 @@ try {
         if (i === 12 || i === 13) assert.equal(await page.evaluate(() => document.getElementById("pattern-panel")?.hidden !== false), true, `step ${i}: the pattern's panel closed`);
         if (i === 12) {
           assert.equal(await page.evaluate(() => document.body.dataset.activeWorkspace), "simulate");
-          // The stress colours are on the frame: the results give a stress in MPa and the view's key names the biggest stress.
-          assert.match(await page.locator(".testlab-results").first().innerText(), /\d+(\.\d+)? MPa/);
-          assert.match(await page.locator("#viewport .overlay-legend:not([hidden])").first().innerText(), /biggest stress/);
-          const [c, key] = await page.evaluate(() => [document.getElementById("demo-tour"), document.querySelector("#viewport .overlay-legend:not([hidden])")].map((e) => e.getBoundingClientRect().toJSON()));
-          assert.ok(c.right <= key.left || c.top >= key.bottom, `the card off the view's key: ${JSON.stringify([c, key])}`);
+          // The stress colours are on the frame: the key by it runs to a stress in MPa and names the biggest stress's dot.
+          assert.match(await page.locator("#viewport .testlab-scale-row").first().innerText(), /\d+(\.\d+)? MPa/);
+          assert.match(await page.locator("#viewport .testlab-scale").first().innerText(), /biggest stress/);
+          const [c, key] = await page.evaluate(() => [document.getElementById("demo-tour"), document.querySelector("#viewport .testlab-scale")].map((e) => e.getBoundingClientRect().toJSON()));
+          assert.ok(c.right <= key.left || c.top >= key.bottom || c.bottom <= key.top, `the card off the view's key: ${JSON.stringify([c, key])}`);
           assert.equal(await page.textContent(".testlab-results-verdict"), "Holds");
           assert.equal((await page.textContent(".testlab-results-factor-value")).trim(), "2.51");
         }

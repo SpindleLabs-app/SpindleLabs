@@ -63,16 +63,32 @@ for (const [width, tap] of [[1280, false], [375, true]]) {
       assert.equal(await page.$eval("#fit-cal-dialog", (d) => d.scrollWidth <= d.clientWidth), true, "no sideways scroll in Printer fits");
       for (const id of Object.keys(WORKED)) await onScreen(`#${id}`);
       for (const id of ["fit-cal-download", "fit-cal-save", "fit-cal-close"]) await onScreen(`#${id}`);
+      // The drawing is a small picture: its words are the size of words (they once grew with a 1220 px wide pop-up), whole
+      // on the screen, and nothing lies over it.
+      assert.ok((await page.$eval("#fit-cal-dialog", (d) => d.getBoundingClientRect().width)) <= 640, "no wider than 640 px");
+      const drawn = await page.$$eval("#fit-cal-dialog .fit-cal-note", (ts) => ts.map((t) => t.getBoundingClientRect().height));
+      assert.equal(drawn.length, 7);
+      assert.ok(drawn.every((h) => h >= 12 && h < 20), `the drawing's words, px tall: ${drawn}`);
+      const [picture, button] = await page.$$eval("#fit-cal-dialog .fit-cal-drawing, #fit-cal-download", (es) => es.map((e) => e.getBoundingClientRect().toJSON()));
+      const last = await page.$$eval("#fit-cal-dialog .fit-cal-note", (ts) => Math.max(...ts.map((t) => t.getBoundingClientRect().bottom)));
+      assert.ok(picture.bottom <= button.top && last <= button.top, `the picture ends at ${last}, the button starts at ${button.top}`);
+      // Each number: its label, its box and "mm", in one row.
+      for (const id of Object.keys(WORKED)) {
+        const mids = await page.$eval(`#${id}`, (e) => [...e.closest(".fit-cal-box").children].map((c) => { const r = c.getBoundingClientRect(); return (r.top + r.bottom) / 2; }));
+        assert.ok(mids.length === 3 && mids.every((m) => Math.abs(m - mids[0]) <= 2), `${id} in one row: ${mids}`);
+      }
+      const filled = await page.$$eval("#fit-cal-dialog button", (bs) => bs.filter((b) => b.checkVisibility() && getComputedStyle(b).backgroundImage !== "none").map((b) => b.id));
+      assert.deepEqual(filled, ["fit-cal-save"], "one main button");
       if (shots) await page.screenshot({ path: `${shots}/fits-${width}-open.png` });
 
       // The test piece: the real engine slices it, and the P1S file is a ZIP with the plate's G-code in it.
       const [d] = await Promise.all([page.waitForEvent("download", { timeout: 120_000 }), press("#fit-cal-download")]);
-      await page.waitForFunction(() => document.getElementById("fit-cal-result")?.textContent.startsWith("Saved"), null, { timeout: 120_000 });
+      await page.waitForFunction(() => document.getElementById("fit-cal-piece")?.textContent.startsWith("Saved"), null, { timeout: 120_000 });
       assert.equal(d.suggestedFilename(), "fit-test-piece-0.2mm-2w-15pc-textured.gcode.3mf");
       const bytes = await readFile(await d.path());
       assert.equal(bytes.subarray(0, 2).toString("latin1"), "PK", "a ZIP");
       assert.ok(bytes.includes(Buffer.from("Metadata/plate_1.gcode")), "with the plate's G-code");
-      assert.match(await page.textContent("#fit-cal-result"), /^Saved fit-test-piece-.*\. Print it, then type what you measure below\.$/);
+      assert.match(await page.textContent("#fit-cal-piece"), /^Saved fit-test-piece-.*\. Print it, then type what you measure below\.$/);
 
       // A slipped 10 mm hole (6.56): refused in words, nothing kept.
       for (const [id, v] of Object.entries({ ...WORKED, "fit-cal-hole-10": "6.56" })) await page.fill(`#${id}`, v);

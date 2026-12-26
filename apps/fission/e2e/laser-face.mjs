@@ -88,7 +88,7 @@ function notch(pts, slack) {
 }
 
 const save = async (page) => {
-  const [dl] = await Promise.all([page.waitForEvent("download"), page.click(".laser-page button[data-save=svg]")]);
+  const [dl] = await Promise.all([page.waitForEvent("download"), page.click(".laser-page button[data-save=svg]")]); // SVG unless told otherwise
   return readFileSync(await dl.path(), "utf8");
 };
 

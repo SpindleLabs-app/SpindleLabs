@@ -5,7 +5,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { materialLibrary, type StableId, type StressTestResult } from "@fission/core";
-import { resultOf, resultSection, summaryText, SCOPE_CHAPTER, SCOPE_LINK, SCOPE_WORDS, type RunSetUp } from "../src/results.ts";
+import { resultOf, resultSection, summaryText, LIMITS_WORDS, SCOPE_CHAPTER, SCOPE_LINK, SCOPE_WORDS, type RunSetUp } from "../src/results.ts";
 import { repoFile } from "./repo-file.ts";
 import { SUGGESTS } from "./shape-words.ts";
 
@@ -59,12 +59,25 @@ test("the card says what kind of answer it is, on every verdict, with a link to 
   for (const [sf, mpa] of [[1084, 0.05], [3, 18], [1.2, 45], [0.5, 110], [null, 0]] as const) {
     const scope = card(sf, mpa).querySelector(".testlab-results-scope");
     assert.ok(scope, `no scope line at ${sf}`);
-    assert.equal(scope.textContent, `${SCOPE_WORDS} ${SCOPE_LINK}`);
+    assert.equal(scope.textContent, `${LIMITS_WORDS} ${SCOPE_LINK}`);
+    assert.equal(scope.closest("details"), null, "in sight, never folded");
     const link = scope.querySelector("a")!;
     assert.equal(link.getAttribute("data-guide"), "testlab");
     assert.equal(link.getAttribute("href"), "?guide=testlab");
   }
   assert.equal(SCOPE_WORDS, "Linear static estimate: no own weight, buckling, fatigue, contact, big bends or impacts.");
+});
+
+test("the card says the same limits in plain words: nothing the summary leaves out is missing from it", () => {
+  // Each of the summary's terms and the plain words for it on the card.
+  const plain: [string, RegExp][] = [
+    ["estimate", /An estimate, not a promise/], ["static", /a load that stays still/], ["own weight", /the part's own weight/], ["buckling", /buckling/],
+    ["fatigue", /cracks from repeated loads/], ["contact", /parts touching/], ["big bends", /big bends/], ["impacts", /knocks/],
+  ];
+  for (const [term, words] of plain) {
+    assert.ok(SCOPE_WORDS.includes(term), term);
+    assert.match(LIMITS_WORDS, words, term);
+  }
 });
 
 test("the link opens a chapter that exists, and that chapter names everything the card says is left out", () => {
@@ -86,7 +99,7 @@ test("the check can fail: a chapter that drops one of the five, or a missing cha
 });
 
 test("patent rule: neither the scope line nor the chapter suggests a change of shape", () => {
-  assert.doesNotMatch(`${SCOPE_WORDS} ${SCOPE_LINK}`, SUGGESTS);
+  assert.doesNotMatch(`${SCOPE_WORDS} ${LIMITS_WORDS} ${SCOPE_LINK}`, SUGGESTS);
   assert.doesNotMatch(said(chapter()), SUGGESTS);
   // The list can fail on words like the ones a careless line might use.
   assert.match("Linear static estimate: add a fillet to the corner.", SUGGESTS);

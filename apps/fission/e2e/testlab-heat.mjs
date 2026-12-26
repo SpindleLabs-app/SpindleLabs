@@ -7,7 +7,7 @@
 //   The part's resistance L/(k·A) = 0.02 / (0.182 · 1.2e-3) = 91.58 K/W, the air's 1/(h·A) = 1/(5 · 1.2e-3) =
 //   166.67 K/W, in series 258.24 K/W: Q = 60 / 258.24 = 0.2323 W, and the top sits at 20 + 0.2323 · 166.67 = 58.7 °C.
 //   The card: hottest 80 °C, coldest 58.7 °C, the hold puts 0.232 W in, the air takes 0.232 W away; the view in the
-//   colour map, the red and violet dots each with its legend line; the legend bar from 58.7 °C to 80 °C.
+//   colour map, the red and violet dots each with its line in the key by the part; its bar from 58.7 °C to 80 °C.
 // - The cooling changed to your own 10,000 W/(m²·K) on the front face (y = 0) beside the held bottom: the answer goes
 //   past the temperatures set (the mesh is too coarse where they meet), the card warns in words and shows its numbers;
 //   H4m: the words name the 0.0182 mm layer and the spacing that clears it, never promising Fine shrinks it.
@@ -36,7 +36,7 @@ import { preview } from "vite";
 import { launch, listenErrors } from "./browser.mjs";
 import { pinProperties } from "./properties.mjs";
 import { closePanels, openPanel, pressUntil, startWithBox } from "./start.mjs";
-import { asksWhatFor, openMore, scrollToShow, setUpMyself, stepsFollow } from "./testlab-step.mjs";
+import { asksWhatFor, openFold, openMore, scrollToShow, setUpMyself, stepsFollow } from "./testlab-step.mjs";
 import { screenOf } from "./view-point.mjs";
 
 const PORT = 4641;
@@ -197,9 +197,9 @@ for (const width of [1280, 375]) {
     const setUp = await page.locator(".testlab-heat-card .testlab-results-setup").evaluate((dl) => [...dl.children].map((e) => e.textContent));
     assert.deepEqual(setUp, ["Part", "Body 1", "Made of", "PLA (lets heat through at 0.182 W/(m·K))", "Hold 1", "Held at 80 °C on 1 face: puts 0.232 W in", "Cooling 1", "Still air at 20 °C (5 W/(m²·K)) on 1 face: takes 0.232 W away"]);
     assert.equal(await page.locator(".testlab-heat-outside").count(), 0);
-    const legend = await page.locator(".testlab-heat-results .testlab-results-legend").textContent();
+    const legend = await page.locator("#viewport .testlab-scale-row").textContent();
     assert.equal(legend, "58.7 °C80 °C");
-    const lines = await page.locator("#viewport .overlay-legend li").evaluateAll((lis) => lis.map((li) => [li.textContent, li.dataset.severity]));
+    const lines = await page.locator("#viewport .testlab-scale li").evaluateAll((lis) => lis.map((li) => [li.textContent, li.dataset.severity]));
     assert.deepEqual(lines, [["Red dot: hottest", "error"], ["Violet dot: coldest", "info"]]);
     await openPanel(page, "properties", tap);
     await scrollToShow(page, ".testlab-heat-card");
@@ -257,7 +257,9 @@ for (const width of [1280, 375]) {
     // in z on both meshes, so all three numbers settle: hottest 80 °C (held), coldest 58.7 °C, 0.232 W moved.
     await press(page, ".testlab-heat-results [data-testlab=check-mesh]", tap);
     await until(page, () => document.querySelector(".testlab-heat-results .testlab-meshcheck-verdict") !== null || document.querySelector(".testlab-meshcheck-refused") !== null, null, "the heat check", 120000);
-    assert.equal(await page.locator(".testlab-meshcheck-verdict").textContent(), "Settled: the hottest, the coldest and the heat moved each changed by 5% or less from Normal to Fine.");
+    assert.equal(await page.locator(".testlab-meshcheck-verdict").textContent(), "Sure: a finer check gives about the same temperatures and heat moved.");
+    assert.equal(await page.locator(".testlab-meshcheck-moved").isVisible(), false, "what moved by how much is behind Details");
+    assert.equal(await page.locator(".testlab-meshcheck-moved").textContent(), "Settled: the hottest, the coldest and the heat moved each changed by 5% or less from Normal to Fine.");
     const checked = await page.locator(".testlab-heat-results .testlab-meshcheck-lines li").allTextContents();
     assert.match(checked[0], /^Normal: [\d,]+ points about 10 mm apart\. Fine: [\d,]+ points about 4\.99 mm apart\.$/);
     assert.match(checked[1], /^Hottest: 80 °C on Normal, 80 °C on Fine \(no change\): settled\.$/);
@@ -285,8 +287,9 @@ for (const width of [1280, 375]) {
     assert.equal(await page.locator(".testlab-heat-extreme[data-which=coldest] .testlab-heat-extreme-value").textContent(), "58.7 °C");
     assert.match(await page.locator(".testlab-heat-card").textContent(), /MeshFine, from Check the mesh \(not the run you made\)/);
     assert.match(await page.locator(".testlab-heat-results .testlab-results-how").textContent(), /A fine mesh of [\d,]+ tetrahedra \(ten points each\) with [\d,]+ points, about 4\.99 mm apart/);
-    const fineLines = await page.locator(".testlab-heat-results .testlab-meshcheck-lines li").allTextContents();
-    assert.equal(fineLines.at(-1), "The result above is Fine's run from this check, not the run you made: Back to your run shows yours again.");
+    const whose = page.locator(".testlab-heat-results .testlab-meshcheck > .testlab-meshcheck-why").last();
+    assert.ok(await whose.isVisible(), "whose result is above is in sight");
+    assert.equal(await whose.textContent(), "The result above is Fine's run from this check, not the run you made: Back to your run shows yours again.");
     assert.equal(await page.locator(".testlab-heat-results [data-testlab=show-fine]").textContent(), "Back to your run");
     await scrollToShow(page, ".testlab-heat-card");
     if (shots) {
@@ -319,6 +322,11 @@ for (const width of [1280, 375]) {
       // 0.0182 mm, against Normal's points about 10 mm apart (549 layers); it clears only near ten layers per spacing,
       // 0.182 mm, (10 / 0.182)³ = 54.945³ = 165,877 times the points (figure says it to the unit).
       const words = await warning.textContent();
+      // What is wrong is in sight, not to be opened; the reason alone is behind Why?, in the same box.
+      assert.ok(await warning.locator(":scope > strong").isVisible() && (await warning.locator(":scope > p").isVisible()), "the warning in sight");
+      assert.equal(await warning.locator(":scope > strong").textContent(), "Don't trust the numbers near Cooling 1.");
+      assert.match(await warning.locator(":scope > p").textContent(), /^Somewhere the answer goes [\d.]+ °C past the temperatures you set, which the real part can't do\. The heat moved through Cooling 1's faces isn't to be trusted either; /);
+      assert.equal(await warning.locator("details p").isVisible(), false, "the reason behind Why?");
       assert.doesNotMatch(words, /should shrink|Run it again/);
       assert.match(words, /Cooling 1 takes heat so strongly that where its faces meet a face held or cooled at another temperature, the temperature changes across a layer about 0\.0182 mm thin, far thinner than this mesh's points, about 10 mm apart, can follow\./);
       assert.match(words, /only once its points are about 0\.182 mm apart, about 165,8\d\d times the points of this run\. Check the mesh, under the result, runs Fine and shows how much of it is left\.$/);
@@ -326,6 +334,7 @@ for (const width of [1280, 375]) {
       const coldest = Number((await shown("coldest")).replace("−", "-").replace(" °C", ""));
       const hottest = Number((await shown("hottest")).replace(" °C", ""));
       assert.ok(coldest < 20 || hottest > 80, `shown as worked out: ${coldest} to ${hottest} °C`);
+      await openFold(page, tap, ".testlab-heat-outside-why");
       await scrollToShow(page, ".testlab-heat-outside");
       if (shots) await page.screenshot({ path: `${shots}/testlab-heat-warning-${width}.png` });
       await fitsInside(page, ".testlab-heat-outside", "the stray warning");
@@ -485,11 +494,11 @@ for (const width of [1280, 375]) {
     const setUp = await page.locator(".testlab-heat-card .testlab-results-setup").evaluate((dl) => [...dl.children].map((e) => e.textContent));
     assert.equal(setUp[5], "Held at 176 °F on 1 face: puts 0.232 W in");
     assert.equal(setUp[7], "Still air at 68 °F (5 W/(m²·K)) on 1 face: takes 0.232 W away");
-    assert.equal(await page.locator(".testlab-heat-results .testlab-results-legend").textContent(), "137.7 °F176 °F");
+    assert.equal(await page.locator("#viewport .testlab-scale-row").textContent(), "137.7 °F176 °F");
     assert.equal(await page.inputValue("fieldset[data-kind=held] input[name=temperature]"), "176");
     assert.equal(await page.locator("fieldset[data-kind=held] .testlab-heat-unit").textContent(), "°F");
     // The view's dots say it too, and the page says no bare °C anywhere (a quoted source keeps its °C with the °F after it).
-    const words = await page.evaluate(() => document.querySelector("section[aria-label='TestLab study']").textContent + [...document.querySelectorAll("#viewport .overlay-legend li")].map((li) => li.textContent + (li.title ?? "")).join(""));
+    const words = await page.evaluate(() => document.querySelector("section[aria-label='TestLab study']").textContent + [...document.querySelectorAll("#viewport .testlab-scale li")].map((li) => li.textContent + (li.title ?? "")).join(""));
     assert.deepEqual([...words.matchAll(/.{0,30}°C(?! \([^)]*°F\))(?!\/).{0,10}/g)].map((m) => m[0]), [], "no bare °C on the page");
     await scrollToShow(page, ".testlab-heat-card");
     if (shots) {

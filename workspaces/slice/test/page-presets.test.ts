@@ -100,6 +100,7 @@ test("the dialog: save the settings as a preset, pick it, see it marked changed,
   // No preset yet: the list says so, Edit is off, the bar shows the list.
   assert.deepEqual(t.list(), ["No preset"]);
   assert.equal(t.$<HTMLButtonElement>("slice-presets-edit").disabled, true);
+  assert.equal(t.$("slice-presets-edit").hidden, true, "nothing to edit, so no Edit button");
   assert.deepEqual(t.visible(), ["pick"]);
   // Save as… with no name is refused in words, the name box marked; the dialog stays on naming.
   t.$("slice-presets-save-as").click();
@@ -427,14 +428,14 @@ test("the printer settings fold into one section: closed by default with a line 
   t.d.ask();
   const section = () => window.document.querySelector(".slice-page-settings") as unknown as HTMLDetailsElement;
   assert.equal(section().open, false);
-  // By hand: file "Bambu Lab P1S (.gcode.3mf)" loses its bracket, plate and nozzle labels as listed, quality's bracket gives "0.2 mm layers".
+  // By hand: the printer, plate and nozzle labels as listed, quality's bracket gives "0.2 mm layers".
   const words = () => window.document.querySelector(".slice-page-settings-words")!.textContent;
   assert.equal(words(), "Bambu Lab P1S · Textured PEI plate · 0.4 mm Standard · 0.2 mm layers · 2 walls · 15 % infill");
   t.set("slice-page-walls", "1");
   t.set("slice-page-infill", "100");
   assert.equal(words(), "Bambu Lab P1S · Textured PEI plate · 0.4 mm Standard · 0.2 mm layers · 1 wall · 100 % infill");
   t.set("slice-page-format", "gcode");
-  assert.equal(words(), "Plain G-code · 0.2 mm layers · 1 wall · 100 % infill");
+  assert.equal(words(), "Another printer (plain G-code) · 0.2 mm layers · 1 wall · 100 % infill");
   // Supports, warm-up loop and Better grip are outside the section; every printer setting is inside.
   for (const id of ["slice-page-supports", "slice-page-warm-up", "slice-page-grip"]) assert.equal(section().contains(t.$(id)), false, id);
   for (const id of ["slice-page-format", "slice-page-plate", "slice-page-nozzle", "slice-page-quality", "slice-page-walls", "slice-page-infill", "slice-page-fits-open"]) assert.equal(section().contains(t.$(id)), true, id);

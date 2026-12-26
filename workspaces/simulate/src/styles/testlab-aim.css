@@ -9,9 +9,8 @@
 .testlab-aim .testlab-aim-angle input { width: 5.5em; min-height: 32px; }
 .testlab-aim button:not(#none) { min-height: 32px; }
 .testlab-aim.testlab-aim-size { font-size: 13px; color: var(--text-dim); overflow-wrap: anywhere; }
-.testlab-aim.testlab-aim-size summary { min-height: 32px; display: flex; align-items: center; cursor: pointer; font-size: 13px; color: var(--text-soft); }
-.testlab-aim.testlab-aim-size summary::before { content: "›"; width: 10px; margin-right: 6px; flex: none; font-size: 16px; line-height: 1; } /* the fold's mark: flex takes the browser's own */
-.testlab-aim.testlab-aim-size[open] summary::before { transform: rotate(90deg); }
+/* The look every fold has (packages/ui fold.css), for as long as aim-panel.ts leaves the class "fold" off. */
+.testlab-aim.testlab-aim-size:is(details) > summary { font-size: 13px; font-weight: 400; } /* a whole sentence, not a heading */
 .testlab-aim.testlab-aim-size p { margin: 4px 0; }
 /* Phone width: boxes and buttons big enough for a finger. */
 @media (max-width: 640px) {

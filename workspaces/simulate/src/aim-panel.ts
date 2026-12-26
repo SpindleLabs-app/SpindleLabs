@@ -194,7 +194,7 @@ export function aimControls(doc: Document, l: Load, ui: AimUi): { select: HTMLSe
     }
     below.push(box);
   }
-  const size = el("details", "testlab-aim testlab-aim-size");
+  const size = el("details", "fold testlab-aim testlab-aim-size");
   size.append(el("summary", undefined, `How big is that? ${howBigWords(l)}`));
   for (const line of howBigSources()) size.append(el("p", undefined, line));
   below.push(size);

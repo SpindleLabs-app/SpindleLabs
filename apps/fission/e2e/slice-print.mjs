@@ -1,6 +1,6 @@
 // Browser check of printing from the Slice page (H2a, W6c; moved from the dialog, SP5b2b): with the 40 × 30 × 20 mm box
 // built, the Slice page shows its print panel on the P1S's
-// defaults, says the file is a first version, and Slice and download
+// defaults, says the file is not test-printed yet, and Save print file
 // saves the P1S's print file (.gcode.3mf) the slicing engine wrote in the
 // app's own kernel worker: a ZIP whose G-code matches its MD5, for the
 // textured plate, 20 mm / 0.2 mm = 100 layers, each marked in the file.
@@ -18,7 +18,7 @@ import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { preview } from "vite";
 import { launch } from "./browser.mjs";
-import { openSlice, pick, picked } from "./slice-page-lib.mjs";
+import { cardOf, landed, openSlice, pick, picked } from "./slice-page-lib.mjs";
 import { startWithBox } from "./start.mjs";
 
 const server = await preview({ preview: { port: 4196, strictPort: true }, logLevel: "error" });
@@ -73,7 +73,7 @@ const layersIn = (gcode) => (gcode.match(/^;LAYER_CHANGE$/gm) ?? []).length;
 
 for (const [width, tap] of [[1280, false], [375, true]]) {
   const at = `${width} px${tap ? ", taps" : ""}`;
-  await check(`${at}: Slice for printing downloads the box's P1S print file on the defaults, then plain G-code, 100 layers and 125 at 0.16 mm`, async () => {
+  await check(`${at}: SliceLab saves the box's P1S print file on the defaults, then plain G-code, 100 layers and 125 at 0.16 mm`, async () => {
     const page = await fresh(width, tap);
     const press = (sel) => (tap ? page.tap(sel) : page.click(sel));
     try {
@@ -81,8 +81,8 @@ for (const [width, tap] of [[1280, false], [375, true]]) {
       assert.deepEqual(await page.$eval("#slice-presets-list", (s) => s.value), "", "no preset picked");
       const words = [];
       for (const id of ["format", "plate", "nozzle", "quality", "walls", "infill", "supports"]) words.push(await picked(page, id));
-      assert.deepEqual(words, ["Bambu Lab P1S (.gcode.3mf)", "Textured PEI plate", "0.4 mm Standard", "Standard (0.2 mm layers)", "2", "15 %", "Off"], "the P1S's file and defaults (the stock Standard nozzle)");
-      assert.match(await page.textContent("#slice-page-untested"), /haven't been test-printed yet/);
+      assert.deepEqual(words, ["Bambu Lab P1S", "Textured PEI plate", "0.4 mm Standard", "Standard (0.2 mm)", "2", "15 %", "Off"], "the P1S's file and defaults (the stock Standard nozzle)");
+      assert.match(await page.textContent("#slice-page-untested"), /^Not test-printed yet: .* check it before printing\.$/);
       if (shots) await page.screenshot({ path: `${shots}/slice-page-${width}-open.png` });
       // Nothing runs off the side, at phone width too.
       const box = await page.$eval(".slice-page-print", (d) => d.getBoundingClientRect().toJSON());
@@ -102,7 +102,8 @@ for (const [width, tap] of [[1280, false], [375, true]]) {
       assert.match(files.get("3D/3dmodel.model").toString("utf8"), /<metadata name="Application">BambuStudio-\d+\.\d+\.\d+\.\d+<\/metadata>/, "the model names the maker Bambu Studio checks");
       assert.match(files.get("Metadata/project_settings.config").toString("utf8"), /"printer_settings_id": "Bambu Lab P1S 0\.4 nozzle"/, "Bambu Studio's own P1S preset");
       await page.waitForFunction(() => document.getElementById("slice-page-status")?.textContent.startsWith("Saved"));
-      assert.match(await page.textContent("#slice-page-status"), /^Saved spindlelabs-0\.2mm-2w-15pc-textured\.gcode\.3mf: 100 layers, /);
+      assert.equal(await page.textContent("#slice-page-saved-name"), "spindlelabs-0.2mm-2w-15pc-textured.gcode.3mf");
+      assert.equal((await cardOf(page)).layers, 100);
       if (shots) await page.screenshot({ path: `${shots}/slice-page-${width}-p1s.png` });
 
       // The warm-up loop (G2, Ben 11-01: the first 10–30 s of the first layer didn't stick): ticked by default, so
@@ -112,10 +113,11 @@ for (const [width, tap] of [[1280, false], [375, true]]) {
       // The box sits right beside its words (a stretched box once left them across the dialog).
       const gap = await page.$eval("#slice-page-warm-up", (c) => {
         const r = document.createRange();
-        r.selectNodeContents(c.parentElement.lastChild);
+        r.selectNodeContents(document.getElementById(c.getAttribute("aria-labelledby")));
         const box = c.getBoundingClientRect();
-        return { gap: r.getBoundingClientRect().left - box.right, width: box.width };
+        return { gap: r.getBoundingClientRect().left - box.right, width: box.width, height: box.height };
       });
+      assert.equal(gap.width, gap.height, "a square box (a phone's sheet once drew it 18 px by 44)");
       assert.ok(gap.width <= 20 && gap.gap >= 0 && gap.gap < 16, `the box ${gap.width} px wide, ${gap.gap} px from its words`);
       const firstLayer = (g) => g.slice(g.indexOf(";LAYER_CHANGE"), g.indexOf(";LAYER_CHANGE", g.indexOf(";LAYER_CHANGE") + 1));
       const onGcode = plate.toString("utf8");
@@ -176,7 +178,7 @@ for (const [width, tap] of [[1280, false], [375, true]]) {
       await pick(page, "nozzle", "Standard");
 
       // Plain G-code for another printer: the plate greys out.
-      await pick(page, "format", "Plain G-code");
+      await pick(page, "format", "plain G-code");
       assert.equal(await page.$eval("#slice-page-plate", (s) => s.disabled), true);
       assert.equal(await page.$eval("#slice-page-nozzle", (s) => s.disabled), true, "the nozzle matters to the P1S's file only");
       const [file] = await Promise.all([page.waitForEvent("download"), press("#slice-page-download")]);
@@ -185,7 +187,11 @@ for (const [width, tap] of [[1280, false], [375, true]]) {
       assert.equal(layersIn(gcode), 100, "20 mm / 0.2 mm");
       assert.match(gcode, /^G28/m, "it homes the printer first");
       await page.waitForFunction(() => document.getElementById("slice-page-status")?.textContent.startsWith("Saved spindlelabs-0.2mm-2w-15pc.gcode"));
-      assert.match(await page.textContent("#slice-page-status"), /^Saved spindlelabs-0\.2mm-2w-15pc\.gcode: 100 layers, \d+(\.\d)? g of PLA \(\d+\.\d\d m of filament\), about (\d+ min|\d+ h( \d+ min)?|under a minute) of printing with Generic PLA \(plus heating and levelling\)\. Added to your print log\.$/);
+      const plain = await cardOf(page);
+      assert.equal(plain.said, "Saved spindlelabs-0.2mm-2w-15pc.gcode Added to your print log.");
+      assert.match(plain.main, /^\d+ min \d+(\.\d)? g of PLA$/);
+      assert.match(plain.metres, /^\d+\.\d\d m$/);
+      assert.deepEqual([plain.layers, plain.filament], [100, "Generic PLA"]);
       if (shots) await page.screenshot({ path: `${shots}/slice-page-${width}-sliced.png` });
 
       await pick(page, "quality", "0.16");
@@ -208,10 +214,11 @@ for (const [width, height, tap] of [[1280, 800, false], [1280, 470, false], [375
     const press = (sel) => (tap ? page.tap(sel) : page.click(sel));
     try {
       await openSlice(page, tap);
-      assert.equal(await page.isVisible("#slice-page-supports-hint"), false, "nothing before a slice");
+      await landed(page);
+      assert.equal(await page.isVisible("#slice-page-supports-flip"), false, "supports are off and not needed: nothing to switch");
       await pick(page, "supports", "Normal");
-      await Promise.all([page.waitForEvent("download"), press("#slice-page-download")]);
-      await page.waitForSelector("#slice-page-supports-hint", { state: "visible" });
+      assert.equal(await page.isVisible("#slice-page-supports-hint"), false, "nothing about supports while the new result is worked out");
+      await landed(page);
       assert.equal(await page.textContent("#slice-page-supports-hint-words"), "Supports not needed: nothing hangs out more than 45°.");
       assert.equal(await page.textContent("#slice-page-supports-flip"), "Turn supports off");
       // Reachable: scrolled to, a control is whole inside the window (the page scrolls like any page).
@@ -222,20 +229,18 @@ for (const [width, height, tap] of [[1280, 800, false], [1280, 470, false], [375
           return r.height > 0 && r.top >= -0.5 && r.bottom <= innerHeight + 0.5 && r.left >= 0 && r.right <= innerWidth;
         });
       for (const id of ["slice-page-supports-hint", "slice-page-supports-flip", "slice-page-download"]) assert.ok(await onScreen(id), `${id} on screen`);
-      // A plain button, not the filled blue one: Slice stays the only one.
-      if (!tap) await page.mouse.move(1, 1); // the row can appear under the pointer left on Slice and download, lit as hovered
-      const fill = (sel) => page.$eval(sel, (b) => [getComputedStyle(b).backgroundImage, getComputedStyle(b).backgroundColor]);
-      assert.notEqual((await fill("#slice-page-slice"))[0], "none", "Slice is the page's one filled button");
-      assert.equal((await fill("#slice-page-download"))[0], "none", "Slice and download is a plain button beside it");
-      assert.equal((await fill("#slice-page-supports-flip"))[0], "none", "the switch is a plain button, not the filled one");
+      // One filled button on the panel: Save print file.
+      if (!tap) await page.mouse.move(1, 1); // nothing lit as hovered
+      const filled = await page.$$eval(".slice-page-print button", (bs) => bs.filter((b) => b.checkVisibility() && getComputedStyle(b).backgroundImage !== "none").map((b) => b.id));
+      assert.deepEqual(filled, ["slice-page-download"]);
       if (tap) assert.ok((await page.$eval("#slice-page-supports-flip", (b) => b.getBoundingClientRect().height)) >= 44, "44 px to tap");
       if (shots) await page.screenshot({ path: `${shots}/supports-hint-${width}x${height}.png` });
       await press("#slice-page-supports-flip");
       assert.equal(await picked(page, "supports"), "Off");
       assert.equal(await page.isVisible("#slice-page-supports-hint"), false, "the old result's hint goes");
-      assert.equal(await page.textContent("#slice-page-status"), "Supports turned off. Working out the layers, plastic and time for these settings…");
+      assert.equal(await page.textContent("#slice-page-status"), "Supports turned off.");
       // The result comes back by itself, sliced without supports, and its hint now agrees (no button).
-      await page.waitForFunction(() => /^\d+ layers, /.test(document.getElementById("slice-page-status")?.textContent ?? ""), null, { timeout: 60000 });
+      assert.equal((await landed(page)).supports, "Supports not needed: nothing hangs out more than 45°.");
       assert.equal(await page.isVisible("#slice-page-supports-flip"), false);
     } finally {
       await page.context().close();
@@ -243,22 +248,22 @@ for (const [width, height, tap] of [[1280, 800, false], [1280, 470, false], [375
   });
 }
 
-// The weight and cost badge after a slice (print-cost.ts): plastic, money and time in one line, the price per kg the
+// What the plastic costs (print-cost.ts), under the time and the plastic, with the price per kg in the same line: the
 // user's own (A$25 until changed, remembered); on screen with the supports hint and the buttons, at 470 px high too.
 for (const [width, height, tap] of [[1280, 800, false], [1280, 470, false], [375, 667, true]]) {
-  await check(`${width} × ${height}${tap ? ", taps" : ""}: after a slice the badge says the grams, cost and time; the price per kg changes the cost and is remembered`, async () => {
+  await check(`${width} × ${height}${tap ? ", taps" : ""}: the card says the time, the grams and their cost; the price per kg, in the line, changes the cost and is remembered`, async () => {
     const page = await fresh(width, tap, height);
     const press = (sel) => (tap ? page.tap(sel) : page.click(sel));
     try {
       await openSlice(page, tap);
-      assert.equal(await page.isVisible("#slice-page-cost"), false, "no badge before a slice");
       assert.equal(await page.inputValue("#slice-page-price"), "25", "A$25 a kg until changed");
-      await Promise.all([page.waitForEvent("download"), press("#slice-page-download")]);
-      await page.waitForSelector("#slice-page-cost", { state: "visible" });
-      const words = await page.textContent("#slice-page-cost-words");
-      const m = /^About (\d+(?:\.\d)?) g of PLA, A\$(\d+\.\d\d), (?:under a minute|\d+ min|\d+ h(?: \d+ min)?) of printing$/.exec(words);
-      assert.ok(m, `the badge reads "${words}"`);
-      // The cost is the grams the badge gives at A$25 a kg, to the cent (the grams rounded: within half a gram's cost, plus half a cent).
+      const card = await landed(page);
+      const m = /^\d+ min (\d+(?:\.\d)?) g of PLA A\$(\d+\.\d\d)$/.exec(`${card.main} ${card.cost}`);
+      assert.ok(m, `the card reads "${card.main}", "${card.cost}"`);
+      // The money and its price are one line: the price box beside the words it belongs to.
+      const line = await page.$$eval("#slice-page-cost-words, #slice-page-price", (es) => es.map((e) => { const r = e.getBoundingClientRect(); return (r.top + r.bottom) / 2; }));
+      assert.ok(Math.abs(line[0] - line[1]) <= 3, `one line: ${line}`);
+      // The cost is the grams the card gives at A$25 a kg, to the cent (the grams rounded: within half a gram's cost, plus half a cent).
       const g = Number(m[1]);
       assert.ok(Math.abs(Number(m[2]) - (g / 1000) * 25) <= 0.0125 + 0.005, `A$${m[2]} for ${g} g at A$25/kg`);
       // Reachable: scrolled to, a control is whole inside the window (the page scrolls like any page).
@@ -277,7 +282,7 @@ for (const [width, height, tap] of [[1280, 800, false], [1280, 470, false], [375
       assert.ok(Math.abs(Number(doubled) - (g / 1000) * 50) <= 0.025 + 0.005, `A$${doubled} for ${g} g at A$50/kg`);
       await page.fill("#slice-page-price", "lots");
       assert.equal(await page.getAttribute("#slice-page-price", "aria-invalid"), "true");
-      assert.ok((await page.textContent("#slice-page-cost-words")).includes(`A$${doubled},`), "a bad price keeps the last cost");
+      assert.ok((await page.textContent("#slice-page-cost-words")).includes(`A$${doubled}`), "a bad price keeps the last cost");
       // Remembered in the browser, where the next slice reads it (print-cost.test.ts: rememberedPrice).
       assert.equal(await page.evaluate(() => localStorage.getItem("spindle-filament-price")), "50", "the price is remembered");
     } finally {
@@ -294,7 +299,7 @@ for (const [width, height, tap] of [[1280, 650, false], [1366, 600, false], [128
     const page = await fresh(width, tap, height, true);
     try {
       await openSlice(page, tap);
-      const ids = ["slice-presets-list", "slice-presets-save-as", "slice-presets-edit", "slice-page-format", "slice-page-plate", "slice-page-nozzle", "slice-page-quality", "slice-page-walls", "slice-page-infill", "slice-page-supports", "slice-page-filament", "slice-page-warm-up", "slice-page-grip", "slice-page-preview", "slice-page-download"];
+      const ids = ["slice-presets-list", "slice-presets-save-as", "slice-page-format", "slice-page-plate", "slice-page-nozzle", "slice-page-quality", "slice-page-walls", "slice-page-infill", "slice-page-supports", "slice-page-filament", "slice-page-warm-up", "slice-page-grip", "slice-page-preview", "slice-page-download"];
       if (shots) await page.screenshot({ path: `${shots}/slice-print-fit-${width}x${height}.png` });
       assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), "the page doesn't scroll sideways");
       // No list squashed to fit (the old dialog shrank Supports' list until its words were cut): all the same height.

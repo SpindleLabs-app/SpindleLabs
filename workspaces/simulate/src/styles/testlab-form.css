@@ -13,12 +13,6 @@
 /* The one thing to do next stands out from the other buttons, and still less than Run. */
 .testlab-form.testlab-form-part[data-next="true"] button:is([data-testlab="pick-held"], [data-testlab="add-load"], [data-testlab="pick-load"], [data-testlab="pick-heat"]):not(#none) { border-color: var(--look-accent); color: var(--look-accent-text); font-weight: 600; }
 .testlab-form.testlab-form-more { margin: 0 0 var(--look-space-2); font-size: 13px; }
-.testlab-form.testlab-form-more > summary { min-height: 32px; display: flex; align-items: center; gap: 6px; cursor: pointer; color: var(--text-dim); }
-.testlab-form.testlab-form-more > summary::before { content: "›"; display: inline-block; width: 10px; font-size: 16px; line-height: 1; }
-.testlab-form.testlab-form-more[open] > summary::before { transform: rotate(90deg); }
 .testlab-form.testlab-form-more section { display: grid; grid-template-columns: auto 1fr; align-items: center; gap: var(--look-space-1) var(--look-space-3); }
 .testlab-form.testlab-form-more section p { grid-column: 1 / -1; margin: 0; color: var(--text-dim); }
 .testlab-form.testlab-form-more section select { justify-self: end; min-width: 120px; }
-@media (max-width: 640px) {
-  .testlab-form.testlab-form-more > summary { min-height: 44px; }
-}
