@@ -211,7 +211,7 @@ async function combineJourney(width, height, tap) {
     // Box 2 taken out of the tools with a click on the notch it cuts (its floor lies on Box 2's bottom): nothing drawn, no words.
     await closePanels(page, tap);
     await at(page, NOTCH_FLOOR, tap);
-    await fields(page, `Body 1 | ${tap ? "Tap" : "Click"} the bodies to use as tools`, "Box 2 taken out");
+    await fields(page, `Body 1 | ${tap ? "Tap" : "Click"} the bodies to use on it`, "Box 2 taken out");
     await until(page, () => document.getElementById("viewport").dataset.extrudePreview === undefined || document.getElementById("viewport").dataset.extrudePreview === "", null, "the ghost put away");
     assert.equal(await previewLine(page), "");
     nearBox(box6(await viewData(page, "drawnBox")), [0, 0, 0, 110, 45, 30], "the bodies as they are again");
