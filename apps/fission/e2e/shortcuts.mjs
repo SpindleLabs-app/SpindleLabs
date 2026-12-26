@@ -145,8 +145,19 @@ try {
       const names = () => page.$$eval("#command-search-list li", (ls) => ls.map((l) => l.querySelector(".command-search-label").textContent));
       const all = await names();
       for (const n of ["Create sketch", "Extrude", "Move", "Body facts", "Box", "Export STL"]) assert.ok(all.includes(n), `${n} in ${all}`);
-      // A coming tool is listed, off, saying why; Enter on a list of only it runs nothing.
+      // The tools that can be used come first, then the ones off for now; those not made yet wait to be typed for.
+      const off = await page.$$eval("#command-search-list li", (ls) => ls.map((l) => l.getAttribute("aria-disabled") === "true"));
+      assert.deepEqual(off, [...off].sort(), "an off command stands before one that can run");
+      for (const n of ["Fillet", "Hole", "Revolve"]) assert.ok(!all.includes(n), `${n} is listed though nobody asked for it`);
+      assert.equal(await page.$$eval("#command-search-list li[title]", (ls) => ls.length), 0, "a row's reason is on the row, not in a tip");
+      // A coming tool, once typed for: off, saying why whole and when; Enter on a list of only it runs nothing.
+      await page.hover("#command-search-list li:nth-child(2)");
       await page.fill("#command-search-input", "fillet");
+      assert.equal(await page.isVisible("#tooltip"), false, "a tip of a row that is gone");
+      assert.match(await page.textContent("#command-search-list .command-search-off"), /^Fillet is expected .+: it will round the edges you pick\.$/);
+      assert.match(await page.textContent("#command-search-list .command-search-note"), /20\d\d$/);
+      const cut = await page.$eval("#command-search-list .command-search-off", (e) => e.scrollWidth > e.clientWidth + 1 || getComputedStyle(e).whiteSpace === "nowrap");
+      assert.equal(cut, false, "the reason is cut off");
       assert.deepEqual(await names(), ["Fillet"]);
       assert.equal(await page.getAttribute("#command-search-list li", "aria-disabled"), "true");
       await page.keyboard.press("Enter");
