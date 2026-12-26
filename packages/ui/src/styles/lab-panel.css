@@ -32,7 +32,7 @@
 /* What the panel is for, kept in sight at its bottom while the choices above scroll under it. */
 .lab-panel .lab-panel-actions { position: sticky; bottom: 0; z-index: 1; display: flex; flex-direction: column; gap: var(--look-space-2); margin: auto -16px 0; padding: var(--look-space-3) 16px 16px; border-top: 1px solid var(--line); background: var(--surface); }
 .lab-panel .lab-panel-actions > button { width: 100%; }
-.lab-panel:has(> .lab-panel-actions) { padding-bottom: 0; }
+.lab-panel:has(> .lab-panel-actions:not([hidden])) { padding-bottom: 0; }
 /* Nothing to work on yet: one line of what is missing, one of what to do, and the button that goes there. */
 .lab-panel .lab-panel-empty { display: flex; flex-direction: column; align-items: stretch; gap: var(--look-space-2); }
 .lab-panel .lab-panel-empty strong { font-size: 15px; font-weight: 600; }
@@ -52,7 +52,7 @@
    makes the room round it. "data-tall" keeps the card as tall as the view, "data-over-view" lays it over the view. */
 @media (min-width: 641px) {
   .lab-panel:is(#workspace:not([data-split="on"]) #properties > .lab-panel) { align-self: flex-start; box-sizing: border-box; width: 100%; max-height: 100%; overflow-y: auto; overscroll-behavior: contain; padding: var(--look-space-3) 16px 16px; background: var(--look-float); border: 1px solid var(--look-edge); border-radius: var(--look-radius-l); box-shadow: var(--look-top-light), var(--look-shadow-2); scrollbar-width: thin; scrollbar-color: transparent transparent; }
-  .lab-panel:is(#workspace:not([data-split="on"]) #properties > .lab-panel):has(> .lab-panel-actions) { padding-bottom: 0; }
+  .lab-panel:is(#workspace:not([data-split="on"]) #properties > .lab-panel):has(> .lab-panel-actions:not([hidden])) { padding-bottom: 0; }
   .lab-panel:is(#workspace:not([data-split="on"]) #properties > .lab-panel)[data-tall] { min-height: 100%; }
   .lab-panel:is(#workspace:not([data-split="on"]) #properties > .lab-panel):is(:hover, :focus-within) { scrollbar-color: var(--line-4a515c) transparent; }
   .lab-panel:is(#workspace:not([data-split="on"]) #browser > .lab-panel) { padding: var(--look-space-1) var(--look-space-2); }
