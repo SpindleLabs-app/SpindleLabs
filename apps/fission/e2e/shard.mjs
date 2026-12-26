@@ -260,6 +260,7 @@ export const SECONDS = {
   "testlab-phone-frame.mjs": 9,
   "testlab-phone-sheet.mjs": 14,
   "testlab-progress.mjs": 29,
+  "testlab-pro.mjs": 60,
   "testlab-quiet.mjs": 27,
   "testlab-situations.mjs": 21,
   "testlab-steps.mjs": 14,

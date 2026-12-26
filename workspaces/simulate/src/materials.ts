@@ -4,6 +4,7 @@
 // has to trust a figure they can't check.
 
 import { STARTER_MATERIALS, materialLibrary, weakerWay, type Material, type Mechanical } from "@fission/core";
+import { choiceName, COMMON_MATERIALS } from "./pro.ts";
 
 /** The materials a study can be made of: those in the library with mechanical numbers, in the library's order. */
 export const testMaterials = (): Material[] => materialLibrary().all().filter((m) => m.mechanical !== undefined);
@@ -31,6 +32,7 @@ export function materialGroupOf(m: Mechanical): MaterialGroup {
 /**
  * A material choice's options, grouped (`MATERIAL_GROUPS` order, each group in the library's order) so a long list
  * reads at a glance; a group with none of `materials` is left out (a heat choice has no printed ones but the starters).
+ * One that comes with a paid plan this person doesn't have says so after its name (pro.ts); it can still be chosen.
  */
 export function groupedOptions(doc: Document, materials: readonly { id: string; name: string }[], chosen: string | null): HTMLOptGroupElement[] {
   const out: HTMLOptGroupElement[] = [];
@@ -42,7 +44,7 @@ export function groupedOptions(doc: Document, materials: readonly { id: string; 
       if (mech === undefined || materialGroupOf(mech) !== g) continue;
       const o = doc.createElement("option");
       o.value = m.id;
-      o.textContent = m.name;
+      o.textContent = choiceName(m.name, !COMMON_MATERIALS.includes(m.id));
       o.selected = m.id === chosen;
       group.append(o);
     }
