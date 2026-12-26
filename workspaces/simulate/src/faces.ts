@@ -6,6 +6,7 @@
 
 import type { BodyFaces, FaceFound, Project, RepresentationRegistry } from "@fission/core";
 import { aimFaces } from "./aim.ts";
+import { isObject, isRef } from "./picks.ts";
 import { sentence } from "./sentence.ts";
 import { heatGroups } from "./heat-study.ts";
 import { studyFaces, type HeldFace, type TestStudy } from "./study.ts";
@@ -20,6 +21,25 @@ export interface StudyNow {
   found: ReadonlyMap<string, FaceFound>;
   /** One sentence per hold or load face that can't be followed, in the study's order (holds, then loads). */
   lost: string[];
+}
+
+/**
+ * The study with each face it holds called as the body calls it now: Design names a face by the way it faces, and numbers
+ * those alike, so an edit can change what a face picked before is called. For drawing only; a face not found keeps the
+ * name it was picked by.
+ */
+export function namedAsNow<S extends TestStudy>(study: S, now: Pick<StudyNow, "faces" | "found"> | null): S {
+  if (now === null) return study;
+  const walk = (x: unknown): unknown => {
+    if (Array.isArray(x)) return x.map(walk);
+    if (!isObject(x)) return x;
+    if (isRef(x.ref, "face") && typeof x.label === "string") {
+      const at = now.found.get((x.ref as { id: string }).id);
+      return at?.status === "found" ? { ...x, label: now.faces.labels[at.face] ?? x.label } : x;
+    }
+    return Object.fromEntries(Object.entries(x).map(([k, v]) => [k, walk(v)]));
+  };
+  return walk(study) as S;
 }
 
 /** Why one held face can't be followed, in words; null when it is found. */

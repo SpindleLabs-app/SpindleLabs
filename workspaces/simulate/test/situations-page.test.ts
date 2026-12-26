@@ -9,6 +9,8 @@ import { ChangeNotes, DependencyGraph, emptyProject, RepresentationRegistry, typ
 import { HELD_OVERLAY, heatGroupOverlay, loadOverlay, mountTestLabPage, readTestLab, setHeatShown, SITUATIONS, situationOf, type Situation, type Study } from "../src/index.ts";
 import { quietHistory } from "./quiet-history.ts";
 import { DOWN_OVERLAY } from "../src/page.ts";
+import { WHOLE_FACE } from "../src/situation-panel.ts";
+import { SUGGESTS } from "./shape-words.ts";
 
 const { Window } = await import("happy-dom");
 
@@ -439,5 +441,52 @@ test("bug-reports #52: a face tapped for a question is said, picked and let go, 
   assert.equal(said().at(-1), "Top face picked.");
   await c.tap("top");
   assert.equal(said().at(-1), "Top face let go.");
+  page.unmount();
+});
+
+test("a part with a curved face says Run will refuse it on every step of the guide; a flat one says nothing", async () => {
+  for (const [bent, said] of [[NAMES.indexOf("back"), 1], [-1, 0]] as const) {
+    const { c, page } = await mounted("static", bent);
+    await c.click("[data-testlab=situation-shelf-bracket]");
+    assert.equal(c.ctx.properties.querySelectorAll(".testlab-page-round").length, said, `step 1, bent ${bent}`);
+    await madeOf(c);
+    assert.equal(c.ctx.properties.querySelectorAll(".testlab-page-round").length, said, `step 2, bent ${bent}`);
+    page.unmount();
+  }
+});
+
+test("the faces held say the whole face is held, not just the screws; the faces pushed don't", async () => {
+  const { c, page } = await mounted("static");
+  await c.click("[data-testlab=situation-shelf-bracket]");
+  await madeOf(c);
+  assert.equal(c.q(".testlab-situations-guide-whole")!.textContent, WHOLE_FACE);
+  assert.doesNotMatch(WHOLE_FACE, SUGGESTS);
+  await c.tap("back");
+  await c.click("[data-testlab=guide-next]");
+  assert.equal(c.q(".testlab-situations-guide")!.dataset.step, "3");
+  assert.equal(c.q(".testlab-situations-guide-whole"), null);
+  page.unmount();
+});
+
+test("Undo while a situation is answered closes just the situation (bug-reports #65, L7-6), and the shell is told as it opens and closes", async () => {
+  const { c, page } = await mounted("static");
+  let told = 0;
+  c.ctx.toolChanged = () => void told++;
+  const steps = c.steps.length;
+  const before = JSON.stringify(c.data());
+  assert.equal(page.openTool!(), null);
+  await c.click("[data-testlab=situation-hook]");
+  assert.equal(told, 1);
+  const tool = page.openTool!()!;
+  assert.equal(tool.name, "Hook holding a weight");
+  await madeOf(c);
+  assert.equal(told, 1, "a step on is no news");
+  tool.cancel();
+  await c.settle();
+  assert.equal(c.q(".testlab-situations-guide"), null);
+  assert.equal(page.openTool!(), null);
+  assert.equal(told, 2);
+  assert.equal(c.steps.length, steps);
+  assert.equal(JSON.stringify(c.data()), before, "nothing stored");
   page.unmount();
 });

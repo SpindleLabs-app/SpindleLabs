@@ -331,6 +331,7 @@ export function mountLaserPage(ctx: WorkspaceContext, save?: SaveText, relate?: 
   // The bed and the files, in the properties.
   const panel = doc.createElement("section");
   panel.className = "laser-page";
+  panel.dataset.saveEnters = ""; // Save takes the number still being typed (main.ts `enterTyped`)
   panel.setAttribute("aria-label", "Laser bed");
   panel.innerHTML = `<h2>Laser bed</h2>
 <label class="laser-page-field">Width <input name="width" type="text" inputmode="decimal" autocomplete="off"> mm</label>

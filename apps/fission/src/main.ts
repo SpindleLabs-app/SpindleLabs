@@ -1023,7 +1023,19 @@ let saveAgain: ReturnType<typeof presses.reading> | null = null;
 const neverNamed = (name: string) => name === "" || name === "Untitled";
 /** The project name a file's name gives: its ending off, trimmed, at most MAX_PROJECT_NAME characters. */
 const nameFromFile = (fileName: string) => fileName.replace(/(\.spindlelabs|\.panosolid|\.fission)?\.json$|\.spindle$/i, "").trim().slice(0, MAX_PROJECT_NAME);
+/**
+ * A number typed in a workspace's box is stored once the box is left (its `change`), and Ctrl+S leaves no box: the file held
+ * the old number and the page said Saved (bug-reports #65, L7-4). So Save leaves the box first, in the panels that ask
+ * for it (`data-save-enters`), and puts the cursor back if the box is still there.
+ */
+function enterTyped(): void {
+  const box = document.activeElement;
+  if (!(box instanceof HTMLInputElement) || box.closest("[data-save-enters]") === null) return;
+  box.blur();
+  if (box.isConnected) box.focus();
+}
 async function save(asNew = false) {
+  enterTyped();
   if (saveAsking) return void (saveAgain = presses.reading());
   saveAsking = true;
   try {
