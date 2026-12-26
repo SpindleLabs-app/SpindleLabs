@@ -1534,6 +1534,7 @@ const tabs: ShellTabs | null = !DESIGN_TABS
       report: fileStatus,
       kept: async () => (await inTime(store.list())).map((s) => ({ id: s.id, name: s.problem === undefined ? s.name : null })),
       view: () => $("viewport"),
+      nameBox: () => nameBox.element,
       held: (id) => keptEntry(local, id) !== null,
       storage: local,
       session: (() => {
@@ -2209,7 +2210,7 @@ const nameBox = projectNameBox(document, {
     ),
   maxLength: MAX_PROJECT_NAME,
 });
-$("workspaces").after(nameBox.element);
+if (!tabs) $("workspaces").after(nameBox.element); // with the tabs on, the tab names the project and is renamed in place
 ctx.history.onChange(nameBox.refresh);
 // History: every step kept, to go back (or forward) to any of them at once. Waits for an OK the kernel still checks
 // like Undo and Redo do, so it goes back from the finished step.

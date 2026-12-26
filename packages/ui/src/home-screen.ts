@@ -145,7 +145,7 @@ export function homeScreen(doc: Document, parts: HomeParts): HomeScreen {
   root.setAttribute("role", "dialog");
   root.setAttribute("aria-modal", "true");
   const title = el("h1", { id: "home-title", className: "home-title", textContent: "SpindleLabs" });
-  const card = el("div", { id: "home-card", className: "home-card" });
+  const card = el("div", { id: "home-card", className: "home-card", hidden: true }); // until the list is in
   const actions = el("div", { className: "home-actions" });
   const button = (id: string, text: string, run: () => void, extra = "") => {
     const b = el("button", { type: "button", id, className: `home-button ${extra}`.trim(), textContent: text });
