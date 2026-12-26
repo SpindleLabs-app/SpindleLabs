@@ -11,6 +11,7 @@ import { changePreset, partDocument, registerDesign, syncGraph, type DesignDocum
 import { mountTestLabPage, readTestLab, setLoad } from "@fission/simulate";
 import { nodeKernel } from "../src/node-kernel.ts";
 import { quietHistory } from "../../../workspaces/simulate/test/quiet-history.ts";
+import { byHand } from "../../../workspaces/simulate/test/by-hand.ts";
 
 const { Window } = await import("happy-dom");
 const kernel = nodeKernel();
@@ -77,6 +78,7 @@ test("hand-worked: the probe on a bent steel bar reads beam theory's stress half
   const page = mountTestLabPage(t.ctx);
   await page.ready;
   const m = t.mesh();
+  byHand(t.ctx.properties);
   t.choose("material", "steel-a36");
   t.click("[data-testlab=pick-held]");
   await t.tap(faceAt(m, 0, 0));

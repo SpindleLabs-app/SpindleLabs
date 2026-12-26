@@ -11,6 +11,7 @@ import { changePreset, partDocument, registerDesign, syncGraph, type DesignDocum
 import { HELD_OVERLAY, loadOverlay, mountTestLabPage, readTestLab, setTestLabShown, simulateWorkspace, studyNode } from "@fission/simulate";
 import { nodeKernel } from "../src/node-kernel.ts";
 import { quietHistory } from "../../../workspaces/simulate/test/quiet-history.ts";
+import { byHand } from "../../../workspaces/simulate/test/by-hand.ts";
 
 const { Window } = await import("happy-dom");
 const kernel = nodeKernel();
@@ -83,6 +84,7 @@ test("hand-worked: the box's bottom held and top pushed follow it made 35 high, 
 
   // Made of PLA (T2: asked once, since a body has no material of its own yet), then hold the bottom, add a load, push the top, make it 5 kg hanging.
   const Event0 = (t.ctx.properties.ownerDocument.defaultView as unknown as typeof globalThis).Event;
+  byHand(t.ctx.properties);
   const material = [...t.ctx.properties.querySelectorAll<HTMLSelectElement>("select[name=material]")].at(-1)!;
   material.value = "pla";
   material.dispatchEvent(new Event0("change"));
