@@ -74,7 +74,7 @@ export function featureEditPanel(slot: HTMLElement, on: FeatureEditEvents): Feat
   const box = document.createElement("section");
   box.className = "tool-panel extrude";
   box.id = "feature-edit"; // the ids are read by the e2e test
-  box.setAttribute("aria-label", "Edit feature");
+  box.setAttribute("aria-label", "Edit sizes");
   box.hidden = true;
   slot.prepend(box);
   const el = <K extends keyof HTMLElementTagNameMap>(tag: K, id = "", className = "", text = ""): HTMLElementTagNameMap[K] => {

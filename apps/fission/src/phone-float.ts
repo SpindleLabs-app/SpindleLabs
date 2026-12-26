@@ -51,6 +51,9 @@ export const ENDERS: readonly Ender[] = [
   { kind: "shell", panel: "#shell-panel", ok: "#shell-ok", cancel: "#shell-cancel", label: "Finish Shell", errors: ["#shell-error"], status: null },
   // Pattern (step 61c): bodies are tapped on the view with the sheet shut, so Finish and Cancel stay in reach here.
   { kind: "pattern", panel: "#pattern-panel", ok: "#pattern-ok", cancel: "#pattern-cancel", label: "Finish Pattern", errors: ["#pattern-error"], status: null },
+  // Mirror asks for its bodies on the view and then its plane in the sheet; Duplicate only for a body, so it has nothing to finish.
+  { kind: "mirror", panel: '#copy-panel[data-kind="mirror"]', ok: "#copy-ok", cancel: "#copy-cancel", label: "Finish Mirror", errors: ["#copy-error"], status: "#copy-wait" },
+  { kind: "duplicate", panel: '#copy-panel[data-kind="duplicate"]', ok: "#copy-ok", cancel: "#copy-cancel", label: "Finish Duplicate", errors: ["#copy-error"], status: null },
   // Construct (step 59a2): faces, edges and corners are tapped on the view with the sheet shut, so Finish and Cancel stay in reach here.
   { kind: "construct", panel: "#construct-panel", ok: "#construct-ok", cancel: "#construct-cancel", label: "Finish Construct", errors: ["#construct-error"], status: null },
   { kind: "edit", panel: "#feature-edit", ok: "#feature-edit-ok", cancel: "#feature-edit-cancel", label: "Finish Edit", errors: ["#feature-edit-error"], status: "#edit-to-face[data-wait]:not([hidden])" },
@@ -174,7 +177,7 @@ export function startPhoneFloat(workspace: HTMLElement, viewport: HTMLElement, c
     if (state.ender.cancel) toolWord(finish); // Finish Sketch alone fits whole
     finish.disabled = okButton?.disabled ?? false;
     if (finish.disabled) finish.title = why || "Not yet: the panel in Properties says why";
-    bar.replaceChildren(finish);
+    bar.replaceChildren(...(okButton?.hidden ? [] : [finish])); // Duplicate has no OK: a tap on a body does it
     const next = state.ender.next;
     if (next && workspace.querySelector(next.target)) {
       const button = withIcon(proxy(next.id, next.label, next.target, "phone-float-next"), "extrude");

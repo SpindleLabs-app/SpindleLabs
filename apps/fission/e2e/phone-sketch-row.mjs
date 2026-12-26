@@ -4,7 +4,7 @@
 // rows back, and a finger's swipe along the toolbar brings the far tools (the constraints, Snap, Finish Sketch) into
 // sight. At 320 × 568, 375 × 667 and 393 × 852 with taps: one row no taller than a 44 px button and its padding, the
 // page itself never scrolling sideways, every button reachable (scrolled to, on screen and the one a tap there hits),
-// a swipe along the toolbar moving it, Rectangle and Dimension each lit by a tap, the Create menu wholly on screen.
+// a swipe along the toolbar moving it, Rectangle and Dimension each lit by a tap, the Draw menu wholly on screen.
 // At 1280 px nothing changes (the toolbar one row, no scroll). Run with `npm run e2e`.
 import assert from "node:assert/strict";
 import { launch } from "./browser.mjs";
@@ -49,7 +49,9 @@ async function sketchOpen(width, height, phone) {
 const layout = (page) =>
   page.evaluate(() => {
     const bar = document.getElementById("toolbar");
-    const shown = [...bar.querySelectorAll("button")].filter((b) => b.offsetParent && b.getBoundingClientRect().width > 0);
+    const shown = [...bar.querySelectorAll("button")].filter((b) => b.offsetParent && b.getBoundingClientRect().width > 0)
+      // A group's name stands under its tools where the bar has room; on a phone it is in the row with them.
+      .filter((b) => innerWidth <= 640 || !b.closest(".toolbar-group-name"));
     // Rows: the buttons' middles sorted top to bottom, a new row wherever one sits 20 px or more below the last (buttons in
     // one row differ in height, so their tops differ by a few pixels; a second row starts a whole button lower).
     const mids = shown.map((b) => { const r = b.getBoundingClientRect(); return r.top + r.height / 2; }).sort((a, b) => a - b);
@@ -111,7 +113,7 @@ for (const [width, height] of [[320, 568], [375, 667], [393, 852]]) {
     // The Create menu opens wholly on screen from its scrolled button.
     await page.tap("#sketch-create");
     const menu = await page.$eval("#sketch-create-menu", (m) => { const r = m.getBoundingClientRect(); return r.width > 0 && r.left >= 0 && r.right <= innerWidth && r.top >= 0 && r.bottom <= innerHeight; });
-    assert.ok(menu, "the Create menu wholly on screen");
+    assert.ok(menu, "the Draw menu wholly on screen");
     await context.close();
   });
 }
@@ -120,6 +122,7 @@ await check("1280 px with a mouse: the sketch toolbar is one row with nothing to
   const { page, context } = await sketchOpen(1280, 800, false);
   const l = await layout(page);
   assert.equal(l.rows, 1, `one row (${l.rows})`);
+  assert.ok(l.height <= 71, `and no second one: ${l.height} px tall, a tool with its word and its group's name at most`);
   assert.equal(l.barScrolls, false, "nothing hidden past the edge");
   await context.close();
 });

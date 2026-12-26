@@ -7,7 +7,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import type { BodySpec, DisplayMesh } from "@fission/core";
 import { nodeKernel } from "../../../packages/testing/src/node-kernel.ts";
-import { mirroredMesh, mirrorPreviewWords, MIRROR_TOO_BIG, reflectPoint } from "../src/mirror-preview.ts";
+import { landsInPlace, mirroredMesh, mirrorPreviewWords, MIRROR_TOO_BIG, reflectPoint } from "../src/mirror-preview.ts";
 import { mirrorMotion } from "../src/duplicate.ts";
 import { movedSpec } from "../src/move.ts";
 import { buildSpec } from "../src/spec.ts";
@@ -80,10 +80,24 @@ test("mirroredMesh by hand: one triangle across YZ, its corners put the other wa
   assert.notEqual(mirroredMesh([{ body: "a", view: { mesh: tri } }], ["a"], [0, 0, 0], [1, 0, 0], 5), null);
 });
 
-test("the words: one body or several, and too big", () => {
-  assert.equal(mirrorPreviewWords(1, "the XY plane"), "Preview: the see-through body is the mirror image Mirror makes across the XY plane.");
-  assert.equal(mirrorPreviewWords(3, "Plane 1"), "Preview: the see-through bodies are the 3 mirror images Mirror makes across Plane 1.");
+test("the words: one body or several, landing in the same place, and too big", () => {
+  assert.equal(mirrorPreviewWords(1, false), "The see-through body is the mirror image OK makes.");
+  assert.equal(mirrorPreviewWords(3, false), "The see-through bodies are the mirror images OK makes.");
+  assert.equal(mirrorPreviewWords(1, true), "The mirror image lands exactly where the body is. To see both, press Cancel and move it to one side first.");
   assert.match(MIRROR_TOO_BIG, /^No preview: /);
+});
+
+test("hand-worked: a box standing on the origin mirrored across the side plane lands on itself, across the ground it doesn't, and 40 mm wide counts as the same place up to 0.04 mm", () => {
+  // Two opposite corners are enough for a box's extent: x −20..20 (moved by dx), y −15..15, z 0..20; the longest side is 40, so near is 0.04.
+  const box = (dx: number) => [{ body: "a", view: { mesh: { positions: [-20 + dx, -15, 0, 20 + dx, 15, 20] } } }] as unknown as Parameters<typeof landsInPlace>[0];
+  const O = [0, 0, 0];
+  assert.equal(landsInPlace(box(0), ["a"], O, [1, 0, 0]), true);
+  assert.equal(landsInPlace(box(0), ["a"], O, [0, 1, 0]), true);
+  assert.equal(landsInPlace(box(0), ["a"], O, [0, 0, 1]), false); // z 0..20 becomes −20..0
+  // Moved dx, the image's sides are 2·dx away: 0.9 × 0.04 is the same place, 1.1 × 0.04 is not.
+  assert.equal(landsInPlace(box((0.9 * 0.04) / 2), ["a"], O, [1, 0, 0]), true);
+  assert.equal(landsInPlace(box((1.1 * 0.04) / 2), ["a"], O, [1, 0, 0]), false);
+  assert.equal(landsInPlace(box(0), ["b"], O, [1, 0, 0]), false, "none of them drawn");
 });
 
 test("a real box mirrored keeps its front outside: the signed volume stays the box's; left unturned (the deliberate break) it would come out negative", async () => {

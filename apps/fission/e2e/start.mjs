@@ -199,6 +199,28 @@ export function sheetsClearFor(page, covered = ["#timeline", "#undo", "#redo", "
   return page;
 }
 
+/**
+ * Chooses sketch tool `kind` as a person would: by its button on the sketch toolbar, or, for a shape with none of its own
+ * (Tangent arc, Project, a slot…), by its row in Draw ▾, opening the row that holds it first.
+ */
+export async function sketchTool(page, kind, tap) {
+  tap ??= await page.evaluate(() => navigator.maxTouchPoints > 0);
+  const press = (sel) => (tap ? page.tap(sel) : page.click(sel));
+  if ((await page.locator(`#sketch-tool-${kind}`).count()) > 0) return press(`#sketch-tool-${kind}`);
+  await press("#sketch-create");
+  const group = await page.$eval(`#sketch-menu-${kind}`, (r) => r.closest(".sketchbar-submenu")?.previousElementSibling.id ?? null);
+  // With a mouse, coming to the row already opens its menu (a press would shut it again).
+  if (group !== null) await (tap ? page.tap(`#${group}`) : page.hover(`#${group}`));
+  await press(`#sketch-menu-${kind}`);
+}
+/** Whether `kind` is the sketch tool in use: its button pressed, or, with none of its own, its row in Draw ▾ ticked and Draw ▾ lit. */
+export const sketchToolOn = (page, kind) =>
+  page.evaluate((k) => {
+    const button = document.getElementById(`sketch-tool-${k}`);
+    if (button) return button.getAttribute("aria-pressed") === "true";
+    return document.getElementById(`sketch-menu-${k}`).getAttribute("aria-checked") === "true" && document.getElementById("sketch-create").classList.contains("sketchbar-menu-holds");
+  }, kind);
+
 /** Turns sketch grid snap on. On a phone its box is in the Properties sheet: opened for the tap and closed again, leaving the view clear to draw in (a no-op beyond that where there are no toggles). */
 export async function gridSnapOn(page) {
   await openPanel(page, "properties");
@@ -229,4 +251,19 @@ export async function setSnap(page, id, on, tap = false) {
   await openPanel(page, "properties", tap);
   await page.setChecked(`#${id}`, on);
   await closePanels(page, tap);
+}
+/**
+ * Modify ▾ > Mirror of the bodies already picked, across `plane` ("xy", "xz", "yz" or "construct-feature-2"), and OK
+ * (the bar over the view's Finish on a phone). `before` runs once the plane is chosen, the mirror image drawn.
+ */
+export async function mirrorAcross(page, plane, tap = false, before = async () => {}) {
+  const press = (sel) => (tap ? page.tap(sel) : page.click(sel));
+  await press("#modify-menu");
+  await press("#modify-menu-mirror");
+  await page.locator(`#mirror-plane-${plane}`).waitFor({ state: "visible" });
+  await press(`#mirror-plane-${plane}`);
+  await page.waitForFunction(() => document.getElementById("copy-ok")?.disabled === false);
+  await before();
+  await press((await page.isVisible("#copy-ok")) ? "#copy-ok" : "#float-finish");
+  await page.waitForFunction(() => document.getElementById("copy-panel")?.hidden === true);
 }

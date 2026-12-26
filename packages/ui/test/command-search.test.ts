@@ -4,7 +4,7 @@
 // press outside close it.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { commandSearch, matchCommands, shellCommands, type Command } from "../src/command-search.ts";
+import { commandSays, commandSearch, matchCommands, shellCommands, type Command } from "../src/command-search.ts";
 
 const { Window } = await import("happy-dom");
 
@@ -77,7 +77,7 @@ test("an off command is listed but never runs (the first runnable one is marked)
   assert.equal(rows()[0], "Extrude *", "the first that can run is marked");
   type("nothing like it");
   assert.deepEqual(rows(), []);
-  assert.equal(doc.querySelector(".command-search-none")!.textContent, "No command by that name.");
+  assert.equal(doc.querySelector(".command-search-none")!.textContent, "Nothing found for “nothing like it”. Try a simpler word, like move, copy or box.");
 });
 
 test("Escape and a press outside close it, running nothing; the commands are read afresh at each open", (t) => {
@@ -179,7 +179,47 @@ test("nothing matching is heard: the line is a status that is there from the sta
   const line = doc.querySelector<HTMLElement>(".command-search-none")!;
   assert.deepEqual([line.getAttribute("role"), line.hidden, line.textContent], ["status", false, ""]);
   type("zzz");
-  assert.equal(line.textContent, "No command by that name.");
+  assert.equal(line.textContent, "Nothing found for “zzz”. Try a simpler word, like move, copy or box.");
   type("mo");
   assert.equal(line.textContent, "");
+});
+
+test("other words by hand: found by a word's start from two letters on, after the names, the ones that can run first, saying what to do", () => {
+  const LIST: Command[] = [
+    { ...cmd("hole", "Hole", "Hole is expected late 2027"), also: [{ words: "drill" }] },
+    { ...cmd("fillet", "Fillet", "Fillet is expected mid 2027"), also: [{ words: "round smooth" }] },
+    { ...cmd("sketch", "Create sketch"), also: [{ words: "hole drill", says: "Draw a circle." }, { words: "draw line" }] },
+    { ...cmd("ball", "Sphere"), also: [{ words: "round ball" }] },
+    { ...cmd("text", "Text", "No text tool yet"), also: [{ words: "letters" }], onlySearched: true },
+  ];
+  const ids = (q: string) => matchCommands(LIST, q).map((c) => c.id);
+  assert.deepEqual(ids("hole"), ["hole", "sketch"], "its own name first, though it is off");
+  assert.deepEqual(ids("drill"), ["sketch", "hole"], "by other words: the one that can run first");
+  assert.deepEqual(ids("round"), ["ball", "fillet"]);
+  assert.deepEqual(ids("Rou"), ["ball", "fillet"], "a word's start, any case");
+  assert.deepEqual(ids("ound"), [], "never the middle of an other word");
+  assert.deepEqual(ids("draw a hole"), ["sketch"], "every word needed, the little ones aside");
+  assert.deepEqual(ids("make a hole"), ["hole", "sketch"]);
+  assert.deepEqual(ids("a"), ["sketch"], "one letter: names only (Create)");
+  assert.deepEqual(ids(""), ["hole", "fillet", "sketch", "ball"], "an answer isn't in the whole list");
+  assert.deepEqual(ids("letters"), ["text"]);
+  // What it says: the entry's own words for the word typed, nothing when its name was typed.
+  assert.equal(commandSays(LIST[2], "hole"), "Draw a circle.");
+  assert.equal(commandSays(LIST[2], "make a hole"), "Draw a circle.");
+  assert.equal(commandSays(LIST[2], "line"), "");
+  assert.equal(commandSays(LIST[2], "sketch"), "");
+});
+
+test("a row's words: when a tool comes at its right while nothing is typed, the whole reason under its name once it is", () => {
+  const { doc, type } = page();
+  const box = commandSearch(doc, () => [{ ...cmd("fillet", "Fillet", "Fillet is expected mid 2027: it will round edges."), note: "Mid 2027" }, { ...cmd("sketch", "Create sketch"), icon: "sketch", also: [{ words: "hole", says: "Draw a circle." }] }]);
+  box.open();
+  const rows = () => [...doc.querySelectorAll("#command-search-list li")];
+  assert.deepEqual(rows().map((r) => r.textContent), ["FilletMid 2027", "Create sketch"]);
+  assert.deepEqual(rows().map((r) => r.querySelectorAll(".command-search-icon svg").length), [0, 1]);
+  type("fillet");
+  assert.deepEqual(rows().map((r) => r.textContent), ["FilletFillet is expected mid 2027: it will round edges."]);
+  type("hole");
+  assert.deepEqual(rows().map((r) => r.textContent), ["Create sketchDraw a circle."]);
+  box.close();
 });

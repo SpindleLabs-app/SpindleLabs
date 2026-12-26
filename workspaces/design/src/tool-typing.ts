@@ -9,7 +9,7 @@
 // pressed Through all again), and so does a press on the view. Reached with Tab, a control keeps the keys as ever.
 
 /** The panels of the tools with an OK, by id. */
-export const TOOL_PANELS: readonly string[] = ["extrude-panel", "feature-edit", "move-panel", "combine-panel", "chamfer-panel", "shell-panel", "pattern-panel", "construct-panel"];
+export const TOOL_PANELS: readonly string[] = ["extrude-panel", "feature-edit", "move-panel", "combine-panel", "chamfer-panel", "shell-panel", "pattern-panel", "copy-panel", "construct-panel"];
 /** The number boxes: every one asks a phone for the number keys. */
 export const NUMBER_BOX = 'input[inputmode="decimal"], input[inputmode="numeric"], input[type="number"]';
 

@@ -7,8 +7,8 @@
 //   Join 45,000 + Box 3's 1,000, Cut 21,000 + 1,000, Intersect 3,000 + 1,000 (Keep tools: Box 2's 24,000 more). A
 //   click on the Cut's notch floor (Box 2's bottom) takes Box 2 out. On a phone the line is said over the view. OK
 //   (Cut) makes 22,000 mm³, what the preview drew. Edited (1280): Join drawn exactly, Escape changes nothing.
-// - Mirror body with Box 1 picked: pointing at Modify ▾ "Across XY" draws its mirror image, x 0..40, y 0..30,
-//   z −20..0, and says so over the view; leaving the row puts it away, nothing recorded; choosing it makes the copy,
+// - Mirror with Box 1 picked: pointing at its panel's Ground (XY) draws the mirror image, x 0..40, y 0..30,
+//   z −20..0, and the panel says so; leaving it puts it away, nothing recorded; chosen, then OK, makes the copy,
 //   whose STL box is the preview's joined with the boxes (z −20..30), 24,000 more mm³.
 // - Delete Box 2 from the timeline: Move 1 is built from it, so the box asks; while it asks Box 2's body is drawn red
 //   (what goes); Cancel puts the red away and keeps everything.
@@ -18,7 +18,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { bounds, chosen, launch } from "./browser.mjs";
 import { preview } from "vite";
-import { closePanels, openPanel } from "./start.mjs";
+import { closePanels, mirrorAcross, openPanel } from "./start.mjs";
 
 const server = await preview({ preview: { port: 4963, strictPort: true }, logLevel: "error" });
 const url = "http://localhost:4963/";
@@ -308,27 +308,25 @@ async function mirrorJourney(width, height, tap) {
     await settle(page);
     await closePanels(page, tap);
     await press(page, "#modify-menu", tap);
-    await until(page, () => !document.getElementById("modify-menu-menu").hidden, null, "Modify ▾ opens");
-    const row = page.locator("#modify-menu-mirror-xy");
-    // Pointed at (or a finger resting on it): the mirror image drawn, x 0..40, y 0..30, z −20..0, and said over the view.
-    if (tap) await row.dispatchEvent("pointerenter", { pointerType: "touch" });
-    else await row.hover();
+    await press(page, "#modify-menu-mirror", tap);
+    await page.waitForSelector("#mirror-plane-xy", { state: "visible" });
+    assert.equal(await viewData(page, "mirrorPreview"), "", "nothing drawn before there is a plane");
+    // Pointed at with a mouse, or tapped: the mirror image drawn, x 0..40, y 0..30, z −20..0, and said in the panel.
+    if (tap) await page.tap("#mirror-plane-xy");
+    else await page.hover("#mirror-plane-xy");
     await until(page, () => document.getElementById("viewport").dataset.mirrorPreview === "XY", null, "the XY mirror previewed");
     nearBox(box6(await viewData(page, "mirrorPreviewBox")), [0, 0, -20, 40, 30, 0], "the preview's box");
-    assert.equal(await page.$eval("#mirror-hint", (h) => (h.hidden ? "" : h.textContent)), "Preview: the see-through body is the mirror image Mirror makes across the XY plane.");
-    // The line is not under the open menu.
-    const [line, menu] = await Promise.all([page.locator("#mirror-hint").boundingBox(), page.locator("#modify-menu-menu").boundingBox()]);
-    assert.ok(line.y >= menu.y + menu.height || line.y + line.height <= menu.y || line.x >= menu.x + menu.width || line.x + line.width <= menu.x, `the line ${JSON.stringify(line)} under the menu ${JSON.stringify(menu)}`);
+    assert.equal(await page.$eval("#copy-preview", (h) => (h.checkVisibility() ? h.textContent : "")), "The see-through body is the mirror image OK makes.");
     if (shots) await page.screenshot({ path: `${shots}/live3-mirror-${tag}.png` });
-    // Left: put away, nothing recorded.
-    if (tap) await row.dispatchEvent("pointerleave", { pointerType: "touch" });
-    else await page.hover("#modify-menu");
+    // The pointer gone with nothing chosen, or the tool cancelled: put away, nothing recorded.
+    if (tap) await page.tap("#float-cancel");
+    else await page.hover("#copy-title");
     await until(page, () => document.getElementById("viewport").dataset.mirrorPreview === "", null, "the preview put away");
-    assert.equal(await page.$eval("#mirror-hint", (h) => h.hidden), true);
+    if (!tap) assert.equal(await page.isDisabled("#copy-ok"), true, "pointing at a plane chooses nothing");
+    if (!tap) await page.click("#copy-cancel");
     assert.equal(await page.locator("#timeline li[data-item]").count(), ITEMS.length, "nothing recorded");
-    // Chosen: the copy is what the preview drew (z −20..0 under Box 1), 24,000 mm³ more.
-    if (!(await page.isVisible("#modify-menu-mirror-xy"))) await press(page, "#modify-menu", tap);
-    await press(page, "#modify-menu-mirror-xy", tap);
+    // Chosen, then OK: the copy is what the preview drew (z −20..0 under Box 1), 24,000 mm³ more.
+    await mirrorAcross(page, "xy", tap);
     await until(page, (n) => document.querySelectorAll("#timeline li[data-item]").length === n, ITEMS.length + 1, "Mirror 1 in the timeline");
     await rebuilt(page);
     assert.equal(await viewData(page, "mirrorPreview"), "", "no preview after it is made");
@@ -369,7 +367,7 @@ try {
     const how = `${width} px${tap ? ", taps" : ""}`;
     await check(`${how}: Combine draws its tools in the operation's colour and its exact result; OK makes what it drew`, () => combineJourney(width, height, tap));
     if (!tap) await check(`${how}: Combine too slow says so and draws the result once it comes; with no helper, the ghost alone`, () => slowJourney());
-    await check(`${how}: Mirror body's row previews the mirror image where OK puts it; leaving it records nothing`, () => mirrorJourney(width, height, tap));
+    await check(`${how}: Mirror previews the mirror image where OK puts it; leaving it records nothing`, () => mirrorJourney(width, height, tap));
     await check(`${how}: Delete's box draws what goes red while it asks; Cancel puts it away`, () => deleteJourney(width, height, tap));
   }
 } finally {

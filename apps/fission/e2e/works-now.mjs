@@ -61,7 +61,7 @@ const LINES = {
     await inMenu(page, "#modify-menu", ["#modify-menu-move", "#modify-menu-rotate", "#modify-menu-scale"]);
     await page.evaluate(() => document.querySelector('#browser details[data-node="bodies"]')?.setAttribute("open", ""));
     await page.locator('#browser [data-node="bodies"] .tree-row', { hasText: /^\s*Body 1\s*$/ }).first().click(); // a mirror image is of a body picked
-    await inMenu(page, "#modify-menu", ["#modify-menu-mirror-xy", "#modify-menu-mirror-yz"]);
+    await inMenu(page, "#modify-menu", ["#modify-menu-mirror"]);
   },
   "A timeline you can go back and change": async (page) => {
     await page.click("#timeline li[data-item]", { button: "right" });

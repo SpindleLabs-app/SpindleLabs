@@ -27,7 +27,7 @@ export interface ToolGroup {
 /** Each shape's name (profiles.ts, where a preset's short name "Box 1" takes it from too). */
 export { SHAPE_LABELS } from "./profiles.ts";
 
-const EXPORT_LABELS: Record<string, { label: string; icon: IconName }> = { export_stl: { label: "STL", icon: "export" } };
+const EXPORT_LABELS: Record<string, { label: string; icon: IconName }> = { export_stl: { label: "Export STL", icon: "export" } };
 
 /** The toolbar's groups for these commands; a command it doesn't know gets no button. */
 export function toolbarGroups(specs: readonly CommandSpec[] = DESIGN_COMMANDS): ToolGroup[] {
