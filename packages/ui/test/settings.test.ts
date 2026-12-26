@@ -1,6 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { SETTINGS_KEY, SETTINGS_SECTIONS, SettingsStore, type SettingsStorage } from "../src/settings.ts";
+import { Window } from "happy-dom";
+import { fillSettings, PRIVACY_POINTS, SETTINGS_KEY, SETTINGS_SECTIONS, SettingsStore, type SettingsParts, type SettingsStorage } from "../src/settings.ts";
 
 const memory = (initial?: string): SettingsStorage & { data: Map<string, string> } => {
   const data = new Map<string, string>(initial === undefined ? [] : [[SETTINGS_KEY, initial]]);
@@ -48,12 +49,71 @@ test("a test can fail: a stored value is not what a fallback of another kind ret
   assert.notEqual(new SettingsStore(storage).get("a", 0), true);
 });
 
-test("the sections are the planned six with unique ids, and every empty one says what will live there", () => {
-  assert.deepEqual(SETTINGS_SECTIONS.map((s) => s.id), ["general", "design", "phone", "printing", "privacy", "about"]);
-  assert.equal(new Set(SETTINGS_SECTIONS.map((s) => s.id)).size, 6);
-  for (const s of SETTINGS_SECTIONS) if (!["general", "design", "privacy", "about"].includes(s.id)) assert.match(s.coming, /will be set here\.$/);
-  // General and Design have real controls (theme, units, shortcuts; the grid and snap defaults), so they say nothing is coming.
-  assert.equal(SETTINGS_SECTIONS.find((s) => s.id === "general")!.coming, "");
+/** The dialog filled with everything the shell can give it; `did` hears each choice. */
+function filled(over: Partial<SettingsParts> = {}) {
+  const window = new Window();
+  const doc = window.document as unknown as Document;
+  const dialog = doc.createElement("dialog");
+  doc.body.append(dialog);
+  const did: unknown[] = [];
+  const say = (what: string) => (v?: unknown) => (did.push(v === undefined ? what : [what, v]), null);
+  fillSettings(dialog, {
+    version: "0.41.82", kernel: "0.34.27", onShortcuts: say("shortcuts"), theme: "dark", onTheme: say("theme"), motion: "system", onMotion: say("motion"), unit: "mm", onUnit: say("unit"), temperature: "C", onTemperature: say("temperature"),
+    mouse: "spindle", onMouse: say("mouse"), grid: 10, onGrid: () => null, snap: false, onSnap: say("snap"), buildTimes: true, onBuildTimes: say("times"), onAiSettings: say("ai"), counts: true, onCounts: say("counts"),
+    onWhatsNew: say("new"), onFeedback: say("feedback"), onReportBug: say("bug"), ...over,
+  });
+  return { dialog, did };
+}
+/** Each section's name and the words of its rows. */
+const outline = (dialog: Element) => [...dialog.querySelectorAll(".settings-section")].map((s) => [s.querySelector("h3")!.textContent, ...[...s.querySelectorAll(".settings-label")].map((l) => l.textContent)]);
+
+test("hand-listed: the sections and their rows, by what people look for", () => {
+  assert.deepEqual(SETTINGS_SECTIONS.map((s) => s.id), ["appearance", "units", "mouse", "design", "privacy", "about"]);
+  assert.deepEqual(outline(filled().dialog), [
+    ["Appearance", "Theme", "Home screen background"],
+    ["Units", "Lengths", "Temperatures"],
+    ["Mouse and keys", "Mouse", "Keyboard shortcuts"],
+    ["DesignLab", "Grid size for new sketches", "Snap to grid in new sketches", "Show build times", "AI assistant provider"],
+    ["Privacy", "Count my visits anonymously", "Privacy page"],
+    ["About", "SpindleLabs", "Kernel", "What's new"],
+  ]);
+});
+
+test("nothing is promised for later: no section without a row, no 'will be set here'", () => {
+  for (const over of [{}, { theme: undefined, motion: undefined, unit: undefined, temperature: undefined, grid: undefined, buildTimes: undefined, onAiSettings: undefined }] as Partial<SettingsParts>[]) {
+    const { dialog } = filled(over);
+    assert.doesNotMatch(dialog.textContent!, /will be|coming soon/i);
+    for (const card of dialog.querySelectorAll(".settings-card")) assert.ok(card.querySelector("button, input, a"), `${card.parentElement!.dataset.section} has something to use`);
+  }
+  // With nothing given for them, Appearance, Units and DesignLab are left out whole.
+  assert.deepEqual(outline(filled({ theme: undefined, motion: undefined, unit: undefined, temperature: undefined, grid: undefined, buildTimes: undefined, onAiSettings: undefined }).dialog).map((s) => s[0]), ["Mouse and keys", "Privacy", "About"]);
+});
+
+test("the switches are real tick boxes named by their row; what each button does starts closed", () => {
+  const { dialog, did } = filled();
+  const boxes = [...dialog.querySelectorAll<HTMLInputElement>(".settings-switch")];
+  assert.deepEqual(boxes.map((b) => [b.type, b.getAttribute("role"), b.checked, b.closest("label")!.querySelector(".settings-label")!.textContent]), [
+    ["checkbox", "switch", false, "Snap to grid in new sketches"],
+    ["checkbox", "switch", true, "Show build times"],
+    ["checkbox", "switch", true, "Count my visits anonymously"],
+  ]);
+  for (const b of boxes) b.click();
+  assert.deepEqual(did, [["snap", true], ["times", false], ["counts", false]]);
+  const fold = dialog.querySelector<HTMLDetailsElement>("details.settings-mouse")!;
+  assert.equal(fold.open, false);
+  assert.equal(fold.querySelector("summary")!.textContent, "What each button does");
+  assert.equal(fold.querySelectorAll("tr").length, 8);
+});
+
+test("Privacy says what is kept, that an account is never needed, and what the AI sends; no more than the privacy page does", () => {
+  const { dialog } = filled();
+  const words = dialog.querySelector(".settings-points")!.textContent!;
+  for (const must of [/kept in this browser/, /only if you choose to send them/, /never need an account to design, slice or save/, /Signing in sends only what the privacy page lists/, /AI assistant is optional/, /nothing until you turn it on/, /a short summary of your project/]) assert.match(words, must);
+  assert.ok(PRIVACY_POINTS.every((p) => p.length <= 150), "each a line or two");
+  // A design can reach us by choice (an account, a bug report), so "never" is not promised of projects.
+  assert.doesNotMatch(words, /never sent to us/);
+  assert.match(dialog.querySelector("[data-section=privacy]")!.textContent!, /no cookies, nothing about you/);
+  assert.equal(dialog.querySelector("[data-section=privacy] a")!.getAttribute("href"), "privacy.html");
 });
 
 test("reload reads what was written behind the store, so the next set never puts back an old value", () => {

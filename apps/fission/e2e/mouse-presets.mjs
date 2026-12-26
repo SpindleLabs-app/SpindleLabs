@@ -181,11 +181,13 @@ try {
     if (await page.locator("#menu-toggle").isVisible()) await page.click("#menu-toggle");
     await page.click("#settings-open");
     await page.waitForSelector("#settings[open]");
+    await page.click("#settings .settings-mouse summary"); // closed until asked for
     const fits = await page.evaluate(() => {
-      const card = document.querySelector("#settings [data-section=general]");
+      const card = document.querySelector("#settings [data-section=mouse]");
       const table = card.querySelector(".settings-mouse table");
       return { card: card.clientWidth, table: table.getBoundingClientRect().width, scroll: card.scrollWidth };
     });
+    assert.ok(fits.table > 200, `the table shows (${fits.table}px)`);
     assert.ok(fits.table <= fits.card && fits.scroll <= fits.card, `table ${fits.table}px in a ${fits.card}px card (scroll ${fits.scroll})`);
     if (shots) await page.screenshot({ path: `${shots}/mouse-settings-375.png` });
     await page.context().close();

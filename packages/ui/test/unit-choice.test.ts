@@ -37,7 +37,7 @@ test("starting wears the stored unit; choosing stores it, wears it and says so o
   assert.equal(JSON.parse(storage.data.get(SETTINGS_KEY)!).unit, "mm");
 });
 
-test("Settings > General shows the Units choice with the stored one checked; picking the other reports it and checks it", async () => {
+test("Settings > Units shows the Units choice with the stored one checked; picking the other reports it and checks it", async () => {
   const { fillSettings } = await import("../src/settings.ts");
   const window = new Window();
   const doc = window.document as unknown as Document;
@@ -45,7 +45,7 @@ test("Settings > General shows the Units choice with the stored one checked; pic
   doc.body.append(dialog);
   const picked: string[] = [];
   fillSettings(dialog, { version: "", onShortcuts: () => {}, unit: "mm", onUnit: (u) => picked.push(u) });
-  const radio = (u: string) => dialog.querySelector<HTMLElement>(`[data-section=general] [data-unit=${u}]`)!;
+  const radio = (u: string) => dialog.querySelector<HTMLElement>(`[data-section=units] [data-unit=${u}]`)!;
   assert.equal(radio("mm").getAttribute("aria-checked"), "true");
   assert.equal(radio("in").getAttribute("aria-checked"), "false");
   radio("in").click();

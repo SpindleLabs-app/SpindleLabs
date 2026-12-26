@@ -110,16 +110,16 @@ try {
     });
   }
 
-  await check("1280 px: Settings' snap tick box sits at the end of its row, like the other controls", async () => {
+  await check("1280 px: Settings' snap switch sits at the end of its row, like the other controls", async () => {
     const page = await fresh(1280, false, "#design");
     try {
       await page.waitForSelector("#start-hint", { state: "visible" });
       await page.click("#settings-open");
       const box = page.locator(".settings .grid-snap input[type=checkbox]");
       await box.waitFor();
-      const [b, row] = await box.evaluate((e) => [e.getBoundingClientRect().toJSON(), e.closest("label").getBoundingClientRect().toJSON()]);
+      const [b, row] = await box.evaluate((e) => [e.getBoundingClientRect().toJSON(), document.querySelector(".settings .grid-field").getBoundingClientRect().toJSON()]);
       assert.ok(b.width >= 12, `box ${b.width} px wide`);
-      assert.ok(row.right - b.right <= 8, `box ${row.right - b.right} px from the row's end`);
+      assert.ok(Math.abs(row.right - b.right) <= 1, `box ${row.right - b.right} px from where the grid size's row ends`);
       const was = await box.isChecked();
       await box.click();
       assert.equal(await box.isChecked(), !was);

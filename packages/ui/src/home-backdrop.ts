@@ -1299,7 +1299,7 @@ export const STILL_WORDS: Record<string, string> = {
 };
 
 /**
- * How the picture moves, as the person chose (Settings > General, or the screen's Pause, Play and Full motion): following
+ * How the picture moves, as the person chose (Settings > Appearance, or the screen's Pause, Play and Full motion): following
  * the computer (the full story, or gently when it asks for less motion; stopped if it slows the computer down), the full
  * story or gently whatever the computer asks (either kept moving, on the lightest version if it must, however slow), or
  * still. Ben, 2026-11-16: full motion even on a computer set to show less motion, as an option.

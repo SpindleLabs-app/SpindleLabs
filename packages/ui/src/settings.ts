@@ -1,6 +1,8 @@
-// The Settings page (the skeleton): a dialog of sections, each a card. Most
-// sections say what will live there; only what really works today has a
-// control (the shortcuts list, the version). `SettingsStore` keeps choices in
+// The Settings page: a dialog of sections, each a heading over a card of
+// rows. A row is its words at the left, with a small help line under them
+// when it needs one, and its control at the right; on a phone a row of
+// choices goes under its words. Only what works has a row, and a section
+// with no rows isn't shown. `SettingsStore` keeps choices in
 // the browser alone, so Settings works offline with no account; storage that
 // is off or full never throws, the settings just don't stick.
 
@@ -11,21 +13,27 @@ import { THEME_CHOICES, type ThemeChoice } from "./theme-choice.ts";
 import { UNIT_CHOICES } from "./unit-choice.ts";
 import { TEMPERATURE_CHOICES } from "./temperature-choice.ts";
 import type { MotionChoice } from "./home-backdrop.ts";
+import { iconSvg } from "./icons.ts";
 
 export interface SettingsSection {
   id: string;
   title: string;
-  /** What will live here, in plain words, shown while there is nothing to set. */
-  coming: string;
 }
 
 export const SETTINGS_SECTIONS: readonly SettingsSection[] = [
-  { id: "general", title: "General", coming: "" },
-  { id: "design", title: "DesignLab", coming: "" },
-  { id: "phone", title: "Phone", coming: "Touch and sheet choices will be set here." },
-  { id: "printing", title: "Printing", coming: "Your printer and the slicer will be set here." },
-  { id: "privacy", title: "Privacy and data", coming: "" },
-  { id: "about", title: "About", coming: "" },
+  { id: "appearance", title: "Appearance" },
+  { id: "units", title: "Units" },
+  { id: "mouse", title: "Mouse and keys" },
+  { id: "design", title: "DesignLab" },
+  { id: "privacy", title: "Privacy" },
+  { id: "about", title: "About" },
+];
+
+/** What Settings > Privacy says, each a line of its own; the privacy page has it all (public/privacy.html). */
+export const PRIVACY_POINTS: readonly string[] = [
+  "Your projects are kept in this browser. They reach us only if you choose to send them, such as by keeping them in an account.",
+  "You never need an account to design, slice or save. Signing in sends only what the privacy page lists.",
+  "The AI assistant is optional. It sends nothing until you turn it on, and then only what you ask it, with a short summary of your project.",
 ];
 
 export const SETTINGS_KEY = "spindlelabs-settings";
@@ -99,7 +107,7 @@ export interface SettingsParts {
   /** The Custom theme's three colours and the way to change them; applies at once and returns what it adjusted, in words (Ben, 2026-11-04). */
   custom?: CustomColours;
   onCustom?: (colours: CustomColours) => string[];
-  /** The stored unit for lengths and the way to change it (U2c2); the Units row shows only when both are given. */
+  /** The stored unit for lengths and the way to change it (U2c2); the Lengths row shows only when both are given. */
   unit?: Unit;
   onUnit?: (unit: Unit) => void;
   /** The stored unit for temperatures (TestLab H5c2) and the way to change it; the Temperatures row shows only when both are given. */
@@ -121,7 +129,7 @@ export interface SettingsParts {
   onMouse?: (preset: MousePreset) => void;
   /**
    * Whether anonymous counting is on (usage-counts.ts, Ben 2026-12-10) and the way to change it; the Privacy card's
-   * tick shows only when both are given (the shell gives them only when the build has the account service).
+   * switch shows only when both are given (the shell gives them only when the build has the account service).
    */
   counts?: boolean;
   onCounts?: (on: boolean) => void;
@@ -139,7 +147,7 @@ export interface SettingsParts {
   onMotion?: (choice: MotionChoice) => void;
 }
 
-/** Settings > General's choices for the home screen's background, each with what it does in a sentence. */
+/** Settings > Appearance's choices for the home screen's background, each with what it does in a sentence. */
 export const MOTION_ROWS: readonly { id: MotionChoice; label: string; summary: string }[] = [
   { id: "system", label: "Auto", summary: "As this computer asks: the full picture, or gentle motion when it is set to show less motion." },
   { id: "full", label: "Full", summary: "The full picture, building, lighting up and turning, even when this computer is set to show less motion." },
@@ -147,10 +155,10 @@ export const MOTION_ROWS: readonly { id: MotionChoice; label: string; summary: s
   { id: "still", label: "Still", summary: "One still picture." },
 ];
 
-/** Fill the dialog: a header with Close, then one card per section. */
+/** Fill the dialog: a header with Close, then one card of rows per section that has any. */
 export function fillSettings(dialog: HTMLDialogElement, parts: SettingsParts): void {
   const doc = dialog.ownerDocument;
-  const el = <K extends keyof HTMLElementTagNameMap>(tag: K, className?: string, text?: string) => {
+  const el: El = (tag, className, text) => {
     const e = doc.createElement(tag);
     if (className) e.className = className;
     if (text !== undefined) e.textContent = text;
@@ -164,193 +172,173 @@ export function fillSettings(dialog: HTMLDialogElement, parts: SettingsParts): v
   close.addEventListener("click", () => dialog.close());
   header.append(h2, close);
   const body = el("div", "settings-body");
-  /** Redraws the Grid box in the unit just chosen (the Units row is in an earlier card, so this is set once the Design card is built). */
+  /** A button that closes Settings and opens something else. `name`: its row's words, so a list of buttons says what it opens. */
+  const action = (words: string, run: () => void, id = "", name = "") => {
+    const b = el("button", "settings-action", words);
+    b.type = "button";
+    if (id) b.id = id;
+    if (name) b.setAttribute("aria-label", name);
+    b.addEventListener("click", () => {
+      dialog.close();
+      run();
+    });
+    return b;
+  };
+  /** Redraws the Grid box in the unit just chosen (Units comes before DesignLab, so this is set once that card is built). */
   let showGrid: (unit: Unit) => void = () => {};
-  for (const s of SETTINGS_SECTIONS) {
-    const card = el("section", "settings-card");
-    card.dataset.section = s.id;
-    card.append(el("h3", undefined, s.title));
-    if (s.coming) card.append(el("p", "settings-empty", s.coming));
-    if (s.id === "design") {
-      if (parts.grid !== undefined && parts.onGrid) showGrid = gridRows(el, card, parts.grid, parts.unit ?? "mm", parts.onGrid, parts.snap ?? false, parts.onSnap);
-      if (parts.buildTimes !== undefined && parts.onBuildTimes) {
-        // Ben, 2026-12-11: how long each item took to build, on its Browser row; off, only on hover and for the picked row.
-        const row = el("label", "settings-row settings-build-times");
-        const box = el("input");
-        box.type = "checkbox";
-        box.id = "settings-build-times";
-        box.checked = parts.buildTimes;
-        const onBuildTimes = parts.onBuildTimes;
-        box.addEventListener("change", () => onBuildTimes(box.checked));
-        row.append(el("span", undefined, "Show build times"), box);
-        card.append(row);
-      }
-      if (parts.onAiSettings) {
-        const row = el("div", "settings-row settings-ai");
-        const open = el("button", "settings-action", "Open");
-        open.type = "button";
-        open.setAttribute("aria-label", "Open AI assistant provider"); // its row's words, so a list of buttons says what it opens
-        open.addEventListener("click", () => {
-          dialog.close();
-          parts.onAiSettings?.();
-        });
-        row.append(el("span", undefined, "AI assistant provider"), open);
-        card.append(row);
-      }
-    }
-    if (s.id === "general") {
+  const rows: Record<string, () => HTMLElement[]> = {
+    appearance: () => {
+      const out: HTMLElement[] = [];
       if (parts.theme !== undefined && parts.onTheme) {
-        const themeRow = el("div", "settings-row settings-theme");
-        const group = el("div", "settings-choices");
-        group.setAttribute("role", "radiogroup");
-        group.setAttribute("aria-label", "Theme");
-        for (const c of THEME_CHOICES) {
-          const b = el("button", "settings-choice", c.label);
-          b.type = "button";
-          b.dataset.choice = c.id;
-          b.setAttribute("role", "radio");
-          const pick = (chosen: string) => {
-            for (const other of group.children) other.setAttribute("aria-checked", String((other as HTMLElement).dataset.choice === chosen));
-          };
-          b.addEventListener("click", () => {
-            parts.onTheme?.(c.id);
-            pick(c.id);
-          });
-          group.append(b);
-          b.setAttribute("aria-checked", String(parts.theme === c.id));
-        }
-        themeRow.append(el("span", undefined, "Theme"), group);
-        card.append(themeRow);
-        if (parts.custom && parts.onCustom) card.append(customBlock(el, parts.custom, parts.onCustom, () => group.querySelector<HTMLElement>('[aria-checked="true"]')?.dataset.choice ?? "", group));
+        const { group } = choices(el, "Theme", "choice", THEME_CHOICES, parts.theme, parts.onTheme);
+        out.push(settingsRow(el, "Theme", group, "settings-theme").row);
+        if (parts.custom && parts.onCustom) out.push(customBlock(el, parts.custom, parts.onCustom, () => group.querySelector<HTMLElement>('[aria-checked="true"]')?.dataset.choice ?? "", group));
       }
+      if (parts.motion !== undefined && parts.onMotion) {
+        const { onMotion } = parts;
+        const summary = (id: MotionChoice) => MOTION_ROWS.find((m) => m.id === id)?.summary ?? "";
+        const { group } = choices(el, "Home screen background", "motion", MOTION_ROWS, parts.motion, (id) => {
+          onMotion(id);
+          help.textContent = summary(id);
+        });
+        const { row, help } = settingsRow(el, "Home screen background", group, "settings-motion", summary(parts.motion));
+        help.classList.add("settings-motion-summary");
+        out.push(row);
+      }
+      return out;
+    },
+    units: () => {
+      const out: HTMLElement[] = [];
       if (parts.unit !== undefined && parts.onUnit) {
-        const unitRow = el("div", "settings-row settings-units");
-        const group = el("div", "settings-choices");
-        group.setAttribute("role", "radiogroup");
-        group.setAttribute("aria-label", "Units");
-        for (const c of UNIT_CHOICES) {
-          const b = el("button", "settings-choice", c.label);
-          b.type = "button";
-          b.dataset.unit = c.id;
-          b.setAttribute("role", "radio");
-          b.setAttribute("aria-checked", String(parts.unit === c.id));
-          b.addEventListener("click", () => {
-            parts.onUnit?.(c.id);
-            showGrid(c.id);
-            for (const other of group.children) other.setAttribute("aria-checked", String((other as HTMLElement).dataset.unit === c.id));
-          });
-          group.append(b);
-        }
-        unitRow.append(el("span", undefined, "Units"), group);
-        card.append(unitRow);
-      }
-      if (parts.temperature !== undefined && parts.onTemperature) {
-        const row = el("div", "settings-row settings-units settings-temperature");
-        const group = el("div", "settings-choices");
-        group.setAttribute("role", "radiogroup");
-        group.setAttribute("aria-label", "Temperatures");
-        for (const c of TEMPERATURE_CHOICES) {
-          const b = el("button", "settings-choice", c.label);
-          b.type = "button";
-          b.dataset.temperature = c.id;
-          b.setAttribute("role", "radio");
-          b.setAttribute("aria-checked", String(parts.temperature === c.id));
-          b.addEventListener("click", () => {
-            parts.onTemperature?.(c.id);
-            for (const other of group.children) other.setAttribute("aria-checked", String((other as HTMLElement).dataset.temperature === c.id));
-          });
-          group.append(b);
-        }
-        row.append(el("span", undefined, "Temperatures"), group);
-        card.append(row);
-      }
-      if (parts.mouse !== undefined && parts.onMouse) card.append(mouseBlock(el, parts.mouse, parts.onMouse));
-      if (parts.motion !== undefined && parts.onMotion) card.append(motionBlock(el, parts.motion, parts.onMotion));
-      const row = el("div", "settings-row");
-      const label = el("span", undefined, "Keyboard shortcuts");
-      const open = el("button", "settings-action", "Show");
-      open.type = "button";
-      open.setAttribute("aria-label", "Show keyboard shortcuts"); // its row's words, so a list of buttons says what it shows
-      open.addEventListener("click", () => {
-        dialog.close();
-        parts.onShortcuts();
-      });
-      row.append(label, open);
-      card.append(row);
-    } else if (s.id === "privacy") {
-      card.append(el("p", undefined, "Your projects are kept in this browser and are never sent to us. An account is optional and never needed to design, slice or save; signing in sends only what the privacy page lists. The optional AI assistant sends only what you ask it, and only once you turn it on."));
-      if (parts.counts !== undefined && parts.onCounts) {
-        const row = el("label", "settings-row settings-counts");
-        const box = el("input");
-        box.type = "checkbox";
-        box.id = "settings-counts";
-        box.checked = parts.counts;
-        const onCounts = parts.onCounts;
-        box.addEventListener("change", () => onCounts(box.checked));
-        row.append(el("span", undefined, "Count my visits anonymously (only totals like \u201cone more visit today\u201d: no cookies, nothing about you)"), box);
-        card.append(row);
-      }
-    } else if (s.id === "about") {
-      card.append(el("p", undefined, parts.version ? `SpindleLabs ${parts.version}` : "SpindleLabs"));
-      if (parts.kernel) card.append(el("p", "settings-kernel", `Kernel ${parts.kernel} (the geometry engine, numbered separately)`));
-      if (parts.onWhatsNew) {
-        const row = el("div", "settings-row");
-        const show = el("button", "settings-action", "Show");
-        show.type = "button";
-        show.id = "settings-whats-new";
-        show.setAttribute("aria-label", "Show what's new");
-        show.addEventListener("click", () => {
-          dialog.close();
-          parts.onWhatsNew?.();
+        const { onUnit } = parts;
+        const { group } = choices(el, "Lengths", "unit", UNIT_CHOICES, parts.unit, (id) => {
+          onUnit(id);
+          showGrid(id);
         });
-        row.append(el("span", undefined, "What's new"), show);
-        card.append(row);
+        out.push(settingsRow(el, "Lengths", group, "settings-units").row);
       }
-      if (parts.onFeedback) {
-        const row = el("div", "settings-row");
-        const send = el("button", "settings-action", "Send feedback");
-        send.type = "button";
-        send.id = "settings-feedback";
-        send.addEventListener("click", () => {
-          dialog.close();
-          parts.onFeedback?.();
-        });
-        row.append(el("span", undefined, "An idea, or something you like?"), send);
-        card.append(row);
+      if (parts.temperature !== undefined && parts.onTemperature) out.push(settingsRow(el, "Temperatures", choices(el, "Temperatures", "temperature", TEMPERATURE_CHOICES, parts.temperature, parts.onTemperature).group, "settings-temperature").row);
+      return out;
+    },
+    mouse: () => [
+      ...(parts.mouse !== undefined && parts.onMouse ? mouseRows(el, parts.mouse, parts.onMouse) : []),
+      settingsRow(el, "Keyboard shortcuts", action("Show", () => parts.onShortcuts(), "settings-shortcuts", "Show keyboard shortcuts")).row,
+    ],
+    design: () => {
+      const out: HTMLElement[] = [];
+      if (parts.grid !== undefined && parts.onGrid) {
+        const grid = gridRow(el, parts.grid, parts.unit ?? "mm", parts.onGrid);
+        showGrid = grid.show;
+        out.push(grid.row);
+        if (parts.onSnap) out.push(switchRow(el, "Snap to grid in new sketches", parts.snap ?? false, parts.onSnap, "grid-snap"));
       }
-      if (parts.onReportBug) {
-        const row = el("div", "settings-row");
-        const report = el("button", "settings-action", "Report a bug");
-        report.type = "button";
-        report.id = "settings-report-bug";
-        report.addEventListener("click", () => {
-          dialog.close();
-          parts.onReportBug?.();
-        });
-        row.append(el("span", undefined, "Something not working?"), report);
-        card.append(row);
-      }
-    }
-    body.append(card);
+      // Ben, 2026-12-11: how long each item took to build, on its Browser row; off, only on hover and for the picked row.
+      if (parts.buildTimes !== undefined && parts.onBuildTimes) out.push(switchRow(el, "Show build times", parts.buildTimes, parts.onBuildTimes, "", "settings-build-times", "How long each step took. Off, you see it by pointing at a step."));
+      if (parts.onAiSettings) out.push(settingsRow(el, "AI assistant provider", action("Open", parts.onAiSettings, "", "Open AI assistant provider"), "settings-ai").row);
+      return out;
+    },
+    privacy: () => {
+      const points = el("ul", "settings-points");
+      points.append(...PRIVACY_POINTS.map((words) => el("li", undefined, words)));
+      const page = el("a", "settings-action", "Read");
+      page.href = "privacy.html";
+      page.target = "_blank";
+      page.rel = "noopener";
+      page.setAttribute("aria-label", "Read the privacy page (opens in a new tab)");
+      return [
+        points,
+        ...(parts.counts !== undefined && parts.onCounts ? [switchRow(el, "Count my visits anonymously", parts.counts, parts.onCounts, "", "settings-counts", "Only totals, like \u201cone more visit today\u201d: no cookies, nothing about you.")] : []),
+        settingsRow(el, "Privacy page", page, "", "Everything that is kept or sent, in full.").row,
+      ];
+    },
+    about: () => {
+      const out: HTMLElement[] = [settingsRow(el, "SpindleLabs", el("span", "settings-value settings-version", parts.version ? `Version ${parts.version}` : "Version not known")).row];
+      if (parts.kernel) out.push(settingsRow(el, "Kernel", el("span", "settings-value settings-kernel", `Version ${parts.kernel}`), "", "The geometry engine, numbered separately.").row);
+      if (parts.onWhatsNew) out.push(settingsRow(el, "What's new", action("Show", parts.onWhatsNew, "settings-whats-new", "Show what's new")).row);
+      const tell = el("div", "settings-pair");
+      if (parts.onFeedback) tell.append(action("Send feedback", parts.onFeedback, "settings-feedback"));
+      if (parts.onReportBug) tell.append(action("Report a bug", parts.onReportBug, "settings-report-bug"));
+      if (tell.childElementCount > 0) out.push(tell);
+      return out;
+    },
+  };
+  for (const s of SETTINGS_SECTIONS) {
+    const own = rows[s.id]();
+    if (own.length === 0) continue;
+    const section = el("section", "settings-section");
+    section.dataset.section = s.id;
+    const title = el("h3", undefined, s.title);
+    title.id = `settings-section-${s.id}`;
+    section.setAttribute("aria-labelledby", title.id);
+    const card = el("div", "settings-card");
+    card.append(...own);
+    section.append(title, card);
+    body.append(section);
   }
   dialog.replaceChildren(header, body);
 }
 
+/** One row: `words` at the left, `help` small under them ("" for none), and `control` at the right. `tag` "label" makes the whole row press the control. */
+function settingsRow(el: El, words: string, control: HTMLElement, className = "", help = "", tag: "div" | "label" = "div"): { row: HTMLElement; help: HTMLElement } {
+  const row = el(tag, `settings-row ${className}`.trim());
+  const text = el("span", "settings-words");
+  const small = el("small", "settings-help", help);
+  text.append(el("span", "settings-label", words), small);
+  row.append(text, control);
+  return { row, help: small };
+}
+
+/** A row turned on or off by a switch, which is a real tick box underneath (styles/settings-switch.css). */
+function switchRow(el: El, words: string, on: boolean, change: (on: boolean) => void, className = "", id = "", help = ""): HTMLElement {
+  const box = el("input", "settings-switch");
+  box.type = "checkbox";
+  box.setAttribute("role", "switch");
+  if (id) box.id = id;
+  box.checked = on;
+  box.addEventListener("change", () => change(box.checked));
+  return settingsRow(el, words, box, className, help, "label").row;
+}
+
+/** A joined group of choices, one picked: `data-<key>` on each is its id. */
+function choices<T extends string>(el: El, name: string, key: string, list: readonly { id: T; label: string }[], start: T, choose: (id: T) => void): { group: HTMLElement } {
+  const group = el("div", "settings-choices");
+  group.setAttribute("role", "radiogroup");
+  group.setAttribute("aria-label", name);
+  const mark = (id: T) => {
+    for (const b of group.children) b.setAttribute("aria-checked", String((b as HTMLElement).dataset[key] === id));
+  };
+  for (const c of list) {
+    const b = el("button", "settings-choice", c.label);
+    b.type = "button";
+    b.dataset[key] = c.id;
+    b.setAttribute("role", "radio");
+    b.addEventListener("click", () => {
+      choose(c.id);
+      mark(c.id);
+    });
+    group.append(b);
+  }
+  mark(start);
+  return { group };
+}
+
 /**
- * The Design card's Grid size and Snap to grid rows (U2b). The box shows the size in the chosen unit and is read with
+ * DesignLab's Grid size row (U2b). The box shows the size in the chosen unit and is read with
  * `parseLength` (so "0.5 in" and "5mm" work); a size the kernel won't take (0, negative, empty, under 1 µm, over 1 km, not a
- * number) is refused in words in that unit and the last good size goes back in the box. Returns the redraw for a new unit.
+ * number) is refused in words in that unit, under the row's own, and the last good size goes back in the box. `show` redraws it for a new unit.
  */
-function gridRows(el: El, card: HTMLElement, startMm: number, startUnit: Unit, apply: (mm: number) => string | null, snap: boolean, onSnap?: (on: boolean) => void): (unit: Unit) => void {
+function gridRow(el: El, startMm: number, startUnit: Unit, apply: (mm: number) => string | null): { row: HTMLElement; show: (unit: Unit) => void } {
   let unit = startUnit;
   let good = startMm;
-  const row = el("label", "settings-row settings-grid");
   const input = el("input", "grid-size");
   input.type = "text";
   input.inputMode = "decimal";
   input.setAttribute("aria-label", "Grid size");
   const name = el("span", "grid-unit", ` ${unit}`);
-  const note = el("p", "settings-grid grid-note");
+  const field = el("span", "grid-field");
+  field.append(input, name);
+  const { row, help: note } = settingsRow(el, "Grid size for new sketches", field, "settings-grid", "", "label");
+  note.classList.add("grid-note");
   note.setAttribute("role", "status");
   const show = () => {
     input.value = boxShown(good, unit);
@@ -367,91 +355,41 @@ function gridRows(el: El, card: HTMLElement, startMm: number, startUnit: Unit, a
     }
     show();
   });
-  const label = el("span", undefined, "Grid size for new sketches");
-  const field = el("span", "grid-field");
-  field.append(input, name);
-  row.append(label, field);
   show();
-  card.append(row, note);
-  if (onSnap) {
-    const snapRow = el("label", "settings-row settings-grid grid-snap");
-    const box = el("input");
-    box.type = "checkbox";
-    box.checked = snap;
-    box.addEventListener("change", () => onSnap(box.checked));
-    snapRow.append(el("span", undefined, "Snap to grid in new sketches"), box);
-    card.append(snapRow);
-  }
-  return (next) => {
-    unit = next;
-    show();
+  return {
+    row,
+    show: (next) => {
+      unit = next;
+      show();
+    },
   };
 }
 
-/** The Mouse row: a choice of presets, and under it the table of what each button and key does in the one chosen. */
-function mouseBlock(el: El, start: MousePreset, choose: (preset: MousePreset) => void): HTMLElement {
-  const block = el("div", "settings-mouse");
-  const row = el("div", "settings-row settings-mouse-row");
-  const group = el("div", "settings-choices");
-  group.setAttribute("role", "radiogroup");
-  group.setAttribute("aria-label", "Mouse controls");
-  const summary = el("p", "settings-mouse-summary");
+/** The Mouse row, a choice of presets, and a closed fold under it: what each button and key does in the one chosen. */
+function mouseRows(el: El, start: MousePreset, choose: (preset: MousePreset) => void): HTMLElement[] {
   const table = el("table", "settings-mouse-table");
   table.setAttribute("aria-label", "What each mouse button and key does");
   const show = (id: MousePreset) => {
     const preset = MOUSE_PRESETS.find((p) => p.id === id)!;
-    summary.textContent = preset.summary;
+    help.textContent = preset.summary;
     table.replaceChildren(...preset.rows.map((r) => {
       const tr = el("tr");
       tr.append(el("th", undefined, r.gesture), el("td", undefined, r.does));
       return tr;
     }));
-    for (const other of group.children) other.setAttribute("aria-checked", String((other as HTMLElement).dataset.mouse === id));
   };
-  for (const p of MOUSE_PRESETS) {
-    const b = el("button", "settings-choice", p.label);
-    b.type = "button";
-    b.dataset.mouse = p.id;
-    b.setAttribute("role", "radio");
-    b.addEventListener("click", () => {
-      choose(p.id);
-      show(p.id);
-    });
-    group.append(b);
-  }
-  row.append(el("span", undefined, "Mouse"), group);
-  block.append(row, summary, table);
+  const { group } = choices(el, "Mouse controls", "mouse", MOUSE_PRESETS, start, (id) => {
+    choose(id);
+    show(id);
+  });
+  const { row, help } = settingsRow(el, "Mouse", group, "settings-mouse-row");
+  help.classList.add("settings-mouse-summary");
+  const fold = el("details", "settings-mouse");
+  const summary = el("summary", undefined, "What each button does");
+  summary.append(iconSvg(fold.ownerDocument, "chevron", 16));
+  fold.append(summary, table);
   show(start);
-  return block;
-}
-
-/** Settings > General's Home screen background row (Ben, 2026-11-16): Auto, Full, Gentle or Still, the chosen one's sentence under it. */
-function motionBlock(el: El, start: MotionChoice, choose: (choice: MotionChoice) => void): HTMLElement {
-  const block = el("div", "settings-motion");
-  const row = el("div", "settings-row");
-  const group = el("div", "settings-choices");
-  group.setAttribute("role", "radiogroup");
-  group.setAttribute("aria-label", "Home screen background");
-  const summary = el("p", "settings-motion-summary");
-  const show = (id: MotionChoice) => {
-    summary.textContent = MOTION_ROWS.find((m) => m.id === id)?.summary ?? "";
-    for (const other of group.children) other.setAttribute("aria-checked", String((other as HTMLElement).dataset.motion === id));
-  };
-  for (const m of MOTION_ROWS) {
-    const b = el("button", "settings-choice", m.label);
-    b.type = "button";
-    b.dataset.motion = m.id;
-    b.setAttribute("role", "radio");
-    b.addEventListener("click", () => {
-      choose(m.id);
-      show(m.id);
-    });
-    group.append(b);
-  }
-  row.append(el("span", undefined, "Home screen background"), group);
-  block.append(row, summary);
-  show(start);
-  return block;
+  return [row, fold];
 }
 
 type El = <K extends keyof HTMLElementTagNameMap>(tag: K, className?: string, text?: string) => HTMLElementTagNameMap[K];

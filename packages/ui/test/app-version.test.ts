@@ -15,7 +15,7 @@ function about(version: string | null, kernel: string | null): string[] {
   const { document } = new Window();
   const dialog = document.createElement("dialog") as unknown as HTMLDialogElement;
   fillSettings(dialog, { version, kernel, onShortcuts: () => {} });
-  return [...dialog.querySelectorAll("[data-section=about] p")].map((p) => p.textContent!);
+  return [...dialog.querySelectorAll("[data-section=about] .settings-row:has(.settings-value)")].map((r) => `${r.querySelector(".settings-label")!.textContent} | ${r.querySelector(".settings-value")!.textContent}`);
 }
 
 test("the top bar, What's new and About name the same version; a press opens What's new", () => {
@@ -26,14 +26,14 @@ test("the top bar, What's new and About name the same version; a press opens Wha
   assert.equal(h1.textContent, "SpindleLabs 0.41.80");
   assert.equal(h1.title, "SpindleLabs 0.41.80");
   assert.match(whatsNewNote("0.41.80"), /^You have SpindleLabs 0\.41\.80\./);
-  assert.equal(about("0.41.80", "0.34.13")[0], "SpindleLabs 0.41.80");
+  assert.equal(about("0.41.80", "0.34.13")[0], "SpindleLabs | Version 0.41.80");
   button.click();
   assert.equal(opened, 1);
 });
 
 test("the kernel's version is on its own line in About, left out while the kernel loads", () => {
-  assert.deepEqual(about("0.41.80", "0.34.13"), ["SpindleLabs 0.41.80", "Kernel 0.34.13 (the geometry engine, numbered separately)"]);
-  assert.deepEqual(about("0.41.80", null), ["SpindleLabs 0.41.80"]);
+  assert.deepEqual(about("0.41.80", "0.34.13"), ["SpindleLabs | Version 0.41.80", "Kernel | Version 0.34.13"]);
+  assert.deepEqual(about("0.41.80", null), ["SpindleLabs | Version 0.41.80"]);
 });
 
 test("a build that doesn't know its version shows no number and no button", () => {
@@ -42,5 +42,5 @@ test("a build that doesn't know its version shows no number and no button", () =
   assert.equal(button.hidden, true);
   assert.equal(h1.textContent, "SpindleLabs ");
   button.click();
-  assert.equal(about(null, "0.34.13")[0], "SpindleLabs");
+  assert.equal(about(null, "0.34.13")[0], "SpindleLabs | Version not known");
 });

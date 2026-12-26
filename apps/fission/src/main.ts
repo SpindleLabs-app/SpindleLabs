@@ -1553,7 +1553,7 @@ const home = !HOME_SCREEN ? null : homeScreen(document, {
   outline: () => viewer.outline(),
   surface: () => viewer.surface(),
   shown: () => shownOnScreen(), // the picture waits for the reopened project's body, so it never jumps to it
-  // How the picture moves, shared with Settings > General (this computer's choice: never sent with the account's settings).
+  // How the picture moves, shared with Settings > Appearance (this computer's choice: never sent with the account's settings).
   motion: { read: () => settings().get(HOME_MOTION_KEY, "system"), keep: (choice) => settings().set(HOME_MOTION_KEY, choice) },
 });
 
@@ -1875,7 +1875,7 @@ $("settings-open").addEventListener("click", () => {
   // The shortcuts list opened from Settings closes back to it, with focus on its Show (Ben, 2026-11-04: it closed both).
   const backToSettings = () => {
     settingsDialog.showModal();
-    settingsDialog.querySelector<HTMLElement>("[data-section=general] .settings-action")?.focus();
+    document.getElementById("settings-shortcuts")?.focus();
   };
   fillSettingsNow(backToSettings);
   settingsDialog.showModal();
