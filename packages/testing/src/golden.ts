@@ -46,6 +46,8 @@ export interface BodyExpect {
   box: { is: [Triple, Triple]; why: string };
   /** The largest tolerance any vertex or edge of the body may carry (LINEAR, 1e-5 mm, for every model we make ourselves). */
   tolerance: Worked;
+  /** For a body STEP can't hold exactly: words the kernel's refusal to write its STEP file must hold (each, ignoring case). The night fails once it is written, or refused for another reason. */
+  noStep?: { says: string[]; why: string };
 }
 
 /** A sketch on a face: the face's name as Design gives it (the sketch item's plane) and the face's plane, by its outward normal and a point on it. */
@@ -311,6 +313,11 @@ export function readExpect(text: string, file: string): GoldenExpect {
     num(b.volume, `${at}.volume`);
     num(b.area, `${at}.area`);
     num(b.tolerance, `${at}.tolerance`);
+    if (b.noStep !== undefined) {
+      why(b.noStep, `${at}.noStep`);
+      if (!Array.isArray(b.noStep.says) || b.noStep.says.length === 0) bad(`${at}.noStep.says`, "must list the words the refusal must hold");
+      b.noStep.says.forEach((w, k) => word(w, `${at}.noStep.says[${k}]`));
+    }
     why(b.topology, `${at}.topology`);
     for (const k of ["faces", "edges", "vertices"] as const) if (!Number.isInteger(b.topology[k]) || b.topology[k] < 0) bad(`${at}.topology.${k}`, "must be a count");
     if (b.topology.shells !== undefined && (!Number.isInteger(b.topology.shells) || b.topology.shells < 1)) bad(`${at}.topology.shells`, "must be a count of at least 1");

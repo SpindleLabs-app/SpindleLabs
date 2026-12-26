@@ -95,6 +95,13 @@
       "tolerance": {
         "is": "1e-5",
         "why": "LINEAR (10 nm): the crossings are exact in closed form (one square root, B0 decision 4) and the circles exact, so nothing measures past LINEAR"
+      },
+      "noStep": {
+        "says": [
+          "two round faces cross",
+          "STEP"
+        ],
+        "why": "where two pipes cross the edge is no line, circle or ellipse, and STEP has no curve that is exactly it, so the file is refused in words rather than written nearly right"
       }
     }
   ],
