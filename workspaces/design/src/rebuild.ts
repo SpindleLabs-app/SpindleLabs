@@ -3515,6 +3515,12 @@ export function refusedBodies(inputs: readonly KernelInput[], ids: readonly stri
  */
 const TOUCH_REACH = 1e-3;
 
+/** The ball a refusal's place is measured with (`touchedBodies`): no body of the design. */
+const touchProbe = (at: [number, number, number]): BodySpec => ({ moved: { body: { sphere: { radius: TOUCH_REACH } }, moves: [{ move: at }] } });
+
+/** Whether `spec` is a `touchProbe`, so a count of the design's bodies built leaves it out. */
+export const isTouchProbe = (spec: BodySpec): boolean => "moved" in spec && "sphere" in spec.moved.body && spec.moved.body.sphere.radius === TOUCH_REACH;
+
 /**
  * The bodies of a refused boolean whose surfaces meet at `touch`, a place its result would touch itself, by body id in
  * the call's order (the target first). With one tool it is always the target and that tool; with more, the kernel tells
@@ -3529,7 +3535,7 @@ async function touchedBodies(cache: BodyCache, pending: readonly StepInput[], to
   try {
     let there = pending;
     for (const p of ends) {
-      const probe = await cache.body({ moved: { body: { sphere: { radius: TOUCH_REACH } }, moves: [{ move: p }] } });
+      const probe = await cache.body(touchProbe(p));
       const near: StepInput[] = [];
       for (const x of there) {
         const [low, high] = (await cache.view(x.handle)).bounds;
