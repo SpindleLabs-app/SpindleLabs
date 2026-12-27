@@ -39,7 +39,7 @@ import {
   toggleHeatFace,
   type HeatStudy,
 } from "../src/heat-study.ts";
-import {
+import { mapFaces,
   addHeatGroup,
   addHeatStudy,
   addStudy,
@@ -385,13 +385,14 @@ test("the reader: heat studies read back as written; version 3 data reads unchan
   // A version 3 file (from before heat): its stress study opens as it was, and is written back as version 5.
   const v3 = { version: 3, nextId: 3, studies: [{ id: "study-1", name: "Study 1", kind: "static", body: body(1), material: "pla", fixtures: [{ id: "fixture-2", faces: [face("bottom")] }], loads: [], mesh: "fine" }] };
   const read = readTestLab(JSON.parse(JSON.stringify(v3)));
-  assert.deepEqual(read, { ...v3, version: 8 });
+  // Tested alone, so its pick is on Body 1: version 9 keeps that.
+  assert.deepEqual(read, { ...v3, version: 9, studies: [{ ...v3.studies[0], fixtures: [{ id: "fixture-2", faces: [{ ...face("bottom"), body: body(1).ref }] }] }] });
   assert.equal(read.studies[0].kind, "static");
   // A heat study in version 3 data is not one that version ever wrote.
   const bad = JSON.parse(JSON.stringify(data));
   bad.version = 3;
   assert.throws(() => readTestLab(bad), /study 1 is a heat study, which TestLab's data version 3 never held/);
-  assert.throws(() => readTestLab({ ...JSON.parse(JSON.stringify(data)), version: 9 }), (e: unknown) => e instanceof NewerFormatError && /version 9, from a newer SpindleLabs/.test(e.message));
+  assert.throws(() => readTestLab({ ...JSON.parse(JSON.stringify(data)), version: 10 }), (e: unknown) => e instanceof NewerFormatError && /version 10, from a newer SpindleLabs/.test(e.message));
 });
 
 test("the reader refuses each broken heat rule in words", () => {
@@ -535,10 +536,11 @@ test("H5b reader: version 5 reads back as written; version 4 reads unchanged; ea
   const { data } = airAllRound();
   const withOil = okData(editHeatStudy(plate(), "study-1", (s) => setCooler(s, "cooler-4", { fluid: "oil" })));
   for (const d of [data, withOil]) assert.deepEqual(readTestLab(JSON.parse(JSON.stringify(d))), d);
-  assert.equal(readTestLab(JSON.parse(JSON.stringify(data))).version, 8);
+  assert.equal(readTestLab(JSON.parse(JSON.stringify(data))).version, 9);
   // A version 4 file (H4b's plate, still air): reads as it was, written back as version 5.
   const v4 = { ...JSON.parse(JSON.stringify(plate())), version: 4 };
-  assert.deepEqual(readTestLab(v4), plate());
+  // (Its picks are given the one body it tests, which version 9 keeps.)
+  assert.deepEqual(readTestLab(v4), { ...plate(), studies: plate().studies.map((x) => mapFaces(x, (f) => ({ ...f, body: x.body!.ref }))) });
   const good = () => JSON.parse(JSON.stringify(data));
   const s = (d: any) => d.studies[0];
   const breaks: [string, (d: any) => void, RegExp][] = [
@@ -555,7 +557,7 @@ test("H5b reader: version 5 reads back as written; version 4 reads unchanged; ea
     bend(d);
     assert.throws(() => readTestLab(d), why, what);
   }
-  assert.throws(() => readTestLab({ ...good(), version: 9 }), (e: unknown) => e instanceof NewerFormatError && /version 9, from a newer SpindleLabs/.test(e.message));
+  assert.throws(() => readTestLab({ ...good(), version: 10 }), (e: unknown) => e instanceof NewerFormatError && /version 10, from a newer SpindleLabs/.test(e.message));
 });
 
 /** mulberry32: a small seeded generator, the same numbers for the same seed everywhere. */

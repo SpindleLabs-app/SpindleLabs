@@ -9,9 +9,9 @@
 
 import { MM_PER_INCH, NewerFormatError, materialLibrary, type BodyReference, type StableId } from "@fission/core";
 import { HEAT_ID_KINDS, heatFaces, newCooler, newHeater, newHeatStudy, newHeld, newOthers, readHeatParts, removeHeatGroup, setHeatMaterial, type HeatStudy } from "./heat-study.ts";
-import { aimFaces, aimRefusal, aimWords, readAim, wrapAround, type Aim } from "./aim.ts";
+import { aimFaces, aimRefusal, aimWords, mapAimFaces, readAim, wrapAround, type Aim } from "./aim.ts";
 import { materialVersionRefusal } from "./materials.ts";
-import { isObject, isRef, onFaces, readFaces, toggled, type HeldFace } from "./picks.ts";
+import { bodyNamed, isObject, isRef, onFaces, pickKey, readFaces, samePick, toggled, without, type HeldFace, type PickKey } from "./picks.ts";
 
 export type { HeldFace } from "./picks.ts";
 
@@ -162,7 +162,7 @@ export const isStress = (s: TestStudy): s is Study => s.kind === "static";
 
 /** What the project keeps for TestLab (project.workspaces.simulate). */
 export interface TestLabData {
-  version: 8;
+  version: 9;
   /** Stress and heat studies in one list, in the order they were made. */
   studies: TestStudy[];
   /** The next number for an id (study-n, fixture-n, load-n, held-n, heater-n, cooler-n), never reused. */
@@ -178,14 +178,16 @@ export interface TestLabData {
  * face or at an angle (aim.ts); version 5 reads unchanged; 7: H5j, a stress study's load cases (`Study.cases`,
  * `Load.case`); version 6 reads unchanged (one case); 8: the common materials (core's `MORE_MATERIALS`: twelve more
  * filaments, five metals and acrylic, 10 Dec 2026) may be a study's; version 7 reads unchanged, and a study of an
- * older version made of one of them is refused (`materialVersionRefusal`), since no SpindleLabs that wrote it had them.
+ * older version made of one of them is refused (`materialVersionRefusal`), since no SpindleLabs that wrote it had them; 9: each picked face
+ * keeps the body it was picked on (`HeldFace.body`), so one whose name an edit moved to another body is asked for again,
+ * never followed there; an older version's picks get theirs where it is sure (`placedPicks`).
  */
-export const TESTLAB_VERSION = 8;
+export const TESTLAB_VERSION = 9;
 
 /** The biggest amount a box takes, in its kind's own unit (`amountRefusal`): 1,000,000 N (about 100 tonnes hanging), 1,000,000 kg or 1,000,000 kPa (1 GPa). */
 export const MAX_AMOUNT = 1_000_000;
 
-export const emptyTestLab = (): TestLabData => ({ version: 8, studies: [], nextId: 1 });
+export const emptyTestLab = (): TestLabData => ({ version: 9, studies: [], nextId: 1 });
 
 /** Every kind of id TestLab's counter gives. */
 const ID_KINDS = ["study", "fixture", "load", "case", ...HEAT_ID_KINDS] as const;
@@ -239,7 +241,7 @@ export function readTestLab(data: unknown): TestLabData {
       if (!isObject(f)) throw new Error(`${at} is not an object`);
       const fid = own(f.id, at);
       if (!fid.startsWith("fixture-")) throw new Error(`${at}'s id ${fid} is not a hold's`);
-      return { id: fid, faces: readFaces(f.faces, at) };
+      return { id: fid, faces: readFaces(f.faces, at, data.version as number) };
     });
     const loads = s.loads.map((l, k): Load => {
       const at = `${where}, load ${k + 1}`;
@@ -249,7 +251,7 @@ export function readTestLab(data: unknown): TestLabData {
       const v6 = (data.version as number) >= 6;
       if (!(v6 ? UNITS : V5_UNITS).includes(l.unit as LoadUnit)) throw new Error(`${at} is in ${String(l.unit)}, not ${(v6 ? UNITS : V5_UNITS).join(", ")}`);
       let direction: Direction | Aim;
-      if (v6 && isObject(l.direction)) direction = readAim(l.direction, at);
+      if (v6 && isObject(l.direction)) direction = readAim(l.direction, at, data.version as number);
       else if (DIRECTIONS.includes(l.direction as Direction)) direction = l.direction as Direction;
       else throw new Error(`${at} pushes ${isObject(l.direction) ? "by an aim, which TestLab's data before version 6 never held" : String(l.direction)}, not a direction TestLab knows`);
       const unit = l.unit as LoadUnit;
@@ -258,7 +260,7 @@ export function readTestLab(data: unknown): TestLabData {
       if (isPressure(unit) && direction !== "into") throw new Error(`${at} is a pressure, which only pushes square into its faces`);
       if (l.case !== undefined && cases === null) throw new Error(`${at} names a load case, but ${(data.version as number) < 7 ? `TestLab's data version ${data.version} never held them` : "its study has none"}`);
       if (cases !== null && !cases.some((c) => c.id === l.case)) throw new Error(`${at} is in no load case of its study`);
-      return { id: lid, faces: readFaces(l.faces, at), amount: l.amount, unit, direction, ...(cases !== null ? { case: l.case as string } : {}) };
+      return { id: lid, faces: readFaces(l.faces, at, data.version as number), amount: l.amount, unit, direction, ...(cases !== null ? { case: l.case as string } : {}) };
     });
     let material: string | null = null;
     if ((data.version as number) >= 2) {
@@ -271,7 +273,32 @@ export function readTestLab(data: unknown): TestLabData {
     const joined = (data.version as number) >= 3 ? readJoined(s.joined, body, where) : null;
     return { id, name: s.name, kind: "static", body, material, fixtures, loads, mesh: s.mesh as MeshSize, ...(joined !== null ? { joined } : {}), ...(cases !== null ? { cases } : {}) };
   });
-  return { version: 8, studies, nextId: data.nextId };
+  return { version: 9, studies: (data.version as number) < 9 ? studies.map(placedPicks) : studies, nextId: data.nextId };
+}
+
+/** The study with every face it keeps (holds, loads, the faces loads are aimed by, heat groups) changed by `to`. */
+export function mapFaces<S extends TestStudy>(study: S, to: (f: HeldFace) => HeldFace): S {
+  const on = <T extends { faces: HeldFace[] }>(g: T): T => ({ ...g, faces: g.faces.map(to) });
+  const s: TestStudy = study;
+  if (s.kind === "heat") return { ...s, held: s.held.map(on), heated: s.heated.map(on), cooled: s.cooled.map(on) } as TestStudy as S;
+  return { ...s, fixtures: s.fixtures.map(on), loads: s.loads.map((l) => ({ ...on(l), direction: mapAimFaces(l.direction, to) })) } as TestStudy as S;
+}
+
+/**
+ * A study from before version 9 with each pick given the body it was picked on. Picks of a study testing one body are on
+ * it. On joined bodies each was called by its body ("Top face of Body 2"), or by the face alone when picked before the
+ * join, on the study's own body; one that names no body the study keeps (all bodies joined keeps only its own) stays
+ * without, and is only followed while its words still place it (picks.ts `offItsBody`).
+ */
+function placedPicks(s: TestStudy): TestStudy {
+  const own = s.body;
+  if (own === null) return s;
+  const bodies = [own, ...(Array.isArray(s.joined) ? s.joined : [])];
+  return mapFaces(s, (f) => {
+    if (!s.joined || !f.label.includes(" of ")) return { ...f, body: own.ref };
+    const named = bodyNamed(f.label, bodies.map((b) => b.label));
+    return named === null ? f : { ...f, body: bodies.find((b) => b.label === named)!.ref };
+  });
 }
 
 /** A stress study's load cases as version 7 keeps them, checked: none (absent), or two or more, each with its own id and a name no other case has. */
@@ -444,10 +471,10 @@ export function chooseBody(data: TestLabData, studyId: string, body: { ref: Body
   return withStudy(data, { ...alone, body, fixtures: alone.fixtures.map((f) => ({ ...f, faces: [] })), loads: [] });
 }
 
-/** The study with every face whose stable id is in `drop` taken off its holds and loads (faces on a body no longer tested). */
-function withoutFaces<S extends TestStudy>(s: S, drop: ReadonlySet<string>): S {
+/** The study with every pick in `drop` taken off its holds and loads (faces on a body no longer tested). */
+function withoutFaces<S extends TestStudy>(s: S, drop: ReadonlySet<PickKey>): S {
   if (drop.size === 0) return s;
-  const keep = (faces: readonly HeldFace[]) => faces.filter((f) => !drop.has(f.ref.id));
+  const keep = (faces: readonly HeldFace[]) => faces.filter((f) => !drop.has(pickKey(f)));
   if (s.kind === "heat") {
     const h = s as HeatStudy;
     const off = <T extends { faces: HeldFace[] }>(g: T): T => ({ ...g, faces: keep(g.faces) });
@@ -463,7 +490,7 @@ function withoutFaces<S extends TestStudy>(s: S, drop: ReadonlySet<string>): S {
  * left out of the new group: the page knows which) are taken off; every other pick stays, since a face keeps its stable
  * name on its own body. Throws (a page bug) for fewer than two bodies without `all`, or one body twice.
  */
-export function joinBodies(data: TestLabData, studyId: string, bodies: readonly JoinedBody[], all: boolean, drop: ReadonlySet<string>): TestLabData {
+export function joinBodies(data: TestLabData, studyId: string, bodies: readonly JoinedBody[], all: boolean, drop: ReadonlySet<PickKey>): TestLabData {
   const s = anyStudyOf(data, studyId);
   if (bodies.length === 0 || (!all && bodies.length < 2)) throw new Error("a join needs two bodies, or all of them");
   if (new Set(bodies.map((b) => b.ref.id)).size !== bodies.length) throw new Error("a join takes each body once");
@@ -472,7 +499,7 @@ export function joinBodies(data: TestLabData, studyId: string, bodies: readonly 
 }
 
 /** The join taken away: `body` tested alone again, holds and loads on the faces in `drop` (on the other bodies) taken off. */
-export function unjoin(data: TestLabData, studyId: string, body: JoinedBody, drop: ReadonlySet<string>): TestLabData {
+export function unjoin(data: TestLabData, studyId: string, body: JoinedBody, drop: ReadonlySet<PickKey>): TestLabData {
   const s = anyStudyOf(data, studyId);
   const { joined: _, ...alone } = withoutFaces(s, drop);
   return withStudy(data, { ...alone, body: { ref: body.ref, label: body.label } });
@@ -497,8 +524,8 @@ export function toggleHeld(data: TestLabData, studyId: string, fixtureId: string
   const s = studyOf(data, studyId);
   const fixtures = s.fixtures.map((f) => (f.id === fixtureId ? { ...f, faces: toggled(f.faces, face) } : f));
   if (!s.fixtures.some((f) => f.id === fixtureId)) throw new Error(`there is no hold ${fixtureId}`);
-  const holding = fixtures.some((f) => f.faces.some((x) => x.ref.id === face.ref.id));
-  const loads = holding ? s.loads.map((l) => ({ ...l, faces: l.faces.filter((x) => x.ref.id !== face.ref.id) })) : s.loads;
+  const holding = fixtures.some((f) => f.faces.some((x) => samePick(x, face)));
+  const loads = holding ? s.loads.map((l) => ({ ...l, faces: without(l.faces, face) })) : s.loads;
   return withStudy(data, { ...s, fixtures, loads });
 }
 
@@ -507,8 +534,8 @@ export function togglePushed(data: TestLabData, studyId: string, loadId: string,
   const s = studyOf(data, studyId);
   if (!s.loads.some((l) => l.id === loadId)) throw new Error(`there is no load ${loadId}`);
   const loads = s.loads.map((l) => (l.id === loadId ? { ...l, faces: toggled(l.faces, face) } : l));
-  const pushing = loads.some((l) => l.faces.some((x) => x.ref.id === face.ref.id));
-  const fixtures = pushing ? s.fixtures.map((f) => ({ ...f, faces: f.faces.filter((x) => x.ref.id !== face.ref.id) })) : s.fixtures;
+  const pushing = loads.some((l) => l.faces.some((x) => samePick(x, face)));
+  const fixtures = pushing ? s.fixtures.map((f) => ({ ...f, faces: without(f.faces, face) })) : s.fixtures;
   return withStudy(data, { ...s, fixtures, loads });
 }
 
@@ -590,11 +617,11 @@ export function studyFaces(study: TestStudy): HeldFace[] {
 }
 
 function onceEach(faces: readonly HeldFace[]): HeldFace[] {
-  const seen = new Set<string>();
+  const seen = new Set<PickKey>();
   const out: HeldFace[] = [];
   for (const f of faces) {
-    if (seen.has(f.ref.id)) continue;
-    seen.add(f.ref.id);
+    if (seen.has(pickKey(f))) continue;
+    seen.add(pickKey(f));
     out.push(f);
   }
   return out;

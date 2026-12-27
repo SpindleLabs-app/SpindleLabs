@@ -11,7 +11,7 @@ import { materialLibrary } from "@fission/core";
 import type { StudyNow } from "./faces.ts";
 import { meshSizeOf } from "./heat-mesh.ts";
 import { filmCoefficient, groupName, heatProblems, type HeatStudy } from "./heat-study.ts";
-import type { HeldFace } from "./picks.ts";
+import { pickKey, type HeldFace, type PickKey } from "./picks.ts";
 
 /**
  * How close two faces' mesh points must be for the faces to touch, mm: 1e-5 (10 nm), the kernel's own tolerance.
@@ -21,13 +21,13 @@ import type { HeldFace } from "./picks.ts";
 export const TOUCH = 1e-5;
 
 /** The faces of a group found on the body now, by index, each once; a face a join cut into pieces is every piece (as run.ts). */
-export function heatIndices(faces: readonly HeldFace[], now: StudyNow & { pieces?: ReadonlyMap<string, readonly number[]> }): number[] {
+export function heatIndices(faces: readonly HeldFace[], now: StudyNow & { pieces?: ReadonlyMap<PickKey, readonly number[]> }): number[] {
   const out = new Set<number>();
   for (const f of faces) {
-    const pieces = now.pieces?.get(f.ref.id);
+    const pieces = now.pieces?.get(pickKey(f));
     if (pieces !== undefined) for (const p of pieces) out.add(p);
     else {
-      const at = now.found.get(f.ref.id);
+      const at = now.found.get(pickKey(f));
       if (at?.status === "found") out.add(at.face);
     }
   }
@@ -100,7 +100,7 @@ export function sealedFaces(mesh: Pick<DisplayMesh, "positions" | "indices" | "t
  * Worked out afresh from the part each time, so faces an edit adds or splits are in it, and a face picked into
  * another group leaves it.
  */
-export function othersIndices(study: HeatStudy, now: StudyNow & { pieces?: ReadonlyMap<string, readonly number[]> }): number[] {
+export function othersIndices(study: HeatStudy, now: StudyNow & { pieces?: ReadonlyMap<PickKey, readonly number[]> }): number[] {
   const taken = new Set([...study.held, ...study.heated, ...study.cooled.filter((c) => !c.others)].flatMap((g) => heatIndices(g.faces, now)));
   const sealed = sealedFaces(now.faces.mesh);
   const out: number[] = [];
@@ -109,14 +109,14 @@ export function othersIndices(study: HeatStudy, now: StudyNow & { pieces?: Reado
 }
 
 /** The words for a cooling on every other face that has no face left on the part now; empty when there is none such. */
-export function othersProblems(study: HeatStudy, now: StudyNow & { pieces?: ReadonlyMap<string, readonly number[]> }): string[] {
+export function othersProblems(study: HeatStudy, now: StudyNow & { pieces?: ReadonlyMap<PickKey, readonly number[]> }): string[] {
   const i = study.cooled.findIndex((c) => c.others);
   if (i < 0 || othersIndices(study, now).length > 0) return [];
   return [`${groupName("cooled", i)} is on every other face, but no face is left: every face${sealedFaces(now.faces.mesh).size > 0 ? " but the walls of the sealed space inside" : ""} is held, heated or cooled by another group. Take it off.`];
 }
 
 /** A cooled group's faces on the part now: its own picks, or every other face for a cooling on every other face. */
-export const coolerIndices = (study: HeatStudy, c: HeatStudy["cooled"][number], now: StudyNow & { pieces?: ReadonlyMap<string, readonly number[]> }): number[] => (c.others ? othersIndices(study, now) : heatIndices(c.faces, now));
+export const coolerIndices = (study: HeatStudy, c: HeatStudy["cooled"][number], now: StudyNow & { pieces?: ReadonlyMap<PickKey, readonly number[]> }): number[] => (c.others ? othersIndices(study, now) : heatIndices(c.faces, now));
 
 /**
  * Whether two faces of a display mesh touch: some point of one lies within TOUCH of some point of the other. Points
@@ -154,7 +154,7 @@ export function facesTouch(mesh: Pick<DisplayMesh, "positions" | "indices" | "tr
  * them, so each one's share leans on their order (an even L read 695.7 and 504.0 W, 594.4 each by hand; bug-reports #40).
  * Null when none do.
  */
-export function sharedHoldWords(study: HeatStudy, now: StudyNow & { pieces?: ReadonlyMap<string, readonly number[]> }): string | null {
+export function sharedHoldWords(study: HeatStudy, now: StudyNow & { pieces?: ReadonlyMap<PickKey, readonly number[]> }): string | null {
   const groups = study.held.map((g, i) => ({ name: groupName("held", i), t: g.temperature, faces: heatIndices(g.faces, now) }));
   for (let i = 0; i < groups.length; i++)
     for (let j = i + 1; j < groups.length; j++)
@@ -167,7 +167,7 @@ export function sharedHoldWords(study: HeatStudy, now: StudyNow & { pieces?: Rea
  * The words for each pair of touching faces held at different temperatures (the kernel's refusal: the heat between
  * them would be endless along where they meet, so no mesh gives a number to trust); empty when there are none.
  */
-export function touchingProblems(study: HeatStudy, now: StudyNow & { pieces?: ReadonlyMap<string, readonly number[]> }): string[] {
+export function touchingProblems(study: HeatStudy, now: StudyNow & { pieces?: ReadonlyMap<PickKey, readonly number[]> }): string[] {
   const out: string[] = [];
   const named = now.faces.labels;
   const groups = study.held.map((g, i) => ({ name: groupName("held", i), t: g.temperature, faces: heatIndices(g.faces, now) }));
@@ -190,7 +190,7 @@ export function touchingProblems(study: HeatStudy, now: StudyNow & { pieces?: Re
  * for (H4f, heat-mesh.ts: Normal leaves it to the kernel, Fine and Coarse are worked out from the part's display mesh).
  * Refused in words, first problem first, for anything the kernel would refuse (and the app's own limits).
  */
-export function heatTestOf(study: HeatStudy, now: StudyNow & { pieces?: ReadonlyMap<string, readonly number[]> }): HeatTest | { refused: string } {
+export function heatTestOf(study: HeatStudy, now: StudyNow & { pieces?: ReadonlyMap<PickKey, readonly number[]> }): HeatTest | { refused: string } {
   const problems = [...heatProblems(study, now.lost), ...touchingProblems(study, now)];
   problems.push(...othersProblems(study, now));
   if (problems.length > 0) return { refused: problems[0] };
