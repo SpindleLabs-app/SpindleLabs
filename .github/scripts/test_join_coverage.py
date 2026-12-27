@@ -41,7 +41,7 @@ class Join(unittest.TestCase):
             self.put(k, "tests-ran.txt", "".join(t + "\n" for t in TESTS[k - 1::2]))
             self.put(k, "lcov.info", LCOV[k])
             self.put(k, "spots.tsv", SPOTS[k])
-            self.put(k, "tests.log", f"log {k}\n")
+            self.put(k, "coverage.log", f"log {k}\n")
 
     def put(self, k, name, text):
         os.makedirs(os.path.join(self.parts, f"coverage-{k}"), exist_ok=True)
@@ -67,7 +67,7 @@ class Join(unittest.TestCase):
         self.assertIn(detail, self.read("incomplete.txt"))
         self.assertFalse(os.path.exists(os.path.join(self.out, "coverage.txt")))
         self.assertFalse(os.path.exists(os.path.join(self.out, "lcov.info")))
-        self.assertEqual(self.read("tests-2.log"), "log 2\n")
+        self.assertEqual(self.read("coverage-2.log"), "log 2\n")
 
     def test_two_parts_by_hand(self):
         self.assertEqual(self.join(), (0, "joined 2 parts into one report\n"))
@@ -81,7 +81,7 @@ class Join(unittest.TestCase):
         self.assertIn(["a.rs", "3", "1", "66.67%", "2", "1", "50.00%", "4", "1", "75.00%"], rows)
         self.assertIn(["sub/b.rs", "1", "0", "100.00%", "1", "0", "100.00%", "1", "0", "100.00%"], rows)
         self.assertEqual(rows[-1], ["TOTAL", "4", "1", "75.00%", "3", "1", "66.67%", "5", "1", "80.00%"])
-        self.assertEqual((self.read("tests-1.log"), self.read("tests-2.log")), ("log 1\n", "log 2\n"))
+        self.assertEqual((self.read("coverage-1.log"), self.read("coverage-2.log")), ("log 1\n", "log 2\n"))
         self.assertFalse(os.path.exists(os.path.join(self.out, "incomplete.txt")))
         self.assertFalse(os.path.exists(os.path.join(self.out, "failed-under-coverage.txt")))
 

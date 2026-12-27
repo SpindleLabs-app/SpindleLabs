@@ -5,8 +5,8 @@
 PARTS/coverage-1 to PARTS/coverage-N are what each part of kernel-ci.yml's
 coverage job handed on. Writes OUT/coverage.txt (the per-file table), OUT/lcov.info,
 OUT/failed-under-coverage.txt when a test failed, and every part's
-tests-<part>.log. Each count is the sum over the parts, so a line is missed
-only when no part's tests run it.
+coverage-<part>.log (all it printed). Each count is the sum over the parts, so
+a line is missed only when no part's tests run it.
 
 A report with a part or a test left out would read as code no test runs, so
 it is refused: unless every part is there and together they ran every test
@@ -131,8 +131,8 @@ def join(parts, n, out):
     failed = set()
     for k in range(1, n + 1):
         folder = os.path.join(parts, f"coverage-{k}")
-        if os.path.isfile(os.path.join(folder, "tests.log")):
-            shutil.copyfile(os.path.join(folder, "tests.log"), os.path.join(out, f"tests-{k}.log"))
+        if os.path.isfile(os.path.join(folder, "coverage.log")):
+            shutil.copyfile(os.path.join(folder, "coverage.log"), os.path.join(out, f"coverage-{k}.log"))
         if os.path.isfile(os.path.join(folder, "failed-under-coverage.txt")):
             failed.update(lines(os.path.join(folder, "failed-under-coverage.txt")))
     if failed:
