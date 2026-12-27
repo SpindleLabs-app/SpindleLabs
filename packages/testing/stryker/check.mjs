@@ -3,9 +3,12 @@
 // now kill (so the list stays true; one that only ran out of time keeps
 // its entry). A mutant is matched by its file, kind,
 // the code it changed and what it changed it to, not by line number.
-import { readFileSync } from "node:fs";
+//   node check.mjs core print             the reports run.sh left
+//   node check.mjs --legs <folder> design  a target run in legs: their reports <folder>/design-1.json… joined first
+import { existsSync, readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { joinLegs } from "./legs.mjs";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const root = join(here, "../../..");
@@ -63,8 +66,28 @@ export function compare(explained, report, dir, target) {
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const explained = JSON.parse(readFileSync(join(here, "explained.json"), "utf8"));
   let bad = 0;
-  for (const target of process.argv.slice(2)) {
-    const report = JSON.parse(readFileSync(join(root, "node_modules/.cache/stryker", `${target}.json`), "utf8"));
+  const args = process.argv.slice(2);
+  const legsIn = args[0] === "--legs" ? args.splice(0, 2)[1] : null;
+  /** The legs' reports as one, its counts said as Stryker's own table says a file's; ends here, saying why, when one is missing. */
+  const joined = (target) => {
+    const config = JSON.parse(readFileSync(join(here, `${target}.json`), "utf8"));
+    const reports = Array.from({ length: config.legs }, (_, i) => {
+      const path = join(legsIn, `${target}-${i + 1}.json`);
+      return existsSync(path) ? JSON.parse(readFileSync(path, "utf8")) : null;
+    });
+    const { problems, report } = joinLegs(config, reports, (f) => readFileSync(join(root, dirs[target], f), "utf8"));
+    if (problems.length > 0) {
+      for (const p of problems) console.log(`${target}: ${p}`);
+      process.exit(1);
+    }
+    for (const [file, { mutants }] of Object.entries(report.files)) {
+      const n = (status) => mutants.filter((m) => m.status === status).length;
+      console.log(` ${file.split("/").at(-1)} | ${mutants.length} mutants in ${config.legs} legs | ${n("Killed")} killed | ${n("Timeout")} timed out | ${n("Survived")} survived`);
+    }
+    return report;
+  };
+  for (const target of args) {
+    const report = legsIn !== null ? joined(target) : JSON.parse(readFileSync(join(root, "node_modules/.cache/stryker", `${target}.json`), "utf8"));
     const { problems, summary } = compare(explained, report, dirs[target], target);
     for (const p of problems) console.log(p);
     bad += problems.length;

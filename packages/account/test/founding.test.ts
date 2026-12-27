@@ -481,6 +481,9 @@ test("the offer as the app reads it; a service without it sells nothing; anythin
   const r = reading({ kind: "ok", body: good });
   assert.deepEqual(await r.data.foundingOffer(), { kind: "ok", value: good });
   assert.deepEqual(r.asked, ["POST rpc/founding_offer_now"]);
+  // None left is an answer, not a malformed one: the last of them was just sold.
+  const sold = { ...good, open: false, left: 0 };
+  assert.deepEqual(await reading({ kind: "ok", body: sold }).data.foundingOffer(), { kind: "ok", value: sold });
   assert.deepEqual(await reading({ kind: "failed", reason: "rejected" }).data.foundingOffer(), { kind: "ok", value: { open: false, left: 0, price: "", yours: false } });
   assert.deepEqual(await reading({ kind: "failed", reason: "offline" }).data.foundingOffer(), { kind: "failed", reason: "offline" });
   for (const bad of [null, undefined, [], { ...good, open: "yes" }, { ...good, left: -1 }, { ...good, left: 1.5 }, { ...good, price: 49 }, { ...good, yours: null }])

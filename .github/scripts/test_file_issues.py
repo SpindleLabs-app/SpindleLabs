@@ -1068,7 +1068,17 @@ class AppPlantsAndDeadLegs(unittest.TestCase):
         text = open(os.path.join(here, "..", "workflows", "nightly.yml")).read()
         block = text[text.index("\n  ts-mutants:"):]
         line = next(l for l in block.splitlines() if l.strip().startswith("target: ["))
-        self.assertEqual(tuple(t.strip() for t in line.split("[", 1)[1].rstrip("]").split(",")), TS_MUTANT_TARGETS)
+        asked = [t.strip().split("/")[0] for t in line.split("[", 1)[1].rstrip("]").split(",")]
+        self.assertEqual(tuple(dict.fromkeys(asked)), TS_MUTANT_TARGETS)
+
+    def test_design_leg_that_left_no_report_is_the_design_kind_once(self):
+        # Design's legs are joined by the ts-mutants-design job (bug-reports#104): one that ran out of time leaves this line.
+        text = "design: leg 3 of 4 left no report (it stopped, or ran out of time)\n"
+        clean = {f"ts-mutants-{t}/{t}.txt": f"{t}: 10 survivors, all explained: true\n" for t in TS_MUTANT_TARGETS if t != "design"}
+        present = [f"ts-mutants-{t}" for t in TS_MUTANT_TARGETS] + [f"mutant-leg-design-{k}" for k in (1, 2, 4)]
+        for jobs in ({"ts-mutants": "failure", "ts-mutants-design": "failure"}, {"ts-mutants": "cancelled", "ts-mutants-design": "failure"}):
+            self.assertEqual(check_kinds({**clean, "ts-mutants-design/design.txt": text}, jobs, set(), present),
+                             [("check TypeScript mutants: the design leg stopped before its report", text.rstrip("\n"))])
 
 if __name__ == "__main__":
     unittest.main()

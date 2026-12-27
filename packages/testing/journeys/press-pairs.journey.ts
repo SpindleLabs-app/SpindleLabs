@@ -39,6 +39,11 @@ const ROWS: [why: string, rows: string[]][] = [
   ["what was opened or pointed at while an Undo waited is there after it", [
     "model 3 redo suppress redo undo insert-box", "model 3 edit-ok undo new restore", "sketch 0 horizontal undo typed-line", "sketch 0 rectangle undo typed-line",
   ]],
+  // Found on 27 Dec 2026 (private bug-reports #106 again): the menu or Rename's box opened while New, Open, Restore or an Undo waited went with the design it put away.
+  ["a menu or Rename's box opened while another project was on its way is there on it", [
+    "model 3 extrude-ok new-project insert-box", "model 3 edit-ok new-project insert-cylinder", "model 3 extrude-ok open insert-box", "model 3 edit-ok restore insert-box",
+    "model 3 extrude-ok undo rename", "model 3 extrude-ok restore rename", "model 2 edit-ok open rename",
+  ]],
   ["a file asked for just before Design is left", ["model 3 extrude-ok export-3mf away", "model 3 extrude-ok export-obj away"]],
   ["Copy pressed as the sketch is left, and Escape after coming back", [
     "sketch 0 shape extrude-key suppress copy-paste", "sketch 0 typed-line restore copy-paste", "sketch 3 move-edit-ok away escape eye-origin width", "model 3 copy-paste away save copy-paste escape",
