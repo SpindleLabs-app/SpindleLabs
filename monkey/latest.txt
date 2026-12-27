@@ -1,4 +1,4 @@
-tested commit 2137d97 on main, 2026-12-26 21:00 UTC (https://github.com/SpindleLabs-app/SpindleLabs/actions/runs/51964908040)
-Monkey, seeds 202612260-202612261: 2 session(s) of 2000 actions in Chromium; 28 Combines made of 41 tried; every check passed after every action
-seed 202612260: pass (2000 actions)
-seed 202612261: pass (2000 actions)
+tested commit c4256f5 on main, 2026-12-27 20:49 UTC (https://github.com/SpindleLabs-app/SpindleLabs/actions/runs/52126697279)
+Monkey, seeds 202612270-202612271: 2 session(s) of 2000 actions in Chromium; 23 Combines made of 41 tried; every check passed after every action
+seed 202612270: pass (2000 actions)
+seed 202612271: pass (2000 actions)

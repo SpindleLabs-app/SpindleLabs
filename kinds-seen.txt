@@ -48,12 +48,14 @@ check TypeScript mutants: the design leg stopped before its report
 check TypeScript mutants: the print leg stopped before its report
 check TypeScript mutants: the testlab leg left no report
 check TypeScript mutants: the testlab leg stopped before its report
+check app plants: the monkey's planted bugs: escape-keeps-delete-ask not caught as recorded
 check app plants: the monkey's planted bugs: reuse-ids not caught as recorded
 check app plants: the monkey's planted bugs: throw-on-empty-length not caught as recorded
 check soak: cycle #: phone, built [{"w":#,"d":#,"h":#,"z":#},{"w":#,"d":#,"h":#,"z":#}]: the STL's volume is #,# mm³, the model's #,# mm³ (STL bounds [[#,#],[#,#]
 check soak: cycle #: phone: Body # (# × # × #) shows a volume of #,# mm³, the model #,# mm³
 check soak: listeners keeps growing: # by cycle #, # at cycle #, # at cycle #
 check soak: nodes keeps growing: # by cycle #, # at cycle #, # at cycle #
+check soak: the kernel's WebAssembly memory keeps growing: # bytes at cycle #, # at cycle #
 check soak: the soak's cycle stopped (seed #): page.waitForFunction: Timeout #ms exceeded.
 check the app-plants job failed with nothing more specific reported
 check the journeys job failed with nothing more specific reported
