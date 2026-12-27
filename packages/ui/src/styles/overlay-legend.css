@@ -6,6 +6,9 @@
 @media (max-width: 640px) {
   /* Under an open tool's bar and hint, which hid the words (phone-float.ts says where those end). */
   .overlay-legend { --view-tools-end: 0px; pointer-events: none; top: max(112px, calc(var(--view-tools-end) + 8px)); }
+  /* With a sheet open the part is framed in the strip above it: the key goes in that strip's lower left, clear of Undo, Redo
+     and History, not over the part's middle (viewer.ts sets --view-cover). */
+  .overlay-legend:is([data-view-cover] > .overlay-legend) { top: auto; bottom: calc(var(--view-cover) + 8px); left: 8px; transform: none; max-width: calc(100% - 180px); }
 }
 .overlay-legend li[data-severity="error"] { color: var(--danger); }
 .overlay-legend li[data-severity="info"] { color: var(--text-info); }

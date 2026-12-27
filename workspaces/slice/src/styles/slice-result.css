@@ -1,0 +1,36 @@
+/* What a slice came to (result-card.ts): the time and the plastic, big, then what it costs, whether supports are needed and
+   what to know before printing. A box on the panel (packages/ui lab-panel.css, lab-panel-card). Tokens only. */
+.slice-result.lab-panel-card { gap: var(--look-space-1); }
+.slice-result .slice-result-main { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px var(--look-space-2); font-size: 15px; font-weight: 600; line-height: 1.35; }
+.slice-result .slice-result-main:focus-visible { outline: 2px solid var(--look-accent); outline-offset: 2px; border-radius: var(--look-radius-s); }
+.slice-result .slice-result-time { font-size: 24px; font-weight: 650; line-height: 32px; font-variant-numeric: tabular-nums; }
+.slice-result .slice-result-plastic { color: var(--text-body); }
+.slice-result[data-state="working"] .slice-result-main { color: var(--text-dim); }
+.slice-result[data-state="refused"] .slice-result-main { color: var(--danger); }
+.slice-result .slice-result-status:empty { display: none; }
+.slice-result .slice-result-status { font-size: 13px; }
+.slice-result .slice-page-slice { align-self: stretch; }
+.slice-result > :is(.lab-panel-warn, .lab-panel-bad, .slice-page-slice, .slice-result-supports) { margin-top: var(--look-space-1); }
+/* A saved file: a tick, "Saved", and its name on a line of its own, whole. */
+.slice-result .slice-result-saved { position: relative; padding-left: 26px; }
+.slice-result .slice-result-saved::before { content: ""; position: absolute; left: 6px; top: 2px; width: 5px; height: 10px; border-right: 2px solid var(--ok); border-bottom: 2px solid var(--ok); transform: rotate(45deg); }
+.slice-result .slice-result-saved > * { display: block; }
+.slice-result .slice-result-file { overflow-wrap: anywhere; }
+/* "A$0.21 at A$25 per kg", the price a box in the line. */
+.slice-result .slice-result-cost { display: flex; flex-wrap: wrap; align-items: center; gap: 0 6px; font-size: 14px; }
+.slice-result .slice-page-price { display: inline-flex; align-items: center; gap: 3px; color: var(--text-dim); }
+.slice-result .slice-page-price input { box-sizing: border-box; width: 46px; min-height: var(--look-target); padding: 0 6px; text-align: center; color: var(--text-body); font-size: 14px; font-variant-numeric: tabular-nums; }
+.slice-result .slice-result-progress { display: grid; gap: 4px; }
+.slice-result .slice-page-meter { width: 100%; height: 6px; }
+.slice-result .slice-page-stage { min-height: 18px; font-size: 13px; color: var(--text-dim); }
+.slice-result .slice-result-supports { display: flex; flex-direction: column; gap: var(--look-space-2); font-size: 13px; line-height: 1.45; }
+.slice-result .slice-result-supports[data-recommended="true"]:has(> span:not(:empty)) { padding-left: var(--look-space-2); border-left: 3px solid var(--warn); }
+.slice-result .slice-result-supports > span:empty { display: none; }
+.slice-result > .fold:not([open]) { margin-bottom: calc(-1 * var(--look-space-2)); }
+.slice-result .slice-result-details { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 4px var(--look-space-3); margin: 0 0 var(--look-space-2); font-size: 13px; }
+.slice-result .slice-result-details dt { color: var(--text-dim); }
+.slice-result .slice-result-details dd { margin: 0; text-align: right; font-variant-numeric: tabular-nums; }
+
+@media (max-width: 640px), ((pointer: coarse) and (max-width: 1199px)) {
+  .slice-result .slice-page-price input { width: 60px; min-height: var(--look-target-touch); }
+}

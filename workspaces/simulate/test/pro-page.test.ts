@@ -191,6 +191,10 @@ test("the result card is the same, word for word, for someone free, on a plan, a
     setPlanGate(gate);
     const p = await page(ready());
     await p.click("[data-testlab=run]");
+    // The button for the extra names it where the plan doesn't have it (choiceName); every other word is the same.
+    const check = p.q("[data-testlab=check-mesh]")!;
+    assert.equal(check.textContent, gate?.paid === false ? "Check the mesh (Pro)" : "Check the mesh");
+    check.textContent = "Check the mesh";
     cards.push(p.q(".testlab-results")!.textContent!);
     assert.match(p.text(), /estimate/i);
     p.mounted.unmount();

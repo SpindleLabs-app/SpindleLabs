@@ -1,16 +1,15 @@
-// The weight and cost badge after a slice (Ben, 2026-11-04): "About 12 g of
-// PLA, A$0.30, 1 h 20 min", with a price per kg the user can change.
+// What a print's plastic costs and the words for its weight and time, with a price per kg the user can change.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { costWords, DEFAULT_PRICE_PER_KG, MAX_PRICE_PER_KG, money, PRICE_KEY, readPrice, rememberedPrice } from "../src/print-cost.ts";
+import { DEFAULT_PRICE_PER_KG, grams, MAX_PRICE_PER_KG, money, plasticCost, PRICE_KEY, readPrice, rememberedPrice, timeWords } from "../src/print-cost.ts";
 
-test("hand-worked: 12 g at A$25 a kg printing 80 minutes reads as Ben's example", () => {
+test("hand-worked: 12 g at A$25 a kg printing 80 minutes is Ben's example", () => {
   // 12 g is 0.012 kg; 0.012 × 25 = 0.30 dollars. 4,800 s is 80 min, one hour and 20 minutes.
-  assert.equal(costWords({ filamentG: 12, printTimeS: 4800 }, 25), "About 12 g of PLA, A$0.30, 1 h 20 min of printing");
-  // 3.46 g (under 10 g: one decimal, as the slice's own words) at A$32.50: 0.00346 × 32.5 = 0.11245, so A$0.11; 150 s is 2.5 min, rounded to 3.
-  assert.equal(costWords({ filamentG: 3.46, printTimeS: 150 }, 32.5), "About 3.5 g of PLA, A$0.11, 3 min of printing");
+  assert.deepEqual([grams(12), plasticCost(12, 25), timeWords(4800)], ["12", "A$0.30", "1 h 20 min"]);
+  // 3.46 g (under 10 g: one decimal) at A$32.50: 0.00346 × 32.5 = 0.11245, so A$0.11; 150 s is 2.5 min, rounded to 3.
+  assert.deepEqual([grams(3.46), plasticCost(3.46, 32.5), timeWords(150)], ["3.5", "A$0.11", "3 min"]);
   // 1,000 g at the default: one whole kilogram costs the price itself.
-  assert.equal(costWords({ filamentG: 1000, printTimeS: 3600 }, DEFAULT_PRICE_PER_KG), `About 1000 g of PLA, A$${DEFAULT_PRICE_PER_KG.toFixed(2)}, 1 h of printing`);
+  assert.deepEqual([grams(1000), plasticCost(1000, DEFAULT_PRICE_PER_KG), timeWords(3600)], ["1000", `A$${DEFAULT_PRICE_PER_KG.toFixed(2)}`, "1 h"]);
 });
 
 test("money: cents to two places, a part costing less than half a cent says so", () => {
@@ -20,10 +19,11 @@ test("money: cents to two places, a part costing less than half a cent says so",
   assert.equal(money(0.005), "A$0.01");
 });
 
-test("no time from the engine leaves the time out; a weight that isn't a number gives no badge", () => {
-  assert.equal(costWords({ filamentG: 12, printTimeS: Number.NaN }, 25), "About 12 g of PLA, A$0.30");
-  assert.equal(costWords({ filamentG: Number.NaN, printTimeS: 60 }, 25), null);
-  assert.equal(costWords({ filamentG: -1, printTimeS: 60 }, 25), null);
+test("no time from the engine gives no time; a weight that isn't a number costs nothing known", () => {
+  assert.equal(timeWords(Number.NaN), null);
+  assert.equal(plasticCost(Number.NaN, 25), null);
+  assert.equal(plasticCost(-1, 25), null);
+  assert.equal(plasticCost(0, 25), "under A$0.01");
 });
 
 test("the price box reads a positive price up to the limit, with or without A$ or $, else refuses it", () => {

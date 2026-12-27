@@ -3,9 +3,11 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { createHistory, RepresentationRegistry, type WorkspaceContext } from "@fission/core";
-import { leftOutWords, mountSlicePage, plateFiles, plateMesh, plateWords, previewWords, printPanel, readPlate, sliceWords, slicePageWorkspace } from "../src/index.ts";
+import { leftOutWords, mountSlicePage, plateFiles, plateMesh, plateWords, previewWords, printPanel, readPlate, slicePageWorkspace } from "../src/index.ts";
 import { PRINT_DEFAULTS, SUPPORT_OPTIONS } from "@fission/print";
-import { LIVE_WORKING_WORDS } from "../src/print-panel.ts";
+import { DESIGN_CHANGED_WORDS, EMPTY_NEXT, EMPTY_WORDS, SAVE_WORDS, UNTESTED_WORDS } from "../src/print-panel.ts";
+import { PRINT_LOGGED_WORDS, REFUSED_WORDS, SLICE_WORDS, WORKING_WORDS } from "../src/result-card.ts";
+import { cardOf } from "./card.ts";
 
 const { Window } = await import("happy-dom");
 
@@ -30,12 +32,15 @@ test("the winding sets the normal's side (the same triangle reversed faces −z)
   assert.deepEqual(bad.positions, []);
 });
 
-test("two bodies are one mesh with their own triangles, indices counting on", () => {
+test("two bodies are one mesh with their own triangles, indices counting on; each body is a face of its own, so a pick says which", () => {
   const tri = { positions: [0, 0, 0, 1, 0, 0, 0, 1, 0], indices: [0, 1, 2] };
   const m = plateMesh([{ label: "a", ...tri }, { label: "b", ...tri }]);
   assert.equal(m.positions.length, 18);
   assert.deepEqual(m.indices, [0, 1, 2, 3, 4, 5]);
-  assert.deepEqual(m.triangle_faces, [0, 0]);
+  assert.deepEqual(m.triangle_faces, [0, 1]);
+  // A body of two triangles is one face, and a triangle left out for a NaN corner takes no place.
+  const two = { positions: [0, 0, 0, 1, 0, 0, 0, 1, 0, Number.NaN, 0, 0], indices: [0, 1, 2, 0, 1, 3, 0, 2, 1] };
+  assert.deepEqual(plateMesh([{ label: "a", ...two }, { label: "b", ...tri }]).triangle_faces, [0, 0, 1]);
 });
 
 test("the words: none, one, several, and bodies that could not be read", () => {
@@ -124,13 +129,6 @@ test("plateFiles reads each body's STL in order, and a body that gives no STL st
   await assert.rejects(plateFiles(stlRegistry(["b"]), objects), /Body b could not be turned into a print file/);
 });
 
-test("the words of a slice: layers, grams and time as the dialog says them, with the warnings after", () => {
-  const done = { layers: 100, filamentMm: 2000, filamentG: 5.97, printTimeS: 4800, unprintedVolume: 0, levelNote: "Body 2 floats." };
-  const words = sliceWords(done);
-  assert.match(words, /^100 layers, /);
-  assert.match(words, /Body 2 floats\.$/);
-});
-
 test("the preview's words: the slice for the heading, the thin-walls warning apart for its own line (website bug hunt 2026-12-11)", () => {
   const thin = { layers: 155, filamentMm: 11160, filamentG: 33, printTimeS: 3420, unprintedVolume: 1.234, levelNote: "Body 2 floats." };
   const said = previewWords(thin);
@@ -138,10 +136,10 @@ test("the preview's words: the slice for the heading, the thin-walls warning apa
   assert.match(said.words, /Body 2 floats\.$/);
   assert.doesNotMatch(said.words, /thinner/);
   assert.equal(said.warning, "Some walls can't be printed full yet, so about 1.23 mm³ of the part won't print: walls under about 0.7 mm are left out, and some thicker ones (1 mm, say) keep a narrow gap down the middle. Walls 0.7 mm or 3 mm thick print full, and 1.3 mm all but a hair.");
-  // The two together say all sliceWords says (its words for the panel are unchanged).
-  for (const part of [said.words.replace(" Body 2 floats.", ""), said.warning!, "Body 2 floats."]) assert.ok(sliceWords(thin).includes(part), part);
+  // A phone's heading: 3420 s is 57 min, and 33 g.
+  assert.equal(said.short, "57 min, 33 g");
   // No warning under 0.005 mm³ (unprintedWords' own line): no key at all.
-  assert.deepEqual(Object.keys(previewWords({ ...thin, unprintedVolume: 0.004 })), ["words"]);
+  assert.deepEqual(Object.keys(previewWords({ ...thin, unprintedVolume: 0.004 })), ["words", "short"]);
   assert.equal(previewWords({ ...thin, unprintedVolume: 0.005 }).warning?.startsWith("Some walls"), true);
 });
 
@@ -155,6 +153,12 @@ function panelIn(kernelCall: (name: string, ...a: unknown[]) => Promise<unknown>
   const panel = printPanel(doc, { kernel: { call: kernelCall, stopSlicing: () => undefined } as never, registry: stlRegistry(), objects: () => list, storage: null, ...extra });
   doc.body.append(panel.element);
   return { doc, panel };
+}
+
+/** The empty plate, all the panel shows: what is missing, what to do, and the way there; no settings, no card, no buttons. */
+function saysEmpty(doc: Document) {
+  const seen = [...doc.querySelector(".slice-page-print")!.children].filter((e) => !(e as unknown as HTMLElement).hidden);
+  assert.deepEqual(seen.map((e) => e.textContent), ["Print", `${EMPTY_WORDS}${EMPTY_NEXT}Go to DesignLab`]);
 }
 
 /** Lets the live slice's pause pass and the fake engine answer (a few turns of the page's timers and promises). */
@@ -176,29 +180,35 @@ test("the panel starts on the beginner's defaults, and picking a choice changes 
 test("Slice asks the engine for the stacked files with the choices and says what it came to; an empty plate says why and never asks", async () => {
   const calls: unknown[][] = [];
   const { doc, panel } = panelIn(async (...a) => (calls.push(a), { layers: 12, filamentMm: 1000, filamentG: 3, printTimeS: 600, unprintedVolume: 0 }));
+  assert.deepEqual([cardOf(doc).state, cardOf(doc).offers], ["none", SLICE_WORDS], "nothing worked out yet: the button that does it");
   await panel.slice();
   // The P1S's file is the default, so Slice slices as that file does (A2-3); plain G-code's slice_stl is tested below.
   assert.equal(calls[0][0], "print_file_stl");
   assert.equal(calls[0][2], PRINT_DEFAULTS.layerHeight);
   assert.equal((calls[0][1] as Uint8Array).length, 3 * 134, "three bodies' files back to back");
-  assert.match(doc.querySelector(".slice-page-slice-words")!.textContent!, /^12 layers, /);
+  // 600 s is 10 min, 1000 mm is 1.00 m, and 3 g at the default A$25 per kg is 3 / 1000 × 25 = A$0.075, to the cent A$0.08.
+  assert.deepEqual(cardOf(doc), { state: "result", main: "10 min 3.0 g of PLA", said: "", layers: 12, metres: "1.00 m", filament: "Bambu PLA Basic", cost: "A$0.08", unprinted: null, level: "Body 2 starts 1 mm above the lowest body. The lowest point goes on the plate, so it hangs in the air and only prints with supports on: set the bodies on one level to print them together.", supports: "Supports not needed: nothing hangs out more than 45°.", offers: null });
   const empty = panelIn(async (...a) => (calls.push(a), {}), []);
   await empty.panel.slice();
   assert.equal(calls.length, 1, "no body, no engine call");
-  assert.match(empty.doc.querySelector(".slice-page-slice-words")!.textContent!, /Nothing to slice/);
+  saysEmpty(empty.doc);
 });
 
-test("a refusal from the engine is said in words, and the button works again afterwards", async () => {
+test("a refusal from the engine is said on the card in its own words, and the buttons work again afterwards", async () => {
   const { doc, panel } = panelIn(async () => {
     throw new Error("the part is too tall");
   });
   await panel.slice();
-  const words = doc.querySelector(".slice-page-slice-words")!.textContent!;
-  assert.ok(words.length > 0 && !/^Slicing/.test(words), words);
-  assert.equal((doc.querySelector("#slice-page-slice") as unknown as HTMLButtonElement).disabled, false);
+  const card = cardOf(doc);
+  assert.equal(card.state, "refused");
+  assert.equal(card.main, REFUSED_WORDS);
+  assert.match(card.said, /too tall/, "the reason itself, on the card");
+  assert.ok(doc.getElementById("slice-page-status")!.classList.contains("lab-panel-bad"), "in the colour of a thing that can't be done");
+  assert.deepEqual([card.layers, card.cost, card.supports, card.offers], [null, null, null, null], "no numbers beside it, and no button that would only be refused again");
+  for (const id of ["download", "preview"]) assert.equal((doc.querySelector(`#slice-page-${id}`) as unknown as HTMLButtonElement).disabled, false, id);
 });
 
-test("Slice and download makes the P1S's file for the plate and nozzle chosen, saves it under the file's name and says what it came to; a cancelled save still says the slice", async () => {
+test("Save print file makes the P1S's file for the plate and nozzle chosen, saves it under the file's name and says so on the card beside what it came to; a cancelled save says it is not saved and keeps the result", async () => {
   const calls: unknown[][] = [];
   const saved: { suggestedName: string; kind: { extension: string }; bytes: Uint8Array }[] = [];
   const pkg = new Uint8Array([1, 2, 3]);
@@ -219,13 +229,17 @@ test("Slice and download makes the P1S's file for the plate and nozzle chosen, s
   assert.equal(saved[0].kind.extension, ".gcode.3mf");
   assert.deepEqual([...saved[0].bytes], [1, 2, 3]);
   assert.match(saved[0].suggestedName, /^bracket/i);
-  assert.match(doc.querySelector(".slice-page-slice-words")!.textContent!, /^Saved chosen\.gcode\.3mf: 12 layers, /);
+  assert.equal(cardOf(doc).said, "Saved chosen.gcode.3mf");
+  assert.equal(doc.getElementById("slice-page-saved-name")!.textContent, "chosen.gcode.3mf", "the name on its own");
+  assert.equal(cardOf(doc).layers, 12);
   const cancelled = panelIn(async () => ({ layers: 5, filamentMm: 1, filamentG: 1, printTimeS: 60, unprintedVolume: 0, package: pkg }), objects, { save: async () => ({ status: "cancelled" }) });
   await cancelled.panel.download();
-  assert.match(cancelled.doc.querySelector(".slice-page-slice-words")!.textContent!, /^Sliced, but not saved: 5 layers/);
+  assert.equal(cardOf(cancelled.doc).said, "Not saved.");
+  assert.equal(cardOf(cancelled.doc).layers, 5);
+  assert.equal(cancelled.doc.getElementById("slice-page-status")!.classList.contains("lab-panel-bad"), false, "closing the save box is no failure");
 });
 
-test("a second press of Slice and download within a burst of the first saves nothing more; a changed choice lets the next press through (clumsy-user hunt)", async () => {
+test("a second press of Save print file within a burst of the first saves nothing more; a changed choice lets the next press through (clumsy-user hunt)", async () => {
   const saved: unknown[] = [];
   const { doc, panel } = panelIn(
     async () => ({ layers: 5, filamentMm: 1, filamentG: 1, printTimeS: 60, unprintedVolume: 0, package: new Uint8Array([1]) }),
@@ -241,22 +255,25 @@ test("a second press of Slice and download within a burst of the first saves not
   assert.equal(saved.length, 2, "a changed choice asks for something new");
 });
 
-test("Slice and download: an empty plate never asks the engine or saves, a failed save is said, and a refusal leaves the buttons working", async () => {
+test("Save print file: an empty plate never asks the engine or saves, a failed save is said, and a refusal leaves the buttons working", async () => {
   let asked = 0;
   let saves = 0;
   const empty = panelIn(async () => (asked++, {}), [], { save: async () => (saves++, { status: "saved", name: "x" }) });
   await empty.panel.download();
   assert.equal(asked + saves, 0);
-  assert.match(empty.doc.querySelector(".slice-page-slice-words")!.textContent!, /Nothing to slice/);
+  saysEmpty(empty.doc);
   const failing = panelIn(async () => ({ layers: 5, filamentMm: 1, filamentG: 1, printTimeS: 60, unprintedVolume: 0, package: new Uint8Array(1) }), objects, { save: async () => ({ status: "failed", message: "disk full" }) });
   await failing.panel.download();
-  assert.match(failing.doc.querySelector(".slice-page-slice-words")!.textContent!, /not saved \(disk full\)/);
+  assert.match(failing.doc.querySelector(".slice-page-slice-words")!.textContent!, /^Not saved: disk full$/);
+  assert.ok(failing.doc.getElementById("slice-page-status")!.classList.contains("lab-panel-bad"));
   const refused = panelIn(async () => {
     throw new Error("the part is too tall");
   }, objects, { save: async () => ({ status: "saved", name: "x" }) });
   await refused.panel.download();
   assert.equal((refused.doc.querySelector("#slice-page-download") as unknown as HTMLButtonElement).disabled, false);
-  assert.equal((refused.doc.querySelector("#slice-page-slice") as unknown as HTMLButtonElement).disabled, false);
+  assert.equal((refused.doc.querySelector("#slice-page-preview") as unknown as HTMLButtonElement).disabled, false);
+  assert.equal(refused.doc.querySelector("#slice-page-download")!.textContent, SAVE_WORDS);
+  assert.match(cardOf(refused.doc).said, /too tall/);
 });
 
 test("Preview slices as the download would and hands the preview its G-code and the slice's words; an empty plate never asks, a refusal is said and the buttons work again", async () => {
@@ -284,14 +301,14 @@ test("Preview slices as the download would and hands the preview its G-code and 
   await empty.panel.preview();
   assert.equal(calls.length, before);
   assert.equal(shown.length, 1, "no body, no preview");
-  assert.match(empty.doc.querySelector(".slice-page-slice-words")!.textContent!, /Nothing to slice/);
+  saysEmpty(empty.doc);
   const refused = panelIn(async () => {
     throw new Error("the part is too tall");
   }, objects, { openPreview: () => shown.push({ gcode: "never", words: "" }) });
   await refused.panel.preview();
   assert.equal(shown.length, 1);
   assert.equal((refused.doc.querySelector("#slice-page-preview") as unknown as HTMLButtonElement).disabled, false);
-  assert.ok(refused.doc.querySelector(".slice-page-slice-words")!.textContent!.length > 0);
+  assert.match(cardOf(refused.doc).said, /too tall/);
 });
 
 test("the warm-up loop and Better grip ticks change the choices and are remembered; the defaults are warm-up on, grip off", () => {
@@ -330,7 +347,9 @@ test("after a slice the cost line says plastic, money and time, follows the pric
   await panel.download();
   assert.equal(cost.hidden, false);
   // 40 g at the default A$25 per kg is 40 / 1000 × 25 = A$1.00; 4800 s is 1 h 20 min.
-  assert.match(cost.textContent!, /About 40 g of PLA, A\$1\.00, 1 h 20 min of printing/);
+  assert.equal(cardOf(doc).main, "1 h 20 min 40 g of PLA");
+  assert.equal(cost.textContent, "A$1.00 at A$per kg", "the price itself is the box in the line");
+  assert.equal((doc.querySelector("#slice-page-price") as unknown as HTMLInputElement).value, "25");
   const price = doc.querySelector("#slice-page-price") as unknown as HTMLInputElement;
   const Ev = (doc.defaultView as unknown as { Event: typeof Event }).Event;
   price.value = "50"; // 40 g at A$50 per kg: A$2.00
@@ -345,6 +364,8 @@ test("after a slice the cost line says plastic, money and time, follows the pric
   assert.equal(logged[0].grams, 40);
   assert.equal(logged[0].seconds, 4800);
   assert.match(doc.querySelector(".slice-page-slice-words")!.textContent!, /Added to your print log\.$/);
+  assert.ok(cardOf(doc).said.startsWith("Saved x.gcode.3mf "));
+  assert.ok(cardOf(doc).said.endsWith(PRINT_LOGGED_WORDS));
   // A cancelled save is not logged.
   const cancelled = panelIn(async () => result, objects, { save: async () => ({ status: "cancelled" }), log: (m) => (logged.push(m), true) });
   await cancelled.panel.download();
@@ -535,12 +556,14 @@ test("after a slice the supports hint says whether supports are recommended and 
   assert.equal(flip.textContent, "Turn supports on");
   flip.click();
   assert.equal(panel.choices().supports, "normal", "the button turns supports on");
-  assert.equal(doc.querySelector(".slice-page-slice-words")!.textContent!, `Supports turned on (Normal). ${LIVE_WORKING_WORDS}`);
+  assert.equal(doc.querySelector(".slice-page-slice-words")!.textContent!, "Supports turned on (Normal).");
+  assert.equal(cardOf(doc).main, WORKING_WORDS);
   assert.equal(hint.hidden, true, "the old result's hint goes until the new result");
   assert.equal(choiceSelect(doc, "supports").value, String(SUPPORT_OPTIONS.findIndex((o) => o.value === "normal")), "and the Supports box shows it");
   await settle(doc);
   assert.deepEqual(supportsAsked, ["off", "normal"], "sliced again by itself, with supports on");
-  assert.match(doc.querySelector(".slice-page-slice-words")!.textContent!, /^12 layers, /);
+  assert.equal(cardOf(doc).layers, 12);
+  assert.equal(cardOf(doc).said, "", "the words about the change go with the result it brought");
   assert.equal(hint.hidden, false, "the new result's hint");
   assert.equal(flip.hidden, true, "with supports on the recommendation already agrees, so no button");
 });
@@ -562,9 +585,16 @@ test("a part with nothing hanging says supports are not needed, and offers to tu
   assert.equal(flip.textContent, "Turn supports off");
 });
 
-test("the page says it is a first version, and keeps the printer's settings in a fold that starts closed (SP5b2a)", () => {
+test("the page says its files are not test-printed yet beside the button that saves one, and keeps the printer's settings in a fold that starts closed (SP5b2a)", () => {
   const { doc } = panelIn(async () => ({}));
-  assert.match(doc.getElementById("slice-page-untested")!.textContent ?? "", /haven't been test-printed yet/);
+  const note = doc.getElementById("slice-page-untested")!;
+  assert.equal(note.textContent, UNTESTED_WORDS);
+  for (const part of [/^Not test-printed yet/, /your printer's slicer or a G-code viewer/, /check it before printing/]) assert.match(UNTESTED_WORDS, part);
+  // Straight above the two buttons, which stay in sight at the foot of the panel; the note is no part of a fold.
+  assert.ok(note.nextElementSibling!.contains(doc.getElementById("slice-page-download")));
+  assert.ok(note.nextElementSibling!.contains(doc.getElementById("slice-page-preview")));
+  assert.ok(note.parentElement!.classList.contains("lab-panel-actions") && note.closest("details") === null);
+  assert.equal(doc.querySelectorAll(".slice-page-print .lab-panel-main:not([hidden])").length, 2, "one main button, and the empty plate's in its place");
   const fold = doc.getElementById("slice-page-settings") as unknown as HTMLDetailsElement;
   assert.equal(fold.open, false, "closed unless left open");
   // File, build plate, nozzle, quality, walls and infill are inside the fold; supports, the ticks are per print, outside it.
@@ -594,12 +624,11 @@ test("picking walls changes the closed line, and a fold left open is remembered 
 test("a changed choice or tick clears the last result's words, cost line and hint at once (saying the new result is being worked out), so a result never sits beside choices it no longer matches", async () => {
   const result = { layers: 12, filamentMm: 1000, filamentG: 40, printTimeS: 4800, unprintedVolume: 0 };
   const { doc, panel } = panelIn(async () => result);
-  const words = () => doc.querySelector(".slice-page-slice-words")!.textContent!;
   const cost = doc.getElementById("slice-page-cost") as unknown as HTMLElement;
   const change = (el: HTMLElement) => el.dispatchEvent(new (doc.defaultView as unknown as { Event: typeof Event }).Event("change"));
   for (const how of ["walls", "grip"]) {
     await panel.slice();
-    assert.match(words(), /^12 layers, /, "a result to clear");
+    assert.equal(cardOf(doc).layers, 12, "a result to clear");
     assert.equal(cost.hidden, false);
     if (how === "walls") {
       const walls = choiceSelect(doc, "walls");
@@ -610,7 +639,7 @@ test("a changed choice or tick clears the last result's words, cost line and hin
       grip.checked = !grip.checked;
       change(grip as unknown as HTMLElement);
     }
-    assert.equal(words(), LIVE_WORKING_WORDS, `${how}: the old words go`);
+    assert.deepEqual(cardOf(doc), { state: "working", main: WORKING_WORDS, said: "", layers: null, metres: null, filament: null, cost: null, unprinted: null, level: null, supports: null, offers: null }, `${how}: the old numbers go`);
     assert.equal(cost.hidden, true, `${how}: the cost line goes`);
   }
 });
@@ -655,14 +684,14 @@ test("the filament: Bambu PLA Basic for the P1S's file and Generic PLA for plain
     choiceSelect(doc, id).value = v;
     choiceSelect(doc, id).dispatchEvent(new Ev("change"));
   };
-  const words = () => doc.querySelector(".slice-page-slice-words")!.textContent!;
   // Options: 0 Bambu PLA Basic, 1 Generic PLA. The P1S's file is the default, so the box shows Bambu PLA Basic, and nothing is picked yet.
   assert.equal(choiceSelect(doc, "filament").selectedOptions[0].textContent, "Bambu PLA Basic");
   assert.equal(panel.choices().filament, "auto");
   await panel.download();
   assert.equal(calls[0][0], "print_file_stl");
   assert.equal(calls[0][10], "bambu-pla-basic", "the P1S's file goes with Bambu PLA Basic");
-  assert.match(words(), /about 10 min of printing with Bambu PLA Basic \(plus heating/);
+  assert.equal(cardOf(doc).main, "10 min 3.0 g of PLA");
+  assert.equal(cardOf(doc).filament, "Bambu PLA Basic");
   assert.doesNotMatch(saved[0].suggestedName, /pla/, "the file's own default is not in its name");
   // The Slice button slices as the P1S file does (A2-3), so it agrees with it: Bambu PLA Basic, not the plain file's Generic PLA.
   await panel.slice();
@@ -675,7 +704,7 @@ test("the filament: Bambu PLA Basic for the P1S's file and Generic PLA for plain
   await panel.download();
   assert.equal(calls[0][0], "slice_stl");
   assert.equal(calls[0][8], "generic-pla");
-  assert.match(words(), /with Generic PLA \(plus heating/);
+  assert.equal(cardOf(doc).filament, "Generic PLA");
   await panel.slice();
   assert.equal(calls[1][8], "generic-pla");
   // Picking Bambu PLA Basic for the plain file holds, is remembered, goes to the engine and is in the name.
@@ -701,7 +730,7 @@ test("the filament: Bambu PLA Basic for the P1S's file and Generic PLA for plain
 
 // ---- Bug sweep 2026-11-28 (A2-1, A2-2, A2-3) ----
 
-test("a design change while another workspace was shown marks the last slice out of date on waking: its words and cost line go; an unchanged design keeps them (A2-1)", async () => {
+test("a design change while another workspace was shown takes the last result off the card on waking and works out the new one; an unchanged design keeps it (A2-1)", async () => {
   const window = new Window();
   const doc = window.document as unknown as Document;
   const slot = () => doc.body.appendChild(doc.createElement("div"));
@@ -714,40 +743,45 @@ test("a design change while another workspace was shown marks the last slice out
   const one = [{ type: "fake.body", id: "a", label: "Body a" }];
   registry.registerLister("design", () => one);
   const result = { layers: 100, filamentMm: 2730, filamentG: 8.1, printTimeS: 720, unprintedVolume: 0, package: new Uint8Array(0) };
-  const ctx = { project: { workspaces: {} }, history: quietHistory(), toolbar: slot(), browser: slot(), properties: slot(), representations: registry, kernel: { call: async () => result, stopSlicing: () => undefined }, viewport: { showBody: () => null, fit: () => null } } as unknown as WorkspaceContext;
+  let asked = 0;
+  let hold: Promise<void> | null = null;
+  const ctx = { project: { workspaces: {} }, history: quietHistory(), toolbar: slot(), browser: slot(), properties: slot(), representations: registry, kernel: { call: async () => (asked++, await hold, result), stopSlicing: () => undefined }, viewport: { showBody: () => null, fit: () => null } } as unknown as WorkspaceContext;
   const page = mountSlicePage(ctx);
   await page.ready;
-  const words = () => ctx.properties.querySelector(".slice-page-slice-words")!.textContent!;
-  const cost = ctx.properties.querySelector("#slice-page-cost") as unknown as HTMLElement;
-  (ctx.properties.querySelector("#slice-page-slice") as unknown as HTMLButtonElement).click();
-  await new Promise((r) => setTimeout(r, 20));
-  assert.match(words(), /^100 layers/);
-  assert.equal(cost.hidden, false);
+  const card = () => cardOf(ctx.properties);
+  await new Promise((r) => setTimeout(r, 20)); // opening it slices a plate this small by itself
+  assert.equal(card().layers, 100);
+  assert.notEqual(card().cost, null);
   // To Design and back with nothing changed: the result still matches the plate, so it stays.
   page.sleep!();
   page.wake!();
   await new Promise((r) => setTimeout(r, 20));
-  assert.match(words(), /^100 layers/, "an unchanged design keeps its result");
+  assert.equal(card().layers, 100, "an unchanged design keeps its result");
+  assert.equal(asked, 1, "with no second slice");
   // To Design, Height 30, back.
   page.sleep!();
   top = 30;
+  hold = new Promise(() => {}); // the engine is still at the new one
   page.wake!();
   await new Promise((r) => setTimeout(r, 20));
-  assert.doesNotMatch(words(), /100 layers/, "the old numbers go");
-  assert.match(words(), /design changed/i, "and the words say why, and to slice again");
-  assert.equal(cost.hidden, true, "the cost line goes with them");
+  assert.equal(asked, 2, "worked out again by itself");
+  assert.deepEqual([card().state, card().layers, card().cost], ["working", null, null], "the old numbers go");
+  assert.equal(card().said, DESIGN_CHANGED_WORDS, "and the words say why");
   page.unmount();
 });
 
-test("Preview clears the last slice's cost line with its words, so no grams or minutes are left without their slice (A2-1)", async () => {
-  const result = { layers: 12, filamentMm: 1000, filamentG: 40, printTimeS: 4800, unprintedVolume: 0, package: new Uint8Array(0), gcode: "G1 X1" };
-  const { doc, panel } = panelIn(async () => result, objects, { openPreview: () => undefined });
-  const cost = doc.getElementById("slice-page-cost") as unknown as HTMLElement;
+test("Preview leaves on the card the very result it opened on: one engine's answer, never the last slice's numbers for other settings (A2-1)", async () => {
+  // The fake engine answers 20 mm / layer height layers: by hand 20 / 0.2 = 100, 20 / 0.16 = 125.
+  const { doc, panel } = panelIn(async (_n, _stl, lh) => ({ layers: Math.round(20 / (lh as number)), filamentMm: 1000, filamentG: 40, printTimeS: 4800, unprintedVolume: 0, package: new Uint8Array(0), gcode: "G1 X1" }), objects, { liveDelayMs: 60_000, openPreview: (_g, words) => void opened.push(words) });
+  const opened: string[] = [];
   await panel.slice();
-  assert.equal(cost.hidden, false, "a cost line to clear");
+  assert.equal(cardOf(doc).layers, 100);
+  choiceSelect(doc, "quality").value = "1"; // Detailed, 0.16 mm
+  choiceSelect(doc, "quality").dispatchEvent(new (doc.defaultView as unknown as { Event: typeof Event }).Event("change"));
+  assert.equal(cardOf(doc).layers, null);
   await panel.preview();
-  assert.equal(doc.querySelector(".slice-page-slice-words")!.textContent, "");
-  assert.equal(cost.hidden, true);
+  assert.match(opened[0], /^125 layers, /);
+  assert.equal(cardOf(doc).layers, 125, "the card and the preview say the same");
 });
 
 test("a preset picked after a slice clears the slice's words as well as its cost line (A2-2)", async () => {
@@ -762,15 +796,14 @@ test("a preset picked after a slice clears the slice's words as well as its cost
   quality.value = "1"; // Detailed, 0.16 mm
   quality.dispatchEvent(new Ev("change"));
   await panel.slice();
-  const words = () => doc.querySelector(".slice-page-slice-words")!.textContent!;
-  assert.match(words(), /^125 layers/);
+  assert.equal(cardOf(doc).layers, 125);
   const list = doc.querySelector("#slice-presets-list") as unknown as HTMLSelectElement;
   list.value = "p-1";
   list.dispatchEvent(new Ev("change"));
   assert.equal(panel.choices().layerHeight, 0.2);
-  assert.equal(words(), LIVE_WORKING_WORDS, "the 0.16 mm slice's 125 layers never sit beside 0.2 mm");
+  assert.deepEqual([cardOf(doc).state, cardOf(doc).layers], ["working", null], "the 0.16 mm slice's 125 layers never sit beside 0.2 mm");
   await settle(doc, 450);
-  assert.match(words(), /^100 layers/, "the preset's own result comes by itself: 20 / 0.2 = 100");
+  assert.equal(cardOf(doc).layers, 100, "the preset's own result comes by itself: 20 / 0.2 = 100");
 });
 
 test("with the P1S's file chosen, Slice slices as the file does, so it refuses what the file refuses and says the file's numbers; plain G-code keeps the plain slice (A2-3)", async () => {
@@ -785,16 +818,15 @@ test("with the P1S's file chosen, Slice slices as the file does, so it refuses w
   const { doc, panel } = panelIn(tall);
   assert.equal(panel.file().format, "p1s", "the P1S's file is the default");
   await panel.slice();
-  const words = () => doc.querySelector(".slice-page-slice-words")!.textContent!;
   assert.deepEqual(calls, ["print_file_stl"]);
-  assert.match(words(), /the P1S prints up to 250 mm/);
-  assert.doesNotMatch(words(), /1265 layers/);
+  assert.match(cardOf(doc).said, /the P1S prints up to 250 mm/);
+  assert.deepEqual([cardOf(doc).state, cardOf(doc).layers], ["refused", null]);
   assert.equal((doc.getElementById("slice-page-cost") as unknown as HTMLElement).hidden, true, "no cost for a print that can't be made");
   // The same numbers as Slice and download: the file's 14 min and 8.2 g, not the plain slice's 12 min and 8.1 g.
   const both = async (name: string) => (name === "print_file_stl" ? { layers: 100, filamentMm: 2730, filamentG: 8.2, printTimeS: 840, unprintedVolume: 0, package: new Uint8Array(0) } : { layers: 100, filamentMm: 2730, filamentG: 8.1, printTimeS: 720, unprintedVolume: 0 });
   const p1s = panelIn(both);
   await p1s.panel.slice();
-  assert.match(p1s.doc.querySelector(".slice-page-slice-words")!.textContent!, /8\.2 g.*14 min/);
+  assert.equal(cardOf(p1s.doc).main, "14 min 8.2 g of PLA");
   // Plain G-code: the plain slice, as its download.
   const plainCalls: string[] = [];
   const plain = panelIn(async (name) => (plainCalls.push(name), { layers: 100, filamentMm: 2730, filamentG: 8.1, printTimeS: 720, unprintedVolume: 0 }));
@@ -830,23 +862,20 @@ test("samePlate by hand: the same bodies, names and triangles only; a renamed bo
 test("a design change with nothing sliced yet leaves the panel's words empty; after a slice it clears them and says to slice again (AU-4)", async () => {
   const result = { layers: 12, filamentMm: 1000, filamentG: 3, printTimeS: 600, unprintedVolume: 0, package: new Uint8Array(0) };
   const { doc, panel } = panelIn(async () => result);
-  const words = () => doc.querySelector(".slice-page-slice-words")!.textContent!;
-  const cost = doc.getElementById("slice-page-cost") as unknown as HTMLElement;
   panel.designChanged();
-  assert.equal(words(), "", "nothing was sliced, so there is nothing out of date to mark");
-  assert.equal(cost.hidden, true);
+  assert.deepEqual([cardOf(doc).said, cardOf(doc).cost], ["", null], "nothing was sliced, so there is nothing out of date to mark");
   await panel.slice();
-  assert.match(words(), /^12 layers/);
+  assert.equal(cardOf(doc).layers, 12);
   panel.designChanged();
-  assert.match(words(), /design changed/i);
+  assert.deepEqual([cardOf(doc).said, cardOf(doc).layers, cardOf(doc).cost], [DESIGN_CHANGED_WORDS, null, null]);
 });
 
-test("Slice and download, and Preview, pressed again right after a design change go through: the change resets their repeat guards (AU-4)", async () => {
+test("Save print file, and Preview, pressed again right after a design change go through: the change resets their repeat guards (AU-4)", async () => {
   const saved: unknown[] = [];
   const opened: unknown[] = [];
   const result = { layers: 5, filamentMm: 1, filamentG: 1, printTimeS: 60, unprintedVolume: 0, package: new Uint8Array([1]), gcode: "G1 X1" };
   const { panel } = panelIn(async () => result, objects, { save: async (r) => (saved.push(r), { status: "saved", name: "x.gcode.3mf" }), openPreview: (p: unknown) => void opened.push(p) });
-  // Preview first (it clears the panel's words), then Slice and download (which leaves "Saved ..." on screen, so a design
+  // Preview first (it clears the panel's words), then Save print file (which leaves "Saved ..." on screen, so a design
   // change has a result to mark out of date). All within the 500 ms repeat window, with the same choices.
   await panel.preview();
   assert.equal(opened.length, 1, "the preview opened");
@@ -865,7 +894,7 @@ test("Slice and download, and Preview, pressed again right after a design change
   assert.equal(opened.length, 2, "the preview after a design change opens again");
 });
 
-test("Preview, Slice and download pressed the moment the page is back wait for the changed design: never the old result (bug-reports #37, A5-9)", async () => {
+test("Preview and Save print file pressed the moment the page is back wait for the changed design: never the old result (bug-reports #37, A5-9)", async () => {
   const window = new Window();
   const doc = window.document as unknown as Document;
   const slot = () => doc.body.appendChild(doc.createElement("div"));
@@ -886,12 +915,11 @@ test("Preview, Slice and download pressed the moment the page is back wait for t
   const ctx = { project: { workspaces: {} }, history: quietHistory(), toolbar: slot(), browser: slot(), properties: slot(), representations: registry, kernel: { call, stopSlicing: () => undefined }, viewport: { showBody: () => null, fit: () => null } } as unknown as WorkspaceContext;
   const page = mountSlicePage(ctx);
   await page.ready;
-  const words = () => ctx.properties.querySelector(".slice-page-slice-words")!.textContent!;
+  const card = () => cardOf(ctx.properties);
   const press = (id: string) => (ctx.properties.querySelector(id) as unknown as HTMLButtonElement).click();
   const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
-  press("#slice-page-slice");
-  await wait(20);
-  assert.match(words(), /^100 layers/);
+  await wait(20); // opening it slices it by itself
+  assert.equal(card().layers, 100);
   // Away, Height 30, back, and Preview at once: the only file sliced is the new one.
   page.sleep!();
   top = 30;
@@ -901,27 +929,27 @@ test("Preview, Slice and download pressed the moment the page is back wait for t
   await wait(80);
   // (This engine's file holds no G-code, so the preview asks for the plain slice too.)
   assert.deepEqual(asked, [100, 150, 150], "the preview sliced the design as it is now, not the kept result");
-  assert.doesNotMatch(words(), /100 layers/);
-  // Slice, the same way.
+  assert.equal(card().layers, 150);
+  // Save print file, the same way.
   page.sleep!();
   top = 40;
   page.wake!();
-  press("#slice-page-slice");
+  press("#slice-page-download");
   await wait(80);
-  assert.match(words(), /^200 layers/);
-  // Left again while a press waits: the press is dropped, and the next one works.
+  assert.deepEqual(asked.slice(3), [200], "the file saved is the new design's");
+  assert.equal(card().layers, 200);
+  // Left again while a press waits: the press is dropped, nothing is sliced for a page that was left, and it works on return.
   page.sleep!();
   top = 50;
   page.wake!();
-  press("#slice-page-slice");
+  press("#slice-page-download");
   page.sleep!();
-  await wait(80);
-  assert.deepEqual(asked, [100, 150, 150, 200], "nothing sliced for a page that was left");
+  await wait(600);
+  assert.equal(asked.length, 4, "nothing sliced for a page that was left, however long it stays away");
   page.wake!();
-  await wait(60);
-  press("#slice-page-slice");
-  await wait(20);
-  assert.match(words(), /^250 layers/);
+  await wait(80);
+  assert.deepEqual(asked.slice(4), [250], "worked out by itself on return");
+  assert.equal(card().layers, 250);
   page.unmount();
 });
 

@@ -226,6 +226,7 @@ export const SECONDS = {
   "sketch-view.mjs": 22,
   "sketch.mjs": 12,
   "slice-live.mjs": 16,
+  "slice-opens.mjs": 45,
   "slice-page.mjs": 49,
   "slice-presets.mjs": 13,
   "slice-print-fixes.mjs": 201,

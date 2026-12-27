@@ -2,7 +2,7 @@
 // what the printer prints, drawn where the slicer will put the plate under
 // the bodies shown, red when they won't fit, with the reason in words. It
 // follows the slicing engine's own placement rule for the P1S file, so the
-// box goes red exactly when Slice for printing would refuse the part as
+// box goes red exactly when SliceLab would refuse the part as
 // off the plate (checked against the engine in test/build-area.test.ts):
 //
 // - the bodies' footprint (their box seen from above) is centred on the
@@ -15,7 +15,7 @@
 //   or back, whichever is shorter and stays on the plate, else refused;
 // - the lowest point goes on the plate, and nothing may print above
 //   250 mm (the P1S's printable height under its 256 mm frame);
-// - with Slice for printing's warm-up loop (on by default) or Better grip's
+// - with SliceLab's warm-up loop (on by default) or Better grip's
 //   brim, the footprint is the bodies' grown by how far those reach past
 //   them (`firstLayerReach`) on every side, and the corner kept clear grows
 //   by as much right and back, so the loop and brim stay on the plate too.
@@ -35,7 +35,7 @@ export interface PrinterArea {
   keepOut: { x: number; y: number };
 }
 
-/** Slice for printing's choices that print round the part's first layer: the warm-up loop and Better grip's brim. */
+/** SliceLab's choices that print round the part's first layer: the warm-up loop and Better grip's brim. */
 export interface FirstLayerExtras {
   warmUp: boolean;
   betterGrip: boolean;
@@ -130,7 +130,7 @@ export function keepOutMoves(meshes: readonly AreaMesh[], by: readonly [number, 
  * The P1S's build area under `meshes` (the bodies shown), as the slicer
  * would place them for its print file; null with no body. When they don't
  * fit, `outside` says why and the box stays centred under them. `extras`
- * are Slice for printing's warm-up loop and brim, which must fit too (said
+ * are SliceLab's warm-up loop and brim, which must fit too (said
  * so, and that turning them off makes room, when only they don't). `printer`
  * is the P1S's; another only for tests (a planted break).
  */
@@ -144,7 +144,7 @@ export function buildArea(meshes: readonly AreaMesh[], printer: PrinterArea = P1
     [NO_EXTRAS, "Better grip and Warm-up loop"],
   ] as const) {
     if (less.warmUp === extras.warmUp && less.betterGrip === extras.betterGrip) continue;
-    if (placeOn(meshes, printer, less)!.outside === null) return { ...placed, outside: `${placed.outside} Turn ${turn} off in Slice for printing and they fit.` };
+    if (placeOn(meshes, printer, less)!.outside === null) return { ...placed, outside: `${placed.outside} Turn ${turn} off in SliceLab and they fit.` };
   }
   return placed;
 }
@@ -209,7 +209,7 @@ function placeOn(meshes: readonly AreaMesh[], printer: PrinterArea, extras: Firs
 export const BUILD_AREA_ROW = "origin-build-area";
 /** Its row's name and hover words. */
 export const BUILD_AREA_LABEL = "Build area (P1S)";
-export const BUILD_AREA_TITLE = "Shows what a Bambu Lab P1S can print (256 × 256 mm, 250 mm high), where Slice for printing will put the plate under the bodies shown; red when they won't fit, and why. Tree supports can reach a little further out.";
+export const BUILD_AREA_TITLE = "Shows what a Bambu Lab P1S can print (256 × 256 mm, 250 mm high), where SliceLab will put the plate under the bodies shown; red when they won't fit, and why. Tree supports can reach a little further out.";
 
 /** Where the eye's choice is kept: a view setting of this browser, like the nozzle, never part of a design. */
 export const BUILD_AREA_KEY = "spindlelabs.design.buildArea";

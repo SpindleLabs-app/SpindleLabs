@@ -1,11 +1,11 @@
 // Browser check of the print preview and its time-lapse (H2b, H2c): with
 // the 40 × 30 × 20 mm box built, the Slice page's Preview opens the
 // print in 3D over the page: 100 layers of 0.2 mm, the legend naming the
-// walls and infill, the finished part drawn (the middle of the view is not
+// walls, solid layers and infill, the finished part drawn (the middle of the view is not
 // the background). The Show card's switches hide kinds of line (the walls
 // alone draw less than the whole box, every kind off draws next to
-// nothing, Travel adds lines), and with no supports in the slice both
-// supports choices are off. The layer slider at layer 1 shows far less plastic than
+// nothing, Moves without plastic adds lines), and with no supports in the
+// slice it says so in one line in place of the supports choices. The layer slider at layer 1 shows far less plastic than
 // at 100; Play lays the print down from the first move, the scrubber moving
 // on; a drag orbits the view. Escape closes it. At a desktop width with
 // clicks and a phone's with taps, everything on screen. Then a plate on a
@@ -88,24 +88,8 @@ async function drawnAfter(page, act, what) {
 async function drawnAfterEach(page, selectors, press, what) {
   for (const sel of selectors) await drawnAfter(page, () => press(sel), `${what} (${sel})`);
 }
-/**
- * Like drawnAfter, then waits until the view stops drawing (no new frame for
- * 600 ms), for an act that starts more than one redraw: two presses in a row
- * each redraw, and measuring after the first of them read a half-done view
- * (SpindleLabs #858's queue run, 19 Nov: 147 coloured pixels vs 260243).
- */
-async function settledAfter(page, act, what) {
-  await drawnAfter(page, act, what);
-  await page
-    .waitForFunction(() => {
-      const n = Number(document.querySelector("#print-preview-view canvas")?.dataset.frames ?? 0);
-      const w = window;
-      const now = performance.now();
-      if (w.__settleFrames !== n) { w.__settleFrames = n; w.__settleSince = now; return false; }
-      return now - w.__settleSince >= 600;
-    }, null, { timeout: 30000, polling: 100 })
-    .catch(() => assert.fail(`${what}: the view kept drawing for 30 s`));
-}
+/** The switches of the kinds of line shown now. */
+const switchesOn = (page) => page.$$eval("#print-preview-legend button[aria-pressed='true']", (bs) => bs.map((b) => `#${b.id}`));
 /** Waits for the view's first frame. */
 const firstFrame = (page) => page.waitForFunction(() => Number(document.querySelector("#print-preview-view canvas")?.dataset.frames ?? 0) > 0, null, { timeout: 30000 });
 
@@ -168,7 +152,7 @@ for (const [width, tap] of [[1280, false], [375, true]]) {
       assert.equal(await page.getAttribute("#print-preview-layers", "max"), "100", "20 mm / 0.2 mm");
       assert.equal(await page.textContent("#print-preview-layer-words"), "Layer 100 of 100 · 20.00 mm");
       const legend = await page.$$eval("#print-preview-legend li", (ls) => ls.map((l) => l.textContent));
-      for (const k of ["Outer wall", "Inner wall", "Solid infill", "Sparse infill"]) assert.ok(legend.includes(k), `legend has ${k}: ${legend}`);
+      for (const k of ["Outer wall", "Inner wall", "Solid layers", "Infill"]) assert.ok(legend.includes(k), `legend has ${k}: ${legend}`);
       // Everything on screen at this width.
       for (const sel of ["#print-preview-play", "#print-preview-speed", "#print-preview-scrub", "#print-preview-layers", "#print-preview-close"]) {
         const r = await page.$eval(sel, (e) => e.getBoundingClientRect().toJSON());
@@ -180,9 +164,24 @@ for (const [width, tap] of [[1280, false], [375, true]]) {
       if (shots) await page.screenshot({ path: `${shots}/print-preview-${width}-done.png` });
       if (width === 1280) await comesBack(page);
 
-      // The Show card: no supports in this slice, so both supports choices are off and say why.
-      assert.equal(await page.$eval("#print-preview-preset-only-supports", (b) => b.disabled), true);
-      assert.equal(await page.$eval("#print-preview-show-support", (b) => b.disabled), true);
+      // The Show card: no supports in this print, so it says so and has nothing to press about them.
+      assert.equal(await page.textContent("#print-preview-no-supports"), "No supports in this print.");
+      assert.equal(await page.$("#print-preview-preset-only-supports, #print-preview-preset-all, #print-preview-show-support"), null);
+      // Words to read and things to press are big enough: 13 px, and 40 px (44 to tap); each slider says what it moves.
+      const small = await page.$$eval("#print-preview *", (es) => es.filter((e) => e.checkVisibility() && [...e.childNodes].some((n) => n.nodeType === 3 && n.textContent.trim()) && parseFloat(getComputedStyle(e).fontSize) < 13 && getComputedStyle(e).fontSize !== "0px").map((e) => `${e.id || e.className}: ${getComputedStyle(e).fontSize}`));
+      assert.deepEqual(small, [], "no words under 13 px (0 is the play button, drawn as a triangle)");
+      const low = await page.$$eval("#print-preview button, #print-preview select", (es, least) => es.filter((e) => e.checkVisibility() && e.getBoundingClientRect().height < least - 0.5).map((e) => `${e.id}: ${e.getBoundingClientRect().height}`), tap ? 44 : 40);
+      assert.deepEqual(low, [], "nothing to press under 40 px (44 to tap)");
+      for (const [id, name] of [["scrub", "Time"], ["layers", "Layer"]]) assert.ok(await page.getByText(name, { exact: true }).first().isVisible(), `#print-preview-${id} says ${name}`);
+      // A phone's heading: the time and the plastic whole, and the whole sentence a tap away.
+      if (tap) {
+        assert.match(await page.textContent("#print-preview-short"), /^\d+ min, \d+(\.\d)? g$/);
+        assert.equal(await page.isVisible("#print-preview-words"), false);
+        await press("#print-preview-short");
+        assert.equal(await page.isVisible("#print-preview-words"), true);
+        await press("#print-preview-short");
+      } else assert.equal(await page.isVisible("#print-preview-words"), true);
+      const on = await switchesOn(page);
       // Infill off: the top's pink solid infill goes (the walls stay, so plenty is still drawn).
       const pink = await hued(page, 330, 359);
       assert.ok(pink > 2000, `the top's solid infill is in view: ${pink}`);
@@ -192,7 +191,7 @@ for (const [width, tap] of [[1280, false], [375, true]]) {
       assert.ok(pinkLeft < pink * 0.05 && walls > 2000, `walls alone: ${pinkLeft} pink of ${pink}, ${walls} coloured`);
       if (shots) await page.screenshot({ path: `${shots}/print-preview-${width}-walls.png` });
       // Every kind off: next to nothing left (the nozzle).
-      await drawnAfterEach(page, (await page.$$eval("#print-preview-legend button[aria-pressed='true']", (bs) => bs.map((b) => `#${b.id}`))), press, "every kind off");
+      await drawnAfterEach(page, await switchesOn(page), press, "every kind off");
       const none = await coloured(page);
       assert.ok(none < whole * 0.1, `everything off: ${none} vs ${whole}`);
       // Travel on: its lines appear.
@@ -200,9 +199,9 @@ for (const [width, tap] of [[1280, false], [375, true]]) {
       const travel = await coloured(page);
       assert.ok(travel > none, `travel lines drawn: ${travel} vs ${none}`);
       if (shots) await page.screenshot({ path: `${shots}/print-preview-${width}-travel.png` });
-      await settledAfter(page, async () => { await press("#print-preview-show-travel"); await press("#print-preview-preset-all"); }, "Everything");
+      await drawnAfterEach(page, ["#print-preview-show-travel", ...on], press, "everything back on");
       const back = await coloured(page);
-      assert.ok(Math.abs(back - whole) < whole * 0.02, `Everything brings it all back: ${back} vs ${whole}`);
+      assert.ok(Math.abs(back - whole) < whole * 0.02, `every switch on brings it all back: ${back} vs ${whole}`);
       // The Show card on a phone is one strip, never most of the view.
       const card = await page.$eval("#print-preview-show", (e) => e.getBoundingClientRect().toJSON());
       if (tap) assert.ok(card.height <= 60, `the Show strip is one row: ${card.height}px`);

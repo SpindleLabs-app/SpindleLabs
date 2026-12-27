@@ -461,11 +461,11 @@ test("a load case's Check the mesh is still there after looking at another case"
   assert.equal(p.tests.length, 2);
   // The stand-in answers 10 MPa on both meshes: settled.
   const verdict = () => p.find(".testlab-meshcheck-verdict")?.textContent ?? null;
-  assert.match(verdict()!, /^Settled/);
+  assert.equal(verdict(), "Sure: a finer check gives the same safety factor, 3.5.");
   await p.click(two);
   assert.equal(verdict(), null, "the other case has none");
   await p.click(one);
-  assert.match(verdict()!, /^Settled/);
+  assert.equal(verdict(), "Sure: a finer check gives the same safety factor, 3.5.");
   assert.equal(p.tests.length, 2, "nothing was run again");
   p.mounted.unmount();
 });

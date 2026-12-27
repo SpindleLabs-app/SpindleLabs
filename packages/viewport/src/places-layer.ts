@@ -14,8 +14,42 @@ import { overlayPlaces, type AnalysisOverlay } from "@fission/core";
 
 /** Over Move's handles (11) too: a refusal's place must show whatever else is drawn. */
 export const PLACE_ORDER = 12;
-/** A line's width and a dot's size, in CSS pixels. */
-export const PLACE_PX = { line: 4, dot: 11 };
+/** A line's width and a dot's size (its ring with it), in CSS pixels. */
+export const PLACE_PX = { line: 4, dot: 13 };
+
+/** The dot's picture is this many texels across. */
+const DOT_TEXELS = 64;
+/** Its dark ring, as a share of the dot's radius: about 1 px, so a red dot is still seen on a red part. */
+const DOT_RING = 0.17;
+
+/**
+ * A dot's picture, `[r, g, b, a]` a texel: a white disc (the material tints it), a dark ring round it and nothing
+ * outside, each edge a texel or so soft.
+ */
+export function dotTexels(n = DOT_TEXELS): Uint8Array {
+  const out = new Uint8Array(4 * n * n);
+  const soft = 3 / n; // of the radius: an edge fades over 1.5 texels
+  const upTo = (edge: number, r: number) => Math.min(1, Math.max(0, (edge - r) / soft + 0.5));
+  for (let y = 0; y < n; y++)
+    for (let x = 0; x < n; x++) {
+      const r = Math.hypot((2 * x + 1) / n - 1, (2 * y + 1) / n - 1);
+      const white = Math.round(255 * upTo(1 - DOT_RING, r));
+      out.set([white, white, white, Math.round(255 * upTo(1 - soft / 2, r))], 4 * (y * n + x));
+    }
+  return out;
+}
+
+let dotPicture: THREE.DataTexture | null = null;
+const dotMap = () => {
+  if (dotPicture === null) {
+    dotPicture = new THREE.DataTexture(dotTexels(), DOT_TEXELS, DOT_TEXELS, THREE.RGBAFormat);
+    dotPicture.magFilter = THREE.LinearFilter;
+    dotPicture.minFilter = THREE.LinearMipmapLinearFilter;
+    dotPicture.generateMipmaps = true;
+    dotPicture.needsUpdate = true;
+  }
+  return dotPicture;
+};
 
 export class PlacesLayer {
   readonly group = new THREE.Group();
@@ -50,7 +84,7 @@ export class PlacesLayer {
       const geometry = new THREE.BufferGeometry();
       geometry.setAttribute("position", new THREE.Float32BufferAttribute(points.flatMap((p) => p.at), 3));
       geometry.setAttribute("color", new THREE.Float32BufferAttribute(points.flatMap((p) => linear(p.colour).toArray()), 3));
-      const material = new THREE.PointsMaterial({ size: PLACE_PX.dot, sizeAttenuation: false, vertexColors: true, depthTest: false, depthWrite: false, transparent: true });
+      const material = new THREE.PointsMaterial({ map: dotMap(), size: PLACE_PX.dot, sizeAttenuation: false, vertexColors: true, depthTest: false, depthWrite: false, transparent: true });
       const dots = new THREE.Points(geometry, material);
       dots.renderOrder = PLACE_ORDER;
       this.group.add(dots);
