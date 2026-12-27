@@ -12,13 +12,15 @@ export interface RenameBox {
   /**
    * Opens the box for item `name` ("Box 1") at a point on the screen.
    * `save` is given what was typed and returns why it was refused, or null
-   * when it is done (the box then closes).
+   * when it is done (the box then closes). `typed`: what stands in its line instead of the name, already typed.
    */
-  show(name: string, at: { x: number; y: number }, save: (typed: string) => string | null): void;
+  show(name: string, at: { x: number; y: number }, save: (typed: string) => string | null, typed?: string): void;
   /** Closes it without saving. */
   close(): void;
   /** Whether it is open. */
   readonly open: boolean;
+  /** What its line holds. */
+  readonly typed: string;
 }
 
 /** The rename box in `slot`'s page: `#rename-box`, its line `#rename-input`, the refusal `#rename-why`, and `#rename-save` and `#rename-cancel`. */
@@ -107,10 +109,10 @@ export function renameBox(slot: HTMLElement): RenameBox {
   go.addEventListener("click", submit);
 
   return {
-    show(name, at, onSave) {
+    show(name, at, onSave, typed = name) {
       save = onSave;
       heading.textContent = `Rename ${name}`;
-      input.value = name;
+      input.value = typed;
       why.hidden = true;
       why.textContent = "";
       input.removeAttribute("aria-invalid");
@@ -119,11 +121,14 @@ export function renameBox(slot: HTMLElement): RenameBox {
       point = at;
       place();
       input.focus();
-      input.select();
+      if (typed === name) input.select(); // so typing replaces it
     },
     close: shut,
     get open() {
       return box.open;
+    },
+    get typed() {
+      return input.value;
     },
   };
 }

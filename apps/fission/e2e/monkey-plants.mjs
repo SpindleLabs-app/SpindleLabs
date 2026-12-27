@@ -107,12 +107,18 @@ export const MONKEY_PLANTS = {
 /** The timeline model's plants the monkey should catch too (by name in model-faults.ts). */
 // Not "edit-leaks" (25a5): it only shows when a second sketch extrude is edited, which 40 monkey seeds never did (MONKEY_FOCUS=edit too);
 // the monkey's "an edit changes only its item" check is there for it, and the timeline sessions and edit-chaos.journey.ts (seed 3) catch it.
-const MODEL_PLANTS = { "reuse-ids": "ids come from the counter", "save-stamps": "save then open gives the same file", "ignore-marker": "timeline bar matches the file" };
+const MODEL_PLANTS = {
+  // Missed in 6 seeds (nightly 26 Dec): it shows once the newest ids are deleted and a sketch is drawn in. With `focus`
+  // "edit" (item menus and double-clicks into sketches) seeds 1, 2, 10 and 11 of the eight hunted on 27 Dec caught it, all by action 73: 12 seeds.
+  "reuse-ids": { expect: "ids come from the counter", focus: "edit", seeds: 12 },
+  "save-stamps": { expect: "save then open gives the same file" },
+  "ignore-marker": { expect: "timeline bar matches the file" },
+};
 
 export async function allPlants() {
   const { PLANTS } = await import("../../../packages/testing/planted/model-faults.ts");
   const out = { ...MONKEY_PLANTS };
-  for (const [name, expect] of Object.entries(MODEL_PLANTS)) out[name] = { what: PLANTS[name].what, expect, edits: PLANTS[name].edits };
+  for (const [name, hunt] of Object.entries(MODEL_PLANTS)) out[name] = { ...hunt, what: PLANTS[name].what, edits: PLANTS[name].edits };
   return out;
 }
 

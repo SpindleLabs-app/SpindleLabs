@@ -920,7 +920,7 @@ class SealedDownloadsKeepTheirFolder(unittest.TestCase):
     A pattern stays only where several artifacts can match."""
 
     # Jobs whose pattern can match several sealed artifacts (a matrix or parts).
-    MANY = {("kernel-ci.yml", "checks-report"), ("kernel-ci.yml", "mutants"),
+    MANY = {("kernel-ci.yml", "checks-report"), ("kernel-ci.yml", "coverage-save"), ("kernel-ci.yml", "mutants"),
             ("kernel-fuzz.yml", "collect"), ("kernel-nightly.yml", "collect")}
 
     @staticmethod

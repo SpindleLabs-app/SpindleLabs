@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
 import { documentRules, editFile, expectedView, newPiecesOnly, unsettled, pressed, settledText, kernelVerdict, modelVolume, nextAction, outlineArea, plainOutline, reusedIds, editLeaks, rng, shrink, shrinkFailure, signature, SKIP_TARGETS, weighted } from "./monkey-core.mjs";
-import { MONKEY_PLANTS } from "./monkey-plants.mjs";
+import { allPlants, MONKEY_PLANTS } from "./monkey-plants.mjs";
 
 /** A box, Sketch 2 on XY, and an extrude of Sketch 2: the smallest file with both kinds of body. */
 function design() {
@@ -482,7 +482,7 @@ test("MONKEY_FOCUS=edit opens item menus and double-clicks about four times as o
   assert.ok(Math.abs(share("edit") - 36 / 133) < 0.02, `with focus ${share("edit")}`);
 });
 
-test("MONKEY_FOCUS=timeline and phone steer the plant hunts (issue sweep 11 Dec)", () => {
+test("MONKEY_FOCUS=timeline and phone steer the plant hunts (issue sweep 11 Dec)", async () => {
   const page = { prompt: false, targets: [{ sel: "#extrude", hot: true }], inputs: [], rows: [{ sel: "li[data-item=\"sketch-2\"]", sketch: true }], sketching: false, haveSave: true };
   const draws = (focus) => {
     const random = rng(7);
@@ -510,6 +510,9 @@ test("MONKEY_FOCUS=timeline and phone steer the plant hunts (issue sweep 11 Dec)
   assert.equal(MONKEY_PLANTS["bar-forgets-suppressed"].focus, "timeline");
   assert.equal(MONKEY_PLANTS["escape-keeps-delete-ask"].focus, "timeline");
   assert.equal(MONKEY_PLANTS["no-finish-on-phone"].focus, "phone");
+  // And so does a model plant, with its seeds and its check.
+  const reuse = (await allPlants())["reuse-ids"];
+  assert.deepEqual([reuse.focus, reuse.seeds, reuse.expect, reuse.edits.length > 0], ["edit", 12, "ids come from the counter", true]);
 });
 
 test("issue #944: a file opened may gain numbers for Combine pieces that first appear, and nothing else", () => {

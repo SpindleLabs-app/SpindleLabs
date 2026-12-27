@@ -319,7 +319,7 @@ def kinds_of(folder_files):
 # job's legs (each leg its own folder); any other names one folder exactly,
 # so "fuzz-sessions" is not "fuzz-sessions-oracle" (weak-spot hunt 10-29).
 JOB_DIRS = {
-    "journeys": ("journeys",), "golden": ("golden",), "golden-step": ("golden",), "monkey": ("monkey",), "ts-mutants": ("ts-mutants-",),
+    "journeys": ("journeys",), "golden": ("golden",), "golden-step": ("golden",), "monkey": ("monkey",), "ts-mutants": ("ts-mutants-",), "ts-mutants-design": ("ts-mutants-design",),
     "project": ("fuzz-project",), "sessions": ("fuzz-sessions",), "sessions-oracle": ("fuzz-sessions-oracle",), "timeline": ("fuzz-timeline",), "stack": ("fuzz-stack",), "presses": ("fuzz-presses",),
     "test": ("endless-a-",), "test-second-leg": ("endless-b-",), "mutants": ("mutants-",), "plants": ("plants-",),
     "stl": ("fuzz-stl",), "kernel": ("fuzz-kernel-",), "seeds": ("seeds",), "app-plants": ("app-plants",),
@@ -375,7 +375,8 @@ def plant_kinds(text):
     return found
 
 
-# The ts-mutants matrix in nightly.yml (a test keeps the two the same): every leg runs whenever the job does.
+# The ts-mutants matrix in nightly.yml, design's legs as the one target their joined report is (a test keeps the two
+# the same): every leg runs whenever the job does.
 TS_MUTANT_TARGETS = ("core", "design", "storage", "account", "model", "svg", "viewport", "ai", "naming", "combine", "print",
                      "solid", "slice", "kernel", "testlab")
 
