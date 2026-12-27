@@ -170,6 +170,7 @@ export const SECONDS = {
   "phone-sketch-touch.mjs": 85,
   "phone-start.mjs": 10,
   "phone-undo-sheet.mjs": 8,
+  "phone-bars.mjs": 15,
   "phone-view-fold.mjs": 8,
   "phone-widths.mjs": 19,
   "plane-tint.mjs": 65,

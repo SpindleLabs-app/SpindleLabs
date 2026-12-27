@@ -2,7 +2,11 @@
    thing in the Design toolbar, kept at the left edge while a phone's toolbar
    scrolls sideways, so a touch screen, which has no S key, always reaches it. */
 .command-search-button { position: sticky; left: 0; z-index: 2; }
-@media (max-width: 640px) {
-  /* The toolbar's own ground (theme.css), so what scrolls under it is hidden and it shows no box of its own. */
-  .command-search-button:not(#none) { align-self: stretch; margin-block: -6px; padding-right: 4px; background: linear-gradient(180deg, var(--surface), var(--fill-121824)); }
+/* Wherever the toolbar is one swiped row: a phone upright or held sideways. */
+@media (max-width: 640px), (max-height: 500px) {
+  /* The toolbar's own ground (theme.css), so what scrolls under it is hidden and it shows no box of its own. It covers the
+     row's 6px 12px padding too: a sticky box stops at the padding, so tools showed again in the 12 px left of Search. */
+  .command-search-button:not(#none) { left: -12px; align-self: stretch; margin-block: -6px; margin-left: -12px; padding-left: 12px; padding-right: 4px; background: linear-gradient(180deg, var(--surface), var(--fill-121824)); box-shadow: inset 0 1px 0 var(--shade-white-003); }
+  /* Tools slide under a soft edge, as they leave at the row's right (scroll-more.css), never cut off mid-letter against Search; its first 8 px are solid, so no speck of an icon is left there. */
+  .command-search-button:is([data-more~="left"] > *)::after { content: ""; position: absolute; left: 100%; top: 0; bottom: 0; width: 26px; background: inherit; -webkit-mask-image: linear-gradient(to right, currentColor 8px, transparent); mask-image: linear-gradient(to right, currentColor 8px, transparent); pointer-events: none; }
 }

@@ -37,10 +37,20 @@ const VIEWS: readonly [ViewName, string, string][] = [
   ["right", "Right", "Look at the body from the right"],
 ];
 
+/** Marks each group that starts a row of its own when the bar wraps, so no line is drawn before it (@fission/ui styles/view-controls-rows.css). */
+export function markRowStarts(bar: HTMLElement): void {
+  let row: number | undefined;
+  for (const g of bar.querySelectorAll<HTMLElement>(".nav-group")) {
+    if (!g.offsetWidth) continue; // put away, or laid out by the phone's grid
+    g.classList.toggle("nav-group-starts-row", row !== undefined && g.offsetTop > row);
+    row = g.offsetTop;
+  }
+}
+
 /** Builds the bar; `showMode` lights the mode in use, `canLookAt` turns Look at on while there is a sketch plane to look at. */
 export function navBar(actions: NavBarActions, signal?: AbortSignal): { element: HTMLElement; showMode(mode: NavMode): void; canLookAt(can: boolean): void } {
   const bar = document.createElement("div");
-  bar.className = "view-controls view-controls-fold"; // view-controls-fold.css: one row on a phone while a sheet is open or a sketch is edited
+  bar.className = "view-controls view-controls-fold view-controls-rows"; // view-controls-fold.css: one row on a phone while a sheet is open or a sketch is edited; view-controls-rows.css: tidy on two
   bar.setAttribute("role", "toolbar");
   bar.setAttribute("aria-label", "View");
   const button = (label: string, title: string, icon: string | null) => {
@@ -96,8 +106,12 @@ export function navBar(actions: NavBarActions, signal?: AbortSignal): { element:
     requestAnimationFrame(() => slider.classList.remove("nav-slider-still"));
   };
   if (typeof ResizeObserver === "function") {
-    const watch = new ResizeObserver(settle);
+    const watch = new ResizeObserver(() => {
+      settle();
+      markRowStarts(bar);
+    });
     watch.observe(modes);
+    watch.observe(bar);
     signal?.addEventListener("abort", () => watch.disconnect());
   }
   for (const [mode, label, title] of MODES) {
