@@ -1,0 +1,24 @@
+/* The view bar on two rows (Ben's iPhone 16 Pro, 27 Dec 2026: one line stood between Zoom and Fit and another hung under
+   Orbit, before Home, and no button stood under another). .view-controls-rows is on the 3D view's bar (@fission/viewport nav-bar.ts).
+   - On an upright phone the two rows are one grid of five even columns: Orbit, Pan, Zoom over Top, Front, Right with a line
+     between them (or the words read as the names of the pictures above), then one line down the whole bar, then Fit, Look at over Home, Full screen (Home alone, in the middle, where the browser can't go
+     full screen, as on an iPhone). Not while the bar folds to one row (view-controls-fold.css), nor under 361 px, where it
+     is one row that scrolls, nor over 520 px, where one row fits (442 px and the 68 px beside it).
+   - Anywhere else the bar wraps (a narrow view beside the assistant), a group that starts a row shows no line before it:
+     nav-bar.ts marks it. The line only turns clear, keeping its width, so the wrapping never changes for it. */
+.view-controls-rows .nav-group.nav-group-starts-row:not(#none) { border-left-color: transparent; }
+@media (min-width: 361px) and (max-width: 520px) and (min-height: 501px) {
+  .view-controls-rows:not(:is(.phone-sheet #workspace[data-properties="open"] *, .phone-sheet #workspace:has(#toolbar .sketchbar-create:not([hidden])) *)) { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 7px 0; justify-items: center; width: min(100% - 68px, 360px); }
+  .view-controls-rows:not(:is(.phone-sheet #workspace[data-properties="open"] *, .phone-sheet #workspace:has(#toolbar .sketchbar-create:not([hidden])) *)) .nav-group { display: contents; }
+  .view-controls-rows:not(:is(.phone-sheet #workspace[data-properties="open"] *, .phone-sheet #workspace:has(#toolbar .sketchbar-create:not([hidden])) *)) .nav-group.nav-slider { grid-area: 1 / 1 / 2 / 4; justify-self: stretch; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 0; justify-items: center; }
+  .view-controls-rows:not(:is(.phone-sheet #workspace[data-properties="open"] *, .phone-sheet #workspace:has(#toolbar .sketchbar-create:not([hidden])) *)) .nav-group:has(> [data-view="fit"])::before { content: ""; grid-area: 1 / 4 / 3 / 5; place-self: stretch start; width: 1px; margin-block: 6px; background: var(--line-strong); }
+  .view-controls-rows:not(:is(.phone-sheet #workspace[data-properties="open"] *, .phone-sheet #workspace:has(#toolbar .sketchbar-create:not([hidden])) *)) .nav-group:has(> [data-view="top"])::before { content: ""; grid-area: 2 / 1 / 3 / 4; place-self: start stretch; height: 1px; margin: -4px 0 0 10px; background: var(--line-strong); }
+  .view-controls-rows [data-view="fit"] { grid-area: 1 / 4; }
+  .view-controls-rows [data-view="look-at"] { grid-area: 1 / 5; }
+  .view-controls-rows [data-view="top"] { grid-area: 2 / 1; }
+  .view-controls-rows [data-view="front"] { grid-area: 2 / 2; }
+  .view-controls-rows [data-view="right"] { grid-area: 2 / 3; }
+  .view-controls-rows [data-view="home"] { grid-area: 2 / 4 / 3 / 6; }
+  .view-controls-rows:has([data-view="full-screen"]) [data-view="home"] { grid-area: 2 / 4; }
+  .view-controls-rows [data-view="full-screen"] { grid-area: 2 / 5; }
+}

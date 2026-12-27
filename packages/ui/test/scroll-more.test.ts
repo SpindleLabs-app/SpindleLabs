@@ -2,7 +2,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { Window } from "happy-dom";
-import { moreSides, SLACK, watchScrollMore } from "../src/scroll-more.ts";
+import { FADE, fadeWidths, moreSides, SLACK, watchScrollMore } from "../src/scroll-more.ts";
 
 test("hand-worked: the 375 px Design toolbar, 1219 px of tools", () => {
   // Unscrolled: 0 + 375 = 375 < 1219, so tools lie past the right edge only.
@@ -23,6 +23,19 @@ test("edges: within SLACK of an end counts as at it; past it does not", () => {
   assert.equal(moreSides(844 - 1.1 * SLACK, 375, 1219), "left right");
 });
 
+test("hand-worked: an edge fades as far as tools lie past it, 40 px at most", () => {
+  assert.equal(FADE, 40);
+  // 1219 px of tools in 375: at the start 0 px lie left and 844 right; at 400, 400 and 444, both more than 40.
+  assert.deepEqual(fadeWidths(0, 375, 1219), [0, 40]);
+  assert.deepEqual(fadeWidths(400, 375, 1219), [40, 40]);
+  // 10 px from the end (834): 1219 − 375 − 834 = 10 on the right. 39 px from the start: 39 on the left.
+  assert.deepEqual(fadeWidths(834, 375, 1219), [40, 10]);
+  assert.deepEqual(fadeWidths(39, 375, 1219), [39, 40]);
+  // Pulled past an end, as an iPhone's bounce does, or all in sight: never below 0.
+  assert.deepEqual(fadeWidths(-30, 375, 1219), [0, 40]);
+  assert.deepEqual(fadeWidths(0, 1280, 900), [0, 0]);
+});
+
 test("the row is marked and follows its scrolling; stopping lets it go", () => {
   const window = new Window();
   const row = window.document.createElement("div") as unknown as HTMLElement;
@@ -37,6 +50,7 @@ test("the row is marked and follows its scrolling; stopping lets it go", () => {
   left = 844;
   row.dispatchEvent(new window.Event("scroll") as unknown as Event);
   assert.equal(row.dataset.more, "left");
+  assert.deepEqual([row.style.getPropertyValue("--scroll-more-left"), row.style.getPropertyValue("--scroll-more-right")], ["40px", "0px"]);
   stop();
   left = 0;
   row.dispatchEvent(new window.Event("scroll") as unknown as Event);

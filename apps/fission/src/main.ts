@@ -345,6 +345,7 @@ function restoreSnapshot(text: string) {
 // (packages/viewport nav-bar.ts); the main one gets the id the e2e tests
 // and the phone layout use.
 $("viewport").querySelector<HTMLElement>(".view-controls")!.id = "view-controls";
+watchScrollMore($("view-controls")); // one swiped row on the narrowest phones and sideways: it fades where more lies past its edge
 
 // What is selected, read by the e2e test (17d draws it on screen).
 ctx.selection.onChange((items) => (document.body.dataset.selection = items.map((r) => r.id).join(" ")));
