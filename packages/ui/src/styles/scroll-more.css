@@ -5,6 +5,7 @@
    A mask clips everything inside the row, the menus its buttons open too (fixed, drawn below it), so while a menu is
    open (its button marked aria-expanded) there is no fade. Only the gradient's alpha counts in a mask, so currentColor stands for "fully shown". */
 @media (max-width: 640px), (max-height: 500px) {
+  .scroll-more { --scroll-more-left: 0px; --scroll-more-right: 0px; } /* scroll-more.ts sets both on the row as it scrolls */
   .scroll-more:is([data-more~="right"], [data-more~="left"]):not(:has([aria-expanded="true"])) { -webkit-mask-image: linear-gradient(to right, transparent, currentColor var(--scroll-more-left), currentColor calc(100% - var(--scroll-more-right)), transparent); mask-image: linear-gradient(to right, transparent, currentColor var(--scroll-more-left), currentColor calc(100% - var(--scroll-more-right)), transparent); }
   .scroll-more:has(> .command-search-button:not([hidden])):not(:has([aria-expanded="true"])) { -webkit-mask-image: none; mask-image: none; }
   .scroll-more[data-more~="right"]:has(> .command-search-button:not([hidden])):not(:has([aria-expanded="true"])) { -webkit-mask-image: linear-gradient(to left, transparent, currentColor var(--scroll-more-right)); mask-image: linear-gradient(to left, transparent, currentColor var(--scroll-more-right)); }
