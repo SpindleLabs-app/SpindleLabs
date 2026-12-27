@@ -285,3 +285,11 @@ test("version 15: a body named by something that is not text is not counted as t
   const both = { id: "feature-3", intent: { type: "combine", parameters: { target: "body:feature-2/piece:1", tools: [["body:feature-2/piece:1"]], operation: "join", keepTools: false }, summary: "Join a piece of Extrude 1 with Body 3" }, provenance: { from } };
   assert.equal(up({ version: 15, timeline: { features: [join, both] } }).timeline.features[1].intent.summary, "Join Extrude 1 with Body 3");
 });
+
+test("a sketch on XY that keeps only the body a construction plane went with (`drawnOn`, no `drawn`) is refused (\"drawnOn\" => \"\", 27 Dec)", () => {
+  const { doc, id } = addSketch(partDocument("box", 10, 10, 10));
+  assert.equal(readDesignDocument(raw(doc)).sketches.length, 1); // control: as made, it opens
+  const d = raw(doc);
+  d.sketches[0].drawnOn = { body: {} };
+  assert.throws(read(d), { message: `Design sketch ${id} is on "XY" but keeps a construction plane's frame` });
+});
