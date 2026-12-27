@@ -121,10 +121,35 @@ class Join(unittest.TestCase):
             self.put(k, "tests-ran.txt", "")
         self.refused("the list of tests is empty")
 
+    def test_empty_counts_are_refused(self):
+        for name in ("lcov.info", "spots.tsv"):
+            with self.subTest(name):
+                self.setUp()
+                self.put(2, name, "")
+                self.refused("part 2 measured other code than part 1", "/k/src/a.rs")
+        self.setUp()
+        for k in (1, 2):
+            self.put(k, "lcov.info", "")
+            self.put(k, "spots.tsv", "")
+        self.refused("part 1 names no line")
+
+    def test_parts_of_different_code_are_refused(self):
+        # One line, one stretch of code or one function more in part 2 than in part 1.
+        for name, old, new in (("lcov.info", "DA:3,1\n", "DA:3,1\nDA:4,1\n"), ("spots.tsv", "3:1-3:9", "3:1-3:8"),
+                               ("lcov.info", "FN:5,g\n", "FN:5,g\nFN:6,k\n")):
+            with self.subTest(new):
+                self.setUp()
+                self.put(2, name, {"lcov.info": LCOV, "spots.tsv": SPOTS}[name][2].replace(old, new))
+                self.refused("part 2 measured other code than part 1", "/k/src/a.rs")
+
     def test_a_garbled_file_says_so_without_quoting_it(self):
-        self.put(2, "spots.tsv", "/k/src/secret.rs\tF\t1:1\tsecret\n")
+        self.put(2, "spots.tsv", SPOTS[2].replace("1:1-1:9\t4", "1:1-1:9\tsecret"))
         self.assertEqual(self.join(), (1, "no coverage report: a part's file can't be read\n"))
         self.assertFalse(os.path.exists(os.path.join(self.out, "coverage.txt")))
+        self.assertIn("secret", self.read("incomplete.txt"))
+        # Counts before any file's name.
+        self.put(2, "lcov.info", "DA:1,1\n")
+        self.assertEqual(self.join(), (1, "no coverage report: a part's file can't be read\n"))
 
 
 class Workflow(unittest.TestCase):

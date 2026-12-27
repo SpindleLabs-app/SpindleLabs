@@ -9,9 +9,15 @@ coverage-<part>.log (all it printed). Each count is the sum over the parts, so
 a line is missed only when no part's tests run it.
 
 A report with a part or a test left out would read as code no test runs, so
-it is refused: unless every part is there and together they ran every test
-exactly once, there is no coverage.txt and no lcov.info, OUT/incomplete.txt
+it is refused: unless every part is there, all of them measured the same code
+and together they ran every test exactly once, there is no coverage.txt and no lcov.info, OUT/incomplete.txt
 says what is missing, and the exit code is 1.
+
+The table's lines are the source lines with code, and a stretch of code (region)
+counts as run when any compiled copy of it ran. llvm-cov's own table, which a
+whole local run writes, counts a closure's lines twice and takes each generic
+function's best copy, so the two differ by a few per cent in lines: compare
+joined reports with joined reports. The lcov.info counts are the same.
 
 It lives here, not in the kernel's repo, because the job that saves the report
 holds a key and may run none of the kernel's code. The parts' files are data
@@ -59,11 +65,39 @@ def problems(parts, n):
         if lines(os.path.join(folder, "tests-all.txt")) != whole:
             say(f"part {k} lists other tests than part 1")
         ran.update(lines(os.path.join(folder, "tests-ran.txt")))
+    first = places(here[0])
+    for kind, words in (("R", "stretch of code"), ("DA", "line")):
+        if not any(p[1] == kind for p in first if len(p) > 1):
+            say(f"part 1 names no {words}")
+    for k, folder in enumerate(here[1:], 2):
+        other = places(folder) ^ first
+        if other:
+            say(f"part {k} measured other code than part 1", *sorted("\t".join(map(str, p)) for p in other)[:20])
     want = Counter(whole)
     for words, found in (("ran in no part", want - ran), ("ran more than once or are not listed", ran - want)):
         if found:
             say(f"{sum(found.values())} test(s) {words}", *sorted(found))
     return public, private
+
+
+def places(folder):
+    """Every place a part's two count files name, without its counts: all parts build the same programs, so all must
+    name the same (else one lacks a program, or was built from other code or by another compiler)."""
+    out = {tuple(line.split("\t")[:3]) for line in lines(os.path.join(folder, "spots.tsv"))}
+    for source, (at, _, das) in one_lcov(os.path.join(folder, "lcov.info")).items():
+        out.update((source, "FN", name, line) for name, line in at.items())
+        out.update((source, "DA", line) for line in das)
+    return out
+
+
+def empty():
+    return defaultdict(lambda: ({}, Counter(), Counter()))
+
+
+def one_lcov(path):
+    files = empty()
+    add_lcov(path, files)
+    return files
 
 
 def add_lcov(path, files):
@@ -144,7 +178,7 @@ def join(parts, n, out):
             print(words)
         print("no coverage report: it would be incomplete")
         return 1
-    files = defaultdict(lambda: ({}, Counter(), Counter()))
+    files = empty()
     spots = Counter()
     for k in range(1, n + 1):
         folder = os.path.join(parts, f"coverage-{k}")
@@ -161,7 +195,8 @@ def join(parts, n, out):
 if __name__ == "__main__":
     try:
         code = join(sys.argv[1], int(sys.argv[2]), sys.argv[3])
-    except (ValueError, IndexError):  # a traceback would quote the private file in the public log
+    except Exception as e:  # any traceback could quote the private file in the public log
         print("no coverage report: a part's file can't be read")
+        write(os.path.join(sys.argv[3], "incomplete.txt"), [f"a part's file can't be read: {type(e).__name__}: {e}"])
         code = 1
     sys.exit(code)
