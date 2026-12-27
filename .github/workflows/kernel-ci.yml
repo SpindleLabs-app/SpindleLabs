@@ -346,6 +346,11 @@ jobs:
   # (Ben, 2026-10-29: about 790 runner minutes a day went on every pull
   # request push's copy).
   #
+  # In parts at once, each running every 4th test in a process of its own (why:
+  # the kernel's ci/coverage.sh): in one job every run from 19 to 27 Dec 2026 was
+  # cut off at the hour with no report. coverage-save joins them, and refuses a
+  # report with a part or a test missing. More parts: the list here and PARTS
+  # in both jobs (test_join_coverage.py holds them equal).
   #
   # Split like the other jobs here (see keys above): coverage runs the kernel's code
   # with only KERNEL_SOURCE, coverage-save holds RESULTS_WRITE.
@@ -355,6 +360,10 @@ jobs:
     runs-on: ubuntu-latest
     environment: kernel
     timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [1, 2, 3, 4]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -370,11 +379,16 @@ jobs:
           components: llvm-tools-preview
       - uses: taiki-e/install-action@a4d3f3f761dcd95cce1b72cb61cb6d1963438177 # v2.87.30
         with:
-          tool: cargo-llvm-cov
-      - name: Kernel test coverage (report in kernel-results)
+          tool: cargo-llvm-cov,cargo-nextest@0.9.149
+      - name: Kernel test coverage, one part (report in kernel-results)
+        env:
+          PART: ${{ matrix.part }}
+          PARTS: 4
         run: |
-          [ -x k/ci/coverage.sh ] || { echo "this kernel commit has no ci/coverage.sh yet"; exit 0; }
-          .github/scripts/kernel_ci.sh run coverage "$RUNNER_TEMP/logs" k/ci/coverage.sh "$RUNNER_TEMP/logs"
+          mkdir -p "$RUNNER_TEMP/logs"
+          # A kernel commit from before the parts can only run them all, over an hour.
+          [ -f k/ci/coverage_part.py ] || { echo "this kernel commit's coverage has no parts yet" | tee "$RUNNER_TEMP/logs/not-run.txt"; exit 0; }
+          .github/scripts/kernel_ci.sh run coverage "$RUNNER_TEMP/logs" k/ci/coverage.sh "$RUNNER_TEMP/logs" "$PART" "$PARTS"
       - name: Seal the report (only the keyed job can open it)
         if: always()
         env:
@@ -387,7 +401,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: sealed-coverage
+          name: sealed-coverage-${{ matrix.part }}
           path: ${{ runner.temp }}/sealed
           retention-days: 1
   coverage-save:
@@ -404,27 +418,30 @@ jobs:
         with:
           sparse-checkout: .github/scripts
           persist-credentials: false
-      - name: Take the sealed report
-        id: sealed
+      - name: Take the sealed parts
         continue-on-error: true
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          name: sealed-coverage
+          pattern: sealed-coverage-*
           path: ${{ runner.temp }}/sealed
-      - name: Open it and save it to kernel-results
+      - name: Open them, join them, save the report to kernel-results
         env:
           RESULTS_WRITE: ${{ secrets.RESULTS_WRITE }}
           KEY_FOLDER: ${{ needs.keys.outputs.folder }}
-          COVERAGE: ${{ needs.coverage.result }}
+          PARTS: 4
         run: |
-          mkdir -p "$RUNNER_TEMP/logs"
-          if [ "${{ steps.sealed.outcome }}" = success ]; then
-            .github/scripts/kernel_ci.sh fetch "$KEY_FOLDER" "$RUNNER_TEMP/private"
-            .github/scripts/kernel_ci.sh unseal "$RUNNER_TEMP/sealed" "$RUNNER_TEMP/logs" "$RUNNER_TEMP/private/private.pem"
+          ci=.github/scripts/kernel_ci.sh
+          parts="$RUNNER_TEMP/parts" out="$RUNNER_TEMP/logs" code=0
+          mkdir -p "$RUNNER_TEMP/sealed" "$parts" "$out"
+          $ci fetch "$KEY_FOLDER" "$RUNNER_TEMP/private"
+          $ci open-sealed "$RUNNER_TEMP/sealed" "$RUNNER_TEMP/private/private.pem" "$parts" || true
+          if [ -f "$parts/coverage-1/not-run.txt" ]; then
+            cp "$parts/coverage-1/not-run.txt" "$out/"
           else
-            echo "the coverage job handed on no files (its result: $COVERAGE)" > "$RUNNER_TEMP/logs/not-run.txt"
+            python3 -I .github/scripts/join_coverage.py "$parts" "$PARTS" "$out" || code=1
           fi
-          .github/scripts/kernel_ci.sh save coverage "$RUNNER_TEMP/logs"
+          $ci save coverage "$out"
+          exit $code
 
   mutants-plan:
     needs: keys
