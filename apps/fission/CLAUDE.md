@@ -102,6 +102,7 @@ Contents of `apps/fission`; the rules are in packages/CLAUDE.md and the root CLA
 - `e2e/testlab-page.mjs` (behind `?testlab`): without it `#simulate` is the placeholder; with it a load study by taps on faces (`?test-hooks`), Run, the out-of-date mark after a Design change, the results card's face buttons, mesh sizes. `E2E_SHOTS`.
 - `e2e/testlab-part-pick.mjs` (port 4993, `?testlab&test-hooks`): the part picked by clicking it (one behind another, a hidden one, empty space), the hover link, Change part, the question before a set-up goes, the situations and the form never both. `E2E_SHOTS`.
 - `e2e/testlab-join.mjs` (port 4639, `?testlab`): Join bodies… for a study on two touching boxes. `E2E_SHOTS`.
+- `e2e/testlab-hold-body.mjs` (port 5183, `?testlab&combine`): a hold on the wall a Cut left, asked for again when the Cut is suppressed, picked again from the list. `E2E_SHOTS`.
 - `e2e/testlab-heat-join.mjs` (port 4642, `?testlab&heat&test-hooks`): a heat study on two joined boxes, numbers by hand. `E2E_SHOTS`.
 - `e2e/testlab-situations.mjs` (port 4653, `?testlab&heat&test-hooks`): "What is it for?" guided setups (shelf bracket, warm part). `E2E_SHOTS`.
 - `e2e/testlab-face-list.mjs` (port 4418, `?testlab&test-hooks`): "Choose from a list" of faces to hold. `E2E_SHOTS`.

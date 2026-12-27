@@ -13,7 +13,7 @@
 import { materialLibrary, thermalProblems, type BodyReference, type TemperatureUnit } from "@fission/core";
 import { setTemperatureWords } from "./temperatures.ts";
 import { materialVersionRefusal } from "./materials.ts";
-import { isObject, onFaces, readFaces, toggled, without, type HeldFace } from "./picks.ts";
+import { isObject, onFaces, pickKey, readFaces, samePick, toggled, without, type HeldFace, type PickKey } from "./picks.ts";
 
 /** The coldest anything can be, °C: the kernel refuses a held face or a fluid below it. */
 export const ABSOLUTE_ZERO = -273.15;
@@ -230,11 +230,11 @@ export const groupName = (kind: "held" | "heated" | "cooled", i: number): string
 
 /** Every face reference the study keeps, held first, then heated, then cooled, each once: what faces.ts asks Design to find. */
 export function heatFaces(study: HeatStudy): HeldFace[] {
-  const seen = new Set<string>();
+  const seen = new Set<PickKey>();
   const out: HeldFace[] = [];
   for (const f of [...study.held, ...study.heated, ...study.cooled].flatMap((g) => g.faces)) {
-    if (seen.has(f.ref.id)) continue;
-    seen.add(f.ref.id);
+    if (seen.has(pickKey(f))) continue;
+    seen.add(pickKey(f));
     out.push(f);
   }
   return out;
@@ -289,26 +289,26 @@ export function heatProblems(study: HeatStudy, lost: readonly string[]): string[
     if (why !== null) out.push(`${groupName("cooled", i)}: ${why}`);
   }
   // Faces in two groups that can't share one, each pair said once by the first face found.
-  const heldIn = new Map<string, number>();
+  const heldIn = new Map<PickKey, number>();
   for (const [i, g] of study.held.entries())
     for (const f of g.faces) {
-      const was = heldIn.get(f.ref.id);
+      const was = heldIn.get(pickKey(f));
       if (was !== undefined && was !== i) out.push(`${f.label} is held twice, by ${groupName("held", was)} and ${groupName("held", i)}: give each held face one temperature.`);
-      else heldIn.set(f.ref.id, i);
+      else heldIn.set(pickKey(f), i);
     }
   for (const [i, h] of study.heated.entries())
     for (const f of h.faces) {
-      const at = heldIn.get(f.ref.id);
+      const at = heldIn.get(pickKey(f));
       if (at !== undefined) out.push(`${f.label} is held by ${groupName("held", at)} and heated by ${groupName("heated", i)}: heat put into a held face goes straight into the hold. Heat another face.`);
     }
-  const cooledIn = new Map<string, number>();
+  const cooledIn = new Map<PickKey, number>();
   for (const [i, c] of study.cooled.entries())
     for (const f of c.faces) {
-      const at = heldIn.get(f.ref.id);
+      const at = heldIn.get(pickKey(f));
       if (at !== undefined) out.push(`${f.label} is held by ${groupName("held", at)} and cooled by ${groupName("cooled", i)}: a fluid on a held face changes nothing in the part. Cool another face.`);
-      const was = cooledIn.get(f.ref.id);
+      const was = cooledIn.get(pickKey(f));
       if (was !== undefined && was !== i) out.push(`${f.label} is cooled twice, by ${groupName("cooled", was)} and ${groupName("cooled", i)}: give each face one fluid.`);
-      else cooledIn.set(f.ref.id, i);
+      else cooledIn.set(pickKey(f), i);
     }
   return out;
 }
@@ -360,13 +360,12 @@ export function removeHeatGroup(s: HeatStudy, id: string): HeatStudy {
  * Throws for a group not there (a page bug).
  */
 export function toggleHeatFace(s: HeatStudy, groupId: string, face: HeldFace): HeatStudy {
-  const id = face.ref.id;
   const g = [...s.held, ...s.heated, ...s.cooled].find((x) => x.id === groupId);
   if (g === undefined) throw new Error(`there is no group ${groupId}`);
   if ("others" in g && g.others) throw new Error(`${groupId} is on every other face, so it has no faces to pick`);
-  const on = !g.faces.some((f) => f.ref.id === id);
+  const on = !g.faces.some((f) => samePick(f, face));
   const mine = <T extends { id: string; faces: HeldFace[] }>(x: T): T => (x.id === groupId ? { ...x, faces: toggled(x.faces, face) } : x);
-  const off = <T extends { id: string; faces: HeldFace[] }>(x: T): T => (x.id === groupId ? x : { ...x, faces: without(x.faces, id) });
+  const off = <T extends { id: string; faces: HeldFace[] }>(x: T): T => (x.id === groupId ? x : { ...x, faces: without(x.faces, face) });
   const held = s.held.some((x) => x.id === groupId);
   const heated = s.heated.some((x) => x.id === groupId);
   if (!on) return { ...s, held: s.held.map(mine), heated: s.heated.map(mine), cooled: s.cooled.map(mine) };
@@ -455,7 +454,7 @@ export function readHeatParts(s: Record<string, unknown>, where: string, own: (i
     if (!isObject(g)) throw new Error(`${at} is not an object`);
     const gid = own(g.id, at);
     if (!gid.startsWith(`${prefix}-`)) throw new Error(`${at}'s id ${gid} is not a ${{ held: "hold", heater: "heat", cooler: "cooling" }[prefix]}'s`);
-    return { g, id: gid, faces: readFaces(g.faces, at) };
+    return { g, id: gid, faces: readFaces(g.faces, at, version) };
   };
   const temperature = (x: unknown, at: string): number => {
     const why = isNumber(x) ? temperatureRefusal(x) : "its temperature is not a number";

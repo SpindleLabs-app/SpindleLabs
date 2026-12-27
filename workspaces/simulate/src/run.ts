@@ -13,6 +13,7 @@
 // number that isn't one) is refused rather than shown.
 
 import { weakerWay, type DisplayMesh, type Mechanical, type StressLoad, type TestStage, type StressTest, type StressTestResult } from "@fission/core";
+import { pickKey, type PickKey } from "./picks.ts";
 import type { StudyNow } from "./faces.ts";
 import { stressMeshSizeOf } from "./heat-mesh.ts";
 import { angleVector, type Aim } from "./aim.ts";
@@ -91,13 +92,13 @@ export function faceFacts(mesh: Pick<DisplayMesh, "positions" | "indices" | "tri
  * The faces of a hold or load found on the body now, by index, each once. On bodies joined for the test (join.ts)
  * a picked face the join cut into pieces is every piece (`pieces`).
  */
-function indices(faces: readonly HeldFace[], now: StudyNow & { pieces?: ReadonlyMap<string, readonly number[]> }): number[] {
+function indices(faces: readonly HeldFace[], now: StudyNow & { pieces?: ReadonlyMap<PickKey, readonly number[]> }): number[] {
   const out = new Set<number>();
   for (const f of faces) {
-    const pieces = now.pieces?.get(f.ref.id);
+    const pieces = now.pieces?.get(pickKey(f));
     if (pieces !== undefined) for (const p of pieces) out.add(p);
     else {
-      const at = now.found.get(f.ref.id);
+      const at = now.found.get(pickKey(f));
       if (at?.status === "found") out.add(at.face);
     }
   }
@@ -144,7 +145,7 @@ export interface AimNow {
 }
 
 function flatFaceNow(now: AimNow, face: HeldFace, name: string): [number, number, number] | { refused: string } {
-  const at = now.found.get(face.ref.id);
+  const at = now.found.get(pickKey(face));
   if (at?.status !== "found") return { refused: `${name}'s direction follows ${face.label}, which isn't on the part now: choose its direction again.` };
   const f = faceFacts(now.mesh, at.face);
   if (!f.flat) return { refused: `${name}'s direction follows ${face.label}, which isn't flat, so it has no one direction: choose its direction again.` };
@@ -185,7 +186,7 @@ export function directionOf(direction: Exclude<Direction, "into"> | Aim, now: Ai
  * Normal leaves it to the kernel unless the part's volume asks for finer).
  * Refused in words when something can't be sent.
  */
-export function stressTestOf(study: Study, now: StudyNow & { pieces?: ReadonlyMap<string, readonly number[]> }, material: Mechanical): StressTest | { refused: string } {
+export function stressTestOf(study: Study, now: StudyNow & { pieces?: ReadonlyMap<PickKey, readonly number[]> }, material: Mechanical): StressTest | { refused: string } {
   const weak = weakerWay(material);
   const loads: StressLoad[] = [];
   for (const [i, l] of study.loads.entries()) {

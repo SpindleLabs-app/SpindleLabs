@@ -6,6 +6,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import type { BodyFaces, BooleanResult, DisplayMesh, FaceFound, FaceReference, ListedObject, StableId } from "@fission/core";
 import { apartWords, joinedFaces, joinGroup, joinWords, listWords, unionStudy, type JoinPart } from "../src/join.ts";
+import { pickKey } from "../src/picks.ts";
 import { stressTestOf } from "../src/run.ts";
 import { addHeatGroup, addHeatStudy, addLoad, addStudy, editHeatStudy, emptyTestLab, heatStudyOf, joinBodies, setLoad, setMaterial, studyFaces, toggleHeld, togglePushed, type HeldFace, type Study } from "../src/study.ts";
 import { heatTestOf } from "../src/heat-run.ts";
@@ -15,7 +16,9 @@ import { materialLibrary } from "@fission/core";
 const body = (n: number) => ({ ref: { kind: "body" as const, id: `body:feature-${n}` as StableId }, label: `Body ${n}` });
 const listed = (...ns: number[]): ListedObject[] => ns.map((n) => ({ type: "design.feature", id: `feature-${n}`, label: `Body ${n}`, ref: body(n).ref }));
 const ref = (name: string): FaceReference => ({ kind: "face", id: `face:${name}` as StableId });
-const held = (name: string, label: string): HeldFace => ({ ref: ref(name), label });
+/** A pick by its name, which says its body: "one/..." is on Body 1, "two/..." on Body 2. */
+const held = (name: string, label: string): HeldFace => ({ ref: ref(name), label, body: body(name.startsWith("one/") ? 1 : 2).ref });
+const at = (name: string) => pickKey(held(name, name));
 
 /** A mesh of `n` faces, one triangle each, face k flat at z = k (so the triangles never share a point). */
 function mesh(n: number): DisplayMesh {
@@ -54,7 +57,7 @@ test("hand-worked: two bodies' faces side by side, numbered after each other, na
   // (which Body 2 says is two faces now).
   const one = faces(["one/end", "one/inner"], ["End face", "Inner face"], [{ status: "found", face: 0 }, { status: "gone", why: "it is on another body now" }, { status: "gone", why: "the last edit took it off the body" }, { status: "gone", why: "it is on another body now" }], ["feature-1"]);
   const two = faces(["two/inner", "two/top", "two/side"], ["Inner face", "Top face", "Side face"], [{ status: "gone", why: "it is on another body now" }, { status: "found", face: 1 }, { status: "gone", why: "it is on another body now" }, { status: "shared", count: 2 }], ["feature-2", "feature-3"]);
-  const side = joinedFaces([{ label: "Body 1", faces: one }, { label: "Body 2", faces: two }]);
+  const side = joinedFaces([{ ...body(1), faces: one }, { ...body(2), faces: two }], [held("one/end", "End"), held("two/top", "Top"), held("one/lost", "Lost"), held("two/side", "Side")]);
   // 2 + 3 faces; Body 2's points come after Body 1's 6 (2 triangles × 3), its faces after Body 1's 2.
   assert.deepEqual(side.offsets, [0, 2]);
   assert.deepEqual(side.owner, [0, 0, 1, 1, 1]);
@@ -67,12 +70,12 @@ test("hand-worked: two bodies' faces side by side, numbered after each other, na
   assert.deepEqual(side.faces.found, [{ status: "found", face: 0 }, { status: "found", face: 3 }, { status: "gone", why: "the last edit took it off the body" }, { status: "shared", count: 2 }]);
   assert.deepEqual(side.faces.inputs, ["feature-1", "feature-2", "feature-3"]);
   // One body alone: its labels unchanged, as TestLab always showed them.
-  assert.deepEqual(joinedFaces([{ label: "Body 1", faces: one }]).faces.labels, ["End face", "Inner face"]);
+  assert.deepEqual(joinedFaces([{ ...body(1), faces: one }], [held("one/end", "End")]).faces.labels, ["End face", "Inner face"]);
   // A face on neither of two bodies: on a body not joined.
   const away = joinedFaces([
-    { label: "Body 1", faces: faces(["a"], ["A"], [{ status: "gone", why: "it is on another body now" }]) },
-    { label: "Body 2", faces: faces(["b"], ["B"], [{ status: "gone", why: "it is on another body now" }]) },
-  ]);
+    { ...body(1), faces: faces(["a"], ["A"], [{ status: "gone", why: "it is on another body now" }]) },
+    { ...body(2), faces: faces(["b"], ["B"], [{ status: "gone", why: "it is on another body now" }]) },
+  ], [held("one/c", "C")]);
   assert.deepEqual(away.faces.found, [{ status: "gone", why: "it is on a body not joined for this test" }]);
 });
 
@@ -83,8 +86,8 @@ test("hand-worked: two bodies' faces side by side, numbered after each other, na
  *   0 ← End of Body 1, 1 ← Top of Body 1 and Top of Body 2 (merged), 2 ← Tip piece, 3 ← Tip piece.
  */
 const PARTS: JoinPart[] = [
-  { label: "Body 1", handle: 11, faces: faces(["one/end", "one/inner", "one/top"], ["End face", "Inner face", "Top face"], []) },
-  { label: "Body 2", handle: 12, faces: faces(["two/inner", "two/top", "two/tip"], ["Inner face", "Top face", "Tip face"], []) },
+  { ...body(1), handle: 11, faces: faces(["one/end", "one/inner", "one/top"], ["End face", "Inner face", "Top face"], []) },
+  { ...body(2), handle: 12, faces: faces(["two/inner", "two/top", "two/tip"], ["Inner face", "Top face", "Tip face"], []) },
 ];
 const UNION: BooleanResult = {
   bodies: [99],
@@ -137,8 +140,8 @@ test("hand-worked: each picked face followed onto the joined part: whole, cut in
   const on = unionStudy(study, parts, UNION, VIEW);
   assert.ok(!("refused" in on), JSON.stringify(on));
   // End → joined face 0; Tip → both pieces, 2 and 3.
-  assert.deepEqual(on.pieces.get("face:one/end"), [0]);
-  assert.deepEqual(on.pieces.get("face:two/tip"), [2, 3]);
+  assert.deepEqual(on.pieces.get(at("one/end")), [0]);
+  assert.deepEqual(on.pieces.get(at("two/tip")), [2, 3]);
   assert.deepEqual(on.lost, []);
   assert.deepEqual(on.notes, []);
   // The joined part's faces are named by their first input face and its body.
@@ -165,7 +168,7 @@ test("hand-worked: each picked face followed onto the joined part: whole, cut in
   const inner = studyOn(["one/inner"], ["two/tip"]);
   const swallowed = unionStudy(inner.study, inner.parts, UNION, VIEW);
   assert.ok(!("refused" in swallowed));
-  assert.deepEqual(swallowed.pieces.get("face:one/inner"), []);
+  assert.deepEqual(swallowed.pieces.get(at("one/inner")), []);
   assert.deepEqual(swallowed.lost, ["Held here lost its face one/inner: it is where the bodies join, so none of it is left on the outside of the joined part. Pick a face again or take this one off."]);
 });
 
@@ -233,9 +236,9 @@ test("H4d hand-worked: a heat study's groups followed onto the joined part: whol
   ]);
   const on = unionStudy(study, parts, UNION, VIEW);
   assert.ok(!("refused" in on), JSON.stringify(on));
-  assert.deepEqual(on.pieces.get("face:one/end"), [0]);
-  assert.deepEqual(on.pieces.get("face:two/tip"), [2, 3]);
-  assert.deepEqual(on.pieces.get("face:one/top"), [1]);
+  assert.deepEqual(on.pieces.get(at("one/end")), [0]);
+  assert.deepEqual(on.pieces.get(at("two/tip")), [2, 3]);
+  assert.deepEqual(on.pieces.get(at("one/top")), [1]);
   assert.deepEqual(on.lost, []);
   // The cooling takes in Body 2's Top too (it is the same joined face): said with heat's own verb, never silent.
   assert.deepEqual(on.notes, ["Cooling 1: joining makes Top face of Body 2 one face with a face it picked, so it cools that too."]);

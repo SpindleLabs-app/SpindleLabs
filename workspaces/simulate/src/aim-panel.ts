@@ -5,6 +5,7 @@
 
 import type { ViewportPick } from "@fission/core";
 import { AIM_STEP, aimWords, edgeFacesAt, isAim, NAMED_ANGLES, vectorAngles, type Aim } from "./aim.ts";
+import { pickKey } from "./picks.ts";
 import type { StudyNow } from "./faces.ts";
 import { howBigSources, howBigWords } from "./how-big.ts";
 import { directionOf, faceFacts, MEET_AT_ANGLE } from "./run.ts";
@@ -34,7 +35,7 @@ function faceAt(now: StudyNow, index: number): HeldFace | { refused: string } {
   const ref = now.faces.faces[index];
   if (ref === undefined) return { refused: "That is not a face of this body." };
   if (ref === null) return { refused: `${now.faces.labels[index]} has no name of its own after the last edit, so a direction on it could not follow the design. Pick another.` };
-  return { ref, label: now.faces.labels[index] };
+  return { ref, label: now.faces.labels[index], ...(now.bodyAt ? { body: now.bodyAt(index) } : {}) };
 }
 
 /**
@@ -53,14 +54,14 @@ export function aimFromPick(pick: ViewportPick, by: AimBy, now: StudyNow, name: 
     if ("refused" in a) return a;
     const b = faceAt(now, at[1]);
     if ("refused" in b) return b;
-    found.set(a.ref.id, { status: "found", face: at[0] });
-    found.set(b.ref.id, { status: "found", face: at[1] });
+    found.set(pickKey(a), { status: "found", face: at[0] });
+    found.set(pickKey(b), { status: "found", face: at[1] });
     aim = { kind: "edge", faces: [a, b], reversed: false };
   } else {
     if (pick.face === null) return { refused: "Tap a flat face of the part: the load will push square into it." };
     const f = faceAt(now, pick.face);
     if ("refused" in f) return f;
-    found.set(f.ref.id, { status: "found", face: pick.face });
+    found.set(pickKey(f), { status: "found", face: pick.face });
     aim = { kind: "face", face: f, reversed: false };
   }
   const d = directionOf(aim, { mesh: now.faces.mesh, found }, name);
@@ -77,7 +78,7 @@ export function intoVector(faces: readonly HeldFace[], now: StudyNow | null): [n
   if (now === null || faces.length === 0) return null;
   let first: [number, number, number] | null = null;
   for (const f of faces) {
-    const at = now.found.get(f.ref.id);
+    const at = now.found.get(pickKey(f));
     if (at?.status !== "found") return null;
     const facts = faceFacts(now.faces.mesh, at.face);
     if (!facts.flat) return null;
