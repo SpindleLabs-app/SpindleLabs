@@ -10,8 +10,8 @@ a line is missed only when no part's tests run it.
 
 A report with a part or a test left out would read as code no test runs, so
 it is refused: unless every part is there, all of them measured the same code
-and together they ran every test exactly once, there is no coverage.txt and no lcov.info, OUT/incomplete.txt
-says what is missing, and the exit code is 1.
+and together they ran every test exactly once, there is no coverage.txt and no
+lcov.info, OUT/incomplete.txt says what is missing, and the exit code is 1.
 
 The table's lines are the source lines with code, and a stretch of code (region)
 counts as run when any compiled copy of it ran. llvm-cov's own table, which a
