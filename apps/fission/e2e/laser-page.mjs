@@ -372,6 +372,7 @@ try {
     assert.ok((await boxOf(page, ".laser-flat-picked button")).reduce((h, v, i) => (i === 1 ? h - v : i === 3 ? h + v : h), 0) >= 44, "Edit is a finger tall");
     await page.tap(".laser-flat-picked button");
     await until(page, () => document.querySelector("#properties-toggle").getAttribute("aria-expanded") === "true", null, "the Properties sheet, by Edit");
+    await until(page, (top) => Math.abs(document.querySelector(".laser-flat-bed").getBoundingClientRect().top - top) > 1, rest[1], "the bed moved as Edit opened the sheet"); // a frame or two later
     assert.equal(await boxOf(page, ".laser-flat-picked"), null, "the bar gone while the numbers show");
     assert.equal(await page.textContent(".laser-page h2 >> visible=true"), "Sketch 1");
     // Save is in sight in the sheet without a scroll, and every target is a finger tall.
