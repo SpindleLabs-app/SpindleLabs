@@ -515,11 +515,11 @@ jobs:
     # naming runs 12 seeded boolean sessions per mutant: 74 min on 2026-10-30,
     # past 120 once 35ed1 added its sliver tests (issue #199: the leg was
     # cancelled before its report); the other legs finish within an hour.
-    # design went from 134 min (2026-11-18) past 240 (11-19, #199 again):
-    # 388 more mutants (3,472 to 3,860) from the Shell, Pattern-round-an-axis
-    # and #759's reader checks, and five more test files each surviving
-    # mutant runs. 350 keeps a night's verdict, under the hosted limit of 360,
-    # and still ends before the day runs start at 22:35 UTC. Stryker's own
+    # design went from 134 min (2026-11-18, 3,472 mutants) past 350 (12-26,
+    # 4,722 mutants and twice the tests), with 360 the hosted limit: it runs
+    # in four legs (design.json's "legs", stryker/legs.mjs), each a quarter
+    # of the same mutants on the same tests, and the ts-mutants-design job
+    # joins their reports and checks them as one. Stryker's own
     # per-mutant limit is the lone dry run's time × timeoutFactor + timeoutMS,
     # but mutants run four at once: print (factor 4 in print.json) timed out
     # nearly every survivor at the default 1.5 on 11-19 and timeouts count as
@@ -530,7 +530,7 @@ jobs:
       fail-fast: false
       max-parallel: ${{ (github.event_name == 'schedule' || inputs.night) && 8 || 3 }}
       matrix:
-        target: [core, design, storage, account, model, svg, viewport, ai, naming, combine, print, solid, slice, kernel, testlab]
+        target: [core, design/1, design/2, design/3, design/4, storage, account, model, svg, viewport, ai, naming, combine, print, solid, slice, kernel, testlab]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
@@ -546,16 +546,57 @@ jobs:
         run: |
           mkdir -p "$OUT"
           set -o pipefail
+          if [[ "$TARGET" == */* ]]; then
+            # A leg: its report goes to the job that joins them, which names the folder every target reports in.
+            leg="${TARGET/\//-}"
+            echo "ARTIFACT=mutant-leg-$leg" >>"$GITHUB_ENV"
+            packages/testing/stryker/run.sh "$TARGET" 2>&1 | tee "$OUT/$leg.log"
+            cp "node_modules/.cache/stryker/$leg.json" "$OUT/"
+            exit 0
+          fi
+          echo "ARTIFACT=ts-mutants-$TARGET" >>"$GITHUB_ENV"
           packages/testing/stryker/run.sh "$TARGET" 2>&1 | tee "$OUT/$TARGET.log" | grep -E '^(UNEXPLAINED|explained\.json lists|[a-z]+: [0-9]+ survivors|[0-9]+ problem)|^ ?[A-Za-z][A-Za-z0-9 ._-]* \| +[0-9.]+ \| +[0-9.]+ \|' | tee "$OUT/$TARGET.txt"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
         with:
-          name: ts-mutants-${{ matrix.target }}
+          name: ${{ env.ARTIFACT }}
+          path: ${{ runner.temp }}/ts-mutants/
+          if-no-files-found: ignore
+
+  # design's legs joined and checked as one: its survivors against explained.json, which counts identical ones over the
+  # whole file. A leg that left no report turns this red, saying which.
+  ts-mutants-design:
+    needs: [gate, ts-mutants]
+    if: always() && needs.gate.outputs.run == 'true' && (github.event_name == 'schedule' || inputs.night || inputs.ts_mutants)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 24
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: mutant-leg-design-*
+          merge-multiple: true
+          path: ${{ runner.temp }}/legs
+      - name: Design's legs as one
+        env:
+          LEGS: ${{ runner.temp }}/legs
+          OUT: ${{ runner.temp }}/ts-mutants
+        run: |
+          mkdir -p "$OUT"
+          set -o pipefail
+          node packages/testing/stryker/check.mjs --legs "$LEGS" design 2>&1 | tee "$OUT/design.txt"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: ts-mutants-design
           path: ${{ runner.temp }}/ts-mutants/
           if-no-files-found: ignore
 
   collect:
-    needs: [gate, journeys, golden, oracle-key, golden-step, oracle-save, monkey, app-plants, ts-mutants]
+    needs: [gate, journeys, golden, oracle-key, golden-step, oracle-save, monkey, app-plants, ts-mutants, ts-mutants-design]
     # Also when the gate itself failed: its red job is filed like any other (it was red on the Actions tab only).
     if: always() && (needs.gate.outputs.run == 'true' || needs.gate.result == 'failure')
     runs-on: ubuntu-latest

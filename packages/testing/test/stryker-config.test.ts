@@ -119,7 +119,17 @@ test("the nightly ts-mutants job runs every target run.sh knows, one job each, a
   const targets = /targets=\(([\w ]+)\)$/m.exec(runSh)![1];
   const nightly = readFileSync(join(root, ".github/workflows/nightly.yml"), "utf8");
   const job = nightly.slice(nightly.indexOf("\n  ts-mutants:\n"), nightly.indexOf("\n  collect:\n"));
-  assert.equal(/target: \[([\w, ]+)\]/.exec(job)?.[1].split(", ").join(" "), targets);
+  // A target in legs has one job each, all of them and no more, and the job that joins their reports.
+  const legs = (t: string) => (JSON.parse(readFileSync(join(stryker, `${t}.json`), "utf8")) as { legs?: number }).legs;
+  const wanted = targets.split(" ").flatMap((t) => (legs(t) === undefined ? [t] : Array.from({ length: legs(t)! }, (_, i) => `${t}/${i + 1}`)));
+  assert.deepEqual(/target: \[([\w, /]+)\]/.exec(job)?.[1].split(", "), wanted);
+  for (const t of targets.split(" ").filter((t) => legs(t) !== undefined)) {
+    const joins = nightly.slice(nightly.indexOf(`\n  ts-mutants-${t}:\n`), nightly.indexOf("\n  collect:\n"));
+    assert.match(joins, new RegExp(`check\\.mjs --legs "\\$LEGS" ${t} `), `${t}'s legs are checked as one`);
+    assert.match(joins, new RegExp(`pattern: mutant-leg-${t}-\\*`));
+    assert.match(joins, new RegExp(`name: ts-mutants-${t}\\n`));
+    assert.match(nightly.slice(nightly.indexOf("\n  collect:\n")), new RegExp(`needs: \\[.*\\bts-mutants-${t}\\b.*\\]`));
+  }
   const collect = readFileSync(join(root, ".github/scripts/collect-results.sh"), "utf8");
   assert.equal(/for t in ([\w ]+); do/.exec(collect)?.[1], targets);
   assert.ok(/needs: \[.*\bts-mutants\b.*\]/.test(nightly.slice(nightly.indexOf("\n  collect:\n"))), "collect waits for ts-mutants");
