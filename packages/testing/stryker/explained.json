@@ -5958,6 +5958,13 @@
   },
   {
     "file": "packages/account/src/data.ts",
+    "mutator": "ConditionalExpression",
+    "original": "r.kind === \"failed\"",
+    "replacement": "true",
+    "why": "foundingOffer's first question: only a failed answer has a reason (auth.ts PersonReply), so the reason being \"rejected\" already says it failed. The same words in myData are killed."
+  },
+  {
+    "file": "packages/account/src/data.ts",
     "mutator": "OptionalChaining",
     "original": "store?.setItem",
     "replacement": "store.setItem",

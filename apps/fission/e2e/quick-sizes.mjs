@@ -4,7 +4,9 @@
 // kernel request is held back 400 ms, and nothing is waited for between the presses:
 //   - Box 1's Height 23, Undo, Box 1's Width 44: Box 1 is 44 · 30 · 20 = 26,400 mm³ (the Width was lost, or went to Extrude 1);
 //   - Box 1 made an L-bracket, then Height 23, then Width 44: two steps, so one Undo leaves 40 wide and 23 high (both
-//     sizes were in the Height's step, so Undo took them back together).
+//     sizes were in the Height's step, so Undo took them back together);
+//   - Height 23, a file opened, Insert ▾ and, once the file has come, Box: the box is added (bug-reports #106: the menu
+//     shut as the file came); the same with Rename in place of Insert, its name half typed.
 // Run with `npm run e2e` (after `npm run build`); E2E_DIST names another build.
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
@@ -91,6 +93,33 @@ await check("L-bracket, Height 23, Width 44 pressed at once: a step each, so Und
   await quiet(page);
   await box1(page);
   await shows(page, { width: "40", height: "23" });
+});
+
+/** A Height still being settled, then a file opened over it, `meanwhile` pressed while the file waits its turn, and back once the file's Design stands in place of the last. */
+async function openBehind(page, meanwhile) {
+  await page.evaluate(() => (document.querySelector("#insert").dataset.before = "yes"));
+  await page.fill("#height", "23");
+  await page.setInputFiles("#open-file", { name: "snapped.spindle", mimeType: "application/json", buffer: FILE });
+  await meanwhile();
+  assert.equal(await page.evaluate(() => document.querySelector("#insert").dataset.before), "yes", "pressed before the file came");
+  await page.waitForFunction(() => document.querySelector("#insert") !== null && document.querySelector("#insert").dataset.before === undefined, null, { timeout: 15000 });
+}
+await check("Insert pressed while a file opens: its menu is still there for Box once the file has come", async (page) => {
+  await openBehind(page, () => page.click("#insert"));
+  await page.click("#insert-box", { timeout: 3000 });
+  await quiet(page);
+  assert.equal(await page.locator('.tree-row[data-node^="body-"]').count(), 3);
+});
+await check("Rename opened while a file opens keeps the name being typed, and saves it", async (page) => {
+  await openBehind(page, async () => {
+    await page.click('.timeline-bar-item[data-item="feature-1"]', { button: "right" });
+    await page.click("#row-menu-rename");
+    await page.fill("#rename-input", "Lid");
+  });
+  assert.equal(await page.inputValue("#rename-input"), "Lid");
+  await page.click("#rename-save", { timeout: 3000 });
+  await quiet(page);
+  assert.match(await page.textContent(".timeline-bar"), /Lid/);
 });
 
 await browser.close();

@@ -166,12 +166,21 @@ let framedKind: PartKind | null = null;
  */
 let putAwayByRestore: object | null = null;
 /**
- * What the person did on the Design an Undo or Redo still in line then put away, which stands in no line itself: the
- * toolbar menu they opened (and the item the focus was on), and where they moved the pointer in the sketch. The Design
- * mounted in its place takes it over: the menu shut under the next click (private bug-reports #106), and a size typed
- * after the move had no direction to go (a line typed straight after an Undo was not drawn).
+ * What the person did on a Design that a press still in line then put away, which stands in no line itself: the toolbar
+ * menu they opened (and the item the focus was on), whatever put it away (Undo, Redo, New, Open, Restore), and, for an
+ * Undo or Redo, where they moved the pointer in the sketch; and Rename's box, opened while that press waited. The Design
+ * mounted in its place takes it over: the menu shut under the next click (private bug-reports #106), a size typed after
+ * the move had no direction to go (a line typed straight after an Undo was not drawn), and a name being typed was lost.
+ * Only the Design mounted at once in its place: one opened later starts afresh.
  */
-let leftByRestore: { menu: { button: string; item: string } | null; pointer: KeptPointer | null } | null = null;
+let leftBehind: { menu: { button: string; item: string } | null; pointer: KeptPointer | null; rename: KeptRename | null } | null = null;
+/** Rename's box open for item `id`, called `name`: where it stands and what is typed in it. */
+interface KeptRename {
+  id: string;
+  name: string;
+  at: { x: number; y: number };
+  typed: string;
+}
 /** The sketch's pointer: its moves counted, the last one, and where it was (`moves`, `lastMove`, `pointerAt` in `mount`). */
 interface KeptPointer {
   moves: number;
@@ -784,8 +793,8 @@ function mount(ctx: WorkspaceContext): MountedWorkspace {
   putAwayByRestore = null;
   // A file just opened starts with its folders as they start, not as the last design's were left.
   if (loaded !== undefined && !keepCamera) folding.delete("sketches");
-  const left = restored ? leftByRestore : null;
-  leftByRestore = null;
+  const left = leftBehind && { ...leftBehind, pointer: restored ? leftBehind.pointer : null };
+  leftBehind = null;
   /** Whether Body facts' press is what shows the numbers now, on a wide screen (the fold's reveal) or a phone (the sheet). */
   let factsByFold = false;
   let factsBySheet = false;
@@ -2726,11 +2735,17 @@ function mount(ctx: WorkspaceContext): MountedWorkspace {
     edit: (id) => openEdit(id),
     editSketch: (id) => openSketch(id),
     newFace: (id) => startSketch(id),
-    rename(id) {
-      const item = designDoc().timeline.features.find((f) => f.id === id);
-      if (item) renaming.show(itemName(item), menuAt, (typed) => renamePressed(id, typed));
-    },
+    rename: (id) => showRename(id),
   };
+  /** Rename's box last opened, and whether a press stood in line then, which may put this Design away under it. */
+  let renamed: (Omit<KeptRename, "typed"> & { behind: boolean }) | null = null;
+  /** Rename's box for item `id`; `kept`: as it stood on the Design before this one, unless the item is gone or another now. */
+  function showRename(id: string, kept?: KeptRename) {
+    const item = designDoc().timeline.features.find((f) => f.id === id);
+    if (!item || (kept && itemName(item) !== kept.name)) return;
+    renamed = { id, name: itemName(item), at: kept?.at ?? menuAt, behind: !presses.clear() };
+    renaming.show(renamed.name, renamed.at, (typed) => renamePressed(id, typed), kept?.typed);
+  }
 
   /** Rename's box saved: refused there with its words, else in its turn. */
   function renamePressed(id: string, typed: string): string | null {
@@ -8978,8 +8993,9 @@ function mount(ctx: WorkspaceContext): MountedWorkspace {
   // button unlit: nothing said why they were out of place or how to put them back (Undo hunt 2026-11-12, #623). The
   // bar and the button say so again. Opened any other way (another project, another workspace left) it starts off.
   if (explodeSpread !== null) setExploded(ctx.history.restoring() ? explodeSpread : null);
+  if (left?.rename) showRename(left.rename.id, left.rename);
   if (left?.menu) {
-    // A menu opened behind the Undo that mounted this Design: open still, unless its button is not there now (a sketch open or shut by the Undo).
+    // A menu opened behind the Undo or New that mounted this Design: open still, unless its button is not there now (a sketch open or shut by it).
     const button = ctx.toolbar.querySelector<HTMLElement>(`#${left.menu.button}`);
     const Click = button?.ownerDocument.defaultView?.MouseEvent;
     if (button && Click && button.closest("[hidden]") === null) {
@@ -9077,7 +9093,10 @@ function mount(ctx: WorkspaceContext): MountedWorkspace {
       if (putAwayByRestore === null) stopEditingSketch();
       const menu = ctx.toolbar.querySelector<HTMLElement>('.menu-button-toggle[aria-expanded="true"]');
       const item = menu === null ? "" : (menu.parentElement!.querySelector<HTMLElement>(".menu-button-item:focus")?.id ?? "");
-      leftByRestore = putAwayByRestore === null ? null : { menu: menu && { button: menu.id, item }, pointer: mode.kind === "edit" && presses.waiting() > 0 ? { moves, lastMove, at: pointerAt } : null };
+      const rename = renaming.open && renamed?.behind ? { id: renamed.id, name: renamed.name, at: renamed.at, typed: renaming.typed } : null;
+      const behind = { rename, menu: menu && { button: menu.id, item }, pointer: putAwayByRestore !== null && mode.kind === "edit" && presses.waiting() > 0 ? { moves, lastMove, at: pointerAt } : null };
+      leftBehind = behind;
+      queueMicrotask(() => { if (leftBehind === behind) leftBehind = null; }); // the shell mounts the next Design at once, or not at all
       // A click, Enter or hover still waiting on the kernel was for the sketch shown until now; an undo that puts the
       // workspace away may have taken that sketch out, so it is dropped as a tool change drops it (app sweep 2026-10-28).
       toolChanges++;
