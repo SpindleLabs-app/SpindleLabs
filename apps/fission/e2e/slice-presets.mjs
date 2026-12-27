@@ -31,12 +31,12 @@ async function check(name, fn) {
 
 const KEY = "spindlelabs.slice.presets";
 // The words the page's menus show.
-const FILE = "Bambu Lab P1S (.gcode.3mf)";
+const FILE = "Bambu Lab P1S";
 const SMOOTH = "Smooth PEI or High Temp plate";
 const TEXTURED = "Textured PEI plate";
 const STD = "0.4 mm Standard";
-const DETAILED = "Detailed (0.16 mm layers)";
-const FAST = "Fast (0.28 mm layers)";
+const DETAILED = "Detailed (0.16 mm)";
+const FAST = "Fast (0.28 mm)";
 const TREE = "Tree (less plastic)";
 
 for (const [width, tap] of [[1280, false], [375, true]]) {
@@ -76,7 +76,7 @@ for (const [width, tap] of [[1280, false], [375, true]]) {
       });
       const [d] = await Promise.all([page.waitForEvent("download"), press("#slice-page-download")]);
       await page.waitForFunction(() => document.getElementById("slice-page-status")?.textContent.startsWith("Saved"));
-      await page.waitForFunction(() => !document.getElementById("slice-page-slice").disabled);
+      await page.waitForFunction(() => !document.getElementById("slice-page-download").disabled);
       const were = await page.evaluate(() => window.presetsWere);
       assert.ok(were.includes(true) && were.at(-1) === false, `the presets went off and came back: ${were}`);
       return d.suggestedFilename();
@@ -86,9 +86,9 @@ for (const [width, tap] of [[1280, false], [375, true]]) {
       await startWithBox(page, tap);
       await open();
       assert.deepEqual(await list(), ["No preset"]);
-      assert.equal(await page.$eval("#slice-presets-edit", (b) => b.disabled), true, "Edit is off with no preset");
+      assert.equal(await page.isVisible("#slice-presets-edit"), false, "nothing to edit yet, so no Edit");
       // The bar is on screen, and at a desktop width on the heading's line.
-      for (const id of ["slice-presets-list", "slice-presets-save-as", "slice-presets-edit"]) {
+      for (const id of ["slice-presets-list", "slice-presets-save-as"]) {
         const r = await page.$eval(`#${id}`, (e) => e.getBoundingClientRect().toJSON());
         assert.ok(r.left >= 0 && r.right <= width && r.top >= 0, `${id} on screen: ${JSON.stringify(r)}`);
       }
@@ -100,10 +100,12 @@ for (const [width, tap] of [[1280, false], [375, true]]) {
       await pick(page, "infill", "25");
       await pick(page, "plate", "Smooth");
       await press("#slice-presets-save-as");
+      assert.equal(await page.textContent("label.slice-presets-label:has(#slice-presets-name)"), "Preset name", "the box says what it is for, in sight");
       if (shots) await page.screenshot({ path: `${shots}/presets-${width}-naming.png` });
       await name("home P1S");
       assert.equal(await status(), "Saved the preset home P1S.");
       assert.deepEqual(await list(), ["No preset", "home P1S"]);
+      assert.equal(await page.isVisible("#slice-presets-edit"), true, "a preset picked can be edited");
       const home = (await kept()).presets[0];
       assert.deepEqual(home.settings, { layerHeight: 0.16, walls: 3, infill: 25, format: "p1s", plate: "smooth", nozzle: "standard" }, "a preset holds the printer's settings only: no supports, warm-up loop or Better grip");
       assert.equal(home.printer, "bambu-p1s");

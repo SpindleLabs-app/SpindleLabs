@@ -82,7 +82,7 @@ test("hand-worked: Ben's 9,800 N PLA run gets every suggestion, with the numbers
   const s = suggestionsOf(r);
   assert.deepEqual(
     s.map((x) => x.id),
-    ["material", "layers", "load"],
+    ["load", "material", "layers"], // the only one that reaches 2 first, the two that would still break after it
   );
   const by = (id: string) => s.find((x) => x.id === id)!;
   // Stress doesn't depend on the stiffness here, so SF scales with the strength. PLA across the layers: 35 MPa.
@@ -90,14 +90,14 @@ test("hand-worked: Ben's 9,800 N PLA run gets every suggestion, with the numbers
   // layers: PC 56 MPa, 0.182 × 56 / 35 = 0.2912, about 0.291; PA6-CF 48, 0.182 × 48 / 35 = 0.2496, about 0.25;
   // PAHT-CF 47, 0.182 × 47 / 35 = 0.2444, about 0.244. PLA Tough (39) is stronger too but fourth; the metals are
   // never offered for a print, and ABS (32) and PETG (23) are weaker than PLA.
-  assert.equal(by("material").gain, "about 0.291 (now 0.182)");
+  assert.equal(by("material").gain, "about 0.291");
   assert.match(by("material").words, /^PC \(polycarbonate\): about 0\.291; PA6-CF \(nylon, carbon fibre\): about 0\.25; PAHT-CF \(nylon, carbon fibre\): about 0\.244\. /);
   assert.doesNotMatch(by("material").words, /ABS|PETG|Tough|Aluminium|Steel/);
   // Along PLA's layers 39 MPa against 35 across: at most 0.182 × 39 / 35 = 0.20280, 0.203.
-  assert.equal(by("layers").gain, "up to 0.203 (now 0.182)");
+  assert.equal(by("layers").gain, "up to 0.203");
   assert.match(by("layers").words, /across the layers \(35 MPa\)\. Along the layers it is 39 MPa/);
   // Linear: SF 2 at 9,800 × 0.182 / 2 = 891.8 N, rounded down to three figures 891 N (892 would give under 2).
-  assert.equal(by("load").gain, `${TARGET} (now 0.182)`);
+  assert.equal(by("load").gain, `${TARGET}`);
   assert.match(by("load").words, /keep the load to about 891 N\./);
 });
 
@@ -112,7 +112,7 @@ test("hand-worked: a safe steel part is offered only what helps, with nothing op
     s.map((x) => x.id),
     ["material"],
   );
-  assert.equal(s[0].gain, "about 39.8 (now 23)");
+  assert.equal(s[0].gain, "about 39.8");
   assert.match(s[0].words, /^Aluminium 7075-T6: about 39\.8\. /);
   const doc = new Window().document as unknown as Document;
   const box = suggestSection(doc, r)!;
@@ -128,7 +128,9 @@ test("hand-worked: several loads are cut as a multiple; a metal past yield says 
   const box = suggestSection(doc, r)!;
   assert.equal((box as HTMLDetailsElement).open, true);
   assert.equal(box.querySelector("summary")!.textContent, "How to make it hold");
-  assert.match(box.querySelector(".testlab-suggest-intro")!.textContent!, /so it doesn't bend for good\./);
+  // 7075-T6 gives 0.5 × 430 / 248.2 = 0.866, still under 1: only the load works, so that opens the list.
+  assert.equal(box.querySelector("li strong")!.textContent, "Only a smaller load fixes this by itself: keep to about 0.25 times these loads.");
+  assert.equal(box.querySelector("[data-suggest=material] .testlab-suggest-mark")!.textContent, "Not enough on its own: it would still bend for good.");
 });
 
 test("nothing stressed: no suggestions and no section", () => {
@@ -145,8 +147,19 @@ test("the results section carries the suggestions under the card, each gain only
   const items = [...box.querySelectorAll(".testlab-suggest li")];
   assert.equal(items.length, 3);
   assert.ok(box.querySelector(".testlab-results-card")!.compareDocumentPosition(box.querySelector(".testlab-suggest")!) & 4, "after the card");
-  const gains = items.map((li) => li.querySelector(".testlab-suggest-gain")?.textContent ?? null);
-  assert.deepEqual(gains, ["Safety factor about 0.291 (now 0.182)", "Safety factor up to 0.203 (now 0.182)", "Safety factor 2 (now 0.182)"]);
+  // Each one line in sight, with the factor it gives and, where that is under 1, that it isn't enough; its sums folded.
+  const seen = items.map((li) => [...li.children].filter((e) => e.tagName !== "DETAILS").map((e) => e.textContent));
+  assert.deepEqual(seen, [
+    ["Only a smaller load fixes this by itself: keep it to about 891 N.", "Safety factor 2."],
+    ["Use a stronger material", "PC (polycarbonate): safety factor about 0.291.", "Not enough on its own: it would still break."],
+    ["Print it so the layers run along the stress", "Safety factor up to 0.203.", "Not enough on its own: it would still break."],
+  ]);
+  const s = suggestionsOf(r);
+  items.forEach((li, i) => {
+    const more = li.querySelector<HTMLDetailsElement>("details.fold")!;
+    assert.equal(more.open, false);
+    assert.equal(more.querySelector("p")!.textContent, s[i].words);
+  });
 });
 
 test("hand-worked: a safe aluminium part has nothing to suggest, so no section", () => {
@@ -176,7 +189,7 @@ test("patent rule: no suggestion offers a change of shape or of the hold (hand c
   const materials = ["pla", "petg", "abs", "steel-a36", "aluminium-6061"].map((k) => ({ name: k, mechanical: materialLibrary().get(k)!.mechanical! }));
   const words = (r: ReturnType<typeof resultOf>) => {
     const box = suggestSection(doc, r);
-    return [...suggestionsOf(r).flatMap((s) => [s.title, s.words, s.gain]), ...(box ? [box.textContent!] : [])];
+    return [...suggestionsOf(r).flatMap((s) => [s.title, s.line, s.mark ?? "", s.words, s.gain]), ...(box ? [box.textContent!] : [])];
   };
   // The hand case the old suggestions answered with all three: the red dot on a held, sharp inside corner, PLA, breaks.
   const worst = resultOf(crease(Math.PI / 2, [5, 0, 0], true), pla, bens);
@@ -238,4 +251,27 @@ test("hand-worked (bug-reports #40): only a material stronger by MATERIAL_MARGIN
   };
   assert.ok(!of(0.9 * 1.25).includes("material"));
   assert.ok(of(1.1 * 1.25).includes("material"));
+});
+
+test("hand-worked: what reaches 2 comes first, then what holds but short of it, then what would still break, marked", () => {
+  const doc = new Window().document as unknown as Document;
+  const at = (sf: number, m = pla) => suggestionsOf(resultOf({ ...crease(0), safetyFactor: sf }, m, bens)).map((x) => [x.id, x.reach, x.mark]);
+  const still = "Not enough on its own: it would still break.";
+  const short = "It may hold, with little to spare: Run again to be sure.";
+  // PLA at 0.7: PC gives 0.7 × 56 / 35 = 1.12 (holds, short of 2), along the layers at most 0.7 × 39 / 35 = 0.78 (breaks).
+  assert.deepEqual(at(0.7), [["load", "target", null], ["material", "short", short], ["layers", "breaks", still]]);
+  // At 0.95: PC 1.52, the layers at most 1.0586: "at most" may be less, so it never reads as sure to hold.
+  assert.deepEqual(at(0.95), [["load", "target", null], ["material", "short", short], ["layers", "short", "At best it would hold, with little to spare."]]);
+  // Either side of 1 for PC: 0.625 × 1.6 = 1 exactly; 0.9 and 1.1 of it.
+  assert.equal(at(0.9 * 0.625)[1][2], still);
+  assert.equal(at(1.1 * 0.625)[1][2], short);
+  // PETG (23 MPa) at 0.9: PC 0.9 × 56 / 23 = 2.19 reaches 2, so a material is the first thing to do.
+  const petg = { name: "PETG", mechanical: materialLibrary().get("petg")!.mechanical! };
+  assert.deepEqual(at(0.9, petg).slice(0, 2), [["material", "target", null], ["load", "target", null]]);
+  // Holds, just (1.5): PC 2.4 reaches 2; the layers at most 1.671. Nothing there would break, so nothing says so.
+  assert.deepEqual(at(1.5), [["material", "target", null], ["load", "target", null], ["layers", "short", null]]);
+  // Only the load is named as the one fix when nothing else gives 1 or more.
+  const title = (sf: number) => suggestSection(doc, resultOf({ ...crease(0), safetyFactor: sf }, pla, bens))!.querySelector("[data-suggest=load] strong")!.textContent;
+  assert.match(title(0.36)!, /^Only a smaller load fixes this by itself: keep it to about 1,760 N\.$/); // 9,800 × 0.36 / 2 = 1,764
+  assert.equal(title(0.7), "Load it less");
 });

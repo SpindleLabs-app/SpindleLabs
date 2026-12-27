@@ -3,7 +3,7 @@
 // never by running the code.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { CARD_GAP, FIT_MARGINS, fitView, KEEP_IN_SIGHT, keepInSight, marginsClearOf, marginsFor, marksBetween, markStep, MAX_SCALE, minScale, nameFits, panBy, toBed, toScreen, wheelZoom, zoomAt, type View } from "../src/view-box.ts";
+import { CARD_GAPS, FIT_MARGINS, fitBox, fitView, KEEP_IN_SIGHT, keepInSight, LEAST_ROOM, marginsClearOf, marginsFor, marksBetween, markStep, MAX_SCALE, minScale, NAME_GAP, NAME_HEIGHT, nameFits, nameSpot, panBy, toBed, toScreen, wheelZoom, zoomAt, type View } from "../src/view-box.ts";
 
 const near = (got: number, want: number, what: string, eps = 1e-9) => assert.ok(Math.abs(got - want) <= eps, `${what}: got ${got}, want ${want}`);
 const BED = { width: 400, height: 400 };
@@ -160,45 +160,99 @@ test("hand-worked: the wheel zooms at the 3D view's rate, away from you is close
 });
 
 test("a part's name is drawn only where it fits: tested just inside and just outside the width and the height it needs", () => {
-  // "Sketch 1" is 8 characters: 8 × 6.2 = 49.6 px, plus 8 px of room, 57.6 px; and 16 px of height.
-  assert.equal(nameFits("Sketch 1", 57.6 * 1.1, 40), true);
-  assert.equal(nameFits("Sketch 1", 57.6 * 0.9, 40), false);
-  assert.equal(nameFits("Sketch 1", 100, 16 * 1.1), true);
-  assert.equal(nameFits("Sketch 1", 100, 16 * 0.9), false);
+  // "Sketch 1" is 8 characters: 8 × 6.8 = 54.4 px, plus 8 px of room, 62.4 px; and 18 px of height.
+  assert.equal(nameFits("Sketch 1", 62.4 * 1.1, 40), true);
+  assert.equal(nameFits("Sketch 1", 62.4 * 0.9, 40), false);
+  assert.equal(nameFits("Sketch 1", 100, 18 * 1.1), true);
+  assert.equal(nameFits("Sketch 1", 100, 18 * 0.9), false);
   // A 40 × 30 mm part: named at the desktop's fitted 1.59 px per mm (63.6 × 47.7 px), not at a phone's 0.7675 (30.7 px wide).
   assert.equal(nameFits("Sketch 1", 40 * 1.59, 30 * 1.59), true);
   assert.equal(nameFits("Sketch 1", 40 * 0.7675, 30 * 0.7675), false);
 });
 
 test("hand-worked: the fitted bed keeps clear of a card over the view, the way that leaves the bed largest", () => {
-  assert.equal(CARD_GAP, 12);
+  assert.deepEqual(CARD_GAPS, { top: 36, right: 20, bottom: 28, left: 48 });
   // The parts list at the view's top-left corner, (8, 8) to (248, 108). Starting the bed right of it: left margin
-  // 248 + 12 = 260, room 980 − 260 − 20 = 700 wide by 636 tall: 1.59 px per mm. Starting it below: top margin 120, room
-  // 912 by 756 − 120 − 84 = 552: 1.38. Right of it wins, and the bed is no smaller than with no card at all.
+  // 248 + 48 = 296 (the ruler's numbers are in the 48), room 980 − 296 − 20 = 664 wide by 636 tall: 1.59 px per mm.
+  // Starting it below: top margin 108 + 36 = 144, room 912 by 756 − 144 − 84 = 528: 1.32. Right of it wins, and the bed
+  // is no smaller than with no card at all.
   const card = { left: 8, top: 8, right: 248, bottom: 108 };
-  assert.deepEqual(marginsClearOf(BED, VIEW, FIT_MARGINS, [card]), { top: 36, right: 20, bottom: 84, left: 260 });
+  assert.deepEqual(marginsClearOf(BED, VIEW, FIT_MARGINS, [card]), { top: 36, right: 20, bottom: 84, left: 296 });
   const view = fitView(BED, VIEW, marginsClearOf(BED, VIEW, FIT_MARGINS, [card]));
   near(view.scale, 1.59, "scale");
-  // The bed (636 px) sits in the middle of the 700 px room, 260…960: 610 − 318 = 292, clear of the card's 248.
-  near(toScreen(view, VIEW, 0, 0).x, 292, "left edge");
-  // A tall list, (8, 8) to (248, 600): below it would leave 756 − 612 − 84 = 60 px (0.15); right of it still 1.59.
-  assert.deepEqual(marginsClearOf(BED, VIEW, FIT_MARGINS, [{ left: 8, top: 8, right: 248, bottom: 600 }]).left, 260);
-  // A card on the right, (700, 8) to (972, 300): left of it, right margin 980 − 700 + 12 = 292, room 640 by 636: 1.59;
-  // below it, top 312, room 912 by 360: 0.9. Left of it wins.
-  assert.deepEqual(marginsClearOf(BED, VIEW, FIT_MARGINS, [{ left: 700, top: 8, right: 972, bottom: 300 }]), { top: 36, right: 292, bottom: 84, left: 48 });
-  // A wide, short bed with the same top-left card: below it (room 912 by 552: min(912/900, 552/100) = 1.0133) beats right of
-  // it (700 by 636: 0.7778).
-  assert.deepEqual(marginsClearOf({ width: 900, height: 100 }, VIEW, FIT_MARGINS, [card]), { top: 120, right: 20, bottom: 84, left: 48 });
+  // The bed (636 px) sits in the middle of the 664 px room, 296…960: 628 − 318 = 310, clear of the card's 248 with its numbers.
+  near(toScreen(view, VIEW, 0, 0).x, 310, "left edge");
+  // A tall list, (8, 8) to (248, 600): below it would leave 756 − 636 − 84 = 36 px, too little; right of it still 1.59.
+  assert.deepEqual(marginsClearOf(BED, VIEW, FIT_MARGINS, [{ left: 8, top: 8, right: 248, bottom: 600 }]).left, 296);
+  // A card on the right, (700, 8) to (972, 300): left of it, right margin 980 − 700 + 20 = 300, room 632 by 636: 1.58;
+  // below it, top 336, room 912 by 336: 0.84. Left of it wins.
+  assert.deepEqual(marginsClearOf(BED, VIEW, FIT_MARGINS, [{ left: 700, top: 8, right: 972, bottom: 300 }]), { top: 36, right: 300, bottom: 84, left: 48 });
+  // A wide, short bed with the same top-left card: below it (room 912 by 528: min(912/900, 528/100) = 1.0133) beats right of
+  // it (664 by 636: 0.7378).
+  assert.deepEqual(marginsClearOf({ width: 900, height: 100 }, VIEW, FIT_MARGINS, [card]), { top: 144, right: 20, bottom: 84, left: 48 });
 });
 
-test("cards that are not in the way are left out: outside the view, empty, or a sheet over most of it", () => {
-  assert.deepEqual(marginsClearOf(BED, VIEW, FIT_MARGINS, [{ left: 990, top: 0, right: 1280, bottom: 756 }]), FIT_MARGINS); // the properties column beside the view
+test("cards that are not in the way are left out: outside the view, empty, or leaving no room for a bed", () => {
+  assert.deepEqual(marginsClearOf(BED, VIEW, FIT_MARGINS, [{ left: 990, top: 0, right: 1280, bottom: 756 }]), FIT_MARGINS); // a column beside the view
   assert.deepEqual(marginsClearOf(BED, VIEW, FIT_MARGINS, [{ left: 0, top: 0, right: 0, bottom: 0 }]), FIT_MARGINS); // a hidden panel
-  assert.deepEqual(marginsClearOf(BED, VIEW, FIT_MARGINS, [{ left: 0, top: 300, right: 980, bottom: 756 }]), FIT_MARGINS); // a sheet over 60% of the view
   assert.deepEqual(marginsClearOf(BED, VIEW, FIT_MARGINS, []), FIT_MARGINS);
-  // Just under and just over the 40% that makes a card a sheet: 980 × 756 × 0.4 = 296 352 px²; 980 wide, that is 302.4 px tall.
-  assert.notDeepEqual(marginsClearOf(BED, VIEW, FIT_MARGINS, [{ left: 0, top: 0, right: 980, bottom: 302.4 * 0.9 }]), FIT_MARGINS);
-  assert.deepEqual(marginsClearOf(BED, VIEW, FIT_MARGINS, [{ left: 0, top: 0, right: 980, bottom: 302.4 * 1.1 }]), FIT_MARGINS);
+  // A sheet across the whole width from y = T down: above it the bed has T − 28 − 36 px. LEAST_ROOM is 80: at 1.1 times
+  // that, 88, T is 152 and the bed goes above the sheet (bottom margin 756 − 152 + 28 = 632); at 0.9 times, 72, T is 136
+  // and the sheet is passed over.
+  assert.equal(LEAST_ROOM, 80);
+  const sheet = (top: number) => [{ left: 0, top, right: 980, bottom: 756 }];
+  assert.deepEqual(marginsClearOf(BED, VIEW, FIT_MARGINS, sheet(152)), { top: 36, right: 20, bottom: 632, left: 48 });
+  assert.deepEqual(marginsClearOf(BED, VIEW, FIT_MARGINS, sheet(136)), FIT_MARGINS);
+});
+
+test("hand-worked: a phone's Properties sheet, 45% of the view, is cleared as the shorter one is: the whole bed above it, shrunk to the room", () => {
+  // It was passed over as covering more than 40% of the view, so the bed stayed under it (LaserLab at 375 × 740).
+  // View 375 × 696, sheet from y = 383. Room above it: from 92 (the app's two buttons) to 383 − 28 = 355, 263 px tall,
+  // and 375 − 48 − 20 = 307 wide: 263 / 400 = 0.6575 px per mm, against 0.7675 with no sheet. The bed's bottom is at 355.
+  const size = { width: 375, height: 696 };
+  const margins = marginsClearOf(BED, size, marginsFor(size), [{ left: 0, top: 383, right: 375, bottom: 696 }]);
+  assert.deepEqual(margins, { top: 92, right: 20, bottom: 341, left: 48 });
+  const view = fitView(BED, size, margins);
+  near(view.scale, 0.6575, "scale");
+  near(toScreen(view, size, 0, 0).y, 355, "bottom edge");
+  near(toScreen(view, size, 0, 400).y, 92, "top edge");
+});
+
+test("hand-worked: fitBox shows a box that doesn't start at the bed's corner, filling the margins' room", () => {
+  // From (−100, 0) to (700, 400), 800 × 400 mm, in 980 × 756: 912 / 800 = 1.14 px per mm (the height allows 1.59). Its
+  // left edge is at the left margin, 48, its right at 48 + 912 = 960; 456 px tall about the room's middle, 354: 126 to 582.
+  const view = fitBox({ minX: -100, minY: 0, maxX: 700, maxY: 400 }, VIEW, FIT_MARGINS);
+  near(view.scale, 1.14, "scale");
+  near(toScreen(view, VIEW, -100, 0).x, 48, "left edge");
+  near(toScreen(view, VIEW, 700, 0).x, 960, "right edge");
+  near(toScreen(view, VIEW, 0, 400).y, 126, "top edge");
+  near(toScreen(view, VIEW, 0, 0).y, 582, "bottom edge");
+});
+
+test("hand-worked: a name too big for its part goes above it, else along a side of it, else beside it, never on another name", () => {
+  assert.deepEqual([NAME_HEIGHT, NAME_GAP], [14, 5]);
+  // "Part" is 4 × 6.8 = 27.2 px wide. A 20 × 20 px part at (100, 200): above it, in its middle, from 110 − 13.6 = 96.4, its
+  // top at 200 − 5 − 14 = 181.
+  const size = { width: 400, height: 400 };
+  const part = { left: 100, top: 200, right: 120, bottom: 220 };
+  const spot = (left: number, top: number) => ({ left, top, right: left + 27.2, bottom: top + 14 });
+  assert.deepEqual(nameSpot("Part", part, size, [], []), spot(96.4, 181));
+  // A taller part right beside it on the left, to x = 98: the name starts at the part's own left side instead.
+  const left = { left: 40, top: 150, right: 98, bottom: 220 };
+  assert.deepEqual(nameSpot("Part", part, size, [left], []), spot(100, 181));
+  // One on the right too, from x = 122: neither of those is clear, nor along the right side (92.8 is on the left one): it
+  // goes beside the part, unless that is taken as well: the right one is there, so nowhere…
+  const right = { left: 122, top: 150, right: 180, bottom: 220 };
+  assert.equal(nameSpot("Part", part, size, [left, right], []), null);
+  // …but for the part picked, whose name is always said: above it, over the others.
+  assert.deepEqual(nameSpot("Part", part, size, [left, right], [], true), spot(96.4, 181));
+  // A name already written above it: beside it, from 120 + 5, in its middle, 210 − 7 = 203. Written there too: nowhere, picked or not.
+  assert.deepEqual(nameSpot("Part", part, size, [], [spot(96.4, 181)]), spot(125, 203));
+  assert.equal(nameSpot("Part", part, size, [], [spot(96.4, 181), spot(125, 203)], true), null);
+  // Beside a part flatter than the name (6 px): the name's foot is level with the part's, 206 − 14 = 192 (its middle would be 196, 4 px under it).
+  assert.deepEqual(nameSpot("Part", { ...part, bottom: 206 }, size, [], [spot(96.4, 181)]), spot(125, 192));
+  // At the view's top edge there is no room above (10 − 19 is off it): beside it.
+  assert.deepEqual(nameSpot("Part", { left: 100, top: 10, right: 120, bottom: 30 }, size, [], []), spot(125, 13));
 });
 
 test("at phone width the bed's name sits below the app's Browser and Properties buttons", () => {

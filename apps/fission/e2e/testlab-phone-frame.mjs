@@ -20,7 +20,7 @@ import assert from "node:assert/strict";
 import { preview } from "vite";
 import { launch, listenErrors } from "./browser.mjs";
 import { pressUntil } from "./start.mjs";
-import { openStep } from "./testlab-step.mjs";
+import { openFold, openStep } from "./testlab-step.mjs";
 
 const PORT = 4675;
 const server = await preview({ preview: { port: PORT, strictPort: true }, logLevel: "error" });
@@ -243,6 +243,7 @@ try {
     await until(page, () => document.querySelector(".testlab-results button[data-testlab-face]") !== null, null, "Run's result", 120000);
 
     // The card's Top face: the sheet stays open and the view turns to the top, framed above the sheet.
+    await openFold(page, true); // the card's Details, where its faces are named
     const face = page.locator(".testlab-results button[data-testlab-face]", { hasText: "Top face" }).first();
     await face.scrollIntoViewIfNeeded();
     await face.tap();

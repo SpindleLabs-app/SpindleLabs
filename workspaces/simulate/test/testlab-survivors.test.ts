@@ -151,17 +151,19 @@ test("the suggestions' titles and fixed words, the list's classes and the summar
   const s = suggestionsOf(r);
   assert.deepEqual(
     s.map((x) => x.title),
-    ["Use a stronger material", "Print it so the layers run along the stress", "Or load it less"],
+    ["Only a smaller load fixes this by itself: keep it to about 891 N.", "Use a stronger material", "Print it so the layers run along the stress"],
   );
   const box = suggestSection(new Window().document as unknown as Document, r)!;
-  assert.equal(box.querySelector(".testlab-suggest-intro")!.textContent, "Read from this result's safety factor. Aim for 2 or more, so it doesn't break.");
   assert.equal(box.querySelectorAll("ol.testlab-suggest-list > li").length, 3);
-  assert.equal(box.querySelectorAll("li > div.testlab-suggest-head > strong").length, 3);
+  assert.equal(box.querySelectorAll("li > strong").length, 3);
   // Elements made with no class get none (not the word "undefined").
   assert.equal(box.querySelector("summary")!.getAttribute("class"), null);
   assert.equal(box.querySelector("li")!.getAttribute("class"), null);
   // PLA's strength is a tensile one, where a test bar broke: the aim is that it doesn't break.
-  assert.match(box.querySelector(".testlab-suggest-intro")!.textContent!, /so it doesn't break\.$/);
+  // Said only where the list doesn't open with the one thing that works: at 0.8, PC (0.8 × 56 / 35 = 1.28) holds.
+  assert.equal(box.querySelector(".testlab-suggest-intro"), null);
+  const holds = suggestSection(new Window().document as unknown as Document, resultOf({ ...r.answer, safetyFactor: 0.8 }, pla, setUp))!;
+  assert.equal(holds.querySelector(".testlab-suggest-intro")!.textContent, "Aim for a safety factor of 2 or more, so it doesn't break.");
 });
 
 test("stronger materials come strongest first, at most three, the gain from the strongest", () => {
@@ -174,7 +176,7 @@ test("stronger materials come strongest first, at most three, the gain from the 
   const m = suggestionsOf(r).find((x) => x.id === "material")!;
   assert.match(m.words, /^PC \(polycarbonate\): about 1\.22; PA6-CF \(nylon, carbon fibre\): about 1\.04; PAHT-CF \(nylon, carbon fibre\): about 1\.02\. /);
   assert.doesNotMatch(m.words, /Tough|ABS|Aluminium|Steel/);
-  assert.equal(m.gain, "about 1.22 (now 0.5)");
+  assert.equal(m.gain, "about 1.22");
   assert.equal(MOST_MATERIALS, 3);
 });
 

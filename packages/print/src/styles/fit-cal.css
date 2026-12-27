@@ -1,0 +1,30 @@
+/* Printer fits (fit-calibration.ts): what its pop-up holds. The frame, its buttons and its notes are packages/ui
+   dialog-shell.css. Tokens only. */
+.fit-cal h3 { margin: var(--look-space-2) 0 0; font-size: 15px; font-weight: 600; line-height: 1.35; }
+/* The test piece from above, 122 units wide: the words under it come out about 14 px at every width. A drawing that
+   may be clipped is given no room of its own by a grid shorter than what it holds: the button came over it. */
+.fit-cal .fit-cal-drawing { display: block; width: 100%; height: auto; overflow: visible; }
+.fit-cal .fit-cal-plate { fill: var(--look-field); stroke: var(--look-edge); stroke-width: 0.4; }
+.fit-cal .fit-cal-hole { fill: var(--surface); stroke: var(--text-dim); stroke-width: 0.4; }
+.fit-cal .fit-cal-peg { fill: var(--look-accent); }
+.fit-cal .fit-cal-note { fill: var(--text-dim); font-size: 3.6px; }
+.fit-cal #fit-cal-download { justify-self: start; }
+.fit-cal :is(#fit-cal-piece, #fit-cal-result):empty { display: none; }
+.fit-cal .fit-cal-bad { color: var(--danger); }
+/* The seven numbers, a row each: the plate's length across the top, then the pegs beside the holes. */
+.fit-cal .fit-cal-boxes { display: grid; grid-template-columns: 1fr 1fr; grid-template-rows: repeat(4, auto); grid-auto-flow: column; gap: var(--look-space-2) var(--look-space-4); }
+.fit-cal .fit-cal-box:first-child { grid-column: 1; grid-row: 1; }
+.fit-cal .fit-cal-box:nth-child(5) { grid-column: 2; grid-row: 2; }
+.fit-cal .fit-cal-box { display: grid; grid-template-columns: minmax(0, 1fr) 96px 24px; align-items: center; gap: var(--look-space-2); font-size: 14px; }
+.fit-cal .fit-cal-box > span:last-child { color: var(--text-dim); }
+.fit-cal .fit-cal-box > input { box-sizing: border-box; width: 100%; min-height: 40px; text-align: right; font-variant-numeric: tabular-nums; }
+.fit-cal #fit-cal-examples { margin: 0; padding: 0 0 0 18px; display: grid; gap: var(--look-space-1); font-size: 13px; color: var(--text-dim); }
+.fit-cal #fit-cal-examples:empty { display: none; }
+.fit-cal #fit-cal-forget { margin-right: auto; }
+@media (max-width: 640px) {
+  .fit-cal .fit-cal-boxes { grid-template-columns: minmax(0, 1fr); grid-template-rows: none; grid-auto-flow: row; }
+  .fit-cal .fit-cal-box:is(:first-child, :nth-child(5)) { grid-column: auto; grid-row: auto; }
+  .fit-cal .fit-cal-box { grid-template-columns: minmax(0, 1fr) 110px 24px; }
+  .fit-cal .fit-cal-note { font-size: 4.9px; }
+}
+@media (pointer: coarse), (max-width: 640px) { .fit-cal .fit-cal-box > input { min-height: var(--look-target-touch); } }

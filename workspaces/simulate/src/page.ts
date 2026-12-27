@@ -50,6 +50,7 @@ import { firstOpen, HEAT_STEPS, heatSummary, heldSummary, madeSummary, PHONE_QUE
 import { isEmptyStudy, ROLE_WORDS, situationData, situationDoneWords, situationDraft, situationOf, situationStepName, startAnswers, stepProblem, tapFace, wayDirection, type Answers, type Situation } from "./situations.ts";
 import { awayOverlay, awaySpotAt, meshCheckOf, type MeshCheck, type MeshCheckUi } from "./mesh-check.ts";
 import { couldRest, drawnAt, fineResultOf, REST_WORDS, resultColours, resultOf, resultOverlays, resultSection, resultWords, setUpOf, type ColourBy, type FaceButtons, type Result } from "./results.ts";
+import { heatScaleWords, stressScaleWords, viewScale, type ScaleWords } from "./view-scale.ts";
 import { designKey, markIfDesignChanged, markRunDone } from "./design-key.ts";
 import { numberBox } from "./number-box.ts";
 import { answerProblem, directionOf, STAGE_STEP, STAGE_WORDS, stressTestOf, TEST_STEPS } from "./run.ts";
@@ -271,6 +272,8 @@ export function mountTestLabPage(ctx: WorkspaceContext): MountedWorkspace {
   const ALL_PARTS = "every part";
   /** Whether Run checked the study, as it is now, against the design on screen since this mount (a remount starts not run: nothing is saved). */
   let ran = false;
+  /** The studies (by id) whose last Run's result a change to their set-up dropped: the state line says so until they run again. */
+  const changedSince = new Set<string>();
   /**
    * A Run under way (11 Dec: shown as a progress bar): what it says now (`stage`, after `named`, the case or mesh it is
    * on), which of the TEST_STEPS steps of one test is running (`step`), and which test (`at`) of `runs` (a check of the
@@ -402,6 +405,8 @@ export function mountTestLabPage(ctx: WorkspaceContext): MountedWorkspace {
     if (guide !== null) throw new Error("nothing is stored while a situation is answered"); // a page bug: Set it up stores, after the guide ends
     ctx.project.workspaces.simulate = next;
     // The set-up of the kind shown changed: what Run checked is not this one, and its result was for another set-up.
+    const had = current();
+    if (had !== null && (kind() === "heat" ? heatResult : result) !== null) changedSince.add(had.id);
     if (kind() === "heat") heatResult = null;
     else {
       ran = false;
@@ -473,7 +478,8 @@ export function mountTestLabPage(ctx: WorkspaceContext): MountedWorkspace {
     // hint goes just under it, however many lines it has; on a wide screen the hint is above it.
     const legend = ctx.viewport.element.querySelector<HTMLElement>(".overlay-legend");
     const phone = doc.defaultView?.matchMedia?.("(max-width: 640px)").matches ?? false;
-    const under = words !== null && phone && legend !== null && !legend.hidden && legend.offsetHeight > 0;
+    // With the sheet open the legend is down by the sheet instead (overlay-legend.css).
+    const under = words !== null && phone && ctx.viewport.element.dataset.viewCover === undefined && legend !== null && !legend.hidden && legend.offsetHeight > 0;
     viewHint.style.top = under ? `${legend.offsetTop + legend.offsetHeight + 8}px` : "";
     viewDone.hidden = words === null || !phone || !pickingNow() || !sheetShut;
     viewDone.style.top = viewDone.hidden ? "" : `${viewHint.offsetTop + viewHint.offsetHeight + 8}px`;
@@ -748,7 +754,7 @@ export function mountTestLabPage(ctx: WorkspaceContext): MountedWorkspace {
       // UI review R3f: the numbers in one line; which way a print's are, the material's notes and their sources fold
       // away under "More about", so the material never pushes Held here down off a phone's sheet.
       box.append(el("p", "testlab-page-words", materialWords(m)));
-      const more = el("details", "testlab-page-sources testlab-page-more");
+      const more = el("details", "fold testlab-page-sources testlab-page-more");
       more.append(el("summary", undefined, `More about ${chosen.name}`));
       const layers = layerWords(m);
       if (layers !== null) more.append(el("p", undefined, layers));
@@ -907,6 +913,18 @@ export function mountTestLabPage(ctx: WorkspaceContext): MountedWorkspace {
     return { words, run: [bar.element] };
   };
 
+  /**
+   * Where Run goes: in its own part or step, or, once the last result is old (the design or the set-up changed since),
+   * at the panel's bottom edge with what happened beside it, in sight wherever the panel is scrolled to: Run was a
+   * screen away from the box just changed, and the colours went without a word.
+   */
+  const placeRun = (run: HTMLElement[]): { atRun: HTMLElement[]; again: HTMLElement[] } => {
+    if (stateLine.dataset.stale !== "true" && stateLine.dataset.changed !== "true") return { atRun: run, again: [] };
+    const box = el("div", "testlab-run-again");
+    box.append(...run);
+    return { atRun: [], again: [box] };
+  };
+
   /** Whether Run is off now (something is missing or wrong). */
   let runOff = false;
 
@@ -1039,10 +1057,11 @@ export function mountTestLabPage(ctx: WorkspaceContext): MountedWorkspace {
           temperature: temperatureUnit(),
         });
       const upToDate = heatResult !== null && stateLine.dataset.stale !== "true";
+      const { atRun, again } = placeRun(status.run);
       panel.append(...backToGuide(s));
       if (!phoneNow()) {
         const [made, groups, detail] = setUp();
-        panel.append(...form([["made", made], ["heat", groups], ["run", runPart(s.mesh, detail, [status.words, ...status.run])]], needs, upToDate), ...heatResultParts(s));
+        panel.append(...form([["made", made], ["heat", groups], ["run", runPart(s.mesh, detail, [status.words, ...atRun])]], needs, upToDate), ...heatResultParts(s), ...again);
       } else {
         // H5g3: one box of the set-up a step (heatSetUpSection's three, in its order; the mesh under Run's More options), Run the last.
         const box = (i: number) => () => [setUp()[i]];
@@ -1050,12 +1069,12 @@ export function mountTestLabPage(ctx: WorkspaceContext): MountedWorkspace {
         const steps: PhoneStep[] = [
           { id: "made", summary: madeSummary(heatMaterials().find((m) => m.id === s.material)?.name ?? null), done: s.material !== null, body: box(0) },
           { id: "heat", summary: heatSummary(s.held.length, s.heated.length, s.cooled.length), done: groups > 0, body: box(1) },
-          { id: "run", summary: runSummary(problems, heatResult !== null), done: upToDate, body: () => [runPart(s.mesh, setUp()[2], status.run)] },
+          { id: "run", summary: runSummary(problems, heatResult !== null), done: upToDate, body: () => [runPart(s.mesh, setUp()[2], atRun)] },
         ];
         if (steps.map((x) => x.id).join() !== HEAT_STEPS.join()) throw new Error("the heat steps are out of order"); // a page bug
         // The status under the steps, so what a tap did is said whichever step is open; the result under it, in sight
         // whichever step is open too.
-        panel.append(phoneSteps(s, steps), status.words, ...heatResultParts(s));
+        panel.append(phoneSteps(s, steps), status.words, ...heatResultParts(s), ...again);
       }
     }
     drawnPanel();
@@ -1447,8 +1466,9 @@ export function mountTestLabPage(ctx: WorkspaceContext): MountedWorkspace {
     if (guided(s)) panel.append(chooser(s), status.words);
     else {
       const upToDate = ran && stateLine.dataset.stale !== "true";
+      const { atRun, again } = placeRun(status.run);
       panel.append(...backToGuide(s));
-      if (!phoneNow()) panel.append(...form([["made", materialSection(s)], ["held", heldSection(s)], ["pushed", loadsSection(s)], ["run", runPart(s.mesh, meshSection(s), [status.words, ...status.run])]], needs, upToDate), ...stressResultParts(s));
+      if (!phoneNow()) panel.append(...form([["made", materialSection(s)], ["held", heldSection(s)], ["pushed", loadsSection(s)], ["run", runPart(s.mesh, meshSection(s), [status.words, ...atRun])]], needs, upToDate), ...stressResultParts(s), ...again);
       else {
         // H5g3: one box of the set-up a step, Run the last; the same boxes as a wide screen's.
         const heldFaces = s.fixtures[0]?.faces.length ?? 0;
@@ -1456,11 +1476,11 @@ export function mountTestLabPage(ctx: WorkspaceContext): MountedWorkspace {
           { id: "made", summary: madeSummary(testMaterials().find((m) => m.id === s.material)?.name ?? null), done: s.material !== null, body: () => [materialSection(s)] },
           { id: "held", summary: heldSummary(heldFaces), done: heldFaces > 0, body: () => [heldSection(s)] },
           { id: "pushed", summary: pushedSummary(s.loads.map((l) => l.faces.length), caseName() === null ? null : { shown: caseName()!, count: stressStudy()?.cases?.length ?? 0 }), done: s.loads.length > 0 && s.loads.every((l) => l.faces.length > 0), body: () => [loadsSection(s)] },
-          { id: "run", summary: runSummary(problems, ran), done: upToDate, body: () => [runPart(s.mesh, meshSection(s), status.run)] },
+          { id: "run", summary: runSummary(problems, ran), done: upToDate, body: () => [runPart(s.mesh, meshSection(s), atRun)] },
         ];
         if (steps.map((x) => x.id).join() !== STRESS_STEPS.join()) throw new Error("the stress steps are out of order"); // a page bug
         // The status and the result under the steps, in sight whichever step is open (as for heat).
-        panel.append(phoneSteps(s, steps), status.words, ...stressResultParts(s));
+        panel.append(phoneSteps(s, steps), status.words, ...stressResultParts(s), ...again);
       }
     }
     drawnPanel();
@@ -1692,10 +1712,14 @@ export function mountTestLabPage(ctx: WorkspaceContext): MountedWorkspace {
     const stale = staleNow();
     if (stale) ran = false;
     const done = kind() === "heat" ? heatResult !== null : ran;
-    stateLine.textContent = stale ? "Out of date: the design changed since this study was last run. Run it again." : done ? "Up to date with the design." : "Not run yet.";
+    const id = current()?.id;
+    if (done && id !== undefined) changedSince.delete(id);
+    const changed = !done && id !== undefined && changedSince.has(id);
+    stateLine.textContent = stale ? "Out of date: the design changed since this study was last run. Run it again." : done ? "Up to date with the design." : changed ? "Changed since the last run: run it again to see the new result." : "Not run yet.";
     const shown = panel.querySelector<HTMLElement>(".testlab-results");
     if (shown && shown.dataset.stale !== String(stale)) void show(false); // looked up again and drawn: the result's heading says it is out of date, and the view shows the body now
     stateLine.dataset.stale = String(stale);
+    stateLine.dataset.changed = String(changed);
     stateLine.hidden = runOff && !stale && !done; // an off Run says what is missing: "Not run yet" adds nothing
   };
 
@@ -1854,10 +1878,28 @@ export function mountTestLabPage(ctx: WorkspaceContext): MountedWorkspace {
     if (!awake) return;
     paintView();
     pinProbes();
+    placeScale(); // after the pins, whose layer is made with the first one
+  };
+  /** The key by the coloured part (view-scale.ts), there only while the view shows a result. */
+  let scale: HTMLElement | null = null;
+  const clearScale = () => {
+    scale?.remove();
+    scale = null;
+  };
+  const showScale = (words: ScaleWords, overlays: readonly AnalysisOverlay[]) => {
+    scale = viewScale(doc, words, overlays, probedNow() === null ? null : `${touchNow() ? "Tap" : "Click"} the part to read a spot.`);
+  };
+  /** Puts the key in the view, straight after its canvas: under everything else laid over it, a reading's label too. */
+  const placeScale = () => {
+    if (scale === null) return;
+    const canvas = ctx.viewport.element.querySelector(":scope > canvas");
+    if (canvas !== null) canvas.after(scale);
+    else ctx.viewport.element.append(scale);
   };
   const paintView = () => {
     for (const id of shownOverlays) ctx.viewport.clearOverlay(id);
     shownOverlays = [];
+    clearScale();
     if (choosingPart()) return void ctx.viewport.showAimArrows?.([], null); // every body as it is, nothing painted on it
     // H5c3: each load aimed at an angle gets an arrow to drag, over the stress set-up only, while nothing is picked.
     const aims = kind() === "heat" ? (paintHeat(), []) : paintStress();
@@ -1877,10 +1919,12 @@ export function mountTestLabPage(ctx: WorkspaceContext): MountedWorkspace {
       ctx.viewport.showColourMap?.(resultColours(shown, colourBy));
       const outcome = checkNow()?.outcome;
       const spot = outcome && !("refused" in outcome) ? awaySpotAt(outcome) : null;
-      for (const o of [...resultOverlays(shown), ...(spot !== null ? [awayOverlay(drawnAt(shown, spot))] : [])]) {
+      const marks = [...resultOverlays(shown), ...(spot !== null ? [awayOverlay(drawnAt(shown, spot))] : [])];
+      for (const o of marks) {
         ctx.viewport.setOverlay(o);
         shownOverlays.push(o.id);
       }
+      showScale(stressScaleWords(shown, colourBy), marks);
       return [];
     }
     if (s === null || now === null) return [];
@@ -1947,10 +1991,12 @@ export function mountTestLabPage(ctx: WorkspaceContext): MountedWorkspace {
       if (viewShows !== shown) ctx.viewport.showBody(shown.mesh);
       viewShows = shown;
       ctx.viewport.showColourMap?.(heatColours(shown));
-      for (const o of heatOverlays(shown, temperatureUnit())) {
+      const marks = heatOverlays(shown, temperatureUnit());
+      for (const o of marks) {
         ctx.viewport.setOverlay(o);
         shownOverlays.push(o.id);
       }
+      showScale(heatScaleWords(shown, temperatureUnit()), marks);
       return;
     }
     if (s === null || now === null) return;
@@ -2212,6 +2258,7 @@ export function mountTestLabPage(ctx: WorkspaceContext): MountedWorkspace {
     if ("refused" in got) {
       now = null;
       refused = got.refused;
+      markIfDesignChanged(ctx.graph, studyNode(s.id), designKey(ctx.project)); // hidden or used up since its last Run: that answer is old too, though nothing can be looked up
     } else {
       now = got;
       refused = null;
@@ -2799,6 +2846,7 @@ export function mountTestLabPage(ctx: WorkspaceContext): MountedWorkspace {
       ctx.viewport.onHover = null;
       for (const id of shownOverlays) ctx.viewport.clearOverlay(id);
       shownOverlays = [];
+      clearScale();
       ctx.viewport.showColourMap?.(null);
       ctx.viewport.showPins?.([]); // the probes' labels are TestLab's (they come back on wake while the result is shown)
       ctx.viewport.showAimArrows?.([], null); // and the loads' drag arrows (H5c3)
@@ -2840,6 +2888,7 @@ export function mountTestLabPage(ctx: WorkspaceContext): MountedWorkspace {
       }
       list.remove();
       panel.remove();
+      clearScale();
       viewHint.remove();
       viewDone.remove();
       liftSheet(); // not live: the sheet's place is the shell's again

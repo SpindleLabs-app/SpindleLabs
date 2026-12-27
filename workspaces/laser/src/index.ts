@@ -13,13 +13,14 @@ import { mountLaserPage, readLaserProjectData } from "./page.ts";
 export { bulgeNumber, CUT_LAYER, sheetDxf } from "./dxf.ts";
 export { LASER_KEY, laserShown, readLaserFlag, setLaserShown } from "./flag.ts";
 export { createFlatView, type FlatPart, type FlatScene, type FlatView, type FlatViewOptions } from "./flat-view.ts";
-export { defaultLaserData, DXF_KIND, emptyBedNote, flatScene, LEFT_EACH, LEFT_NAMED, leftWords, listMm, layoutWords, mountLaserPage, OUTLINES_LISTER, pairWords, partsOn, readLaserData, readParts, SVG_KIND, type LaserData, type OfferedPart, type PairRelation, type Relate, type SaveText } from "./page.ts";
+export { bedWarnings, defaultLaserData, DXF_KIND, emptyBedNote, flatScene, LEFT_EACH, LEFT_NAMED, leftWords, layoutWords, mountLaserPage, NOTHING_YET, OUTLINES_LISTER, pairWords, partsOn, readLaserData, readParts, SVG_KIND, type BedWarning, type LaserData, type OfferedPart, type PairRelation, type Relate, type SaveText } from "./page.ts";
+export { FILE_SAYS, FILE_TYPE_KEY, keepFileType, rememberedFileType, type FileType } from "./file-type.ts";
 export { LASER_DATA_VERSION, readLaserProjectData } from "./page.ts";
 export { DEFAULT_OP, isOp, OP_LOOK, opOf, OPS, overlapMatters, readOps, withOp, type LaserOp } from "./ops.ts";
 export { BOX_MARGIN, CLEARANCE, NUDGE, outlineCurves, partsRelation, type OutlineCurves, type PartsRelation } from "./overlap.ts";
 export { boxesOverlap, cleanMm, EDGE_SLACK, layOutPlaced, MAX_REACH, normalAngle, offBed, offBedWords, overlapCandidates, placementRefusal, placeOutline, readPlacements, snapMm, turnedOnTheSpot, turnOutline, type LaidLayout, type LaidPart, type Placement } from "./place.ts";
-export { bedRefusal, DEFAULT_BED, DEFAULT_GAP, DEFAULT_THICKNESS, layOut, MAX_BED, MAX_THICKNESS, thicknessRefusal, moveOutline, outlineBox, outlinePath, sheetSvg, type Bed, type Layout, type PlacedPart, type SheetPart } from "./sheet.ts";
-export { CARD_GAP, CARD_MOST, FIT_MARGINS, fitView, marginsClearOf, marginsFor, PHONE_TOP, PHONE_WIDTH, KEEP_IN_SIGHT, keepInSight, MARK_GAP, marksBetween, markStep, MAX_SCALE, MIN_BED_PX, minScale, nameFits, panBy, toBed, toScreen, wheelZoom, wordsWidth, ZOOM_STEP, zoomAt, type Card, type Margins, type ScreenPoint, type Size, type View } from "./view-box.ts";
+export { bedRefusal, DEFAULT_BED, DEFAULT_GAP, DEFAULT_THICKNESS, layOut, listMm, MAX_BED, MAX_THICKNESS, thicknessRefusal, moveOutline, outlineBox, outlinePath, sheetSvg, type Bed, type Layout, type PlacedPart, type SheetPart } from "./sheet.ts";
+export { boxesMeet, CARD_GAPS, FIT_MARGINS, fitBox, fitView, marginsClearOf, marginsFor, PHONE_TOP, PHONE_WIDTH, KEEP_IN_SIGHT, keepInSight, LEAST_ROOM, MARK_GAP, marksBetween, markStep, MAX_SCALE, MIN_BED_PX, minScale, NAME_GAP, NAME_HEIGHT, nameFits, nameSpot, panBy, toBed, toScreen, wheelZoom, wordsWidth, ZOOM_STEP, zoomAt, type Card, type Margins, type ScreenPoint, type Size, type View } from "./view-box.ts";
 
 const SUMMARY = "2D jobs for laser and vinyl cutters: cut, engrave and score layers, preview and machine control.";
 

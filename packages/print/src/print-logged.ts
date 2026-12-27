@@ -1,5 +1,5 @@
-// A saved print file goes into the print log (account features 5, `@fission/print` print-log.ts): Slice for printing and the Slice page
-// call `logPrint` once the file is saved. Kept apart so the dialog's tests can count what it adds.
+// A saved print file goes into the print log (account features 5, `@fission/print` print-log.ts): SliceLab
+// calls `logPrint` once the file is saved. Kept apart so the dialog's tests can count what it adds.
 
 import { addPrint, PRINT_LOGGED_EVENT, type PrintMade } from "./print-log.ts";
 

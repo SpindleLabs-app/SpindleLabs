@@ -29,6 +29,7 @@
   --look-space-4: 16px;
   --look-target: 36px;
   --look-target-touch: 44px;
+  --view-cover: 0px; /* how much of a view its phone sheet covers; the viewer sets it on the view (cover.ts) */
   --look-float: var(--shade-21-27-38-096);
   --look-float-raised: var(--shade-29-37-51-098);
   --look-field: var(--page);
@@ -368,20 +369,21 @@ body { display: flex; flex-direction: column; }
    over the view move right of it (notes-strip.css). Design's browser (its
    .browser-fold) has no backdrop and no clicks of its own: its rows are
    blocks that take them (browser-fold.css), and the view shows and takes
-   clicks between them; other workspaces' browsers keep the solid panel.
+   clicks between them; other workspaces' browsers are the same card.
    One workspace on a wide screen only: split
    view keeps its browser columns and phones their Browser toggle. */
 @media (min-width: 641px) {
-  #workspace:not([data-split="on"]) #browser { grid-column: 2; z-index: 2; align-self: start; justify-self: start; margin: 8px; width: 240px; max-height: calc(100% - 64px); padding: 6px 10px; gap: 6px; background: var(--fill-21-27-38-092); border: 1px solid var(--line-strong); border-radius: var(--look-radius-s); box-shadow: 0 2px 8px var(--shade-black-04); }
-  #workspace:not([data-split="on"]) #browser:has(> .browser-fold) { padding: 8px; gap: 0; background: var(--look-float); border: 1px solid var(--look-edge); border-radius: var(--look-radius-l); box-shadow: var(--look-top-light), var(--look-shadow-2); }
+  #workspace:not([data-split="on"]) #browser { grid-column: 2; z-index: 2; align-self: start; justify-self: start; margin: 8px; width: 240px; max-height: calc(100% - 64px); padding: 8px; gap: 6px; background: var(--look-float); border: 1px solid var(--look-edge); border-radius: var(--look-radius-l); box-shadow: var(--look-top-light), var(--look-shadow-2); }
+  #workspace:not([data-split="on"]) #browser:has(> .browser-fold) { gap: 0; }
   /* Folded, the card is one slim title row. */
   #workspace:not([data-split="on"]) #browser:has(> .browser-fold:not([open])) { padding: 4px 8px; }
 }
 #timeline, #split-timeline { grid-column: 1 / -1; grid-row: 3; min-width: 0; }
 #properties { grid-column: 3; grid-row: 2; width: 300px; border-left: 1px solid var(--line); }
-/* A Coming-soon page or the Image panel in it is a floating card (placeholder.css, the Image workspace's image.css; the page is found by its class name in an attribute selector so the base theme names no feature): the panel itself is then just room round the card. */
+/* A lab's panel, a Coming-soon page or the Image panel in it is a floating card (lab-panel.css, placeholder.css, the Image workspace's image.css; found by its class name in an attribute selector so the base theme names no feature): the panel itself is then just room round the card. A lab whose view keeps clear of the cards by itself (LaserLab's bed) has its card over the view, as DesignLab's is. */
 @media (min-width: 641px) {
-  #workspace:not([data-split="on"]) #properties:has(> :is([class~="placeholder"], [class~="laser-page"], [class~="testlab-page"], .image)) { background: transparent; border-left: none; padding: 8px 8px 8px 0; overflow: visible; }
+  #workspace:not([data-split="on"]) #properties:has(> :is([class~="placeholder"], [class~="lab-panel"], [class~="testlab-page"], .image)) { background: transparent; border-left: none; padding: 8px 8px 8px 0; overflow: visible; }
+  #workspace:not([data-split="on"]) #properties:has(> [data-over-view]) { grid-column: 2; z-index: 2; align-self: start; justify-self: end; max-height: calc(100% - 56px); }
 }
 #assistant { grid-column: 4; grid-row: 2; }
 #browser, #properties, #split-browser, #split-properties { padding: 16px; background: var(--surface); display: flex; flex-direction: column; gap: 10px; overflow-y: auto; scrollbar-width: thin; scrollbar-color: transparent transparent; }

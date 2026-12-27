@@ -136,10 +136,13 @@ for (const width of [1280, 375]) {
     const limit = page.locator(".testlab-heat-card .testlab-heat-limit");
     assert.equal(await limit.getAttribute("role"), "alert");
     assert.equal(await limit.getAttribute("data-past"), "melts");
-    assert.equal(
-      await limit.textContent(),
-      "Far too hot for PLA: the hottest place, 9,177.5 °C, is past where PLA melts (160 °C), and it starts to soften at 57 °C. The test treats the part as solid at any temperature, so a real part would soften and melt long before it got this hot. Read this as much more heat than the part can take, not as a temperature it would reach.",
-    );
+    // What is wrong and what it means are in sight; only the reason is behind Why?.
+    const [head, line, why] = [limit.locator(":scope > strong"), limit.locator(":scope > p"), limit.locator("details p")];
+    assert.equal(await head.textContent(), "Far too hot for PLA.");
+    assert.equal(await line.textContent(), "9,177.5 °C at the hottest spot; PLA starts to soften at 57 °C and melts at 160 °C, so a real part would soften and melt long before it got this hot.");
+    assert.equal(await why.textContent(), "The test treats the part as solid at any temperature, so its number keeps climbing. Read it as much more heat than the part can take, not as a temperature it would reach.");
+    await openPanel(page, "properties", tap);
+    assert.deepEqual([await head.isVisible(), await line.isVisible(), await why.isVisible()], [true, true, false]);
     // Said before the set-up lines: the first thing read under the numbers.
     assert.ok(await page.evaluate(() => {
       const w = document.querySelector(".testlab-heat-card .testlab-heat-limit");

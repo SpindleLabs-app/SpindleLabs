@@ -1,0 +1,14 @@
+/* One look for every fold in the labs (class "fold" on a <details>): a row as tall as a button, its arrow before its
+   words, turned when it is open. A display of flex takes the browser's own arrow away, so this draws one. What a fold
+   says while it is closed goes in a .fold-says span inside the summary, under its name. */
+.fold { margin: 0; min-width: 0; }
+.fold > summary { display: grid; grid-template-columns: 18px minmax(0, 1fr); align-items: center; min-height: 40px; padding: var(--look-space-1) 0; font-size: 14px; font-weight: 600; line-height: 1.35; color: var(--text-body); cursor: pointer; list-style: none; }
+.fold > summary::-webkit-details-marker { display: none; }
+.fold > summary::before { content: ""; justify-self: start; width: 6px; height: 6px; margin-left: 2px; border-right: 2px solid var(--text-dim); border-bottom: 2px solid var(--text-dim); transform: rotate(-45deg); }
+.fold[open] > summary::before { transform: translateY(-2px) rotate(45deg); }
+.fold > summary:focus-visible { outline: 2px solid var(--look-accent); outline-offset: 2px; border-radius: var(--look-radius-s); }
+@media (hover: hover) { .fold > summary:hover { color: var(--look-accent-text); } .fold > summary:hover::before { border-color: var(--look-accent-text); } }
+.fold > summary > * { grid-column: 2; min-width: 0; }
+.fold > summary > .fold-says { font-size: 13px; font-weight: 400; color: var(--text-dim); }
+.fold[open] > summary > .fold-says { display: none; }
+@media (max-width: 640px), ((pointer: coarse) and (max-width: 1199px)) { .fold > summary { min-height: var(--look-target-touch); } }

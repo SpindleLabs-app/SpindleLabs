@@ -3,9 +3,9 @@
 // patent rule: no word the check shows suggests or offers a change of shape, over hand cases and 500 seeded ones.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import type { StressTestResult } from "@fission/core";
+import { setPlanGate, type StressTestResult } from "@fission/core";
 import { SUGGESTS } from "./shape-words.ts";
-import { AWAY, AWAY_OVERLAY, awayOf, awayOverlay, awaySpotAt, awayWords, FINER, meshChange, meshCheckLines, meshCheckOf as checkOf, meshCheckSection, meshCheckText, meshPercentWords, meshVerdictWords, MESH_CHECK_ABOUT, SETTLED, settles, shownWords, type MeshCheck, type MeshCheckUi } from "../src/mesh-check.ts";
+import { AWAY, AWAY_OVERLAY, awayOf, awayOverlay, awaySpotAt, awayWords, FINER, meshChange, meshCheckLines, meshCheckOf as checkOf, meshCheckSection, meshCheckText, meshPercentWords, meshPlainWords, meshSeenWords, meshVerdictWords, MESH_CHECK_ABOUT, SETTLED, settles, shownWords, type MeshCheck, type MeshCheckUi } from "../src/mesh-check.ts";
 
 const { Window } = await import("happy-dom");
 
@@ -100,21 +100,21 @@ test("hand-worked words: settled, climbing at a corner and at a hold, falling, a
   assert.equal(meshVerdictWords(climbing), "Not settled: the biggest stress rose 29.5% from Normal to Fine.");
   assert.deepEqual(meshCheckLines(climbing), [
     "Normal: 0.183 MPa, 672 points about 4 mm apart. Fine: 0.237 MPa, 2,885 points about 2 mm apart.",
-    "It is at a sharp inside corner. Where a corner is perfectly sharp, the stress this kind of model works out has no top: every finer mesh reads it higher, so no mesh gives one true number at that spot.",
+    "The biggest stress is at a sharp inside corner. Where a corner is perfectly sharp, the stress this kind of model works out has no top: every finer mesh reads it higher, so no mesh gives one true number at that spot.",
     "More than 8 mm from any held face or sharp inside corner, the stress settled: the biggest there is 0.104 MPa on Fine, and read at the same spots Normal and Fine differ by at most 4%.",
     "The safety factor is read from the biggest stress, so it hasn't settled either: 191 on Normal, 148 on Fine.",
     "The biggest bend didn't settle either: 1 mm on Normal, 1.06 mm on Fine (up 5.64%).",
     "The result above is still the run you made: this check only compares.",
   ]);
   const held = meshCheckOf(answer({ stress: 1 }), answer({ stress: 1.2, held: true, at: [5, 0, 0] }));
-  assert.match(meshCheckLines(held)[1], /^It is where the part is held\. TestLab holds a face perfectly still, which no real hold quite does/);
+  assert.match(meshCheckLines(held)[1], /^The biggest stress is where the part is held\. TestLab holds a face perfectly still, which no real hold quite does/);
   const none = meshCheckOf(answer({ stress: 1 }), answer({ stress: 1.2 }));
   assert.match(meshCheckLines(none)[1], /^TestLab found no sharp inside corner or held face there, so the mesh may simply not be fine enough yet/);
   const falling = meshCheckOf(answer({ stress: 1 }), answer({ stress: 0.8 }));
   assert.equal(meshVerdictWords(falling), "Not settled: the biggest stress fell 20% from Normal to Fine.");
   // Falling from a spot with no top (measured on a 40 × 30 × 20 box held on its front): neither number is called the nearer.
   const spike = meshCheckLines(meshCheckOf(answer({ stress: 1, held: true, at: [5, 0, 0] }), answer({ stress: 0.8, held: true, at: [5, 0, 0] })));
-  assert.equal(spike[1], "On Normal it is where the part is held. The stress this kind of model works out at such a spot has no top, so it depends on the mesh, and neither number is the one true one.");
+  assert.equal(spike[1], "On Normal the biggest stress is where the part is held. The stress this kind of model works out at such a spot has no top, so it depends on the mesh, and neither number is the one true one.");
   assert.ok(!spike.some((l) => /nearer of the two/.test(l)));
   assert.match(meshCheckLines(falling)[1], /^Normal's mesh was too coarse to catch it well\./);
   // Settled: 1 → 1.03 (3%), the bend exactly the same.
@@ -223,7 +223,7 @@ function rng(seed: number): () => number {
 }
 
 test("patent rule: no word of the check suggests or offers a change of shape (hand cases and 500 seeded)", () => {
-  const all = (c: MeshCheck) => [meshVerdictWords(c), ...meshCheckLines(c), meshCheckText(c), ...meshCheckLines(c, "fine"), meshCheckText(c, "fine")];
+  const all = (c: MeshCheck) => [...(["normal", "coarse", "fine"] as const).map((ran) => meshPlainWords(c, ran)), meshVerdictWords(c), ...meshCheckLines(c), meshCheckText(c), ...meshCheckLines(c, "fine"), meshCheckText(c, "fine")];
   assert.ok(!SUGGESTS.test(MESH_CHECK_ABOUT));
   // H4j's words: the amber dot's legend, and every button's words and tip.
   const dot = awayOverlay([0, 0, 0]);
@@ -271,8 +271,15 @@ test("the section: about, refused, the outcome; the button off while busy or out
   const c = meshCheckOf(answer({ stress: 1 }), answer({ stress: 2, inside: true, at: [5, 5, 0] }));
   const done = meshCheckSection(doc, ui({ outcome: c }));
   assert.equal(done.dataset.settles, "climbs");
-  assert.equal(done.querySelector(".testlab-meshcheck-verdict")!.textContent, meshVerdictWords(c));
-  assert.deepEqual([...done.querySelectorAll(".testlab-meshcheck-lines li")].map((li) => li.textContent), meshCheckLines(c));
+  // The answer first in plain words, then why it isn't sure, both in sight; the numbers behind Details, said once.
+  assert.equal(done.querySelector(".testlab-meshcheck-verdict")!.textContent, meshPlainWords(c));
+  const inside = meshCheckLines(c)[1];
+  assert.match(inside, /sharp inside corner/);
+  assert.deepEqual([...done.querySelectorAll(":scope > .testlab-meshcheck-why")].map((p) => p.textContent), [inside]);
+  const more = done.querySelector<HTMLDetailsElement>("details.fold.testlab-meshcheck-details")!;
+  assert.equal(more.open, false);
+  assert.equal(more.querySelector(".testlab-meshcheck-moved")!.textContent, meshVerdictWords(c));
+  assert.deepEqual([...more.querySelectorAll(".testlab-meshcheck-lines li")].map((li) => li.textContent), meshCheckLines(c).filter((l) => l !== inside));
   assert.equal(done.querySelector("[data-testlab=check-mesh]")!.textContent, "Check again");
   assert.equal(done.querySelector("a"), null, "no link anywhere in it");
 });
@@ -292,7 +299,7 @@ test("hand-worked (H4j): which spot the amber dot marks: the one the away line n
   // Nothing far enough on either mesh (size 20 → 40 mm on a 10 mm crease): no dot.
   assert.equal(awaySpotAt(meshCheckOf(answer({ stress: 1, size: 20, inside: true }), answer({ stress: 2, size: 10, inside: true }))), null);
   // The dot: amber (warning), one place, nothing painted on faces.
-  assert.deepEqual(awayOverlay([15, 0, 0]), { id: AWAY_OVERLAY, label: "Amber dot: away from sharp spots", detail: "The amber dot is the spot Check the mesh reads away from held faces and sharp inside corners.", marks: [], places: [{ severity: "warning", point: [15, 0, 0] }] });
+  assert.deepEqual(awayOverlay([15, 0, 0]), { id: AWAY_OVERLAY, ownKey: true, label: "Amber dot: away from sharp spots", detail: "The amber dot is the spot Check the mesh reads away from held faces and sharp inside corners.", marks: [], places: [{ severity: "warning", point: [15, 0, 0] }] });
 });
 
 test("the section (H4j): Show Fine's result and Back to your run, off while busy or out of date; the away line's Show", () => {
@@ -311,8 +318,10 @@ test("the section (H4j): Show Fine's result and Back to your run, off while busy
   const fine = meshCheckSection(doc, ui({ fine: { shown: "fine", toggle: () => void toggled++ } }));
   assert.equal(fine.querySelector("[data-testlab=show-fine]")!.textContent, "Back to your run");
   assert.equal(fine.querySelector("[data-testlab=show-fine]")!.getAttribute("aria-pressed"), "true");
-  assert.equal([...fine.querySelectorAll(".testlab-meshcheck-lines li")].at(-1)!.textContent, "The result above is Fine's run from this check, not the run you made: Back to your run shows yours again.");
-  assert.deepEqual([...fine.querySelectorAll(".testlab-meshcheck-lines li")].map((li) => li.firstChild!.textContent), meshCheckLines(c, "fine"));
+  // Which run is above is in sight when it isn't the person's own.
+  assert.equal([...fine.querySelectorAll(":scope > .testlab-meshcheck-why")].at(-1)!.textContent, "The result above is Fine's run from this check, not the run you made: Back to your run shows yours again.");
+  const seen = [...fine.querySelectorAll(":scope > .testlab-meshcheck-why")].map((p) => p.textContent);
+  assert.deepEqual([...fine.querySelectorAll(".testlab-meshcheck-lines li")].map((li) => li.firstChild!.textContent), meshCheckLines(c, "fine").filter((l) => !seen.includes(l)));
   assert.equal(meshCheckSection(doc, ui({ busy: true })).querySelector<HTMLButtonElement>("[data-testlab=show-fine]")!.disabled, true);
   assert.equal(meshCheckSection(doc, ui({ stale: true })).querySelector<HTMLButtonElement>("[data-testlab=show-fine]")!.disabled, true);
   // No Fine run to show (a Fine Run's check, a refusal, before a check): no button.
@@ -364,4 +373,59 @@ test("hand-worked (bug-reports #40): a Fine mesh hardly finer than Normal settle
   }
   assert.equal(checkOf(answer({ stress: 1, nodes: 1000 }), answer({ stress: 1, nodes: 1800 })).finer, false);
   assert.equal(checkOf(answer({ stress: 1, nodes: 1000 }), answer({ stress: 1, nodes: 2200 })).finer, true);
+});
+
+test("hand-worked: the check's answer in one plain sentence that stays true for each run it follows", () => {
+  const at = (normal: number, fine: number, o = {}) => meshCheckOf(answer({ stress: 35 / normal, ...o }), answer({ stress: 35 / fine, ...o }));
+  // The browser's box: 104 on Normal, 76 on Fine. After a Normal run Normal's is the card's own number, so "not 104".
+  assert.equal(meshPlainWords(at(104, 76)), "Less sure: a finer check gives a safety factor of 76, not 104.");
+  // After a Coarse or Fine run the card shows neither or Fine's: both are named.
+  for (const ran of ["coarse", "fine"] as const) assert.equal(meshPlainWords(at(104, 76), ran), "Less sure: the safety factor is 76 on Fine and 104 on Normal.");
+  // Settled: the same figures, and about the same (35 / 1.03 = 33.98, "34").
+  assert.equal(meshPlainWords(at(35, 35)), "Sure: a finer check gives the same safety factor, 35.");
+  assert.equal(meshPlainWords(at(35, 35), "fine"), "Sure: the safety factor is 35 on both Normal and Fine.");
+  assert.equal(meshPlainWords(at(35, 35 / 1.03)), "Sure: a finer check gives about the same safety factor: 34, not 35.");
+  assert.equal(meshPlainWords(at(35, 35 / 1.03), "coarse"), "Sure: the safety factor is about the same on both meshes: 34 on Fine and 35 on Normal.");
+  // One each side of 1 is never "sure", however close: 1.02 and 0.98 settle (4.1%), and both ways round.
+  assert.equal(meshPlainWords(at(1.02, 0.98)), "Not sure: a finer check gives a safety factor of 0.98, not 1.02, so don't count on it holding.");
+  assert.equal(meshPlainWords(at(0.98, 1.02)), "Not sure: a finer check gives a safety factor of 1.02, not 0.98, so don't count on it holding.");
+  // Over 1,000 as the badge says it.
+  assert.equal(meshPlainWords(at(5000, 4900)), "Sure: the safety factor is over 1,000 on both meshes.");
+  assert.equal(meshPlainWords(at(5000, 2500)), "Less sure: the biggest stress rose 100% on a finer check, though the safety factor is over 1,000 on both meshes.");
+  assert.equal(meshPlainWords(at(1200, 900)), "Less sure: a finer check gives a safety factor of 900, not over 1,000.");
+  // Nothing stressed; and a Fine mesh hardly finer.
+  assert.equal(meshPlainWords(meshCheckOf(answer({ stress: 0 }), answer({ stress: 0 }))), "Sure: a finer check finds no stress either.");
+  assert.equal(meshPlainWords(checkOf(answer({ stress: 1, nodes: 1000 }), answer({ stress: 1, nodes: 1100 }))), "Can't tell: on this part the Fine mesh came out hardly finer than Normal.");
+});
+
+test("the reason a number can't settle is in sight whether the stress rises or falls, and so is what to make of it", () => {
+  const held = { held: true, at: [5, 0, 0] as [number, number, number] };
+  const seen = (normal: StressTestResult, fine: StressTestResult) => {
+    const c = meshCheckOf(normal, fine);
+    const box = meshCheckSection(new Window().document as unknown as Document, { outcome: c, busy: false, stale: false, start() {} });
+    const words = [...box.querySelectorAll(".testlab-meshcheck-why")].map((p) => p.textContent!);
+    assert.deepEqual(words, meshSeenWords(c));
+    for (const p of box.querySelectorAll(".testlab-meshcheck-why")) assert.equal(p.closest("details"), null);
+    return words;
+  };
+  assert.match(seen(answer({ stress: 1, ...held }), answer({ stress: 1.2, ...held })).join(), /^The biggest stress is where the part is held\./);
+  assert.match(seen(answer({ stress: 1, ...held }), answer({ stress: 0.8, ...held })).join(), /^On Normal the biggest stress is where the part is held\./);
+  assert.match(seen(answer({ stress: 1, inside: true }), answer({ stress: 0.8 })).join(), /^On Normal the biggest stress is at a sharp inside corner\./);
+  assert.match(seen(answer({ stress: 1 }), answer({ stress: 1.2 })).join(), /may still be low\.$/);
+  assert.match(seen(answer({ stress: 1 }), answer({ stress: 0.8 })).join(), /may not have settled either\.$/);
+  assert.deepEqual(seen(answer({ stress: 1 }), answer({ stress: 1.01 })), [], "settled: nothing to warn of");
+});
+
+test("the button says when it comes with a plan the person doesn't have, and only then", () => {
+  const doc = new Window().document as unknown as Document;
+  const words = () => meshCheckSection(doc, { outcome: null, busy: false, stale: false, start() {} }).querySelector("[data-testlab=check-mesh]")!.textContent;
+  assert.equal(words(), "Check the mesh");
+  try {
+    setPlanGate({ locked: true, paid: false });
+    assert.equal(words(), "Check the mesh (Pro)");
+    setPlanGate({ locked: true, paid: true });
+    assert.equal(words(), "Check the mesh");
+  } finally {
+    setPlanGate(null);
+  }
 });

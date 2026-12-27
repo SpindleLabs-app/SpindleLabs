@@ -1,13 +1,14 @@
-// The Slice page (Slice as its own page, step 1; behind the app's SLICE_PAGE switch, off until released): the design's
-// bodies laid on the plate in the shared view, listed on the left, read through the representation registry (Design's
-// lister and mesh producer), never from Design's own code. The properties hold the print choices and a Slice button (print-panel.ts, step 4b1); the download and the preview
-// arrive in the next steps (the download is the panel's Slice and download), and until then Design's File ▾ Slice for printing is the way to a file. Styles: src/styles/slice-page.css.
+// SliceLab's page: the design's bodies laid on the plate in the shared view and listed on the left, read through the
+// representation registry (Design's lister and mesh producer), never from Design's own code. On the right, what the plate
+// comes to, the print choices, Save print file and Preview (print-panel.ts). With several bodies on the plate, a press on
+// a row lights its body in the view, and a press on a body lights its row. Bodies too big for the printer show its plate
+// under them. Styles: src/styles/slice-page.css, src/styles/slice-empty.css.
 
 import { saveFile } from "@fission/ui";
-import { logPrint, openPrintPreview, P1S_KIND, printFileName, printLead, SliceDropped, testPieceFile } from "@fission/print";
+import { buildArea, logPrint, openPrintPreview, P1S_AREA, P1S_KIND, printFileName, printLead, SliceDropped, testPieceFile } from "@fission/print";
 import { printView } from "@fission/viewport";
-import { printPanel, type PanelKept, type PrintPanel } from "./print-panel.ts";
-import { playback, workLanded, type DisplayMesh, type LeftOut, type ListedObject, type MountedWorkspace, type RepresentationRegistry, type WorkspaceContext, type WorkspacePlugin } from "@fission/core";
+import { EMPTY_NEXT, EMPTY_WORDS, printPanel, type PanelKept, type PrintPanel } from "./print-panel.ts";
+import { NO_HIGHLIGHT, playback, workLanded, type DisplayMesh, type LeftOut, type ListedObject, type OverlayPlace, type MountedWorkspace, type RepresentationRegistry, type WorkspaceContext, type WorkspacePlugin } from "@fission/core";
 
 /** One body as the page shows it: its name and its triangles (mm). */
 export interface PlateBody {
@@ -16,20 +17,25 @@ export interface PlateBody {
   indices: number[];
 }
 
-/** Every body in one flat-shaded mesh, for the shared view (one draw): triangles are not shared, so each keeps its own face normal. Pure. */
+/**
+ * Every body in one flat-shaded mesh, for the shared view (one draw): triangles are not shared, so each keeps its own face
+ * normal. Each body is one face of it, by its place in the list, so the view can light a body and say which was picked. Pure.
+ */
 export function plateMesh(bodies: readonly PlateBody[]): DisplayMesh {
   const positions: number[] = [];
   const normals: number[] = [];
   const indices: number[] = [];
-  for (const b of bodies) {
+  const faces: number[] = [];
+  for (const [i, b] of bodies.entries()) {
     for (let t = 0; t + 2 < b.indices.length; t += 3) {
-      const p = [0, 1, 2].map((k) => b.indices[t + k] * 3).map((i) => [b.positions[i], b.positions[i + 1], b.positions[i + 2]]);
+      const p = [0, 1, 2].map((k) => b.indices[t + k] * 3).map((at) => [b.positions[at], b.positions[at + 1], b.positions[at + 2]]);
       if (p.some((v) => v.some((x) => !Number.isFinite(x)))) continue; // never a NaN into the view
       const u = [p[1][0] - p[0][0], p[1][1] - p[0][1], p[1][2] - p[0][2]];
       const v = [p[2][0] - p[0][0], p[2][1] - p[0][1], p[2][2] - p[0][2]];
       const n = [u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]];
       const len = Math.hypot(n[0], n[1], n[2]);
       const unit = len > 0 ? n.map((x) => x / len) : [0, 0, 1];
+      faces.push(i);
       for (const q of p) {
         indices.push(positions.length / 3);
         positions.push(...q);
@@ -37,8 +43,7 @@ export function plateMesh(bodies: readonly PlateBody[]): DisplayMesh {
       }
     }
   }
-  const triangles = indices.length / 3;
-  return { positions, normals, indices, triangle_faces: new Array<number>(triangles).fill(0), edge_lines: [], edge_line_edges: [] };
+  return { positions, normals, indices, triangle_faces: faces, edge_lines: [], edge_line_edges: [] };
 }
 
 /** The words under the list: how many bodies are on the plate, or why none. */
@@ -95,6 +100,16 @@ export function samePlate(a: readonly PlateBody[], b: readonly PlateBody[]): boo
   return a.length === b.length && a.every((p, i) => p.label === b[i].label && same(p.positions, b[i].positions) && same(p.indices, b[i].indices));
 }
 
+/** The overlay that shows the printer's plate under bodies too big for it. */
+export const PLATE_OVERLAY = "slice-plate";
+
+/** The edges of the box `lo` to `hi` (mm) to draw: its bottom, the plate; and with `tall` its uprights and top too, for bodies higher than the printer reaches. Pure. */
+export function plateEdges(lo: readonly [number, number, number], hi: readonly [number, number, number], tall: boolean): OverlayPlace[] {
+  const corner = (k: number, z: number): [number, number, number] => [k === 1 || k === 2 ? hi[0] : lo[0], k >= 2 ? hi[1] : lo[1], z];
+  const round = (z: number): OverlayPlace[] => [0, 1, 2, 3].map((k) => ({ severity: "error", from: corner(k, z), to: corner((k + 1) % 4, z) }));
+  return [...round(lo[2]), ...(tall ? [...round(hi[2]), ...[0, 1, 2, 3].map((k): OverlayPlace => ({ severity: "error", from: corner(k, lo[2]), to: corner(k, hi[2]) }))] : [])];
+}
+
 /** Said under the plate while an OK pressed in Design is still being checked by the kernel: the plate is read once it lands. */
 export const WAITING_WORDS = "Waiting for the last step in DesignLab to finish…";
 
@@ -109,17 +124,45 @@ export function mountSlicePage(ctx: WorkspaceContext): MountedWorkspace {
   /** Counts reads: a later one replaces an earlier one still running. */
   let reading = 0;
   const list = doc.createElement("section");
-  list.className = "slice-page";
+  list.className = "slice-page slice-page-plate lab-panel";
   list.setAttribute("aria-label", "The plate");
   const heading = doc.createElement("h2");
   heading.textContent = "The plate";
   const items = doc.createElement("ul");
-  items.className = "slice-page-bodies";
+  items.className = "slice-page-bodies lab-panel-list";
   const words = doc.createElement("p");
   words.className = "slice-page-words";
   words.setAttribute("role", "status");
-  list.append(heading, items, words);
-  ctx.browser.append(list);
+  // How many bodies there are is what the list shows, so those words are for a screen reader; what is left out is for everyone.
+  const count = doc.createElement("span");
+  count.className = "slice-page-count";
+  const left = doc.createElement("span");
+  words.append(count, left);
+  /** `known`: a count the list itself shows, or a fact the empty plate says. */
+  const say = (known: string, more: string) => {
+    if (count.textContent !== known) count.textContent = known;
+    if (left.textContent !== more) left.textContent = more;
+    words.dataset.quiet = String(more === "");
+  };
+  say("", "");
+  list.append(heading, items);
+  const toDesign = () => {
+    if (doc.defaultView) doc.defaultView.location.hash = "#design";
+  };
+  // The empty plate on a phone, where the panel is a sheet out of sight: the same words over the view (hidden on wider screens).
+  const nothing = doc.createElement("div");
+  nothing.className = "slice-empty";
+  nothing.hidden = true;
+  const nothingWhat = doc.createElement("strong");
+  nothingWhat.textContent = EMPTY_WORDS;
+  const nothingNext = doc.createElement("p");
+  const nothingGo = doc.createElement("button");
+  nothingGo.type = "button";
+  nothingGo.id = "slice-empty-to-design";
+  nothingGo.textContent = "Go to DesignLab";
+  nothingGo.addEventListener("click", toDesign);
+  nothing.append(nothingWhat, nothingNext, nothingGo);
+  ctx.viewport.element?.append(nothing);
 
   const objectsNow = () => ctx.representations.objectsOf("design", ctx.project);
   let storage: Storage | null = null;
@@ -139,7 +182,11 @@ export function mountSlicePage(ctx: WorkspaceContext): MountedWorkspace {
   const panel: PrintPanel = printPanel(doc, { kernel: ctx.kernel, registry: ctx.representations, objects: objectsNow,
     storage,
     kept: ctx.kept?.get("slice") as PanelKept | undefined,
-    keep: (state) => void ctx.kept?.set("slice", state),
+    keep: (state) => {
+      ctx.kept?.set("slice", state);
+      showPrinter(); // another printer, or no loop round the part: what fits may have changed
+    },
+    toDesign,
     // A press waits for the newest read, also one that began while it waited, and for an OK Design still has with the
     // kernel: sliced at once, the file was the design without that step, and nothing ever said so.
     reading: () =>
@@ -149,7 +196,7 @@ export function mountSlicePage(ctx: WorkspaceContext): MountedWorkspace {
             while (live && (underWay !== null || behind())) await (underWay ?? show(false));
           })(),
     save: (request) => saveFile(doc, request),
-    openPreview: (gcode, words, warning) => void openPrintPreview(ctx.toolbar, playback(gcode), words, (host, p) => printView(host, p), warning, () => doc.getElementById("slice-page-preview")),
+    openPreview: (gcode, words, warning, short) => void openPrintPreview(ctx.toolbar, playback(gcode), words, (host, p) => printView(host, p), warning, () => doc.getElementById("slice-page-preview"), short),
     // Printer fits (P13): the fit test piece's P1S print file, saved like a slice's.
     testPiece: async (choices, file, alive) => {
       const print = await testPieceFile(ctx.kernel, choices, file.plate, file.nozzle);
@@ -164,16 +211,76 @@ export function mountSlicePage(ctx: WorkspaceContext): MountedWorkspace {
     projectName: () => printLead(ctx.project.name, ctx.fileName?.()),
   });
   ctx.properties.append(panel.element);
+  /** The list on the left, or with nothing on the plate no list at all: the panel then says so (and the words go there). */
+  const showList = (on: boolean) => {
+    if (on) list.append(words);
+    else panel.element.append(words);
+    if (on && !list.isConnected) ctx.browser.append(list);
+    else if (!on) list.remove();
+  };
+  showList(objectsNow().length > 0);
+  panel.checking(true); // until the first read: neither "nothing to print" nor a button, before it is known
 
   /** The plate read last, to tell on waking whether the design changed under the panel's result. */
   let lastPlate: PlateBody[] | null = null;
+  /** The body lit, by its place in the list; null when none is. */
+  let lit: number | null = null;
+  const rows = () => [...items.querySelectorAll("button")];
+  const light = (at: number | null) => {
+    const was = lit;
+    lit = at;
+    for (const [i, b] of rows().entries()) b.setAttribute("aria-pressed", String(i === at));
+    if (at !== null || was !== null) ctx.viewport.showSelection(at === null ? NO_HIGHLIGHT : { body: false, faces: [at], edges: [] });
+  };
+  /** One body needs no picking out; several are rows to press. */
+  const showRows = (bodies: readonly PlateBody[]) => {
+    const several = bodies.length > 1;
+    items.replaceChildren(
+      ...bodies.map((b, i) => {
+        const li = doc.createElement("li");
+        if (!several) {
+          li.textContent = b.label;
+          return li;
+        }
+        const row = doc.createElement("button");
+        row.type = "button";
+        row.textContent = b.label;
+        row.title = `Lights ${b.label} in the view.`;
+        row.addEventListener("click", () => light(lit === i ? null : i));
+        li.append(row);
+        return li;
+      }),
+    );
+    light(several && lit !== null && lit < bodies.length ? lit : null);
+    listen(several);
+  };
+  let listening = false;
+  const listen = (on: boolean) => {
+    if (on === listening) return;
+    listening = on;
+    ctx.viewport.onPick = on ? (pick) => light(pick.face === null || pick.face === lit ? null : pick.face) : null;
+  };
+  /** Where the printer puts the bodies on its plate, and why they don't fit; null for another printer's G-code. */
+  const printer = () => (lastPlate === null || lastPlate.length === 0 || panel.file().format !== "p1s" ? null : buildArea(lastPlate, P1S_AREA, panel.choices()));
+  let printerShown = false;
+  function showPrinter() {
+    const area = awake ? printer() : null;
+    if (area === null || area.outside === null) {
+      if (printerShown) ctx.viewport.clearOverlay(PLATE_OVERLAY);
+      printerShown = false;
+      return;
+    }
+    const tall = lastPlate!.some((b) => b.positions.some((v, i) => i % 3 === 2 && v > area.hi[2] + 1e-6));
+    ctx.viewport.setOverlay({ id: PLATE_OVERLAY, label: "What the P1S can print", detail: area.outside, marks: [], places: plateEdges(area.lo, area.hi, tall) });
+    printerShown = true;
+  }
   const read = async (frame: boolean, pause: number) => {
     const mine = ++reading;
     if (pause > 0) await new Promise((r) => setTimeout(r, pause));
     if (!live || mine !== reading) return;
     // An OK pressed in Design and still being checked is part of the design asked for: it lands first.
     for (let landing = workLanded(ctx.history); landing !== null; landing = workLanded(ctx.history)) {
-      words.textContent = WAITING_WORDS;
+      say("", WAITING_WORDS);
       landingRead = mine;
       await landing;
       if (!live || mine !== reading) return;
@@ -188,23 +295,29 @@ export function mountSlicePage(ctx: WorkspaceContext): MountedWorkspace {
     if (!live || mine !== reading) return;
     if (lastPlate !== null && !samePlate(lastPlate, bodies)) panel.designChanged(); // bug sweep 2026-11-28, A2-1
     lastPlate = bodies;
-    items.replaceChildren(
-      ...bodies.map((b) => {
-        const li = doc.createElement("li");
-        li.textContent = b.label;
-        return li;
-      }),
-    );
-    words.textContent = [plateWords(bodies.length, failed), leftOutWords(ctx.representations.leftOutOf("design", ctx.project))].filter(Boolean).join(" ");
+    if (awake) showRows(bodies);
+    const why = leftOutWords(ctx.representations.leftOutOf("design", ctx.project));
+    const known = plateWords(bodies.length, 0);
+    const unread = plateWords(bodies.length, failed).slice(known.length);
+    say(known, `${unread}${why === "" ? "" : ` ${why}`}`);
+    const empty = bodies.length === 0 && failed === 0;
+    if (awake) showList(!empty);
+    nothing.hidden = !empty;
+    nothingNext.textContent = why || EMPTY_NEXT;
     if (awake) {
       ctx.viewport.showBody(plateMesh(bodies));
       if (frame) ctx.viewport.fit();
+      showPrinter();
+      panel.opened({ empty, why, tooBig: (printer()?.outside ?? null) !== null });
     }
   };
   /** Reads the plate and shows it; `frame` puts it all in view (not for a change made beside the page: the view stays). */
   const show = (frame: boolean, pause = 0): Promise<void> => {
+    if (behind()) panel.checking(true);
     const mine = read(frame, pause).finally(() => {
-      if (underWay === mine) underWay = null;
+      if (underWay !== mine) return;
+      underWay = null;
+      panel.checking(false); // also when the read failed: the panel is not left waiting for it
     });
     underWay = mine;
     return mine;
@@ -218,6 +331,9 @@ export function mountSlicePage(ctx: WorkspaceContext): MountedWorkspace {
     ready,
     sleep() {
       awake = false;
+      light(null);
+      listen(false);
+      showPrinter();
       panel.stop(); // a slice under way is dropped, as the dialog's Close did: no name box or download appears over another workspace
     },
     wake() {
@@ -227,7 +343,11 @@ export function mountSlicePage(ctx: WorkspaceContext): MountedWorkspace {
     unmount() {
       live = false;
       stopFollowing();
+      light(null);
+      listen(false);
+      if (printerShown) ctx.viewport.clearOverlay(PLATE_OVERLAY);
       list.remove();
+      nothing.remove();
       panel.destroy();
     },
   };
