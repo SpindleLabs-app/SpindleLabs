@@ -1,6 +1,6 @@
-tested commit c4256f5 on main, 2026-12-27 20:49 UTC (https://github.com/SpindleLabs-app/SpindleLabs/actions/runs/52126697279)
-FLAG Design: shape to STL: slowest 1.63 s = 43.34× the fixed workload, baseline 1.16 s (41% over, flag above 15%, fail above 100%)
-OK Design: sketch to STL: 8 clicks (baseline 8), slowest 3.77 s = 101.28× the fixed workload (baseline 9.70 s)
+tested commit c4256f5 on main, 2026-12-28 20:02 UTC (https://github.com/SpindleLabs-app/SpindleLabs/actions/runs/52320961527)
+FLAG Design: shape to STL: slowest 1.77 s = 47.03× the fixed workload, baseline 1.16 s (53% over, flag above 15%, fail above 100%)
+OK Design: sketch to STL: 8 clicks (baseline 8), slowest 3.81 s = 102.16× the fixed workload (baseline 9.70 s)
 PENDING Box to laser panels: waits for Laser (L1–L3), X13
 PENDING Logo to everything: waits for Vector (V3), Laser (L1), Render (R1)
 PENDING Enclosure and board: waits for Circuit (E3), Slice (P1)

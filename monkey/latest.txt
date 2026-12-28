@@ -1,4 +1,4 @@
-tested commit c4256f5 on main, 2026-12-27 20:49 UTC (https://github.com/SpindleLabs-app/SpindleLabs/actions/runs/52126697279)
-Monkey, seeds 202612270-202612271: 2 session(s) of 2000 actions in Chromium; 23 Combines made of 41 tried; every check passed after every action
-seed 202612270: pass (2000 actions)
-seed 202612271: pass (2000 actions)
+tested commit c4256f5 on main, 2026-12-28 20:02 UTC (https://github.com/SpindleLabs-app/SpindleLabs/actions/runs/52320961527)
+Monkey, seeds 202612280-202612281: 2 session(s) of 2000 actions in Chromium; 39 Combines made of 59 tried; 1 FAILED
+seed 202612280: pass (2000 actions)
+seed 202612281: FAIL: the tester itself: page.evaluate: Execution context was destroyed, most likely because of a navigation
