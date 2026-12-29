@@ -276,32 +276,32 @@ Latest TypeScript mutation run (packages/testing/stryker, survivors must be kill
   testlab: 30 survivors, all explained: false
   13 problem(s): kill each survivor with a test, or explain in explained.json why no caller can tell
 
-Fuzzing (the STL reader, the project loader, the sketch-extrude and timeline sessions and the kernel fuzz targets), all runs so far (updated 2026-12-28 00:07 UTC)
-  hours of fuzzing: 191.0
-  timeline rounds 447, inputs 1117500, rounds that found something 29, last: 18305666908092011339 (commit f301cd5 on main)
-  sessions rounds 70179, inputs 140358000, rounds that found something 19, last: 1300073639247023807 (commit 0a2363b on main)
-  packages rounds 6454, inputs 3872400, rounds that found something 0, last: none yet
-  numbers  rounds 600, inputs 30000, rounds that found something 0, last: none yet
-  stack    rounds 12958, inputs 323950, rounds that found something 0, last: none yet
-  presses  rounds 40, inputs 35425, rounds that found something 10, last: 267465265145522 (commit c4256f5 on main)
-  project  rounds 311647, inputs 623294000, rounds that found something 52, last: 7577906762603634227 (commit 910c4c1 on main)
+Fuzzing (the STL reader, the project loader, the sketch-extrude and timeline sessions and the kernel fuzz targets), all runs so far (updated 2026-12-29 00:09 UTC)
+  hours of fuzzing: 195.8
+  timeline rounds 452, inputs 1130000, rounds that found something 29, last: 18305666908092011339 (commit f301cd5 on main)
+  sessions rounds 70865, inputs 141730000, rounds that found something 19, last: 1300073639247023807 (commit 0a2363b on main)
+  packages rounds 7022, inputs 4213200, rounds that found something 0, last: none yet
+  numbers  rounds 650, inputs 32500, rounds that found something 0, last: none yet
+  stack    rounds 13231, inputs 330775, rounds that found something 0, last: none yet
+  presses  rounds 48, inputs 42107, rounds that found something 10, last: 267465265145522 (commit c4256f5 on main)
+  project  rounds 312215, inputs 624430000, rounds that found something 52, last: 7577906762603634227 (commit 910c4c1 on main)
 fuzz/log.csv has one line per round; fuzz/failures/seed-<seed>/ has each failing round's
 fuzz-report.txt and its shrunk failing inputs.
 
-Simulated users (timeline sessions on the real kernel, Tier 3 item 4; fuzz/numbers.jsonl), updated 2026-12-28 00:07 UTC
-  last run (https://github.com/SpindleLabs-app/SpindleLabs/actions/runs/52186108368, commit c4256f5 on main): 30 sessions in 6 rounds
-    rebuilds right:           100% (0 wrong of 14,099)
-    references right:         100% (0 wrong of 92,714)
-    bodies passing validate:  100% (0 failed or crashed of 739,385); 0 inputs refused as the user's
-    rebuilds with a feature failed as the model says (the user's doing, shown in words): 52.4%
-    rebuild from scratch against features built: -26.3 ms + 0.992 ms per feature (fastest at each of 137 counts)
-      by features built: 1-5: 2.3 ms a rebuild, 0.726 per feature (848); 6-10: 8.82 ms a rebuild, 1.11 per feature (1,027); 11-20: 19 ms a rebuild, 1.22 per feature (1,985); 21-40: 38.2 ms a rebuild, 1.27 per feature (3,585); 41-80: 83.8 ms a rebuild, 1.41 per feature (3,941); 81+: 145 ms a rebuild, 1.46 per feature (2,667)
-      per feature, biggest timelines over smallest: 2.01x (above 1, each feature costs more in a bigger timeline)
-  all runs on main so far: 1,960 sessions in 392 rounds (times as multiples of the calibration workload)
-    rebuilds right:           99.9964% (33 wrong of 924,270)   <- WRONG (see fuzz/failures/ and the issues)
-    references right:         100% (0 wrong of 6,119,887)
-    bodies passing validate:  100% (0 failed or crashed of 46,567,109); 0 inputs refused as the user's
-    rebuilds with a feature failed as the model says (the user's doing, shown in words): 51.2%
+Simulated users (timeline sessions on the real kernel, Tier 3 item 4; fuzz/numbers.jsonl), updated 2026-12-29 00:09 UTC
+  last run (https://github.com/SpindleLabs-app/SpindleLabs/actions/runs/52405724035, commit c4256f5 on main): 25 sessions in 5 rounds
+    rebuilds right:           100% (0 wrong of 11,641)
+    references right:         100% (0 wrong of 77,315)
+    bodies passing validate:  100% (0 failed or crashed of 581,065); 0 inputs refused as the user's
+    rebuilds with a feature failed as the model says (the user's doing, shown in words): 43.7%
+    rebuild from scratch against features built: -29.4 ms + 1.14 ms per feature (fastest at each of 135 counts)
+      by features built: 1-5: 10.5 ms a rebuild, 3.19 per feature (776); 6-10: 18.9 ms a rebuild, 2.33 per feature (947); 11-20: 31.4 ms a rebuild, 2.06 per feature (1,992); 21-40: 57 ms a rebuild, 1.9 per feature (2,549); 41-80: 120 ms a rebuild, 1.97 per feature (3,427); 81+: 186 ms a rebuild, 1.92 per feature (1,878)
+      per feature, biggest timelines over smallest: 0.60x (above 1, each feature costs more in a bigger timeline)
+  all runs on main so far: 1,985 sessions in 397 rounds (times as multiples of the calibration workload)
+    rebuilds right:           99.9965% (33 wrong of 935,911)   <- WRONG (see fuzz/failures/ and the issues)
+    references right:         100% (0 wrong of 6,197,202)
+    bodies passing validate:  100% (0 failed or crashed of 47,148,174); 0 inputs refused as the user's
+    rebuilds with a feature failed as the model says (the user's doing, shown in words): 51.1%
     rebuild from scratch against features built: -0.358 x + 0.0116 x per feature (fastest at each of 154 counts)
-      by features built: 1-5: 0.0634 x a rebuild, 0.0206 per feature (70,362); 6-10: 0.162 x a rebuild, 0.0203 per feature (74,777); 11-20: 0.325 x a rebuild, 0.0211 per feature (138,915); 21-40: 0.633 x a rebuild, 0.0212 per feature (212,274); 41-80: 1.25 x a rebuild, 0.0212 per feature (281,152); 81+: 2.13 x a rebuild, 0.0218 per feature (139,790)
-      per feature, biggest timelines over smallest: 1.06x (above 1, each feature costs more in a bigger timeline)
+      by features built: 1-5: 0.0644 x a rebuild, 0.0209 per feature (71,138); 6-10: 0.164 x a rebuild, 0.0205 per feature (75,724); 11-20: 0.327 x a rebuild, 0.0213 per feature (140,907); 21-40: 0.635 x a rebuild, 0.0213 per feature (214,823); 41-80: 1.26 x a rebuild, 0.0213 per feature (284,579); 81+: 2.13 x a rebuild, 0.0219 per feature (141,668)
+      per feature, biggest timelines over smallest: 1.05x (above 1, each feature costs more in a bigger timeline)
