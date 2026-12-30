@@ -105,7 +105,7 @@ try {
     }
     // The check can fail: the old 70% menu sheet put back covers more than 40% with Modify ▾ (12 items) open.
     if (width === 393) {
-      const old = await page.addStyleTag({ content: ".phone-sheet .menu-button > .menu-button-menu:not(#none):not(#no-such-id):not(#no-such-id2) { max-height: 70dvh; }" });
+      const old = await page.addStyleTag({ content: ".phone-sheet .menu-button > .menu-button-menu:not(#none):not(#no-such-id):not(#no-such-id2) { max-height: 70dvh; min-height: 70dvh; }" });
       await tapMenu(page, "modify-menu");
       const c = await covered(page);
       assert.ok(c > LIMIT, `the planted 70% sheet should cover over ${LIMIT * 100}%, it covers ${(c * 100).toFixed(0)}%`);

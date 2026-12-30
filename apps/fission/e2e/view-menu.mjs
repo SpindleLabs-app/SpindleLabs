@@ -137,7 +137,7 @@ try {
     await page.keyboard.press("Control+z");
     await until(page, () => document.getElementById("undo").title !== "Undo Hide Body 1 (Ctrl+Z)", null, "Hide undone");
     // Empty space: the floor left of the framed box.
-    const corner = await spot(page, 0.15, 0.65);
+    const corner = await spot(page, 0.03, 0.9);
     await page.mouse.click(corner.x, corner.y, { button: "right" });
     await page.waitForTimeout(300);
     assert.equal(await menuOpen(page), false, "a menu opened on empty space");

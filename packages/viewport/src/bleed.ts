@@ -30,7 +30,9 @@ export function bleedTo(view: { left: number; top: number; right: number; bottom
 export function bleedOf(element: HTMLElement, box: { left: number; top: number; right: number; bottom: number }): Bleed {
   const page = element.ownerDocument.defaultView;
   if (!page || page.getComputedStyle(element).getPropertyValue("--view-bleed").trim() !== "window") return NO_BLEED;
-  return bleedTo(box, page.innerWidth, page.innerHeight);
+  // The page's own room, not innerWidth: on a phone that grows with anything wider than the page, this canvas too, and the page with it.
+  const { clientWidth, clientHeight } = element.ownerDocument.documentElement;
+  return bleedTo(box, clientWidth, clientHeight);
 }
 
 /** The camera's window (cover.ts) for a `width` by `height` view whose canvas runs past it by `bleed`: the same lens, more of its picture. */

@@ -15,6 +15,8 @@
   /* A flat bed (LaserLab) runs on under the cards as the 3D scene does. */
   .tool-dock #workspace:not([data-split="on"]) > #viewport > .laser-flat, .tool-dock #workspace:not([data-split="on"]) > #viewport > .laser-flat > svg { overflow: visible; }
   .tool-dock #workspace:not([data-split="on"]) > :is(#toolbar, #browser, #properties, #assistant, #timeline) { z-index: 1; }
+  /* A tool's list opens over the other cards. */
+  .tool-dock #workspace:not([data-split="on"]) > #toolbar:not(#none) { z-index: 2; }
   .tool-dock #workspace:not([data-split="on"]) > #toolbar:not(:empty) { grid-column: 1; grid-row: 1 / 3; align-self: start; max-height: 100%; width: 184px; box-sizing: border-box; display: flex; flex-flow: column nowrap; align-items: stretch; gap: 0; padding: 10px; overflow: hidden auto; scrollbar-width: thin; scrollbar-color: var(--line-4a515c) transparent; background: var(--dock-card); border: 1px solid var(--look-edge); border-radius: var(--look-radius-l); box-shadow: var(--look-top-light), var(--look-shadow-1); }
   /* A group: its name, then its tools two to a row. */
   .tool-dock #workspace:not([data-split="on"]) > #toolbar > .tool-group:not([hidden]) { flex: none; display: flex; flex-flow: column nowrap; align-items: stretch; align-self: auto; justify-content: flex-start; gap: 2px; margin: 0; padding: 8px 0; border: 0; }
@@ -44,6 +46,10 @@
   .tool-dock #workspace:not([data-split="on"]):has(#layers-empty) > #viewport { grid-column: 1 / -1; }
   /* Split stands under the view cube, clear of the view bar however narrow the view gets. */
   .tool-dock #workspace:not([data-split="on"]) > #viewport > #split-toggle#split-toggle { top: 108px; right: 27px; bottom: auto; padding: 5px 12px; }
+  /* A lab still to come has no cube: Split stands in the corner over its card, and the room round the card is the view's. */
+  .tool-dock #workspace:not([data-split="on"]):has(> #properties > .placeholder) > #viewport > #split-toggle#split-toggle { top: 6px; right: 14px; }
+  .tool-dock #workspace:not([data-split="on"]) > #properties:has(> .placeholder) { pointer-events: none; }
+  .tool-dock #workspace:not([data-split="on"]) > #properties > .placeholder { pointer-events: auto; }
   /* A sketch has the most tools: smaller steps between them, so all are in sight. */
   .tool-dock #workspace:not([data-split="on"]):has(#finish-sketch) > #toolbar > .tool-group:not([hidden]) { padding: 5px 0; }
   .tool-dock #workspace:not([data-split="on"]):has(#finish-sketch) > #toolbar .toolbar-group-row { gap: 0 4px; }
@@ -77,6 +83,10 @@
   .tool-dock #workspace:not([data-split="on"]) > #toolbar:not(:empty) { width: 160px; padding: 6px; }
   .tool-dock #workspace:not([data-split="on"]) > :is(#browser, #properties):not(:empty):not(:has(> .placeholder)) { width: 280px; }
 }
+/* A tablet's fingers: the tools with their word beside them are as tall as the others. */
+@media (min-width: 1000px) and (min-height: 501px) and (pointer: coarse) {
+  .tool-dock #workspace:not([data-split="on"]) > #toolbar :is(#command-search-button, #sketch-snap, .toolbar-group-tool, .menu-button-toggle):not(#none):not(#no-such-id):not(#nor-this) { min-height: 44px; }
+}
 /* On a phone too: the scene runs behind the whole window, and the top bar, the tools and the timeline float on it as the
    same cards. The view's own room, its sheets and its view bar stay as they were (theme.css, phone-short.css). */
 @media (max-width: 640px) and (min-height: 501px) {
@@ -88,6 +98,13 @@
   .tool-dock #topbar:not(#none) { z-index: 21; margin: 6px 6px 0; border: 1px solid var(--look-edge); border-radius: var(--look-radius-m); background: var(--dock-card); box-shadow: var(--look-top-light), var(--look-shadow-1); }
   .tool-dock #workspace > :is(#toolbar, #timeline):not(:empty) { position: relative; z-index: 1; margin: 6px 6px 0; border: 1px solid var(--look-edge); border-radius: var(--look-radius-m); background: var(--dock-card); box-shadow: var(--look-top-light), var(--look-shadow-1); }
   .tool-dock #workspace > #timeline:not(:empty) { margin: 0 6px 6px; }
+  /* A tool's list, a sheet along the foot, opens over the timeline. */
+  .tool-dock #workspace > #toolbar:not(:empty):not(#none) { z-index: 2; }
+}
+/* Narrower than any phone: what stands in the view is cut at its edges, so the page never scrolls sideways. */
+@media (max-width: 260px) {
+  .tool-dock #workspace#workspace { overflow: hidden; }
+  .tool-dock #workspace#workspace > #viewport { --view-bleed: none; overflow: hidden; }
 }
 /* A lab whose one job is a file to save has that job behind its panel's button on a phone: lit as the main button it leads to. */
 @media (max-width: 640px) {

@@ -51,7 +51,7 @@ async function laidOut(page) {
   return page.evaluate(() => {
     const box = (el) => el.getBoundingClientRect().toJSON();
     const s = document.querySelector("#landing .landing-kernel");
-    const [plain, detail] = [...s.querySelectorAll(".landing-kernel-cols p")];
+    const plain = s.querySelector(".landing-kernel-top p"), detail = s.querySelector(".landing-kernel-detail");
     const status = document.querySelector("#landing .landing-status");
     const landing = document.getElementById("landing");
     const link = s.querySelector("a");
@@ -61,6 +61,9 @@ async function laidOut(page) {
       heading: box(s.querySelector("h2")),
       plain: box(plain),
       detail: box(detail),
+      art: box(s.querySelector(".landing-kernel-art")),
+      measured: box(s.querySelector(".landing-measured")),
+      specs: box(s.querySelector(".landing-specs")),
       status: box(status),
       plainSize: parseFloat(style(plain).fontSize),
       detailSize: parseFloat(style(detail).fontSize),
@@ -79,15 +82,17 @@ function looksRight(l, width, wide, what) {
   assert.ok(l.section.left >= 0 && l.section.right <= width, `${what}: inside the window`);
   assert.ok(l.plain.top > l.heading.bottom, `${what}: the words under the heading`);
   if (wide) {
-    assert.ok(Math.abs(l.plain.top - l.detail.top) < 1 && l.detail.left >= l.plain.right, `${what}: the two paragraphs side by side (${l.plain.top}/${l.detail.top}, ${l.plain.right}..${l.detail.left})`);
+    assert.ok(l.art.left >= l.plain.right && l.art.top < l.plain.bottom && l.art.bottom > l.heading.top, `${what}: the drawing side by side with the words (${l.plain.right}..${l.art.left})`);
   } else {
-    assert.ok(l.detail.top >= l.plain.bottom, `${what}: the two paragraphs stacked`);
-    assert.ok(l.plain.width > width - 60, `${what}: each the full width (${l.plain.width})`);
+    assert.ok(l.art.top >= l.plain.bottom, `${what}: the drawing stacked under the words`);
+    assert.ok(l.plain.width > width - 60, `${what}: the words the full width (${l.plain.width})`);
   }
+  // Then what was measured and the numbers, and the detail last.
+  assert.ok(l.measured.top >= Math.max(l.link.bottom, l.art.bottom) && l.detail.top >= Math.max(l.measured.bottom, l.specs.bottom), `${what}: the words, what was measured, then the detail`);
   assert.ok(l.detailSize < l.plainSize, `${what}: the detail smaller (${l.detailSize} < ${l.plainSize})`);
   assert.notEqual(l.detailColour, l.plainColour, `${what}: the detail in the quieter colour`);
   assert.ok(l.link.href.endsWith("/?guide=testing"), `${what}: the link (${l.link.href})`);
-  assert.ok(l.link.height >= 20 && l.link.top > Math.max(l.plain.bottom, l.detail.bottom), `${what}: the link under the words`);
+  assert.ok(l.link.height >= 20 && l.link.top >= l.plain.bottom, `${what}: the link under the words`);
 }
 
 let failed = 0;
@@ -169,7 +174,7 @@ async function githubMark(page, width) {
 }
 
 try {
-  await check("1280 px with a mouse: the engine section, its two paragraphs side by side, the link to the README", async () => {
+  await check("1280 px with a mouse: the engine section, its words and drawing side by side, the link to the README", async () => {
     const page = await firstVisit(1280, 800, false);
     try {
       looksRight(await laidOut(page), 1280, true, "1280 px");
@@ -218,7 +223,7 @@ try {
     }
   });
 
-  await check("deliberate break: the section's own style rules taken out, so its paragraphs stack at 1280 px and the check fails", async () => {
+  await check("deliberate break: the section's own style rules taken out, so its drawing falls under the words at 1280 px and the check fails", async () => {
     const page = await firstVisit(1280, 800, false, true);
     try {
       await assert.rejects(async () => looksRight(await laidOut(page), 1280, true, "unstyled"), /side by side|lined up/);

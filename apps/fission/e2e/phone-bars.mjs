@@ -52,20 +52,20 @@ for (const [w, h] of [[402, 686], [320, 568], [874, 340], [568, 320]]) {
     for (let at = 0; at <= end; at += 23) {
       await page.$eval("#toolbar", (t, x) => { t.scrollLeft = x; }, at);
       await frames(page); // data-more follows the scroll event
-      // Everything from the screen's left edge to Search's right one is Search (or, before any scroll, the bare row).
+      // Everything from the toolbar card's left edge to Search's right one is Search (or, before any scroll, the bare row).
       const stray = await page.evaluate(() => {
         const row = document.getElementById("toolbar"), pinned = row.querySelector(".command-search-button");
         const r = pinned.getBoundingClientRect(), bar = row.getBoundingClientRect(), out = [];
-        for (let x = 1; x < r.right - 1; x += 3) for (const y of [bar.top + 8, bar.top + bar.height / 2, bar.bottom - 8]) {
+        for (let x = bar.left + 2; x < r.right - 1; x += 3) for (const y of [bar.top + 8, bar.top + bar.height / 2, bar.bottom - 8]) {
           const hit = document.elementFromPoint(x, y);
           if (hit !== row && !pinned.contains(hit)) out.push(`${x},${y}: ${hit?.id || hit?.className}`);
         }
         const ground = getComputedStyle(pinned);
-        return { out, left: r.left, painted: ground.backgroundImage !== "none", soft: getComputedStyle(pinned, "::after").content !== "none" };
+        return { out, left: r.left - bar.left - row.clientLeft, painted: ground.backgroundImage !== "none", soft: getComputedStyle(pinned, "::after").content !== "none" };
       });
       assert.deepEqual(stray.out, [], `scrolled ${at}`);
       assert.ok(stray.painted, "Search has a ground of its own, so what passes under it is hidden");
-      if (at > 1) assert.ok(stray.left <= 0.5 && stray.soft, `scrolled ${at}: Search reaches the screen's edge with a soft edge after it ${JSON.stringify(stray)}`);
+      if (at > 1) assert.ok(stray.left <= 0.5 && stray.soft, `scrolled ${at}: Search reaches the card's edge with a soft edge after it ${JSON.stringify(stray)}`);
     }
     await page.$eval("#toolbar", (t) => { t.scrollLeft = 110; });
     await frames(page);

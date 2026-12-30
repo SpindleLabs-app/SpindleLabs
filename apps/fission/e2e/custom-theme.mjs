@@ -93,14 +93,16 @@ try {
 
   await check("the secondary colours the 3D view's sky, and it all survives a reload (worn before the first paint)", async () => {
     const page = await fresh();
-    const before = await pixel(page, 700, 130);
+    const view = await page.$eval("#viewport", (v) => v.getBoundingClientRect().toJSON()); // its top left corner, clear of every card
+    const at = [Math.round(view.left) + 16, Math.round(view.top) + 6];
+    const before = await pixel(page, ...at);
     await openSettings(page);
     await page.click("#settings [data-choice=custom]");
     await setHex(page, "primary", "#ffffff");
     await setHex(page, "secondary", "#f4b0d0"); // a pink: Ben's old sky, now on purpose
     await page.click("#settings .close");
     await page.waitForTimeout(700);
-    const sky = await pixel(page, 700, 130);
+    const sky = await pixel(page, ...at);
     assert.ok(sky[0] > sky[2], `the sky is pink now: ${sky}`);
     assert.notDeepEqual(sky, before);
     if (shots) await page.screenshot({ path: `${shots}/custom-pink-1280.png` });
@@ -116,7 +118,7 @@ try {
     await page.waitForTimeout(900);
     assert.equal(await page.evaluate(() => window.__customBeforeBody), true, "the custom colours were on before the first paint");
     assert.equal(await rootVar(page, "--page"), "#ffffff");
-    const again = await pixel(page, 700, 130);
+    const again = await pixel(page, ...at);
     assert.ok(again[0] > again[2], `still pink after the reload: ${again}`);
     await page.context().close();
   });

@@ -102,6 +102,19 @@ async function fresh(width, height, tap) {
   return page;
 }
 
+/** The view slid down by `by` px, as a person would: Pan on the view bar, a finger's drag over the box, Orbit again. */
+async function slideDown(page, by) {
+  await page.tap("#view-controls [aria-label=Pan]");
+  const box = await canvasBox(page);
+  const [x, y] = [box.x + box.width / 2, box.y + box.height * 0.55];
+  const cdp = await page.context().newCDPSession(page);
+  await cdp.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [{ x, y }] });
+  for (let i = 1; i <= 6; i++) await cdp.send("Input.dispatchTouchEvent", { type: "touchMove", touchPoints: [{ x, y: y + (by * i) / 6 }] });
+  await cdp.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+  await page.tap("#view-controls [aria-label=Orbit]");
+  await settle(page);
+}
+
 /** The menu of Sketch 1 on the timeline, its Pick a new face pressed, and the faces it can go on found. */
 async function pickFace(page, tap) {
   await closePanels(page, tap);
@@ -143,6 +156,7 @@ try {
         await shot(page, `${width}-pick`);
         // The peg's own top comes after the sketch; on a phone the bar is over it, so its round side is tapped.
         const why = tap ? "Sketches go on flat faces or planes" : "This face isn't there yet where Sketch 1 comes in the timeline";
+        if (tap) await slideDown(page, 60); // clear of the bar over the view's top
         await at(page, tap ? [5, 3, 50.7] : [5, 5, 56], tap);
         await until(page, (w) => document.getElementById("sketch-pick-error")?.textContent.startsWith(w), why, "refused in words");
         if (tap) await until(page, (w) => document.querySelector("#phone-float")?.textContent.includes(w), why, "said on the phone bar");

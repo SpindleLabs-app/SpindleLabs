@@ -149,7 +149,7 @@ try {
     const page = await fresh(1280, false, "#image");
     await page.waitForFunction(() => document.body.dataset.activeWorkspace === "image");
     assert.equal(await page.textContent("#workspace-menu"), "ImageLab ▾");
-    assert.equal(await page.isVisible("#image-open"), true);
+    assert.equal(await page.isVisible("#image-start-open"), true); // Open's tools come with a picture; until then the way in is in the middle
     assert.deepEqual(
       (await rows(page, false)).map((r) => r[0]),
       ["design", "slice"],
