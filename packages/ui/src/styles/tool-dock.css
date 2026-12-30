@@ -18,7 +18,7 @@
   .tool-dock #workspace:not([data-split="on"]) > :is(#toolbar, #browser, #properties, #assistant, #timeline) { z-index: 1; }
   /* A tool's list opens over the other cards. */
   .tool-dock #workspace:not([data-split="on"]) > #toolbar:has(.menu-button-menu:not([hidden])):not(#none) { z-index: 41; }
-  .tool-dock #workspace:not([data-split="on"]) > #toolbar:not(:empty) { grid-column: 1; grid-row: 1 / 3; align-self: start; max-height: 100%; width: 184px; box-sizing: border-box; display: flex; flex-flow: column nowrap; align-items: stretch; gap: 0; padding: 10px; overflow: hidden auto; scrollbar-width: thin; scrollbar-color: var(--line-4a515c) transparent; background: var(--dock-card); border: 1px solid var(--look-edge); border-radius: var(--look-radius-l); box-shadow: var(--look-top-light), var(--look-shadow-1); }
+  .tool-dock #workspace:not([data-split="on"]) > #toolbar:not(:empty) { grid-column: 1; grid-row: 1 / 3; align-self: start; max-height: 100%; --dock-pad: 10px; width: 184px; box-sizing: border-box; display: flex; flex-flow: column nowrap; align-items: stretch; gap: 0; padding: var(--dock-pad); overflow: hidden auto; scrollbar-width: thin; scrollbar-color: var(--line-4a515c) transparent; background: var(--dock-card); border: 1px solid var(--look-edge); border-radius: var(--look-radius-l); box-shadow: var(--look-top-light), var(--look-shadow-1); }
   /* A group: its name, then its tools two to a row. */
   .tool-dock #workspace:not([data-split="on"]) > #toolbar > .tool-group:not([hidden]) { flex: none; display: flex; flex-flow: column nowrap; align-items: stretch; align-self: auto; justify-content: flex-start; gap: 2px; margin: 0; padding: 8px 0; border: 0; }
   .tool-dock #workspace:not([data-split="on"]) > #toolbar > .tool-group:not([hidden]) ~ .tool-group:not([hidden]) { border-top: 1px solid var(--line); }
@@ -52,7 +52,7 @@
   .tool-dock #workspace:not([data-split="on"]) > #properties:has(> .placeholder) { pointer-events: none; }
   .tool-dock #workspace:not([data-split="on"]) > #properties > .placeholder { pointer-events: auto; }
   /* A sketch has the most tools: smaller steps between them, so all are in sight. */
-  .tool-dock #workspace:not([data-split="on"]):has(#finish-sketch) > #toolbar > .tool-group:not([hidden]) { padding: 5px 0; }
+  .tool-dock #workspace:not([data-split="on"]):has(#finish-sketch) > #toolbar > .tool-group:not([hidden], .sketchbar-snap, .sketchbar-finish) { padding: 5px 0; }
   .tool-dock #workspace:not([data-split="on"]):has(#finish-sketch) > #toolbar .toolbar-group-row { gap: 0 4px; }
   .tool-dock #workspace:not([data-split="on"]):has(#finish-sketch) > #toolbar .toolbar-group-tool:not(#no-such-id) { min-height: 46px; padding: 3px 2px 1px; gap: 2px; }
   /* The assistant is a card like the others; beside it the tools stand one to a row, so the part keeps its room. */
@@ -99,9 +99,10 @@
   .tool-dock #workspace:not(#none) { background: none; overflow: visible; }
   .tool-dock #workspace > #viewport { --view-bleed: window; z-index: 0; overflow: visible; }
   .tool-dock #workspace > #viewport > .laser-flat, .tool-dock #workspace > #viewport > .laser-flat > svg { overflow: visible; }
-  .tool-dock #topbar:not(#none) { z-index: 21; margin: 6px 6px 0; border: 1px solid var(--look-edge); border-radius: var(--look-radius-m); background: var(--dock-card); box-shadow: var(--look-top-light), var(--look-shadow-1); }
-  .tool-dock #workspace > :is(#toolbar, #timeline):not(:empty) { position: relative; z-index: 1; margin: 6px 6px 0; border: 1px solid var(--look-edge); border-radius: var(--look-radius-m); background: var(--dock-card); box-shadow: var(--look-top-light), var(--look-shadow-1); }
-  .tool-dock #workspace > #timeline:not(:empty) { margin: 0 6px 6px; overflow: clip; }
+  /* Their edge is drawn inside them, so each row is as tall as its buttons: 44 px, and the timeline 40. */
+  .tool-dock #topbar:not(#none) { z-index: 21; margin: 6px 6px 0; border: 0; border-radius: var(--look-radius-m); background: var(--dock-card); box-shadow: inset 0 0 0 1px var(--look-edge), var(--look-shadow-1); }
+  .tool-dock #workspace > :is(#toolbar, #timeline):not(:empty) { position: relative; z-index: 1; margin: 6px 6px 0; border: 0; border-radius: var(--look-radius-m); background: var(--dock-card); box-shadow: inset 0 0 0 1px var(--look-edge), var(--look-shadow-1); }
+  .tool-dock #workspace > #timeline:not(:empty) { margin: 0 6px 6px; }
   .tool-dock #workspace > #timeline > *:not(#none):not(#no-such-id) { background: none; box-shadow: none; }
   .tool-dock #workspace > #toolbar > .command-search-button:not(#none) { border-radius: var(--look-radius-m) 0 0 var(--look-radius-m); background: var(--surface); }
   .tool-dock #topbar :is(#file-menu, #workspace-menu, #menu-toggle):not(#none) { min-height: 44px; }

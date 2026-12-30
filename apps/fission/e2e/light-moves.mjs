@@ -5,7 +5,7 @@
 import assert from "node:assert/strict";
 import { preview } from "vite";
 import { launch, listenErrors } from "./browser.mjs";
-import { startWithBox } from "./start.mjs";
+import { chooseFile, startWithBox } from "./start.mjs";
 
 const PORT = 4771;
 const server = await preview({ preview: { port: PORT, strictPort: true }, logLevel: "error" });
@@ -83,6 +83,42 @@ try {
     const whole = await canvas(page);
     assert.deepEqual(await move(page, 60), [whole[0]]);
     assert.equal(await page.locator("[data-pixels]").count(), 0);
+    await page.close();
+  });
+  // A still view isn't drawn again (same-picture.ts), so whatever empties or redraws its canvas must ask for a frame: these
+  // two came back only with the next odd redraw, up to 4 s later on a slow computer.
+  await check("saving a picture leaves the view as it was, its cube too, two frames later", async () => {
+    const page = await open(2, 10);
+    await page.evaluate(() => {
+      const c = document.querySelector("#viewport canvas");
+      window.before = c.toDataURL();
+      const blob = c.toBlob.bind(c);
+      c.toBlob = (...args) => {
+        const during = c.toDataURL();
+        window.after = new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(() => r({ during: during === window.before, after: c.toDataURL() === window.before }))));
+        blob(...args);
+      };
+    });
+    await chooseFile(page, "file-save-picture");
+    await page.waitForFunction(() => window.after);
+    assert.deepEqual(await page.evaluate(() => window.after), { during: false, after: true }, "the picture has no cube, the view has");
+    await page.close();
+  });
+  await check("the browser takes 3D drawing away and gives it back: the view is whole two frames later", async () => {
+    const page = await open(2, 10);
+    const same = await page.evaluate(async () => {
+      const c = document.querySelector("#viewport canvas");
+      const before = c.toDataURL();
+      const lose = c.getContext("webgl2").getExtension("WEBGL_lose_context");
+      const back = new Promise((r) => c.addEventListener("webglcontextrestored", r, { once: true }));
+      lose.loseContext();
+      await new Promise((r) => setTimeout(r, 300));
+      lose.restoreContext();
+      await back;
+      await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
+      return c.toDataURL() === before;
+    });
+    assert.ok(same);
     await page.close();
   });
   await check("no page errors", async () => assert.deepEqual(errors, []));

@@ -54,7 +54,9 @@ async function easyToRead(page, what) {
       const e = n.parentElement;
       if (!n.textContent.trim() || !e.checkVisibility()) continue;
       const s = getComputedStyle(e);
-      if (parseFloat(s.fontSize) < 13) out.push(`"${n.textContent.trim()}" is ${s.fontSize}`);
+      // A drawing's words are sized in its own units: as many times larger on screen as the drawing is.
+      const px = parseFloat(s.fontSize) * (e.ownerSVGElement ? e.getScreenCTM().a : 1);
+      if (px < 13) out.push(`"${n.textContent.trim()}" is ${Math.round(px * 10) / 10}px`);
       if (/mono|consolas|menlo/i.test(s.fontFamily)) out.push(`"${n.textContent.trim()}" is in typewriter type`);
     }
     const range = document.createRange();
@@ -112,7 +114,8 @@ async function startsDesign(page, tap, what) {
 /** The arm drawn live (public/landing-arm.js): its canvas in, its picture faded out under it. */
 async function armLive(page, what) {
   await page.waitForFunction(() => document.getElementById("landing-arm")?.classList.contains("landing-arm-live"), null, { timeout: 30000 }).catch(() => assert.fail(`${what}: the arm never drew`));
-  await page.waitForTimeout(800); // its fade
+  // Its fade, 600 ms where a frame comes in time.
+  await page.waitForFunction(() => getComputedStyle(document.querySelector("#landing-arm img")).opacity === "0", null, { timeout: 5000 }).catch(() => {});
   assert.equal(await page.evaluate(() => getComputedStyle(document.querySelector("#landing-arm img")).opacity), "0", `${what}: the picture gone under it`);
 }
 /** The arm's stage as a picture. */

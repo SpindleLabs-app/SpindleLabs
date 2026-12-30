@@ -35,7 +35,7 @@ const dot = (a: Vec3, b: Vec3) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
  */
 export class ViewCube {
   readonly element = document.createElement("div");
-  private scene = new THREE.Scene();
+  readonly scene = new THREE.Scene();
   private camera = new THREE.OrthographicCamera(-CUBE_VIEW_HALF, CUBE_VIEW_HALF, CUBE_VIEW_HALF, -CUBE_VIEW_HALF, 0.1, 10);
   private outline!: THREE.LineSegments;
   private faces: { mesh: THREE.Mesh; ctx: CanvasRenderingContext2D; texture: THREE.CanvasTexture; face: (typeof FACES)[number] }[] = [];
@@ -147,6 +147,12 @@ export class ViewCube {
       ctx.fillText(face.label, s / 2, s / 2);
       texture.needsUpdate = true;
     }
+  }
+
+  /** Where on the page the cube is drawn, for telling one picture from another (same-picture.ts). */
+  place(): string {
+    const { x, y, width, height } = this.element.getBoundingClientRect();
+    return ` ${x} ${y} ${width} ${height}`;
   }
 
   /** Draws the cube over its corner of the canvas, turned like the main camera. */

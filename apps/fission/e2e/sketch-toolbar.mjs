@@ -115,6 +115,15 @@ await check("picking a plane swaps the modelling buttons for the sketch's toolba
     // The column's padding is 10 px and its border 1 px, each side: Finish Sketch is as wide as the column, a finger tall.
     assert.ok(Math.abs(bar.right - 11 - finish.right) <= 1 && Math.abs(finish.left - bar.left - 11) <= 1, `Finish Sketch across the column: ${finish.left}-${finish.right}, the column ${bar.left}-${bar.right}`);
     assert.ok(finish.bottom <= bar.bottom && bar.bottom - finish.bottom <= 12 && finish.bottom - finish.top >= 44, `at its foot: ends at ${finish.bottom}, the column at ${bar.bottom}`);
+    // On a window too short for every tool the column scrolls, and Finish Sketch stays in sight at its foot (it went under the column's edge).
+    await page.setViewportSize({ width: 1280, height: 600 });
+    await page.waitForTimeout(300);
+    const shortBar = await rect(page, "#toolbar");
+    const shortFinish = await rect(page, "#finish-sketch");
+    assert.ok(await page.$eval("#toolbar", (b) => b.scrollHeight > b.clientHeight), "600 px high: the column scrolls");
+    assert.ok(shortBar.bottom <= 600 && shortFinish.bottom <= shortBar.bottom && shortBar.bottom - shortFinish.bottom <= 12, `600 px high, still at its foot: ends at ${shortFinish.bottom}, the column at ${shortBar.bottom}`);
+    await page.setViewportSize({ width: 1280, height: 800 });
+    await page.waitForTimeout(300);
     assert.ok(finish.top - (await rect(page, "#extrude")).bottom > 40, "Snapping between, so Finish Sketch stands apart");
     // Every button's word in sight under its picture.
     for (const [t, word] of [["line", "Line"], ["arc", "Arc"], ["dimension", "Dimension"], ["horizontal", "Level"], ["vertical", "Upright"], ["coincident", "Join points"], ["fix", "Lock"]]) {

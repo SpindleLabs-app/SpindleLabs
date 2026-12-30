@@ -597,7 +597,7 @@ if (browserName === "chromium") {
 {
   const { page, context } = await open(375, 667, false);
   const s = await pageScroll(page);
-  await page.tap("#properties-toggle");
+  await page.$eval("#properties-toggle", (b) => b.click()); // off, the view's picture runs on under the button, over it: no finger reaches it
   const t = await pageScroll(page);
   assert.ok(s.extra > 0 || t.extra > 0 || t.moved > 0, "off: the old layout should scroll");
   await context.close();

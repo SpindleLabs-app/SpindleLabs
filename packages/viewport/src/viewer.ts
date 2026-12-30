@@ -38,7 +38,8 @@ import { studioRoom } from "./studio.ts";
 import { BUILD_AREA_COLOURS, GROUND_GRID, SKETCH_COLOURS, STAGE_LIGHT, onViewTheme, viewTheme } from "./view-theme.ts";
 import { edgeSegments, EDGE_COLOUR, EDGE_WIDTH_PX, MARKED_EDGE_PX, MARKED_EDGE_RIM, SELECTION_COLOUR, type Rgb } from "./highlight.ts";
 import { LightMoves } from "./light-moves.ts";
-import { quietFrame, samePose } from "./quiet-frames.ts";
+import { quietFrame, resting, samePose } from "./quiet-frames.ts";
+import { pictureKey } from "./same-picture.ts";
 import { coverOf, coverShare, shownHeight, shownNdc, sphereWhole, viewWindow, WHOLE_SLACK, wholeScale } from "./cover.ts";
 
 // The kernel is Z-up (like most CAD); Three.js defaults to Y-up.
@@ -142,6 +143,8 @@ export class ViewportView {
   /** When this view last drew a frame (performance.now), and the camera and canvas it drew with, to see a move. */
   private drawnAt = -Infinity;
   private drawnPose: number[] = [];
+  /** What the last frame drawn showed (same-picture.ts). */
+  private drawnKey = "";
   /** The last frame drawn is not known to be done yet: the next page frame says when it was, and so how long it took. */
   private drawing = false;
   /** When the last frame drawn was done, and how long it took (quiet-frames.ts `quietPause`). */
@@ -405,6 +408,8 @@ export class ViewportView {
 
     this.element.addEventListener("pointermove", (e) => void (e.buttons !== 0 && (this.dragged = true)), { capture: true, passive: true, signal: this.listening.signal });
 
+    this.renderer.domElement.addEventListener("webglcontextrestored", () => void (this.cleared = true), { signal: this.listening.signal }); // empty again
+
     this.resizer = new ResizeObserver(() => this.resize());
     this.resizer.observe(container);
     this.resize();
@@ -427,6 +432,7 @@ export class ViewportView {
     this.host.frame(this);
     paintBackdrop(this.renderer);
     this.renderer.render(this.host.scene, this.camera);
+    this.cleared = true; // no view cube in it: the next frame draws it back
     const canvas = this.renderer.domElement;
     return new Promise((resolve) => canvas.toBlob(resolve, "image/png"));
   }
@@ -443,6 +449,7 @@ export class ViewportView {
     this.host.frame(this);
     paintBackdrop(this.renderer);
     this.renderer.render(this.host.scene, this.camera);
+    this.cleared = true; // no view cube in it: the next frame draws it back
     const canvas = this.renderer.domElement;
     const across = canvas.width / canvas.getBoundingClientRect().width; // canvas pixels a page pixel
     // The largest piece of the picture's shape in the middle of the view.
@@ -490,6 +497,10 @@ export class ViewportView {
     this.sizeArrow();
     this.placeMoveHandles();
     this.placeAimArrows();
+    // A still view whose scene is as it was drawn isn't drawn again (same-picture.ts), but for one frame now and then.
+    const key = pictureKey(this.image ? [this.host.scene] : [this.host.scene, this.cube.scene]) + (this.image ? "" : this.cube.place());
+    if (!moved && key === this.drawnKey && resting(now, this.endedAt, this.costMs)) return;
+    this.drawnKey = key;
     this.drawnAt = now;
     this.drawnPose = pose;
     this.drawing = true;
@@ -1861,6 +1872,7 @@ export class ViewportView {
     const { left, top, right, bottom } = this.bleed;
     const [wide, tall] = [w + left + right, h + top + bottom];
     Object.assign(this.renderer.domElement.style, this.bleed === NO_BLEED ? { inset: "0", width: "100%", height: "100%" } : { inset: `${-top}px auto auto ${-left}px`, width: `${wide}px`, height: `${tall}px` });
+    this.cleared = true; // a canvas given a size, even its own, may come back empty
     this.renderer.setSize(wide, tall, false); // the drawing size only: the style above is the canvas's size on the page
     // A phone turned upright (or a view made narrower) kept the camera, so the part that filled the wide view ran
     // off both sides of the tall one (phone hunt 11-01): when the width changes, the camera moves along its line of
