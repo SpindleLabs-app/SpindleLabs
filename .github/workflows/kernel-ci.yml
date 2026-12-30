@@ -500,10 +500,11 @@ jobs:
     if: needs.mutants-plan.outputs.count != '0'
     runs-on: ubuntu-latest
     environment: kernel
-    # At the most shards (48) a large pull request's take 2 to 3.5 hours, by
+    # At the most shards (48) a large pull request's take 3 to 5 hours, by
     # how fast the runner is: at 150 minutes 13 of 48 were cancelled with
-    # nothing wrong (25 Dec 2026).
-    timeout-minutes: 240
+    # nothing wrong (25 Dec 2026), at 240 minutes 21 (30 Dec). GitHub stops a
+    # job at 360, losing its logs; 350 leaves the job time to seal them.
+    timeout-minutes: 350
     strategy:
       fail-fast: false
       matrix:
