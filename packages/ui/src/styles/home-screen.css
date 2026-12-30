@@ -132,5 +132,5 @@
 .home-screen .home-example-name { font-weight: 600; color: var(--text-body); }
 .home-screen .home-example-note { font-size: 13px; color: var(--text-dim); }
 .home-screen .home-labs { display: grid; grid-template-columns: repeat(auto-fit, minmax(92px, 1fr)); gap: var(--look-space-2); }
-.home-screen .home-lab:not(#none) { display: grid; justify-items: center; gap: 8px; padding: 12px 4px 10px; font-size: 13px; font-weight: 600; background: color-mix(in srgb, var(--surface-raised) 90%, transparent); border-radius: var(--look-radius-m); }
+.home-screen .home-lab:not(#none) { display: grid; justify-items: center; gap: 8px; padding: 12px 4px 10px; font-size: 13px; font-weight: 600; background: var(--surface-raised); border-radius: var(--look-radius-m); }
 .home-screen .home-lab .lab-mark { width: 44px; height: 44px; }

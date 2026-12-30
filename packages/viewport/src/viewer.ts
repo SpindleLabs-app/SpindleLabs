@@ -33,7 +33,7 @@ import { SketchLabels, type PlacedLabel } from "./sketch-labels.ts";
 import { ViewPins } from "./view-pins.ts";
 import { groundGrid, Stage, UNDER } from "./stage.ts";
 import { BUILD_AREA_COLOURS, GROUND_GRID, SKETCH_COLOURS, STAGE_LIGHT, onViewTheme } from "./view-theme.ts";
-import { EDGE_WIDTH_PX, type Rgb } from "./highlight.ts";
+import { edgeSegments, EDGE_COLOUR, EDGE_WIDTH_PX, MARKED_EDGE_PX, MARKED_EDGE_RIM, SELECTION_COLOUR, type Rgb } from "./highlight.ts";
 import { quietFrame, samePose } from "./quiet-frames.ts";
 import { coverOf, coverShare, shownHeight, shownNdc, sphereWhole, viewWindow, WHOLE_SLACK, wholeScale } from "./cover.ts";
 
@@ -1856,11 +1856,14 @@ export const GRID_OPACITY = 0.16;
 export const PLANE_TINT_OPACITY = 0.07;
 /** How opaque the origin axes are while sketching. */
 export const AXIS_OPACITY = 1;
-/** How opaque an origin plane offered for a sketch is, under the pointer, and one not offered. */
 /** The dot on the offered corner under the pointer (Measure, 35e2l3), in CSS pixels across: bigger than an edge is wide, so it reads as the corner. */
 export const CORNER_DOT_PX = 9;
 
-export const PLANE_OPACITY = { offered: 0.35, hover: 0.6, off: 0.12 };
+/** How opaque an origin plane offered for a sketch is, under the pointer, and one not offered. */
+export const PLANE_OPACITY = { offered: 0.2, hover: 0.45, off: 0.12 };
+/** A mesh with no edges of its own gets a line where two faces meet at more than this, up to this many triangles. */
+const CREASE_DEGREES = 30;
+const CREASE_TRIANGLES = 150_000;
 /** How opaque the body's faces and edges are while a sketch is edited, so what is drawn shows through it (SF2). */
 export const BODY_FADE = { faces: 0.3, edges: 0.35 };
 /**
@@ -1941,6 +1944,9 @@ export class Viewer implements SharedViewport {
   /** The ground grid and the model's axes, hidden while a sketch with its own grid and axes is edited. */
   private grid!: ReturnType<typeof groundGrid>;
   private stage = new Stage(GROUND_ORDER);
+  /** The picked and hovered edges' wider lines (markEdges), and what they were drawn for. */
+  private markedEdges = new THREE.Group();
+  private marked: { mesh: DisplayMesh | null; key: string } = { mesh: null, key: "" };
   /** What was last shown, so a theme change draws it again in the new colours. */
   private lastSketches: readonly SketchDrawing[] | null = null;
   private lastPlanes: { planes: readonly OriginPlane[]; faces: readonly number[] } | null = null;
@@ -2022,7 +2028,10 @@ export class Viewer implements SharedViewport {
     key.position.set(0.9, -2.2, 3);
     const fill = new THREE.DirectionalLight(0xcfe6ff, 0.7);
     fill.position.set(-2.4, 0.6, 0.6);
-    this.scene.add(this.stage.group, grid, this.axes, this.originPlanes, this.buildArea, new THREE.HemisphereLight(0xf4f8ff, 0x8f9f96, 1.15), key, fill, this.body, this.sketches, this.sketchGridGroup, this.planes, this.extrude.group, this.moveLayer.group, this.aimLayer.group, this.placesLayer.group, this.cornerDot);
+    // A cool light from behind draws a bright line round the far side of a round part.
+    const rim = new THREE.DirectionalLight(0xbfe8e0, 0.5);
+    rim.position.set(0.6, 3, 1.2);
+    this.scene.add(this.stage.group, grid, this.axes, this.originPlanes, this.buildArea, new THREE.HemisphereLight(0xf4f8ff, 0x84948c, 1.08), key, fill, rim, this.body, this.markedEdges, this.sketches, this.sketchGridGroup, this.planes, this.extrude.group, this.moveLayer.group, this.aimLayer.group, this.placesLayer.group, this.cornerDot);
 
     this.cornerDot.visible = false; // until a corner is under the pointer
     this.scene.add(this.savedShapes.group); // empty until an opened package's saved shapes are shown (showSavedShapes)
@@ -2207,6 +2216,7 @@ export class Viewer implements SharedViewport {
     delete this.element.dataset.colourMap;
     this.faceBase = null;
     delete this.element.dataset.faceColours;
+    this.markEdges();
   }
 
   /**
@@ -2280,6 +2290,14 @@ export class Viewer implements SharedViewport {
     edgeLines.onBeforeRender = (renderer) => renderer.getSize(edgeMaterial.resolution);
     this.faceMesh = new THREE.Mesh(geometry, material);
     this.body.add(this.faceMesh, edgeLines);
+    // A mesh that comes with no edges (SliceLab's plate) gets the lines of its own creases, so it reads as the same part.
+    if (mesh.edge_lines.length === 0 && mesh.indices.length > 0 && mesh.indices.length <= 3 * CREASE_TRIANGLES) {
+      const creases = new THREE.EdgesGeometry(geometry, CREASE_DEGREES);
+      const lines = new LineSegmentsGeometry();
+      lines.setPositions((creases.getAttribute("position") as THREE.BufferAttribute).array as Float32Array);
+      creases.dispose();
+      this.body.add(this.edgeStrip(lines, new THREE.Color(...EDGE_COLOUR).convertSRGBToLinear(), EDGE_WIDTH_PX, -1));
+    }
     this.hover = { face: null, edge: null, corner: null }; // indices of the old body
     this.fadeBody();
     this.paint();
@@ -2857,7 +2875,41 @@ export class Viewer implements SharedViewport {
    * hovered ones, colours selected and hovered edges, and lists the
    * overlays in every view's legend.
    */
+  /** Edge segments as strips `px` wide of one colour, pulled `pull` steps towards the eye off the faces they lie on. */
+  private edgeStrip(lines: LineSegmentsGeometry, colour: THREE.ColorRepresentation, px: number, pull: number): LineSegments2 {
+    const material = new LineMaterial({ color: colour, linewidth: px, polygonOffset: true, polygonOffsetFactor: pull, polygonOffsetUnits: pull, depthWrite: false });
+    const strip = new LineSegments2(lines, material);
+    strip.onBeforeRender = (renderer) => renderer.getSize(material.resolution);
+    return strip;
+  }
+
+  /** The picked edges (blue in a dark rim) and the hovered one, drawn wider over the body's own; again only when they change. */
+  private markEdges() {
+    const mesh = this.mesh;
+    const picked = mesh ? [...this.highlight.edges] : [];
+    const hovered = mesh && this.hover.edge !== null && !picked.includes(this.hover.edge) ? [this.hover.edge] : [];
+    const key = `${picked.join()}|${hovered.join()}`;
+    if (this.marked.mesh === mesh && this.marked.key === key) return;
+    this.marked = { mesh, key };
+    clearGroup(this.markedEdges);
+    if (!mesh) return;
+    const blue = new THREE.Color(...SELECTION_COLOUR).convertSRGBToLinear();
+    const add = (edges: readonly number[], colour: THREE.ColorRepresentation, px: number, order: number) => {
+      const at = edgeSegments(mesh.edge_lines, mesh.edge_line_edges, edges);
+      if (at.length === 0) return;
+      const lines = new LineSegmentsGeometry();
+      lines.setPositions(at);
+      const strip = this.edgeStrip(lines, colour, px, -2 - order);
+      strip.renderOrder = order; // the rim first, the blue over it
+      this.markedEdges.add(strip);
+    };
+    add(picked, MARKED_EDGE_RIM, MARKED_EDGE_PX.rim, 1);
+    add(picked, blue, MARKED_EDGE_PX.selected, 2);
+    add(hovered, blue, MARKED_EDGE_PX.hover, 2);
+  }
+
   private paint() {
+    this.markEdges();
     const overlays = [...this.overlays.values()];
     for (const view of this.views) view.label(overlays, this.highlight, this.hover);
     this.placesLayer.show(overlays);

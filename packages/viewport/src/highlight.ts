@@ -20,8 +20,8 @@ export const SELECTION_COLOUR: Rgb = [0x4a / 255, 0xa8 / 255, 0xff / 255];
 export const SELECTED_MIX = 0.6;
 /** The same for a hovered face: lighter, so hover and selection tell apart (0.4, not 0.3, since the blue is nearer the grey-blue body than the old green was). */
 export const HOVER_MIX = 0.4;
-/** A face's colour when nothing marks it, sRGB 0–1 (0x9aa7b8). */
-export const BASE_COLOUR: Rgb = [0x9a / 255, 0xa7 / 255, 0xb8 / 255];
+/** A face's colour when nothing marks it, sRGB 0–1 (0xd6d3ca): warm and light, so the lamp shows on it and it stands out from the green room. */
+export const BASE_COLOUR: Rgb = [0xd6 / 255, 0xd3 / 255, 0xca / 255];
 /** An edge's colour when not selected or hovered: dark grey (0x282b31), not black, so a thin line reads soft as Fusion's do. */
 export const EDGE_COLOUR: Rgb = [0x28 / 255, 0x2b / 255, 0x31 / 255];
 /**
@@ -33,6 +33,17 @@ export const EDGE_COLOUR: Rgb = [0x28 / 255, 0x2b / 255, 0x31 / 255];
  * which all but vanished there and stair-stepped along a slanted edge.
  */
 export const EDGE_WIDTH_PX = 1;
+/** A picked edge is drawn again wider in the selection's blue, with a dark rim so it reads on any face; a hovered one a little wider. */
+export const MARKED_EDGE_PX = { rim: 6, selected: 3.5, hover: 2.5 };
+export const MARKED_EDGE_RIM = 0x0b2a4a;
+
+/** The segments (six numbers each, of `edge_lines`) of the edges in `edges`, one after another. */
+export function edgeSegments(edgeLines: ArrayLike<number>, edgeLineEdges: ArrayLike<number>, edges: readonly number[]): number[] {
+  const wanted = new Set(edges);
+  const out: number[] = [];
+  for (let s = 0; s < edgeLineEdges.length; s++) if (wanted.has(edgeLineEdges[s])) for (let k = 0; k < 6; k++) out.push(edgeLines[6 * s + k]);
+  return out;
+}
 
 /** `colour` moved the fraction `mix` of the way towards `towards` (0 keeps it, 1 replaces it). */
 export function tint(colour: Rgb, towards: Rgb, mix: number): Rgb {

@@ -11,6 +11,7 @@
 // camera sway or drift in and out. Paused by the screen's button (`choose`), or once even the lightest proves too slow,
 // it draws one still picture. The pure parts are tested by hand in test/home-backdrop.test.ts. Styles: the end of
 // src/styles/home-screen.css.
+import { faceTraces, lightAt, type FaceTrace } from "./home-traces.ts";
 import { formatLength, fromMm, type Unit } from "@fission/core";
 import { currentUnit } from "./unit-choice.ts";
 import { decimate, simplifyLines, standOnFoot, TURNTABLE_MAX } from "./home-detail.ts";
@@ -855,6 +856,8 @@ export interface Placement {
   cy: number;
   /** Pixels for the shape's radius of 1. */
   scale: number;
+  /** Small in the top right corner of a narrow window. */
+  corner?: boolean;
 }
 
 /**
@@ -864,7 +867,8 @@ export interface Placement {
  * LABEL_PX in all, with 16 px kept above and below. It is never smaller than MIN_SCALE of the window's short side (it then
  * stands at the window's foot, partly under the words) nor larger than MAX_SCALE. In a window BESIDE_W wide and BESIDE_H
  * tall the words are a column at its left (home-screen.css, the same two numbers), so the shape has the right-hand side to
- * itself: BESIDE_AT of the way across, as large as the height lets it be. Pure.
+ * itself: BESIDE_AT of the way across, as large as the height lets it be. In a narrow window with too little room the shape
+ * is small in the top right corner instead, beside the name, never behind the buttons (`corner`: its words are left out). Pure.
  */
 export function placeShape(w: number, h: number, top: number, extent: Reach = { above: ABOVE, below: BELOW }): Placement {
   const short = Math.min(w, h);
@@ -872,6 +876,7 @@ export function placeShape(w: number, h: number, top: number, extent: Reach = { 
   const free = h - (beside ? 0 : Math.max(0, top));
   const reach = extent.above + extent.below;
   const scale = Math.max(MIN_SCALE * short, Math.min(MAX_SCALE * short, (free - LABEL_PX - 32) / reach));
+  if (w < NARROW_W && (free - LABEL_PX - 32) / reach < MIN_SCALE * short) return { cx: w - CORNER_IN, cy: CORNER_DOWN, scale: CORNER_SCALE, corner: true };
   const block = reach * scale + LABEL_PX;
   const blockTop = free - 32 >= block ? h - free + 16 + (free - 32 - block) / 2 : h - block - 16;
   return { cx: beside ? w * BESIDE_AT : w / 2, cy: blockTop + extent.above * scale, scale };
@@ -879,8 +884,12 @@ export function placeShape(w: number, h: number, top: number, extent: Reach = { 
 export const BESIDE_W = 1100;
 export const BESIDE_H = 560;
 export const BESIDE_AT = 0.72;
+export const NARROW_W = 640;
+export const CORNER_IN = 58;
+export const CORNER_DOWN = 82;
+export const CORNER_SCALE = 44;
 export const MIN_SCALE = 0.24;
-export const MAX_SCALE = 0.4;
+export const MAX_SCALE = 0.36;
 /** The reach for a shape nobody measured: the neutral cube's, rounded up. */
 export const ABOVE = 1.75;
 export const BELOW = 1.6;
@@ -1485,6 +1494,7 @@ export function homeBackdrop(canvas: HTMLCanvasElement, env: Env = { win: window
     faces = stood.faces;
     turntable = stood.turntable;
     groups = faces ? groupFaces(faces.positions, faces.indices) : { tris: [], normals: [], offsets: [] };
+    traces = faces && !project3 ? faceTraces(groups, faces.positions, faces.indices, seeded(11)) : [];
     links = linksOf(shape);
     top = topFace(shape);
     topFacts();
@@ -1494,6 +1504,8 @@ export function homeBackdrop(canvas: HTMLCanvasElement, env: Env = { win: window
   }
   /** The body's slices at LAYER_LINES levels (fitted units), for the layer lines while it builds. */
   let layers3: { z: number; segs: number[] }[] = [];
+  /** The circuit lines on a simple part's faces (none on a person's own design). */
+  let traces: FaceTrace[] = [];
   function watching() {
     watch = 0;
     if (!running) return;
@@ -1590,10 +1602,11 @@ export function homeBackdrop(canvas: HTMLCanvasElement, env: Env = { win: window
     ctx?.setTransform(ratio, 0, 0, ratio, 0, 0);
     slots = Math.max(4, Math.round(Math.max(8, Math.min(24, Math.round((w * h) / 52000))) * q.lines));
     grown.clear();
-    motes = makeMotes(3, Math.round((w < 640 ? 60 : 110) * q.motes));
+    motes = makeMotes(3, Math.round((w < 640 ? 20 : 44) * q.motes));
   }
 
   /** The page's colour (faces are mixed from it). */
+  const brass = () => win.getComputedStyle(doc.documentElement).getPropertyValue("--tone-make").trim() || "#f2bc3f";
   const pageColour = () => win.getComputedStyle(doc.documentElement).getPropertyValue("--surface").trim();
 
   function draw(seconds: number) {
@@ -1675,7 +1688,7 @@ export function homeBackdrop(canvas: HTMLCanvasElement, env: Env = { win: window
     // The design, turning slowly on a turntable in the room under the words.
     const want = placeShape(w, h, env.room?.() ?? h * 0.5, reach);
     // Eased towards where it should be, so a list that grows or scrolls moves the picture smoothly (a still picture jumps).
-    place = place === null || !live() ? want : { cx: want.cx, cy: place.cy + (want.cy - place.cy) * 0.12, scale: place.scale + (want.scale - place.scale) * 0.12 };
+    place = place === null || !live() || !!place.corner !== !!want.corner ? want : { corner: want.corner, cx: want.cx, cy: place.cy + (want.cy - place.cy) * 0.12, scale: place.scale + (want.scale - place.scale) * 0.12 };
     const { cx, cy } = place;
     const placed3 = `${Math.round(cx)} ${Math.round(cy)} ${Math.round(place.scale)}`; // where and how big (the browser check reads it)
     if (canvas.dataset.place !== placed3) canvas.dataset.place = placed3;
@@ -1786,6 +1799,39 @@ export function homeBackdrop(canvas: HTMLCanvasElement, env: Env = { win: window
         }
         ctx.fill();
         ctx.stroke();
+        if (!f.front || traces.length === 0) continue;
+        // Its circuit lines: brass on top, the picture's own colour on the sides, with a light running along each now and then.
+        const own = groups.normals[f.group][2] > 0.9 ? brass() : ink;
+        ctx.strokeStyle = own;
+        ctx.fillStyle = own;
+        ctx.lineWidth = Math.max(1, 0.0085 * scale);
+        for (const t of traces) {
+          if (t.group !== f.group) continue;
+          if (building && t.points.some((p) => p[2] > planeZ)) continue; // that part of the face is still to be built
+          const drawn = t.points.map((p) => at(...p));
+          ctx.globalAlpha = (glow ? 0.62 : 0.7) * fade;
+          ctx.beginPath();
+          drawn.forEach((p, k) => (k === 0 ? ctx.moveTo(p.x, p.y) : ctx.lineTo(p.x, p.y)));
+          ctx.stroke();
+          for (const p of [drawn[0], drawn[drawn.length - 1]]) {
+            ctx.beginPath();
+            ctx.arc(p.x, p.y, Math.max(1.4, 0.017 * scale), 0, Math.PI * 2);
+            ctx.fill();
+          }
+          const light = lightAt(t, calm ? 0 : seconds);
+          if (!light) continue;
+          const l = at(...light);
+          ctx.globalAlpha = 0.28 * fade;
+          ctx.beginPath();
+          ctx.arc(l.x, l.y, 0.036 * scale, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.globalAlpha = fade;
+          ctx.beginPath();
+          ctx.arc(l.x, l.y, 0.016 * scale, 0, Math.PI * 2);
+          ctx.fill();
+        }
+        ctx.globalAlpha = fade;
+        ctx.lineWidth = 0.75;
       }
       ctx.globalCompositeOperation = glow ? "lighter" : "source-over";
       ctx.strokeStyle = ink;
@@ -2067,7 +2113,9 @@ export function homeBackdrop(canvas: HTMLCanvasElement, env: Env = { win: window
     ctx.fillStyle = ink;
     for (const m of placed) if (m.depth < 0) drawMote(m);
     ctx.fillStyle = ink;
-    if (size3) {
+    if (place.corner) {
+      // Too small a picture for words.
+    } else if (size3) {
       ctx.globalAlpha = 0.85;
       ctx.font = "13px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace";
       ctx.textAlign = "center";

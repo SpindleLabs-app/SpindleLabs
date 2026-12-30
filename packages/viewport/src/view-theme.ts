@@ -66,7 +66,7 @@ export type ViewFloor = "workshop" | "plate" | "bench";
 /** The floors other than the theme's own: their grid and the light on them, per theme (the sky stays the theme's). */
 export const FLOORS: Record<Exclude<ViewFloor, "workshop">, Record<ViewTheme, { ground: typeof GROUND_GRID; stage: typeof STAGE_LIGHT }>> = {
   plate: {
-    dark: { ground: { centre: 0xc9a25a, lines: 0x7d663c }, stage: { colour: 0x9a7238, glow: 0.46, shade: 0.55 } },
+    dark: { ground: { centre: 0xc9a25a, lines: 0x7d663c }, stage: { colour: 0x86683a, glow: 0.34, shade: 0.55 } },
     light: { ground: { centre: 0x94733a, lines: 0xb89c68 }, stage: { colour: 0xffeccb, glow: 0.6, shade: 0.34 } },
   },
   bench: {
