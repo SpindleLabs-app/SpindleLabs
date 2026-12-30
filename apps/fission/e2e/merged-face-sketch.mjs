@@ -35,7 +35,7 @@ const TAN = Math.tan(Math.PI / 8);
 /** Where a world point is on screen (client pixels) for the app's camera and the canvas. */
 async function toScreen(page, p) {
   const cam = await page.evaluate(() => window.fissionTest.camera());
-  const box = await page.locator("#viewport canvas").boundingBox();
+  const box = await page.locator("#viewport").boundingBox();
   const forward = unit(sub(cam.target, cam.position));
   const right = unit(cross(forward, cam.up));
   const up = cross(right, forward);

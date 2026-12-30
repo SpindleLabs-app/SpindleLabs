@@ -69,7 +69,7 @@ if (browserName === "chromium") {
   for (const [[w0, h0], [w1, h1]] of [[[375, 667], [667, 375]], [[852, 393], [393, 852]]]) {
     const { page, context } = await open(w0, h0);
     await closePanels(page, true);
-    const box = await page.locator("#viewport canvas").boundingBox();
+    const box = await page.locator("#viewport").boundingBox();
     // The view's centre, where Insert framed the box (view-menu.mjs).
     const x = box.x + box.width / 2, y = box.y + box.height / 2;
     const under = await page.evaluate(([x, y]) => document.elementFromPoint(x, y)?.tagName, [x, y]);

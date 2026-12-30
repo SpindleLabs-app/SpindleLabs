@@ -59,7 +59,7 @@ const viewData = (page, key) => page.evaluate((k) => document.getElementById("vi
 let framed = HOME;
 /** Where model point `p` is on screen in the view the box opens in (HOME: the box framed). */
 async function screenAt(page, p) {
-  return screenPoint(await page.locator("#viewport canvas").boundingBox(), p, framed);
+  return screenPoint(await page.locator("#viewport").boundingBox(), p, framed);
 }
 /** A click or tap on model point `p`, the sheets put away first so the view is there to press. */
 async function pressAt(page, p, tap) {
@@ -72,11 +72,11 @@ async function pressAt(page, p, tap) {
 /** The colour of the canvas at model point `p`. */
 async function colourAt(page, p) {
   await page.waitForTimeout(250); // a frame or two to paint
-  const box = await page.locator("#viewport canvas").boundingBox();
+  const box = await page.locator("#viewport").boundingBox();
   const s = await screenAt(page, p);
   return page.evaluate(
     ([fx, fy]) => {
-      const src = document.querySelector("#viewport canvas");
+      const src = window.viewPicture();
       const c = document.createElement("canvas");
       [c.width, c.height] = [src.width, src.height];
       const ctx = c.getContext("2d");
@@ -136,7 +136,7 @@ async function dragArrow(page, axis, mm, touch, during) {
   };
   let s0 = 0;
   let best = Infinity;
-  const canvas = await page.locator("#viewport canvas").boundingBox();
+  const canvas = await page.locator("#viewport").boundingBox();
   for (let s = -200; s <= 200; s += 0.01) {
     const p = centre.map((c, k) => (k === axis ? c + s : c));
     const q = screenPoint(canvas, p, framed);

@@ -42,7 +42,7 @@ const enterSketch = async (page) => {
 };
 /** Canvas points of the 3-D view (a grid) that are not covered by anything. */
 const freePoints = (page) => page.evaluate(() => {
-  const c = document.querySelector("#viewport canvas").getBoundingClientRect(); const out = [];
+  const c = document.querySelector("#viewport").getBoundingClientRect(); const out = [];
   for (let i = 0; i < 30; i++) for (let j = 0; j < 20; j++) {
     const x = c.left + (i + 0.5) * c.width / 30, y = c.top + (j + 0.5) * c.height / 20;
     const e = document.elementFromPoint(x, y);
@@ -77,7 +77,7 @@ try {
     await enterSketch(page);
     const free = await freePoints(page);
     const near = (x, y) => free.some(([a, b]) => Math.abs(a - x) < 12 && Math.abs(b - y) < 12);
-    const c = await page.locator("#viewport canvas").boundingBox();
+    const c = await page.locator("#viewport").boundingBox();
     free.sort((p, q) => Math.hypot(p[0] - c.x - c.width / 2, p[1] - c.y - c.height / 2) - Math.hypot(q[0] - c.x - c.width / 2, q[1] - c.y - c.height / 2));
     const A = free.find(([x, y]) => near(x + 60, y + 40) && near(x + 30, y + 30));
     assert.ok(A, `${w}x${h}: a free spot to draw`);
@@ -108,7 +108,7 @@ try {
     const page = await phone(w, h);
     await enterSketch(page);
     const free = await freePoints(page);
-    const c = await page.locator("#viewport canvas").boundingBox();
+    const c = await page.locator("#viewport").boundingBox();
     free.sort((p, q) => Math.hypot(p[0] - c.x - c.width / 2, p[1] - c.y - c.height / 2) - Math.hypot(q[0] - c.x - c.width / 2, q[1] - c.y - c.height / 2));
     const A = free[0];
     await page.tap("#sketch-tool-line");

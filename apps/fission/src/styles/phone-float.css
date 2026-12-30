@@ -13,7 +13,9 @@
   .phone-float .phone-float-finish:not(#none) { display: inline-flex; align-items: center; gap: 6px; background: var(--look-primary-fill); border-color: transparent; color: var(--look-on-accent); font-weight: 600; box-shadow: var(--look-primary-glow); }
   .phone-float .phone-float-finish:disabled:not(#none) { background: var(--look-field); border-color: var(--line-strong); color: var(--text-dim); box-shadow: none; opacity: 1; }
   .phone-float .phone-float-plane:not(#none) { min-width: 44px; padding: 0 8px; }
-  .phone-float .phone-float-words { flex-basis: 100%; padding: 0 4px; color: var(--text-d7dde5); font-size: 14px; }
+  /* What to do stands first and lit, as in the panels (tool-panel.css .tool-next). */
+  .phone-float .phone-float-words { order: -1; flex-basis: 100%; box-sizing: border-box; padding: 8px 10px; color: var(--text); font-size: 14px; line-height: 1.35; background: color-mix(in srgb, var(--look-accent) 13%, transparent); border-radius: var(--look-radius-m); }
+  .phone-float .phone-float-words:is(:empty, .phone-float-why:not(.phone-float-todo)) { padding: 0 4px; background: none; }
   /* The three planes and Cancel in one row at 375 px, with a wide sans-serif too (CI's DejaVu: 236 px of buttons at 8 px padding, and 249 px of room). */
   .phone-float[data-kind="pick"]:not([hidden]) { column-gap: 4px; }
   .phone-float[data-kind="pick"] button:not(#none) { padding: 0 6px; }

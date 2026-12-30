@@ -55,7 +55,7 @@ async function fourBodies(page, tap = false) {
   await until(page, () => document.querySelectorAll('#browser details[data-node="bodies"] .tree-row').length === 4, null, "four Bodies rows");
 }
 async function onView(page) {
-  const box = await page.locator("#viewport canvas").boundingBox();
+  const box = await page.locator("#viewport").boundingBox();
   await page.mouse.click(box.x + 4, box.y + 4);
 }
 async function selectAll(page) {

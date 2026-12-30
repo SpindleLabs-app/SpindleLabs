@@ -3,7 +3,7 @@
 // never by running the code.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { CARD_GAPS, FIT_MARGINS, fitBox, fitView, KEEP_IN_SIGHT, keepInSight, LEAST_ROOM, marginsClearOf, marginsFor, marksBetween, markStep, MAX_SCALE, minScale, NAME_GAP, NAME_HEIGHT, nameFits, nameSpot, panBy, toBed, toScreen, wheelZoom, zoomAt, type View } from "../src/view-box.ts";
+import { CARD_GAPS, FIT_MARGINS, fitBox, fitView, KEEP_IN_SIGHT, keepInSight, LEAST_ROOM, marginsClearOf, marginsFor, marksBetween, markStep, MAX_SCALE, minScale, NAME_GAP, NAME_HEIGHT, nameFits, nameSpot, panBy, sideCrosses, toBed, toScreen, wheelZoom, zoomAt, type View } from "../src/view-box.ts";
 
 const near = (got: number, want: number, what: string, eps = 1e-9) => assert.ok(Math.abs(got - want) <= eps, `${what}: got ${got}, want ${want}`);
 const BED = { width: 400, height: 400 };
@@ -157,6 +157,30 @@ test("hand-worked: the wheel zooms at the 3D view's rate, away from you is close
   assert.equal(wheelZoom(1e6, 0, false), 0.25);
   assert.equal(wheelZoom(NaN, 0, false), 1);
   assert.equal(wheelZoom(0, 0, false), 1);
+});
+
+test("a name is kept off a part's own sides: an L's inner corner, worked by hand", () => {
+  // An L 40 wide and 30 tall with 12 thick arms, drawn one px per mm with y down: its inner corner is at (12, 18), and
+  // the sides from it run up to (12, 0) and right to (40, 18). The middle of its box is (20, 15).
+  const L = "M0 0L12 0L12 18L40 18L40 30L0 30Z";
+  const same = (x: number, y: number) => ({ x, y });
+  const box = (left: number, top: number, right: number, bottom: number) => ({ left, top, right, bottom });
+  assert.equal(sideCrosses(L, same, box(5, 10, 35, 20)), true, "across both sides at the corner");
+  assert.equal(sideCrosses(L, same, box(13, 2, 39, 17)), false, "in the empty quarter: no side runs through it");
+  assert.equal(sideCrosses(L, same, box(2, 20, 38, 28)), false, "inside the foot, wholly on the part");
+  // The upright side is at x = 12: a box ending just before it, on it, and just past it.
+  assert.equal(sideCrosses(L, same, box(2, 5, 11.9, 10)), false);
+  assert.equal(sideCrosses(L, same, box(2, 5, 12, 10)), false, "touching is not across");
+  assert.equal(sideCrosses(L, same, box(2, 5, 12.1, 10)), true);
+  // The last side is the one Z draws, from (0, 30) back to (0, 0).
+  assert.equal(sideCrosses(L, same, box(-2, 5, 2, 10)), true);
+  assert.equal(sideCrosses("M0 0L12 0L12 18L40 18L40 30L0 30", same, box(-2, 5, 2, 10)), false, "left open, there is no such side");
+  // Seen through the view: twice the size, the same box no longer reaches the corner's sides.
+  assert.equal(sideCrosses(L, (x, y) => ({ x: 2 * x, y: 2 * y }), box(2, 5, 23, 35)), false);
+  // A sloping side, from (0, 0) to (10, 10): a box above it and one it runs through. An arc's end moves on without a side of its own.
+  assert.equal(sideCrosses("M0 0L10 10", same, box(6, 0, 10, 4)), false);
+  assert.equal(sideCrosses("M0 0L10 10", same, box(4, 0, 10, 6)), true);
+  assert.equal(sideCrosses("M0 5A5 5 0 0 1 10 5", same, box(2, 2, 8, 8)), false);
 });
 
 test("a part's name is drawn only where it fits: tested just inside and just outside the width and the height it needs", () => {

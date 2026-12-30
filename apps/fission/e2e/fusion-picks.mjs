@@ -54,7 +54,7 @@ const unit = (a) => a.map((x) => x / Math.sqrt(dot(a, a)));
 const T = Math.tan(Math.PI / 8);
 async function screen(page, p) {
   const cam = await page.evaluate(() => window.fissionTest.camera());
-  const box = await page.locator("#viewport canvas").boundingBox();
+  const box = await page.locator("#viewport").boundingBox();
   const forward = unit(sub(cam.target, cam.position));
   const right = unit(cross(forward, cam.up));
   const up = cross(right, forward);

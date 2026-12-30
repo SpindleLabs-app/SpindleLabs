@@ -57,7 +57,7 @@ async function fresh(width = 1280, touch = false) {
 const data = (page, key) => page.evaluate((k) => document.querySelector("#viewport").dataset[k] ?? "", key);
 const until = (page, fn, arg, what) => page.waitForFunction(fn, arg, { timeout: 8000 }).catch(async () => assert.fail(`${what}: timed out`));
 const camera = (page) => page.evaluate(() => window.fissionTest.camera());
-const canvasBox = (page) => page.locator("#viewport canvas").boundingBox();
+const canvasBox = (page) => page.locator("#viewport").boundingBox();
 const press = (page, sel, tap) => (tap ? page.tap(sel) : page.click(sel));
 const top = (page) => page.evaluate(() => (window.scrollTo(0, 0), (document.getElementById("workspace").scrollTop = 0)));
 
@@ -91,7 +91,7 @@ async function at(page, p, tap = false) {
   else await page.mouse.click(s.x, s.y);
 }
 async function canvasImage(page) {
-  const u = await page.evaluate(() => document.querySelector("#viewport canvas").toDataURL("image/png"));
+  const u = await page.evaluate(() => window.viewPicture().toDataURL("image/png"));
   return decodePng(Buffer.from(u.slice(u.indexOf(",") + 1), "base64"));
 }
 /** A lost sketch's red (0xff6b6b, drawn 1 px wide and smoothed: red well above blue) within 2 px of the world point `p`. */

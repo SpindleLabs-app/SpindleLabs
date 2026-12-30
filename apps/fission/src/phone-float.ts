@@ -187,7 +187,7 @@ export function startPhoneFloat(workspace: HTMLElement, viewport: HTMLElement, c
     }
     if (state.ender.cancel) bar.append(proxy("float-cancel", cancelWords, state.ender.cancel));
     if (why) {
-      const words = Object.assign(document.createElement("span"), { id: "float-why", className: "phone-float-words phone-float-why", textContent: why });
+      const words = Object.assign(document.createElement("span"), { id: "float-why", className: `phone-float-words phone-float-why${floatWhy(workspace, { ...state.ender, status: null }, false) ? "" : " phone-float-todo"}`, textContent: why }); // what to do is lit; what went wrong is not
       words.setAttribute("role", "status");
       bar.append(words);
     }

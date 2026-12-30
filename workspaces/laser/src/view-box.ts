@@ -216,6 +216,42 @@ export function nameFits(text: string, widthPx: number, heightPx: number): boole
   return wordsWidth(text) + 8 <= widthPx && heightPx >= 18;
 }
 
+/** Whether a straight side of the outline runs through the box: an L's name in the middle of its box would lie across its
+ * inner corner. `d` is path data as the view draws it (M, L and Z; an arc's own curve is not looked at), `to` puts one of
+ * its points on the screen. */
+export function sideCrosses(d: string, to: (x: number, y: number) => ScreenPoint, box: Card): boolean {
+  let first: ScreenPoint | null = null;
+  let last: ScreenPoint | null = null;
+  const hits = (a: ScreenPoint, b: ScreenPoint) => {
+    // The part of the side between the box's left and right, then between its top and bottom: anything left of it is inside.
+    let [t0, t1] = [0, 1];
+    for (const [from, by, low, high] of [[a.x, b.x - a.x, box.left, box.right], [a.y, b.y - a.y, box.top, box.bottom]]) {
+      if (by === 0) {
+        if (from <= low || from >= high) return false;
+        continue;
+      }
+      const [p, q] = [(low - from) / by, (high - from) / by];
+      t0 = Math.max(t0, Math.min(p, q));
+      t1 = Math.min(t1, Math.max(p, q));
+    }
+    return t0 < t1;
+  };
+  for (const [, letter, words] of d.matchAll(/([MLAZ])([^MLAZ]*)/gi)) {
+    const n = words.trim().split(/[\s,]+/).filter(Boolean).map(Number);
+    if (/z/i.test(letter)) {
+      if (first && last && hits(last, first)) return true;
+      last = first;
+      continue;
+    }
+    if (n.length < 2 || n.some((v) => !Number.isFinite(v))) continue;
+    const p = to(n[n.length - 2], n[n.length - 1]);
+    if (/m/i.test(letter)) first = p;
+    else if (/l/i.test(letter) && last && hits(last, p)) return true;
+    last = p;
+  }
+  return false;
+}
+
 /** The view that shows the box (minX, minY) to (maxX, maxY) of the bed's plane as large as the margins allow: `fitView` for a rectangle that needn't start at the bed's corner. */
 export function fitBox(box: { minX: number; minY: number; maxX: number; maxY: number }, size: Size, margins: Margins): View {
   const v = fitView({ width: box.maxX - box.minX, height: box.maxY - box.minY }, size, margins);

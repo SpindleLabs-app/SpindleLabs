@@ -47,7 +47,7 @@ const rebuilt = (page) => until(page, () => document.getElementById("viewport")?
 
 /** Where model point `p` is on screen in the view the box opens in (HOME: the box framed). */
 async function screenAt(page, p) {
-  const box = await page.locator("#viewport canvas").boundingBox();
+  const box = await page.locator("#viewport").boundingBox();
   return screenPoint(box, p, HOME);
 }
 /** A click or tap on model point `p`, the sheets put away first so the view is there to press. */
@@ -62,11 +62,11 @@ async function pressAt(page, p, tap) {
 /** The colour of the canvas at model point `p`. */
 async function colourAt(page, p) {
   await page.waitForTimeout(250); // a frame or two to paint
-  const box = await page.locator("#viewport canvas").boundingBox();
+  const box = await page.locator("#viewport").boundingBox();
   const s = await screenAt(page, p);
   return page.evaluate(
     ([fx, fy]) => {
-      const src = document.querySelector("#viewport canvas");
+      const src = window.viewPicture();
       const c = document.createElement("canvas");
       [c.width, c.height] = [src.width, src.height];
       const ctx = c.getContext("2d");

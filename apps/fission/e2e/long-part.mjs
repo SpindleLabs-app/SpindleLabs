@@ -42,7 +42,7 @@ const near = (a, b, eps, what) => assert.ok(a.every((x, i) => Math.abs(x - b[i])
 /** Where world point `p` is on screen for the app's camera (the pinhole picture), and how far ahead of the camera. */
 async function screenOf(page, p) {
   const cam = await camera(page);
-  const box = await page.locator("#viewport canvas").boundingBox();
+  const box = await page.locator("#viewport").boundingBox();
   const forward = unit(sub(cam.target, cam.position));
   const right = unit(cross(forward, cam.up));
   const up = cross(right, forward);
@@ -54,7 +54,7 @@ async function screenOf(page, p) {
 /** Where the ray through screen pixel (x, y) meets the plane z = `z` (the bar's top), for the app's camera now. */
 async function onPlaneUnder(page, x, y, z) {
   const cam = await camera(page);
-  const box = await page.locator("#viewport canvas").boundingBox();
+  const box = await page.locator("#viewport").boundingBox();
   const forward = unit(sub(cam.target, cam.position));
   const right = unit(cross(forward, cam.up));
   const up = cross(right, forward);

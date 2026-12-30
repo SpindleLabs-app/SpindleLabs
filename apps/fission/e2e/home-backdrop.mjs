@@ -192,9 +192,10 @@ async function readable(page, id) {
   // A rounded button's corners lie outside its plate, so the moving picture shows there; no word or icon is ever drawn
   // there, so those pixels are not its ground (they made the Fold icon fail now and then at 3.0 : 1 as a line passed).
   const radius = await page.$eval(`#${id}`, (e) => parseFloat(getComputedStyle(e).borderTopLeftRadius) || 0);
-  await page.$eval(`#${id}`, (e) => (e.style.color = "transparent"));
+  // Its drawing goes too: an icon's own second colour is part of the icon, not what lies behind it.
+  await page.$eval(`#${id}`, (e) => ((e.style.color = "transparent"), e.querySelectorAll("svg").forEach((s) => (s.style.visibility = "hidden"))));
   const ground = decodePng(await page.screenshot({ clip: box, animations: "disabled" }));
-  await page.$eval(`#${id}`, (e) => (e.style.color = ""));
+  await page.$eval(`#${id}`, (e) => ((e.style.color = ""), e.querySelectorAll("svg").forEach((s) => (s.style.visibility = ""))));
   const lum = ([r, g, b]) => [r, g, b].map((v) => v / 255).map((v) => (v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4)).reduce((s, v, i) => s + v * [0.2126, 0.7152, 0.0722][i], 0);
   const text = lum(colour.match(/[\d.]+/g).map(Number));
   let worst = Infinity;
@@ -275,11 +276,11 @@ await check("without ?all there is no home screen, so no background", async () =
     assert.equal(await page.evaluate(stage), "extrude");
     assert.equal(await page.evaluate(words), "Extrude top face");
     await until(page, () => document.querySelector("#home .home-backdrop").dataset.extrude === "0.00", null, "the top face back", 10000);
-    // The next story builds the next simple part (the L-bracket) from the floor, as every story after the first does.
+    // The first story is the L-bracket's (home-screen.ts `first`, 1), so the next builds the part after it (2) from the floor, as every story after the first does.
     await until(page, () => document.querySelector("#home .home-backdrop").dataset.build === "0.5" && document.querySelector("#home .home-backdrop").dataset.stage === "building", null, "half built", 20000);
     assert.equal(await page.evaluate(stage), "building");
-    assert.equal(await page.$eval("#home .home-backdrop", (c) => c.dataset.part), "1");
-    // Printed: the slice laid down now is drawn (the bracket's six walls cut, so 6 or more pieces), and the words under it
+    assert.equal(await page.$eval("#home .home-backdrop", (c) => c.dataset.part), "2");
+    // Printed: the slice laid down now is drawn (the part's six walls cut, so 6 or more pieces), and the words under it
     // say so, with no layer numbers for a sample part, which is named as one (round 10).
     assert.equal(await page.evaluate(words), "Printing preview");
     assert.ok(Number(await page.$eval("#home .home-backdrop", (c) => c.dataset.slice)) >= 6, "the slice drawn");

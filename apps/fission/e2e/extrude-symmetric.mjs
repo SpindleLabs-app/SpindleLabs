@@ -97,7 +97,7 @@ const undoTitle = (page) => page.evaluate(() => document.getElementById("undo").
 /** Where a model point is on screen in the main view: the camera as the viewport keeps it, 45° high, the canvas's aspect. */
 async function screen(page, p) {
   const cam = await page.evaluate(() => window.fissionTest.camera());
-  const box = await page.locator("#viewport canvas").boundingBox();
+  const box = await page.locator("#viewport").boundingBox();
   const sub = (a, b) => a.map((x, i) => x - b[i]);
   const dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
   const cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
@@ -135,7 +135,7 @@ async function arrow(page) {
 async function pixel(page, { x, y }) {
   await page.waitForTimeout(300);
   return page.evaluate(({ x, y }) => {
-    const src = document.querySelector("#viewport canvas");
+    const src = window.viewPicture();
     const r = src.getBoundingClientRect();
     const dpr = src.width / r.width;
     const c = document.createElement("canvas");

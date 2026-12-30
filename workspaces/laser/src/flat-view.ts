@@ -36,7 +36,7 @@
 import { OP_LOOK, OPS, type LaserOp } from "./ops.ts";
 import { listMm, mmWords, type Bed, type OutlineBox } from "./sheet.ts";
 import { snapMm } from "./place.ts";
-import { boxesMeet, fitBox, marginsClearOf, marginsFor, marksBetween, markStep, nameFits, NAME_HEIGHT, nameSpot, panBy, partsBox, PHONE_TOP, PHONE_WIDTH, toBed, toScreen, wheelZoom, wordsWidth, ZOOM_STEP, zoomAt, type BedBox, type Card, type ScreenPoint, type Size, type View } from "./view-box.ts";
+import { boxesMeet, fitBox, marginsClearOf, marginsFor, marksBetween, markStep, nameFits, NAME_HEIGHT, nameSpot, panBy, partsBox, PHONE_TOP, PHONE_WIDTH, sideCrosses, toBed, toScreen, wheelZoom, wordsWidth, ZOOM_STEP, zoomAt, type BedBox, type Card, type ScreenPoint, type Size, type View } from "./view-box.ts";
 import { woodPattern } from "./wood.ts";
 
 /** A part as the view draws it: its path data in bed mm with y flipped (as the SVG file's), and its box on the bed (y up). */
@@ -343,7 +343,13 @@ export function createFlatView(doc: Document, options: FlatViewOptions = {}): Fl
       return { left: a.x, top: a.y, right: b.x, bottom: b.y };
     });
     const inSight = scene.parts.map((_, i) => i).filter((i) => boxesMeet(onScreen[i], { left: 0, top: 0, right: size.width, bottom: size.height }));
-    const inside = inSight.filter((i) => nameFits(scene.parts[i].label, onScreen[i].right - onScreen[i].left, onScreen[i].bottom - onScreen[i].top));
+    const across = (i: number): boolean => {
+      const [p, box] = [scene.parts[i], onScreen[i]];
+      const [x, y, half] = [(box.left + box.right) / 2, (box.top + box.bottom) / 2, wordsWidth(p.label) / 2];
+      const [gx, gy] = press?.moved && press.drags && press.part === p.id ? press.by : [0, 0];
+      return sideCrosses(p.d, (px, py) => toScreen(view, size, px + gx, gy - py), { left: x - half, right: x + half, top: y - NAME_HEIGHT / 2, bottom: y + NAME_HEIGHT / 2 });
+    };
+    const inside = inSight.filter((i) => nameFits(scene.parts[i].label, onScreen[i].right - onScreen[i].left, onScreen[i].bottom - onScreen[i].top) && !across(i));
     const written: Card[] = [];
     for (const i of inside) {
       const [box, label] = [onScreen[i], scene.parts[i].label];

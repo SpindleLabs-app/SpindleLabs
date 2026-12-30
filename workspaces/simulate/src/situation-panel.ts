@@ -52,7 +52,7 @@ export function situationChooser(doc: Document, kind: TestStudy["kind"], ui: Cho
   const el = make(doc);
   const box = el("section", "testlab-situations");
   box.setAttribute("aria-label", "Start from a situation");
-  box.append(el("h3", undefined, "What is it for?"), el("p", "testlab-page-words", CHOOSER_WORDS));
+  box.append(el("h3", undefined, "What is it for?"), el("p", "testlab-page-words testlab-next", CHOOSER_WORDS));
   const list = el("ul", "testlab-situations-list");
   for (const s of situationsFor(kind)) {
     const li = el("li");

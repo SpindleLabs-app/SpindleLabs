@@ -47,7 +47,7 @@ const shot = async (page, name) => shots && page.screenshot({ path: `${shots}/${
 /** A point of the canvas (fx, fy across and down it), checked to be the canvas on screen and not a panel over it. */
 async function spot(page, fx, fy, tap = false) {
   await closePanels(page, tap);
-  const box = await page.locator("#viewport canvas").boundingBox();
+  const box = await page.locator("#viewport").boundingBox();
   const s = { x: box.x + fx * box.width, y: box.y + fy * box.height };
   const on = await page.evaluate(([x, y]) => {
     const e = document.elementFromPoint(x, y);

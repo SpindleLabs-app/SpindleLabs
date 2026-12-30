@@ -46,7 +46,7 @@ async function chooseUnit(page, unit) {
 }
 async function pickBox(page) {
   await closePanels(page, false);
-  const box = await page.locator("#viewport canvas").boundingBox();
+  const box = await page.locator("#viewport").boundingBox();
   const s = screenPoint(box, [6, 4, 20], HOME); // near a corner of the top: the handles stand at the middle
   await page.mouse.click(s.x, s.y);
   await until(page, () => document.body.dataset.selection === "body:feature-1", null, "the box picked");

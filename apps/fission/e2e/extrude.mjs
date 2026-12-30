@@ -84,7 +84,7 @@ const status = (page, want) => until(page, (w) => document.querySelector("#sketc
 
 /** Clicks (or taps) at a point of the ground plane, z = 0, as seen from `view`. */
 async function at(page, [x, y], view, tap = false) {
-  const box = await page.locator("#viewport canvas").boundingBox();
+  const box = await page.locator("#viewport").boundingBox();
   const p = screenPoint(box, [x, y, 0], view);
   if (tap) await page.touchscreen.tap(p.x, p.y);
   else await page.mouse.click(p.x, p.y);

@@ -42,7 +42,7 @@ const points = async (page, want) => until(page, (w) => document.querySelector("
 const status = (page, re, what) => until(page, (r) => new RegExp(r).test(document.querySelector("#sketch-status")?.textContent ?? ""), re.source, what);
 const rect = (page, sel) => page.$eval(sel, (el) => el.getBoundingClientRect().toJSON());
 async function hover(page, [x, y]) {
-  const box = await page.locator("#viewport canvas").boundingBox();
+  const box = await page.locator("#viewport").boundingBox();
   const p = screenPoint(box, [x, y, 0], TOP);
   await page.mouse.move(p.x, p.y);
 }

@@ -46,7 +46,7 @@ const labels = (page, want, what) =>
   until(page, (w) => (document.querySelector("#viewport").dataset.sketchLabels ?? "").split(" | ").sort().join(" | ") === w.split(" | ").sort().join(" | "), want, what).catch(async (e) =>
     assert.fail(`${e.message} (shown: "${await data(page, "sketchLabels")}")`));
 const camera = (page) => page.evaluate(() => window.fissionTest.camera());
-const canvasBox = (page) => page.locator("#viewport canvas").boundingBox();
+const canvasBox = (page) => page.locator("#viewport").boundingBox();
 const focused = (page) => page.evaluate(() => document.activeElement?.id ?? "");
 
 // The pinhole camera: forward = unit(target − position), right = unit(forward × up), up = right × forward; 45° field.

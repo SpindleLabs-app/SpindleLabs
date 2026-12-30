@@ -25,7 +25,7 @@ const project = readFileSync(new URL("./chamfer-face-sketch.spindle", import.met
 const until = (page, fn, arg, what, timeout = 10000) => page.waitForFunction(fn, arg, { timeout }).catch(async () => assert.fail(`${what}: timed out`));
 const press = (page, sel, tap) => (tap ? page.tap(sel) : page.click(sel));
 const camera = (page) => page.evaluate(() => window.fissionTest.camera());
-const canvasBox = (page) => page.locator("#viewport canvas").boundingBox();
+const canvasBox = (page) => page.locator("#viewport").boundingBox();
 const nextFrame = (page) => page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
 const data = (page, key) => page.$eval("#viewport", (v, k) => v.dataset[k] ?? "", key);
 async function rebuilt(page) {

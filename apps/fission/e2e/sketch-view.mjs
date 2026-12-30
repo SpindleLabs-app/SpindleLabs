@@ -78,7 +78,7 @@ async function gridShown(page) {
 function pixels(page, { x, y }, w = 1, h = 1) {
   return page.evaluate(
     ({ x, y, w, h }) => {
-      const c = document.querySelector("#viewport canvas");
+      const c = window.viewPicture();
       const r = c.getBoundingClientRect();
       const s = c.width / r.width;
       const t = document.createElement("canvas");
@@ -115,7 +115,7 @@ async function startSketch(page, tap = false) {
 
 /** The axes and the faded body, probed: the x axis (y = 0) red, the y axis (x = 0) green, the top face see-through. Returns the face's brightness. */
 async function probeSketchView(page, what) {
-  const box = await page.locator("#viewport canvas").boundingBox();
+  const box = await page.locator("#viewport").boundingBox();
   // Across the x axis at x = 30 (inside the box's top face, so over the faded body) and x = −5 (off the body),
   // a 1 × 7 strip: the line is a pixel thick and the browser may round its row either way.
   for (const x of [30, -5]) {
@@ -164,7 +164,7 @@ try {
     assert.equal(await data(page, "bodyFaded"), "false");
     assert.equal(await data(page, "sketchAxes"), "", "the sketch's axes go with it");
     assert.equal(await data(page, "sketchGrid"), "", "the sketch's grid goes with it");
-    const solid = brightness(await pixels(page, screenPoint(await page.locator("#viewport canvas").boundingBox(), [25.5, 18.5]), 5, 5));
+    const solid = brightness(await pixels(page, screenPoint(await page.locator("#viewport").boundingBox(), [25.5, 18.5]), 5, 5));
     // The face is light grey solid; at 30 % over the dark background it is well under 60 % as bright.
     assert.ok(faded < 0.6 * solid, `the body is not see-through while sketching: ${faded.toFixed(0)} against ${solid.toFixed(0)} solid`);
     await page.context().close();
@@ -173,7 +173,7 @@ try {
   await check("the grid at 1280 px: the smallest power of ten 8 px apart, coarser zoomed out and back when zoomed in, the snap grid's when snapping", async () => {
     const page = await fresh();
     await startSketch(page);
-    const box = await page.locator("#viewport canvas").boundingBox();
+    const box = await page.locator("#viewport").boundingBox();
     const pixel = mmPerPixel(box);
     const start = await gridShown(page);
     assert.equal(start.minor, expectedMinor(pixel), `pixel ${pixel} mm`);
@@ -205,7 +205,7 @@ try {
   await check("Look at after orbiting puts the camera back square onto the sketch", async () => {
     const page = await fresh();
     await startSketch(page);
-    const box = await page.locator("#viewport canvas").boundingBox();
+    const box = await page.locator("#viewport").boundingBox();
     // Orbit: a drag sideways turns the view about Z, so the x axis no longer runs where it did.
     await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
     await page.mouse.down();
@@ -229,7 +229,7 @@ try {
     await page.tap('[data-view="look-at"]');
     await settle(page);
     await probeSketchView(page, "375");
-    const box = await page.locator("#viewport canvas").boundingBox();
+    const box = await page.locator("#viewport").boundingBox();
     assert.equal((await gridShown(page)).minor, expectedMinor(mmPerPixel(box)));
     // One Look at, the view bar's: the sketch's panel has no second one.
     assert.equal(await page.locator("#sketch-look-at").count(), 0);

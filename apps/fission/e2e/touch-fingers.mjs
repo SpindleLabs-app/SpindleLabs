@@ -100,7 +100,7 @@ async function fingers(page) {
 }
 /** Where model point `p` is on screen (the view's camera sees 45° top to bottom). */
 async function screen(page, p) {
-  const c = await cam(page), b = await page.locator("#viewport canvas").first().boundingBox();
+  const c = await cam(page), b = await page.locator("#viewport").boundingBox();
   const sub = (a, d) => a.map((x, i) => x - d[i]), dot = (a, d) => a[0] * d[0] + a[1] * d[1] + a[2] * d[2];
   const cross = (a, d) => [a[1] * d[2] - a[2] * d[1], a[2] * d[0] - a[0] * d[2], a[0] * d[1] - a[1] * d[0]], unit = (a) => a.map((x) => x / Math.sqrt(dot(a, a)));
   const ahead = unit(sub(c.target, c.position)), right = unit(cross(ahead, c.up)), up = cross(right, ahead), d = sub(p, c.position), half = dot(d, ahead) * Math.tan(Math.PI / 8);
@@ -122,7 +122,7 @@ async function square(page, r = 50) {
   await until(page, () => document.getElementById("viewport").dataset.sketching === "true", null, "sketching");
   await rest(page);
   await page.tap("#sketch-tool-rectangle");
-  const b = await page.locator("#viewport canvas").first().boundingBox(), m = [b.x + b.width / 2, b.y + b.height * 0.55];
+  const b = await page.locator("#viewport").boundingBox(), m = [b.x + b.width / 2, b.y + b.height * 0.55];
   for (const s of [-1, 1]) {
     const at = [m[0] + s * r, m[1] + s * r];
     assert.ok(await overCanvas(page, at), `the corner at ${at} is in the open`);

@@ -16,7 +16,7 @@
 .landing-kernel-art .kernel-art-grid { stroke: var(--l-line); stroke-width: 1; }
 .landing-kernel-art .kernel-art-mesh { stroke: var(--l-muted); stroke-width: 4; }
 .landing-kernel-art .kernel-art-dots { stroke: var(--l-muted); stroke-width: 13; }
-.landing-kernel-art .kernel-art-true { stroke: var(--l-accent); stroke-width: 7; }
+.landing-kernel-art .kernel-art-true { stroke: var(--l-accent-link); stroke-width: 7; }
 .landing-kernel-art .kernel-art-split { stroke: var(--l-line-strong); stroke-width: 2; stroke-dasharray: 3 9; }
 .landing-kernel-art .kernel-art-size { stroke: var(--l-text); stroke-width: 2; }
 .landing-kernel-art text { fill: var(--l-text); font-size: 19px; font-weight: 600; font-variant-numeric: tabular-nums; }
@@ -37,6 +37,7 @@
   .landing-measured { grid-template-columns: minmax(0, 1fr); gap: 0; margin-top: 48px; }
   .landing-measured-number { grid-row: auto; margin-bottom: 28px !important; }
   .landing-kernel { padding: 56px 0; }
+  .landing-kernel::before { background: linear-gradient(180deg, color-mix(in srgb, var(--l-accent) 14%, var(--l-page)), var(--l-page)); }
   .landing-kernel-top { grid-template-columns: minmax(0, 1fr); gap: 32px; }
   .landing-kernel .landing-specs { grid-template-columns: 1fr 1fr; margin-top: 32px; }
 }

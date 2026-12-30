@@ -82,7 +82,7 @@ async function shot(page, name) {
 
 /** A closed square in the sketch being drawn, around the middle of the view (grid snap off: any four points close). */
 async function square(page, tap) {
-  const box = await page.locator("#viewport canvas").boundingBox();
+  const box = await page.locator("#viewport").boundingBox();
   const cx = box.x + box.width / 2;
   const cy = box.y + box.height * 0.6;
   for (const [dx, dy] of [[-50, -40], [50, -40], [50, 40], [-50, 40], [-50, -40]]) {

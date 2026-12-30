@@ -68,7 +68,7 @@ async function fourBodies(page, tap = false) {
 }
 /** The view, clicked where no body is (its top left corner), so the keys go to Design and nothing is picked. */
 async function onView(page) {
-  const box = await page.locator("#viewport canvas").boundingBox();
+  const box = await page.locator("#viewport").boundingBox();
   await page.mouse.click(box.x + 4, box.y + 4);
 }
 

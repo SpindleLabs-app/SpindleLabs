@@ -51,7 +51,7 @@ const data = (page, key) => page.evaluate((k) => document.querySelector("#viewpo
 const until = (page, fn, arg, what) => page.waitForFunction(fn, arg, { timeout: 8000 }).catch(async () => assert.fail(`${what}: timed out`));
 const shown = (page, key, want) => until(page, ([k, w]) => document.querySelector("#viewport").dataset[k] === w, [key, want], `${key} "${want}"`).catch(async (e) => assert.fail(`${e.message} (shown: "${await data(page, key)}")`));
 const camera = (page) => page.evaluate(() => window.fissionTest.camera());
-const canvasBox = (page) => page.locator("#viewport canvas").boundingBox();
+const canvasBox = (page) => page.locator("#viewport").boundingBox();
 const press = (page, sel, tap) => (tap ? page.tap(sel) : page.click(sel));
 
 // The pinhole camera (navigation.mjs's sums): forward = unit(target − position), right = unit(forward × up), up = right × forward; 45° field.

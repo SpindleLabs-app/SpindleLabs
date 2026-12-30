@@ -24,7 +24,7 @@ const pixelsPerMm = (page) =>
   page.evaluate(() => {
     const { position, target } = window.fissionTest.camera();
     const far = Math.hypot(...position.map((x, i) => x - target[i]));
-    return document.querySelector("#viewport canvas").getBoundingClientRect().height / (2 * far * Math.tan(Math.PI / 8));
+    return document.querySelector("#viewport").getBoundingClientRect().height / (2 * far * Math.tan(Math.PI / 8));
   });
 
 let failed = 0;

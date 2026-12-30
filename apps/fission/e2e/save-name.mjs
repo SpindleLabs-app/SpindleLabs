@@ -329,7 +329,7 @@ for (const [width, tap] of [[1280, false], [375, true]]) {
           const mean = ls.reduce((a, x) => a + x, 0) / ls.length;
           return Math.sqrt(ls.reduce((a, x) => a + (x - mean) ** 2, 0) / ls.length);
         };
-        const view = document.querySelector("#viewport canvas");
+        const view = window.viewPicture();
         const r = view.getBoundingClientRect();
         const cube = document.querySelector("#viewport").getBoundingClientRect();
         const k = img.width / r.width;

@@ -32,7 +32,7 @@ const T = Math.tan(Math.PI / 8);
 /** Model point `p` on the page, by the view's camera now. */
 async function onPage(page, p) {
   const cam = await page.evaluate(() => window.fissionTest.camera());
-  const box = await page.locator("#viewport canvas").boundingBox();
+  const box = await page.locator("#viewport").boundingBox();
   const forward = unit(sub(cam.target, cam.position));
   const right = unit(cross(forward, cam.up));
   const up = cross(right, forward);
@@ -45,7 +45,7 @@ async function onPage(page, p) {
 async function pixelAt(page, p) {
   await nextFrame(page);
   const s = await onPage(page, p);
-  const u = await page.evaluate(() => document.querySelector("#viewport canvas").toDataURL("image/png"));
+  const u = await page.evaluate(() => window.viewPicture().toDataURL("image/png"));
   const img = decodePng(Buffer.from(u.slice(u.indexOf(",") + 1), "base64"));
   const i = 4 * (Math.round(s.y - s.box.y) * img.width + Math.round(s.x - s.box.x));
   return [img.data[i], img.data[i + 1], img.data[i + 2]];

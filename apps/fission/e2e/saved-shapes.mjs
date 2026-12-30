@@ -69,7 +69,7 @@ const view = (page) => page.evaluate(() => {
 });
 /** The middle of the view, in page pixels. */
 async function middle(page) {
-  const box = await page.locator("#viewport canvas").first().boundingBox();
+  const box = await page.locator("#viewport").boundingBox();
   return { x: box.x + box.width / 2, y: box.y + box.height / 2 };
 }
 /** The face the view says is under the mouse at its middle, after a frame has been drawn there. */

@@ -100,7 +100,7 @@ const drop = (selector, files) =>
 /** The colours at the centres of the sheet's four quarters on screen (the sheet: pixels with a channel over 200; the backdrop is under 60). */
 const quartersOnScreen = () =>
   page.evaluate(() => {
-    const src = document.querySelector("#viewport canvas");
+    const src = window.viewPicture();
     const c = document.createElement("canvas");
     c.width = src.width;
     c.height = src.height;

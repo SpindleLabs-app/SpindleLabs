@@ -109,7 +109,7 @@ try {
         await w.key("e");
         await becomes(page, "#extrude-distance", "0", "Extrude opens");
         await page.keyboard.type("12");
-        await page.click("#viewport canvas", { position: { x: 30, y: 300 } }); // away from everything
+        await page.click("#viewport", { position: { x: 30, y: 300 } }); // away from everything
         await pressBox(page, "#extrude-distance", false);
         await page.keyboard.type("30");
         await becomes(page, "#extrude-distance", "30", "Extrude's box pressed again after the view");
@@ -130,7 +130,7 @@ try {
         await page.waitForFunction(() => document.querySelector("#viewport").dataset.sketching !== "true");
         for (const k of ["e", "-", "5"]) await page.keyboard.press(k);
         await becomes(page, "#extrude-distance", "-5", "E, -, 5 with no wait");
-        await page.click("#viewport canvas", { position: { x: 30, y: 300 } });
+        await page.click("#viewport", { position: { x: 30, y: 300 } });
         await page.keyboard.type("12", { delay: 25 });
         await becomes(page, "#extrude-distance", "12", "typed after a press on the view");
         await w.extrudeReady();
@@ -171,7 +171,7 @@ try {
         await page.setViewportSize({ width: 1280, height: 420 });
         await page.$eval("#properties", (e) => (e.scrollTop = 9999));
         assert.ok(await page.$eval("#properties", (e) => e.scrollTop > 40), "scrolled down to begin with");
-        await page.click("#viewport canvas", { position: { x: 30, y: 200 } });
+        await page.click("#viewport", { position: { x: 30, y: 200 } });
         await w.key("m");
         await w.until("Move open", () => document.getElementById("move-panel")?.hidden === false);
         await page.waitForTimeout(100);

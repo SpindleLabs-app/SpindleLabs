@@ -866,12 +866,12 @@ export interface Placement {
  * LABEL_PX in all, with 16 px kept above and below. It is never smaller than MIN_SCALE of the window's short side (it then
  * stands at the window's foot, partly under the words) nor larger than MAX_SCALE. In a window BESIDE_W wide and BESIDE_H
  * tall the words are a column at its left (home-screen.css, the same two numbers), so the shape has the right-hand side to
- * itself: BESIDE_AT of the way across, as large as the height lets it be. In a narrow window with too little room the shape
+ * itself (with no words, `top` 0, the whole window is its room again): BESIDE_AT of the way across, as large as the height lets it be. In a narrow window with too little room the shape
  * is small in the top right corner instead, beside the name, never behind the buttons (`corner`: its words are left out). Pure.
  */
 export function placeShape(w: number, h: number, top: number, extent: Reach = { above: ABOVE, below: BELOW }): Placement {
   const short = Math.min(w, h);
-  const beside = w >= BESIDE_W && h >= BESIDE_H;
+  const beside = top > 0 && w >= BESIDE_W && h >= BESIDE_H; // no words at all (the screen folded away): the middle is its own
   // Beside the words it has the window's upper part at the right; the rows of things to open run under both.
   const free = beside ? h * BESIDE_FREE : h - Math.max(0, top);
   const reach = extent.above + extent.below;

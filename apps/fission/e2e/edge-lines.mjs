@@ -183,7 +183,7 @@ async function grab(page) {
   await page.waitForTimeout(400);
   const cam = await page.evaluate(() => window.fissionTest.camera());
   const shot = await page.evaluate(() => {
-    const src = document.querySelector("#viewport canvas");
+    const src = window.viewPicture();
     const c = document.createElement("canvas");
     c.width = src.width;
     c.height = src.height;

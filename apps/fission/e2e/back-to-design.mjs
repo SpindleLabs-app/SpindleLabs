@@ -64,7 +64,7 @@ async function design(page, tap) {
   await until(page, () => document.querySelector("#viewport").dataset.sketching === "true", null, "the sketch open");
   await press("#sketch-tool-circle");
   await page.waitForTimeout(800);
-  const box = await page.locator("#viewport canvas").boundingBox();
+  const box = await page.locator("#viewport").boundingBox();
   const at = [box.x + box.width * 0.24, box.y + box.height * 0.71];
   await (tap ? page.touchscreen.tap(...at) : page.mouse.click(...at));
   await page.locator("#typed-diameter").waitFor();

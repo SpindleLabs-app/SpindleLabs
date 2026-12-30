@@ -91,7 +91,7 @@ const resaved = join(tmpdir(), `soak-${process.pid}-fresh.spindle`);
  * the viewport keeps its camera through a change of height only (viewer.ts `resize`), so clicks map by that canvas.
  */
 async function sketchOnGround(p) {
-  const fitted = await p.locator("#viewport canvas").boundingBox();
+  const fitted = await p.locator("#viewport").boundingBox();
   await p.click("#create-sketch");
   await pickPlane(p, "XY", false);
   await until(p, () => document.querySelector("#viewport").dataset.sketching === "true");

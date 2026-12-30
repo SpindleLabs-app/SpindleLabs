@@ -189,6 +189,7 @@ function underTestCSP(browser) {
     if (context && !landing) await pastLanding(context);
     if (context && options.bypassCSP !== false && STRIP_META_CSP) await stripMetaCSP(context);
     if (context) await slowKernel(context);
+    if (context) await withViewPicture(context);
     if (context) {
       const open = context.newPage.bind(context);
       context.newPage = async () => onPhoneBar(await open());
@@ -203,6 +204,7 @@ function underTestCSP(browser) {
     if (!landing) await pastLanding(page.context());
     if (options.bypassCSP !== false && STRIP_META_CSP) await stripMetaCSP(page.context());
     await slowKernel(page.context());
+    await withViewPicture(page.context());
     return onPhoneBar(page);
   };
   return browser;
@@ -218,6 +220,31 @@ async function noTooltips(context) {
   if (quiet.has(context)) return;
   quiet.add(context);
   await context.addInitScript(() => (window.__noTooltips = true));
+}
+
+/**
+ * The 3D view's canvas runs on under the cards round it (viewport bleed.ts), so the view a person sees between them is
+ * the box of its element, #viewport, and that is what the checks measure and aim in. `window.viewPicture()` is what is
+ * drawn in that box, for the checks that read pixels: a canvas of just that piece, at the screen's own pixels, whose
+ * getBoundingClientRect() is the view's.
+ */
+const pictured = new WeakSet();
+async function withViewPicture(context) {
+  if (pictured.has(context)) return;
+  pictured.add(context);
+  await context.addInitScript(() => {
+    window.viewPicture = () => {
+      const view = document.querySelector("#viewport");
+      const drawn = view.querySelector("canvas");
+      const [box, all] = [view.getBoundingClientRect(), drawn.getBoundingClientRect()];
+      const scale = drawn.width / all.width;
+      const piece = document.createElement("canvas");
+      [piece.width, piece.height] = [Math.round(box.width * scale), Math.round(box.height * scale)];
+      piece.getContext("2d").drawImage(drawn, Math.round((all.left - box.left) * scale), Math.round((all.top - box.top) * scale));
+      piece.getBoundingClientRect = () => box;
+      return piece;
+    };
+  });
 }
 
 /**

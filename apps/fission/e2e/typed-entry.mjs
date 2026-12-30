@@ -59,7 +59,7 @@ const focused = (page) => page.evaluate(() => document.activeElement?.id ?? "");
 const locked = (page, field) => page.isVisible(`label[data-field=${field}] .typed-entry-lock`);
 /** Moves the mouse over sketch point (x, y) looking down on the box. */
 async function hover(page, [x, y]) {
-  const box = await page.locator("#viewport canvas").boundingBox();
+  const box = await page.locator("#viewport").boundingBox();
   const p = screenPoint(box, [x, y, 0], TOP);
   await page.mouse.move(p.x, p.y);
 }
@@ -117,7 +117,7 @@ await check("1280 px: a 10 mm square typed side by side closes on its first corn
   });
   assert.equal(await under(), "CANVAS", "the boxes let clicks through while nothing is typed");
   // Boxes by the pointer: their corner within 60 px of it.
-  const box = await page.locator("#viewport canvas").boundingBox();
+  const box = await page.locator("#viewport").boundingBox();
   const at = screenPoint(box, [20, 0, 0], TOP);
   const b = await page.locator("#typed-entry").boundingBox();
   assert.ok(Math.abs(b.x - at.x) < 60 && Math.abs(b.y - at.y) < 60, `boxes at ${b.x},${b.y}, pointer at ${at.x},${at.y}`);
@@ -322,7 +322,7 @@ await check("375 × 667 with taps, then turned sideways to 667 × 375 and back: 
   await points(page, "20,15");
   await page.tap("#sketch-type");
   await page.keyboard.type("12");
-  const canvas0 = await page.locator("#viewport canvas").boundingBox();
+  const canvas0 = await page.locator("#viewport").boundingBox();
   const point0 = screenPoint(canvas0, [20, 15, 0], TOP);
   const boxes0 = await page.locator("#typed-entry").boundingBox();
   // Where the boxes sit from the point at phone width (centred under it, pushed in from the view's right edge),
@@ -333,7 +333,7 @@ await check("375 × 667 with taps, then turned sideways to 667 × 375 and back: 
   for (const size of [{ width: 667, height: 375 }, { width: 375, height: 667 }]) {
     await page.setViewportSize(size);
     await page.waitForTimeout(600); // the layout and the view's own resize settle
-    const canvas = await page.locator("#viewport canvas").boundingBox();
+    const canvas = await page.locator("#viewport").boundingBox();
     const boxes = await page.locator("#typed-entry").boundingBox();
     const view = await page.locator("#viewport").boundingBox();
     const what = `${size.width} × ${size.height}: boxes ${JSON.stringify(boxes)} in view ${JSON.stringify(view)}`;

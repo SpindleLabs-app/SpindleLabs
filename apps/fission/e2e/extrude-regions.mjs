@@ -40,7 +40,7 @@ const data = (page, key) => page.evaluate((k) => document.querySelector("#viewpo
 const until = (page, fn, arg, what) => page.waitForFunction(fn, arg, { timeout: 8000 }).catch(async () => assert.fail(`${what}: timed out`));
 const shown = (page, key, want) => until(page, ([k, w]) => document.querySelector("#viewport").dataset[k] === w, [key, want], `${key} "${want}"`).catch(async (e) => assert.fail(`${e.message} (shown: "${await data(page, key)}")`));
 const camera = (page) => page.evaluate(() => window.fissionTest.camera());
-const canvasBox = (page) => page.locator("#viewport canvas").boundingBox();
+const canvasBox = (page) => page.locator("#viewport").boundingBox();
 
 // The pinhole camera: forward = unit(target − position), right = unit(forward × up), up = right × forward; 45° field.
 const sub = (a, b) => a.map((x, i) => x - b[i]);
@@ -346,7 +346,7 @@ try {
       // Drawn red (the refused colour, 0xff6b6b, see-through over the dark view), where the disc is drawn blue (0x6cc4ff).
       const pixel = (q) =>
         page.evaluate(([x, y]) => {
-          const src = document.querySelector("#viewport canvas");
+          const src = window.viewPicture();
           const box = src.getBoundingClientRect();
           const dpr = src.width / box.width;
           const c = document.createElement("canvas");

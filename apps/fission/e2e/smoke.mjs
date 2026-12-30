@@ -88,7 +88,7 @@ function screenPoint(box, [px, py, pz], view = HOME) {
 const pixel = (fx, fy) =>
   page.evaluate(
     ([fx, fy]) => {
-      const src = document.querySelector("#viewport canvas");
+      const src = window.viewPicture();
       const c = document.createElement("canvas");
       c.width = src.width;
       c.height = src.height;
@@ -196,7 +196,7 @@ try {
 
   await foldBrowser(false);
   await check("clicking faces and edges selects them: click, Shift-click, drag, empty space, Escape, hidden edges", async () => {
-    const box = await page.locator("#viewport canvas").boundingBox();
+    const box = await page.locator("#viewport").boundingBox();
     const screen = (p) => screenPoint(box, p);
     const selection = () => page.evaluate(() => document.body.dataset.selection ?? "");
     // Kernel face order for a box: −Z, +Z, −Y, +Y, −X, +X.
@@ -267,7 +267,7 @@ try {
   });
 
   await check("the selection is drawn: faces and edges in the selection colour, hover, Body 1, and the properties agree", async () => {
-    const box = await page.locator("#viewport canvas").boundingBox();
+    const box = await page.locator("#viewport").boundingBox();
     const at = (p) => screenPoint(box, p);
     const colourAt = async (p) => {
       await page.waitForTimeout(200); // a frame or two to paint
@@ -341,7 +341,7 @@ try {
   // body has one of that name, however the kernel numbers it.
   const selected = () => page.evaluate(() => document.body.dataset.selection ?? "");
   const pickTopAndEdge = async () => {
-    const box = await page.locator("#viewport canvas").boundingBox();
+    const box = await page.locator("#viewport").boundingBox();
     const top = screenPoint(box, [20, 15, 20]); // face 1, as in the picking check
     const topFront = screenPoint(box, [20, 0, 20]); // edge 4
     await page.mouse.click(top.x, top.y);
@@ -396,7 +396,7 @@ try {
   });
 
   await check("the View buttons turn the camera to each view, and Fit frames the selection", async () => {
-    const box = await page.locator("#viewport canvas").boundingBox();
+    const box = await page.locator("#viewport").boundingBox();
     const selection = () => page.evaluate(() => document.body.dataset.selection ?? "");
     const sample = async (view, p) => {
       const s = screenPoint(box, p, view);
@@ -491,14 +491,14 @@ try {
   });
 
   await check("the view cube turns the camera like the View buttons and never picks", async () => {
-    const box = await page.locator("#viewport canvas").boundingBox();
+    const box = await page.locator("#viewport").boundingBox();
     const cube = await page.locator("#viewport .view-cube").boundingBox();
     const selection = () => page.evaluate(() => document.body.dataset.selection ?? "");
     const settle = async () => {
       await page.mouse.move(box.x + 2, box.y + box.height - 2); // nothing hovered, off the cube
       await page.waitForTimeout(200);
     };
-    const canvasImage = () => page.evaluate(() => document.querySelector("#viewport canvas").toDataURL());
+    const canvasImage = () => page.evaluate(() => window.viewPicture().toDataURL());
     // Where a point of the cube (−1…1) lands on screen for a camera looking
     // along −toward with Z up: the cube's camera is orthographic with a
     // half-height of 1.9 cube units over half the element's height, so a
@@ -573,8 +573,8 @@ try {
   });
 
   await check("the camera survives switching workspaces and a rebuild that does not re-frame", async () => {
-    const box = await page.locator("#viewport canvas").boundingBox();
-    const canvasImage = () => page.evaluate(() => document.querySelector("#viewport canvas").toDataURL());
+    const box = await page.locator("#viewport").boundingBox();
+    const canvasImage = () => page.evaluate(() => window.viewPicture().toDataURL());
     const settle = async () => {
       await page.mouse.move(box.x + 2, box.y + box.height - 2); // nothing hovered
       await page.waitForTimeout(200);
@@ -945,7 +945,7 @@ try {
     await page.waitForTimeout(300);
     const amber = () =>
       page.evaluate(() => {
-        const src = document.querySelector("#viewport canvas");
+        const src = window.viewPicture();
         const c = document.createElement("canvas");
         [c.width, c.height] = [src.width, src.height];
         const ctx = c.getContext("2d");
@@ -1159,7 +1159,7 @@ try {
       await phone.goto(url + "#design");
       await startWithBox(phone, true); // a new project starts empty (U0c): the 40 × 30 × 20 box, inserted
       await closePanels(phone, true); // the inserted box opened the Properties sheet (U5); it covers the part
-      const box = await phone.locator("#viewport canvas").boundingBox();
+      const box = await phone.locator("#viewport").boundingBox();
       const top = screenPoint(box, [20, 15, 20]); // face 1 (framed to the narrower, horizontal fov)
       await phone.touchscreen.tap(top.x, top.y);
       assert.equal(await phone.evaluate(() => document.body.dataset.selection ?? ""), "face:feature-1/top");
@@ -1195,7 +1195,7 @@ try {
       }
       const wide = await phone.evaluate(() => document.documentElement.scrollWidth);
       assert.equal(wide, 375, "no sideways scroll");
-      const image = () => phone.evaluate(() => document.querySelector("#viewport canvas").toDataURL());
+      const image = () => phone.evaluate(() => window.viewPicture().toDataURL());
       const settle = () => phone.waitForTimeout(250);
       await closePanels(phone, true); // the inserted box opened the Properties sheet (U5); it covers the View buttons
       await phone.tap("#view-controls [data-view=top]");

@@ -138,7 +138,7 @@ function golden(name, img) {
 
 /** The WebGL canvas's own pixels (it keeps its drawing buffer), without the buttons and view cube over it. */
 async function canvasImage(page) {
-  const url = await page.evaluate(() => document.querySelector("#viewport canvas").toDataURL("image/png"));
+  const url = await page.evaluate(() => window.viewPicture().toDataURL("image/png"));
   return decodePng(Buffer.from(url.slice(url.indexOf(",") + 1), "base64"));
 }
 
@@ -199,7 +199,7 @@ try {
   await segments(70);
   await page.mouse.move(0, 0);
   await page.waitForFunction(() => document.querySelector("#viewport").dataset.sketchPreview === "");
-  const box = await page.locator("#viewport canvas").boundingBox();
+  const box = await page.locator("#viewport").boundingBox();
   // Two frames, so the last drawing is on screen.
   await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
   const editing = await canvasImage(page);

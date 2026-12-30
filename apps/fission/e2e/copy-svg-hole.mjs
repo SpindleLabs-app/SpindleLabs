@@ -32,7 +32,7 @@ try {
   const at = async ([x, y]) => {
     await page.waitForTimeout(400);
     const cam = await page.evaluate(() => window.fissionTest.camera());
-    const box = await page.locator("#viewport canvas").boundingBox();
+    const box = await page.locator("#viewport").boundingBox();
     const half = (cam.position[2] - cam.target[2]) * Math.tan(Math.PI / 8);
     await page.mouse.click(box.x + box.width / 2 + ((x - cam.target[0]) / half) * (box.height / 2), box.y + box.height / 2 - ((y - cam.target[1]) / half) * (box.height / 2));
   };

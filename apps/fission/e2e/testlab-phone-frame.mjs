@@ -59,7 +59,7 @@ const T = Math.tan(Math.PI / 8); // the 45° field of view
 /** The camera, the canvas's box, the px under the sheet and the sheet's top, read together. */
 async function viewNow(page) {
   return page.evaluate(() => {
-    const canvas = document.querySelector("#viewport canvas").getBoundingClientRect();
+    const canvas = document.querySelector("#viewport").getBoundingClientRect();
     const sheet = document.querySelector("#properties");
     const open = document.querySelector("#properties-toggle")?.getAttribute("aria-expanded") === "true";
     return {
@@ -100,7 +100,7 @@ async function still(page) {
 /** The view's pixel at a screen point against the backdrop's at the canvas's left edge on the same row: whether it differs. */
 const partPixel = (page, x, y) =>
   page.evaluate(([x, y]) => {
-    const canvas = document.querySelector("#viewport canvas");
+    const canvas = window.viewPicture();
     const r = canvas.getBoundingClientRect();
     const k = canvas.width / r.width;
     const c = document.createElement("canvas");

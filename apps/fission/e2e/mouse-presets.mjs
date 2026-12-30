@@ -72,7 +72,7 @@ async function choosePreset(page, id) {
 }
 const lit = (page, mode) => page.getAttribute(`#view-controls [data-nav=${mode}]`, "aria-pressed");
 const at = async (page) => {
-  const box = await page.locator("#viewport canvas").boundingBox();
+  const box = await page.locator("#viewport").boundingBox();
   return [box.x + 0.7 * box.width, box.y + 0.25 * box.height]; // off the body, which sits in the middle
 };
 async function check(name, fn) {
@@ -163,7 +163,7 @@ try {
   await check("a click still picks with the Shift to look preset, and going back to SpindleLabs's own gives the left drag its turn at once", async () => {
     const page = await fresh();
     await choosePreset(page, "shift-to-look");
-    const box = await page.locator("#viewport canvas").boundingBox();
+    const box = await page.locator("#viewport").boundingBox();
     await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
     assert.match(await page.evaluate(() => document.body.dataset.selection ?? ""), /^(body|face|edge)/, "a click picked what is under it");
     await choosePreset(page, "spindle");

@@ -103,13 +103,13 @@ async function colours(page, points) {
   await rebuilt(page);
   await page.waitForTimeout(250);
   const cam = await page.evaluate(() => window.fissionTest.camera());
-  const box = await page.locator("#viewport canvas").boundingBox();
+  const box = await page.locator("#viewport").boundingBox();
   const at = points.map((p) => onCanvas(cam, box, p));
   for (const [fx, fy] of at) assert.ok(fx > 0 && fx < 1 && fy > 0 && fy < 1, `a probe off the canvas: ${fx}, ${fy}`);
   // "Empty" is the backdrop's colour on the first probe's row (a gradient, backdrop.mjs).
   const empty = backdropAt(at[0]?.[1] ?? 0);
   const seen = await page.evaluate((spots) => {
-    const src = document.querySelector("#viewport canvas");
+    const src = window.viewPicture();
     const c = document.createElement("canvas");
     c.width = src.width;
     c.height = src.height;
@@ -184,7 +184,7 @@ async function stillCamera(page) {
 async function clickModel(page, [x, y], tap) {
   await closePanels(page, tap); // phone: a sheet over the view (U5) is closed to click the part
   const cam = await stillCamera(page);
-  const box = await page.locator("#viewport canvas").boundingBox();
+  const box = await page.locator("#viewport").boundingBox();
   const [fx, fy] = onCanvas(cam, box, [x, y, 0]);
   const p = { x: box.x + fx * box.width, y: box.y + fy * box.height };
   const on = await page.evaluate(([px, py]) => {
@@ -1382,7 +1382,7 @@ try {
       const clickAt = async (p) => {
         await closePanels(page, tap); // phone: a sheet over the view (U5) is closed to click the part
         const cam = await stillCamera(page);
-        const box = await page.locator("#viewport canvas").boundingBox();
+        const box = await page.locator("#viewport").boundingBox();
         const [fx, fy] = onCanvas(cam, box, p);
         const [x, y] = [box.x + fx * box.width, box.y + fy * box.height];
         assert.equal(await page.evaluate(([px, py]) => document.elementFromPoint(px, py)?.tagName, [x, y]), "CANVAS", `${p} is under something else`);

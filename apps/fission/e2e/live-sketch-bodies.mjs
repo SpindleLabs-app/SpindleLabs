@@ -82,7 +82,7 @@ async function settle(page) {
 }
 /** Clicks (or taps) sketch point (x, y) on XY; fails if something is over the canvas there. */
 async function at(page, [x, y], tap) {
-  const s = toScreen(await page.evaluate(() => window.fissionTest.camera()), await page.locator("#viewport canvas").boundingBox(), [x, y, 0]);
+  const s = toScreen(await page.evaluate(() => window.fissionTest.camera()), await page.locator("#viewport").boundingBox(), [x, y, 0]);
   const on = await page.evaluate(([sx, sy]) => {
     const e = document.elementFromPoint(sx, sy);
     return e?.tagName === "CANVAS" && e.closest("#viewport") ? "canvas" : e ? e.id || e.className || e.tagName : "nothing";

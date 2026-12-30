@@ -62,7 +62,7 @@ async function rectangle(page) {
   await until(page, () => document.querySelector("#viewport").dataset.sketching === "true", null, "the sketch");
   await closePanels(page, false);
   await page.click("#sketch-tool-rectangle");
-  const box = await page.locator("#viewport canvas").boundingBox();
+  const box = await page.locator("#viewport").boundingBox();
   for (const xy of [[0, 0], [20, 10]]) {
     const p = screenPoint(box, [...xy, 0], EMPTY_TOP);
     await page.mouse.click(p.x, p.y);

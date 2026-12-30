@@ -46,7 +46,7 @@ export function startLabRail(labs: readonly RailLab[], choose: (id: string) => v
     b.title = FOR[lab.id] ?? lab.title;
     const mark = labMark(doc, lab.id, 22);
     const name = doc.createElement("span");
-    name.textContent = lab.title.replace(/Lab$/, "");
+    name.textContent = lab.title;
     b.setAttribute("aria-label", lab.title);
     b.append(...(mark ? [mark] : []), name);
     b.addEventListener("click", () => choose(lab.id));

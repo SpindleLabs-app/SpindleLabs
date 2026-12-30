@@ -48,7 +48,7 @@ const press = (page, sel, tap) => (tap ? page.tap(sel) : page.click(sel));
 
 /** Clicks (or taps) a model point as `view` sees it. */
 async function at(page, p, view, tap) {
-  const box = await page.locator("#viewport canvas").boundingBox();
+  const box = await page.locator("#viewport").boundingBox();
   const s = screenPoint(box, p, view);
   await closePanels(page, tap); // phone: an open sheet covers part of the view (U5b)
   const on = await page.evaluate(([x, y]) => {
@@ -63,7 +63,7 @@ async function at(page, p, view, tap) {
 /** Two quick clicks (or taps) on a model point as `view` sees it: a double-click, well inside its half second. */
 async function twice(page, p, view, tap) {
   await at(page, p, view, tap); // checks the point is on the canvas, with any sheet closed first
-  const box = await page.locator("#viewport canvas").boundingBox();
+  const box = await page.locator("#viewport").boundingBox();
   const s = screenPoint(box, p, view);
   if (tap) await page.touchscreen.tap(s.x, s.y);
   else await page.mouse.click(s.x, s.y);
@@ -72,11 +72,11 @@ async function twice(page, p, view, tap) {
 /** The colour of the canvas at a model point as `view` sees it. */
 async function colourAt(page, p, view) {
   await page.waitForTimeout(200); // a frame or two to paint
-  const box = await page.locator("#viewport canvas").boundingBox();
+  const box = await page.locator("#viewport").boundingBox();
   const s = screenPoint(box, p, view);
   return page.evaluate(
     ([fx, fy]) => {
-      const src = document.querySelector("#viewport canvas");
+      const src = window.viewPicture();
       const c = document.createElement("canvas");
       c.width = src.width;
       c.height = src.height;
@@ -270,7 +270,7 @@ for (const { width, tap, square, distance, volume, centre, radius: want, top2 } 
     if (!tap) {
       // A press elsewhere between two quick clicks on the same spot (the browser's fold, opened and shut) makes them two
       // picks, as on any desktop: CI's smoke check clicked a face, a browser row, then the face again within half a second.
-      const box = await page.locator("#viewport canvas").boundingBox();
+      const box = await page.locator("#viewport").boundingBox();
       const s = screenPoint(box, top2, view);
       const fold = await page.locator("#browser .browser-fold > summary").boundingBox();
       const t0 = Date.now();

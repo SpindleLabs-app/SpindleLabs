@@ -63,13 +63,13 @@ async function halfRectangle(page) {
   await page.tap((await page.isVisible("#float-plane-XY")) ? "#float-plane-XY" : "#sketch-plane-XY");
   await page.waitForFunction(() => document.querySelector("#viewport")?.dataset.sketching === "true", null, { timeout: 10000 });
   await page.tap("#sketch-tool-rectangle");
-  const c = await page.$eval("#viewport canvas", (e) => { const r = e.getBoundingClientRect(); return [r.left + r.width * 0.5, r.top + r.height * 0.4]; });
+  const c = await page.$eval("#viewport", (e) => { const r = e.getBoundingClientRect(); return [r.left + r.width * 0.5, r.top + r.height * 0.4]; });
   await page.touchscreen.tap(c[0], c[1]);
   await page.waitForTimeout(300);
 }
 
 const PHONE = [
-  ["the 3D view (control: an orbit)", null, async (page) => page.$eval("#viewport canvas", (e) => { const r = e.getBoundingClientRect(); return [r.left + 20, r.top + r.height * 0.6]; })],
+  ["the 3D view (control: an orbit)", null, async (page) => page.$eval("#viewport", (e) => { const r = e.getBoundingClientRect(); return [r.left + 20, r.top + r.height * 0.6]; })],
   ["the top bar", null, (page) => fingerOn(page, "#file-menu")],
   ["the main toolbar at its start", null, (page) => fingerOn(page, "#create-menu")],
   ["the view bar", null, (page) => fingerOn(page, ".view-controls button")],

@@ -16,7 +16,7 @@ const errors = [];
 let failed = false;
 
 const canvasImage = async (page) => {
-  const u = await page.evaluate(() => document.querySelector("#viewport canvas").toDataURL("image/png"));
+  const u = await page.evaluate(() => window.viewPicture().toDataURL("image/png"));
   return decodePng(Buffer.from(u.slice(u.indexOf(",") + 1), "base64"));
 };
 /** The share of the left strip's pixels (the first 8 % of the width, all rows, where no body is) whose blue differs by 3 or more between two images of the same camera. */
@@ -55,7 +55,7 @@ await check("a sketch's plane is a tinted sheet, from above and from below; Fini
   await page.click("#create-sketch");
   await pickPlane(page, "XY", false);
   await page.waitForFunction(() => document.querySelector("#viewport").dataset.sketching === "true");
-  const box = await page.locator("#viewport canvas").boundingBox();
+  const box = await page.locator("#viewport").boundingBox();
   const seen = {};
   for (const where of ["above", "below"]) {
     if (where === "below") {

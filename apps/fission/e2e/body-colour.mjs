@@ -19,7 +19,7 @@ const shots = process.env.E2E_SHOTS;
 
 const until = (page, fn, arg, what, timeout = 10000) => page.waitForFunction(fn, arg, { timeout }).catch(() => assert.fail(`${what}: timed out`));
 const camera = (page) => page.evaluate(() => window.fissionTest.camera());
-const canvasBox = (page) => page.locator("#viewport canvas").boundingBox();
+const canvasBox = (page) => page.locator("#viewport").boundingBox();
 const nextFrame = (page) => page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
 const sub = (a, b) => a.map((x, i) => x - b[i]);
 const dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
@@ -41,7 +41,7 @@ async function topPixel(page) {
   await nextFrame(page);
   const box = await canvasBox(page);
   const s = toScreen(await camera(page), box, [20, 15, 20]);
-  const u = await page.evaluate(() => document.querySelector("#viewport canvas").toDataURL("image/png"));
+  const u = await page.evaluate(() => window.viewPicture().toDataURL("image/png"));
   const img = decodePng(Buffer.from(u.slice(u.indexOf(",") + 1), "base64"));
   const [x, y] = [Math.round(s.x - box.x), Math.round(s.y - box.y)];
   const i = 4 * (y * img.width + x);

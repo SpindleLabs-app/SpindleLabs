@@ -146,7 +146,7 @@ async function grab(page) {
   await page.waitForTimeout(300);
   const cam = await page.evaluate(() => window.fissionTest.camera());
   const shot = await page.evaluate(() => {
-    const src = document.querySelector("#viewport canvas");
+    const src = window.viewPicture();
     const c = document.createElement("canvas");
     c.width = src.width;
     c.height = src.height;
@@ -232,7 +232,7 @@ try {
       const page = await fresh(width, touch);
       try {
         const img = await grab(page);
-        if (shots) await page.locator("#viewport canvas").screenshot({ path: `${shots}/hidden-edges-${width}.png` });
+        if (shots) await page.locator("#viewport").screenshot({ path: `${shots}/hidden-edges-${width}.png` });
         const back = probe(img, [0, 30, 0], [40, 30, 0], ts);
         const left = probe(img, [0, 0, 0], [0, 30, 0], ts);
         // Sketch 2's line: where the body can't hide it (beside it), and where it passes behind.
@@ -260,7 +260,7 @@ try {
         const front = [[0, 0, 0], [40, 0, 0]];
         const spot = probe(img, ...front, [0.5])[0];
         assert.ok(spot, "the front edge's middle is on the canvas, clear of other edges");
-        const box = await page.locator("#viewport canvas").boundingBox();
+        const box = await page.locator("#viewport").boundingBox();
         const [cx, cy] = [box.x + spot.at[0] / img.dpr, box.y + spot.at[1] / img.dpr];
         const under = await page.evaluate(([x, y]) => document.elementFromPoint(x, y)?.tagName, [cx, cy]);
         assert.equal(under, "CANVAS", "the front edge's middle is under the canvas, not a panel");
@@ -281,7 +281,7 @@ try {
         await page.waitForFunction(() => /edges \d+$/.test(document.querySelector("#viewport").dataset.highlight ?? ""), null, { timeout: 5000 });
         // Picked: SELECTION_COLOUR, (74, 168, 255): blue 181 above red.
         const pickedImg = await grab(page);
-        if (shots) await page.locator("#viewport canvas").screenshot({ path: `${shots}/hidden-edges-picked-${width}.png` });
+        if (shots) await page.locator("#viewport").screenshot({ path: `${shots}/hidden-edges-picked-${width}.png` });
         if (MEASURE) console.log(`picked ${await page.evaluate(() => document.querySelector("#viewport").dataset.highlight)}\n  ${say(probe(pickedImg, ...front, ts))}`);
         const picked = bluest(probe(pickedImg, ...front, ts));
         assert.ok(picked > 130, `the picked front edge is drawn in the selection blue, not under the sketch line (blue ${picked})`);

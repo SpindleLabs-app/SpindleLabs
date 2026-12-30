@@ -76,19 +76,19 @@ const preview_ = (page, want) => shown("sketchPreview", want)(page);
 
 /** Model mm per screen pixel looking down (the view's height spans 2·dist·tan(22.5°), or its width at phone width). */
 async function mmPerPixel(page) {
-  const box = await page.locator("#viewport canvas").boundingBox();
+  const box = await page.locator("#viewport").boundingBox();
   const a = screenPoint(box, [0, 0, 0], TOP);
   const b = screenPoint(box, [10, 0, 0], TOP);
   return 10 / (b.x - a.x);
 }
 
 async function hover(page, [x, y]) {
-  const box = await page.locator("#viewport canvas").boundingBox();
+  const box = await page.locator("#viewport").boundingBox();
   const p = screenPoint(box, [x, y, 0], TOP);
   await page.mouse.move(p.x, p.y);
 }
 async function at(page, [x, y], tap = false) {
-  const box = await page.locator("#viewport canvas").boundingBox();
+  const box = await page.locator("#viewport").boundingBox();
   const p = screenPoint(box, [x, y, 0], TOP);
   if (tap) await page.touchscreen.tap(p.x, p.y);
   else await page.mouse.click(p.x, p.y);

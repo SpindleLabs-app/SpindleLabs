@@ -145,6 +145,7 @@ html.landing #landing {
 .landing-end::before { content: ""; position: absolute; z-index: -1; inset: 0 calc(50% - 50vw); background: radial-gradient(46% 78% at 50% 100%, var(--l-glow), transparent 100%); }
 #landing .landing-end h2 { font-size: clamp(2.4rem, 1rem + 4.6vw, 5rem); letter-spacing: -0.035em; line-height: 1.02; font-weight: 780; }
 .landing-end > p { font-size: 18px; }
+.landing-end > p > span { display: inline-block; }
 .landing-end-actions { display: flex; justify-content: center; gap: 12px; flex-wrap: wrap; margin-top: 18px; }
 .landing-button { display: inline-flex; align-items: center; justify-content: center; min-height: 56px; padding: 0 28px; font-size: 17px; border-radius: var(--look-radius-m); border: 1px solid var(--l-line-strong); color: var(--l-text) !important; font-weight: 600; }
 .landing-button:hover { border-color: var(--l-accent-soft); }
@@ -169,7 +170,7 @@ html.landing #landing {
   /* Narrow: words, then the arm on its own stage, then the three ways in, short enough that all three stay in the first screen. */
   .landing-hero { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(150px, 1fr) auto auto auto; min-height: min(calc(100svh - 64px), 900px); padding-top: 22px; }
   .landing-figure { grid-row: 2; position: relative; align-self: stretch; padding: 0; }
-  .landing-view { inset: -34px calc((100% - 100vw) / 2) -30px; }
+  .landing-view { inset: -34px calc((100% - 100vw) / 2) 6px; }
   .landing-figure figcaption { display: none; }
   .landing-arm-pause { justify-self: end; margin-bottom: 16px; }
   .landing-works { grid-column: 1; grid-row: 4; justify-self: center; max-width: none; margin-top: 14px !important; padding: 0; text-align: center; font-size: 14px; }

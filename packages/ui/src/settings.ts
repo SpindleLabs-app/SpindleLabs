@@ -151,8 +151,8 @@ export interface SettingsParts {
 
 /** Settings > Appearance's choices for the home screen's background, each with what it does in a sentence. */
 export const MOTION_ROWS: readonly { id: MotionChoice; label: string; summary: string }[] = [
-  { id: "system", label: "Auto", summary: "As this computer asks: the full picture, or gentle motion when it is set to show less motion." },
-  { id: "full", label: "Full", summary: "The full picture, building, lighting up and turning, even when this computer is set to show less motion." },
+  { id: "system", label: "Auto", summary: "As this device asks: the full picture, or gentle motion when it is set to show less motion." },
+  { id: "full", label: "Full", summary: "The full picture, building, lighting up and turning, even when this device is set to show less motion." },
   { id: "gentle", label: "Gentle", summary: "A slow turn and soft fades, with no flashes or zooms." },
   { id: "still", label: "Still", summary: "One still picture." },
 ];

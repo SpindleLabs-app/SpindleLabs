@@ -5,6 +5,9 @@
 .testlab-situations .testlab-situations-list { list-style: none; margin: var(--look-space-1, 6px) 0; padding: 0; display: grid; gap: 10px; }
 .testlab-situations .testlab-situations-pick:not(#none) { width: 100%; min-height: 72px; display: grid; grid-template-columns: 64px minmax(0, 1fr); align-items: center; gap: 14px; text-align: left; padding: 10px 14px; margin: 0; border-radius: var(--look-radius-m); }
 .testlab-situations .testlab-situations-words { display: grid; gap: 2px; min-width: 0; }
+/* The one thing to do next, lit as DesignLab's tools light theirs (tool-panel.css .tool-next). */
+.testlab-situations .testlab-next:not(#none) { display: flex; gap: 10px; padding: 10px 12px; font-size: 14px; line-height: 1.4; color: var(--text); background: color-mix(in srgb, var(--look-accent) 13%, transparent); border-radius: var(--look-radius-m); }
+.testlab-situations .testlab-next::before { content: ""; flex: none; width: 8px; height: 8px; margin-top: 6px; border-radius: 50%; background: var(--look-accent); box-shadow: 0 0 0 4px color-mix(in srgb, var(--look-accent) 25%, transparent); }
 /* The drawing (situation-art.ts): the part in the lab's colour, the load in bright blue, what holds it hatched. */
 .testlab-situations .testlab-situations-art { display: grid; }
 .testlab-situations .testlab-situations-art path { fill: none; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }

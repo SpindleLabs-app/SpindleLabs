@@ -76,7 +76,7 @@ async function tapOn(page, p) {
 
 /** A spot on the view above the sheet, beside the part: the canvas, left of the middle, just under the pills. */
 async function besideThePart(page) {
-  const r = await page.locator("#viewport canvas").boundingBox();
+  const r = await page.locator("#viewport").boundingBox();
   const sheet = await page.locator("#properties").boundingBox();
   const p = { x: r.x + 24, y: Math.min(r.y + 120, (sheet?.y ?? r.y + 200) - 20) };
   assert.equal(await onTopAt(page, p.x, p.y), "canvas", "the spot beside the part is the canvas");

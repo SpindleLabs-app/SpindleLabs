@@ -74,19 +74,19 @@ const preview_ = (page, want) => shown("sketchPreview", want)(page);
 
 /** Model mm per screen pixel looking down (the view's height spans 2·dist·tan(22.5°), or its width at phone width). */
 async function mmPerPixel(page) {
-  const box = await page.locator("#viewport canvas").boundingBox();
+  const box = await page.locator("#viewport").boundingBox();
   const a = screenPoint(box, [0, 0, 0], TOP);
   const b = screenPoint(box, [10, 0, 0], TOP);
   return 10 / (b.x - a.x);
 }
 
 async function hover(page, [x, y]) {
-  const box = await page.locator("#viewport canvas").boundingBox();
+  const box = await page.locator("#viewport").boundingBox();
   const p = screenPoint(box, [x, y, 0], TOP);
   await page.mouse.move(p.x, p.y);
 }
 async function at(page, [x, y], tap = false) {
-  const box = await page.locator("#viewport canvas").boundingBox();
+  const box = await page.locator("#viewport").boundingBox();
   const p = screenPoint(box, [x, y, 0], TOP);
   if (tap) await page.touchscreen.tap(p.x, p.y);
   else await page.mouse.click(p.x, p.y);
@@ -135,7 +135,7 @@ const previewEnd = async (page) => {
 async function zoomedFromStart(page, dy) {
   // To corners and edges off, as Ben had it: nothing lines up.
   await setSnap(page, "sketch-shape-snap", false);
-  const box = await page.locator("#viewport canvas").boundingBox();
+  const box = await page.locator("#viewport").boundingBox();
   const s = screenPoint(box, [3.7, 2.3, 0], TOP);
   const sx = Math.round(s.x);
   const sy = Math.round(s.y);
@@ -221,7 +221,7 @@ try {
     // The end well off the start's row: within 10 px of it, it would line up level with the start (a snap, as meant).
     await at(page, [2.3, 3.1]);
     await at(page, [26.8, 7.9]);
-    const box = await page.locator("#viewport canvas").boundingBox();
+    const box = await page.locator("#viewport").boundingBox();
     const bend = screenPoint(box, [14.6, 11.7, 0], TOP);
     await page.mouse.move(bend.x, bend.y);
     await until(page, () => document.querySelector("#viewport").dataset.sketchPreview.split("|").length > 4, null, "the arc's preview");

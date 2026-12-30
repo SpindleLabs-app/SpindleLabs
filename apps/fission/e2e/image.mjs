@@ -91,7 +91,7 @@ page.on("console", (m) => {
 const pixel = (fx, fy) =>
   page.evaluate(
     ([fx, fy]) => {
-      const src = document.querySelector("#viewport canvas");
+      const src = window.viewPicture();
       const c = document.createElement("canvas");
       c.width = src.width;
       c.height = src.height;
@@ -106,7 +106,7 @@ const near = (got, want, what) => assert.ok(got.every((c, i) => Math.abs(c - wan
 /** The sheet's extent on screen in canvas pixels: the first and last non-background pixels along the middle row and column. */
 const sheetOnScreen = () =>
   page.evaluate(() => {
-    const src = document.querySelector("#viewport canvas");
+    const src = window.viewPicture();
     const c = document.createElement("canvas");
     c.width = src.width;
     c.height = src.height;
@@ -131,7 +131,7 @@ const sheetOnScreen = () =>
  */
 const sheetOnScreenGrey = () =>
   page.evaluate(() => {
-    const src = document.querySelector("#viewport canvas");
+    const src = window.viewPicture();
     const c = document.createElement("canvas");
     c.width = src.width;
     c.height = src.height;
@@ -222,7 +222,7 @@ try {
   });
 
   await check("dragging pans instead of orbiting, and the wheel zooms", async () => {
-    const box = await page.locator("#viewport canvas").boundingBox();
+    const box = await page.locator("#viewport").boundingBox();
     const at = (fx, fy) => [box.x + box.width * fx, box.y + box.height * fy];
     const before = await sheetOnScreen();
     // Drag right by a fifth of the canvas: the sheet moves right, so the pixel
@@ -461,7 +461,7 @@ try {
       const at = (fx, fy) =>
         p.evaluate(
           ([fx, fy]) => {
-            const src = document.querySelector("#viewport canvas");
+            const src = window.viewPicture();
             const c = document.createElement("canvas");
             c.width = src.width;
             c.height = src.height;

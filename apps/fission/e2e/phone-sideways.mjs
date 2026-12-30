@@ -59,7 +59,7 @@ async function open(width, height) {
 
 /** Taps the box's top corner in the home view, picking it for Move. */
 async function tapBox(page) {
-  const box = await page.locator("#viewport canvas").boundingBox();
+  const box = await page.locator("#viewport").boundingBox();
   const s = screenPoint(box, [20, 15, 20], HOME);
   await page.touchscreen.tap(s.x, s.y);
 }
@@ -238,7 +238,7 @@ console.log("checked - 320, 340 and 375 px: the Slice page's buttons and choices
   // The box's eight corners projected with the camera the app reports, against the canvas.
   const fits = await page.evaluate(() => {
     const cam = window.fissionTest.camera();
-    const canvas = document.querySelector("#viewport canvas").getBoundingClientRect();
+    const canvas = document.querySelector("#viewport").getBoundingClientRect();
     const [px, py, pz] = cam.position, [tx, ty, tz] = cam.target, [ux, uy, uz] = cam.up;
     const f = [tx - px, ty - py, tz - pz]; const fl = Math.hypot(...f); f.forEach((v, i) => (f[i] = v / fl));
     const cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
@@ -322,7 +322,7 @@ if (browserName === "chromium") {
   }
   const onScreen = async (page, p) => {
     const cam = await page.evaluate(() => window.fissionTest.camera());
-    const box = await page.locator("#viewport canvas").boundingBox();
+    const box = await page.locator("#viewport").boundingBox();
     const sub = (a, b) => a.map((x, i) => x - b[i]);
     const dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
     const cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];

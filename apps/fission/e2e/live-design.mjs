@@ -300,7 +300,7 @@ try {
     const turned = JSON.parse(JSON.stringify(pose));
     for (const k of Object.keys(turned)) if (Array.isArray(turned[k]) && turned[k].length === 3 && k !== "up") turned[k] = turned[k].map((v, i) => (i === 0 ? v + 15 : v));
     await sam.page.evaluate((p) => window.fissionTest.restoreCamera(p), turned);
-    const box = await sam.page.locator("#viewport canvas").first().boundingBox();
+    const box = await sam.page.locator("#viewport").boundingBox();
     await sam.page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
     await until(sam.page, () => (document.body.dataset.selection ?? "") !== "", undefined, "Sam picked a face");
     const [cam, sel] = [await camera(sam.page), await selection(sam.page)];

@@ -48,7 +48,7 @@ const rebuilt = (page) => until(page, () => document.getElementById("viewport")?
 /** A click or tap on model point `p` in the view the box opens in, the sheets put away first. */
 async function pressAt(page, p, tap) {
   await closePanels(page, tap);
-  const s = screenPoint(await page.locator("#viewport canvas").boundingBox(), p, HOME);
+  const s = screenPoint(await page.locator("#viewport").boundingBox(), p, HOME);
   assert.equal(await page.evaluate(([x, y]) => document.elementFromPoint(x, y)?.tagName, [s.x, s.y]), "CANVAS", `(${p}) is on the canvas`);
   if (tap) await page.touchscreen.tap(s.x, s.y);
   else await page.mouse.click(s.x, s.y);
@@ -88,7 +88,7 @@ async function pickBox(page, tap) {
 async function viewPixels(page) {
   await page.waitForTimeout(250);
   return page.evaluate(() => {
-    const src = document.querySelector("#viewport canvas");
+    const src = window.viewPicture();
     const c = document.createElement("canvas");
     [c.width, c.height] = [src.width, src.height];
     const ctx = c.getContext("2d");
