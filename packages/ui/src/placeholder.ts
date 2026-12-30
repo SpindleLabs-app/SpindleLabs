@@ -3,7 +3,8 @@
 // When work starts (`startsAfter`) is the roadmap's note for us, not shown: step numbers mean nothing to a person using
 // the app, and an old one reads as a promise missed (UI review 2026-12-10, item 12).
 
-import { labMark } from "./lab-mark.ts";
+import { iconSvg } from "./icons.ts";
+import { labIcon, labMark } from "./lab-mark.ts";
 
 export interface PlaceholderInfo {
   title: string;
@@ -39,8 +40,11 @@ export function showPlaceholder(panel: HTMLElement, info: PlaceholderInfo): void
       ${sections}
     </div>`;
   const page = panel.querySelector<HTMLElement>(".placeholder")!;
-  const mark = info.lab ? labMark(panel.ownerDocument, info.lab, 40) : null;
+  const mark = info.lab ? labMark(panel.ownerDocument, info.lab, 44) : null;
   if (!mark) return;
   page.dataset.lab = info.lab;
   page.prepend(mark);
+  const art = iconSvg(panel.ownerDocument, labIcon(info.lab!)!, 280);
+  art.classList.add("placeholder-art");
+  page.append(art);
 }

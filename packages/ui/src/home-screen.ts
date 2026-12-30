@@ -116,6 +116,19 @@ export interface HomeParts {
    */
   motion?: { read(): unknown; keep(choice: MotionChoice): void };
   now?: () => Date;
+  /** Finished designs to open and take apart, each a picture with its name. Left out: none. */
+  examples?: readonly HomeExample[];
+  /** The labs that work today, as tiles; `openLab` goes to one with the project that is open. Left out: none. */
+  labs?: readonly { id: string; title: string; detail?: string }[];
+  openLab?(id: string): void;
+}
+
+export interface HomeExample {
+  id: string;
+  name: string;
+  note: string;
+  picture: string;
+  open(): Promise<void> | void;
 }
 
 /** The longest the picture waits for the open project before it shows the simple parts (the design follows when it comes). */
@@ -257,7 +270,29 @@ export function homeScreen(doc: Document, parts: HomeParts): HomeScreen {
   const brand = el("div", { className: "home-brand" });
   brand.append(brandMark(doc, 52), title);
   head.append(brand, close);
-  root.append(backdropCanvas, scrim, head, card, actions, find, status, items, links);
+  const more = el("div", { className: "home-start" });
+  if (parts.examples?.length) {
+    const row = el("div", { className: "home-examples" });
+    for (const x of parts.examples) {
+      const b = button(`home-example-${x.id}`, "", () => void act(() => x.open(), true), "home-example");
+      const words = el("span", { className: "home-example-words" });
+      words.append(el("span", { className: "home-example-name", textContent: x.name }), el("span", { className: "home-example-note", textContent: x.note }));
+      b.append(el("img", { src: x.picture, alt: "", loading: "lazy", decoding: "async" }), words);
+      row.append(b);
+    }
+    more.append(el("h2", { className: "home-heading", textContent: "Take one apart" }), row);
+  }
+  if (parts.labs?.length && parts.openLab) {
+    const row = el("div", { className: "home-labs" });
+    for (const lab of parts.labs) {
+      const b = button(`home-lab-${lab.id}`, "", () => (hide(), parts.openLab!(lab.id)), "home-lab");
+      b.title = lab.detail ?? "";
+      b.append(labMark(doc, lab.id, 24) ?? "", el("span", { textContent: lab.title }));
+      row.append(b);
+    }
+    more.append(el("h2", { className: "home-heading", textContent: "Go straight to a lab" }), row);
+  }
+  root.append(backdropCanvas, scrim, head, card, actions, find, status, items, more, links);
   doc.body.append(root);
 
   let rows: HomeRow[] = [];

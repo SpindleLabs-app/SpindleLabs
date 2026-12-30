@@ -343,7 +343,7 @@ export function createFlatView(doc: Document, options: FlatViewOptions = {}): Fl
     const first = small.filter((i) => scene.parts[i].id === scene.picked);
     for (const i of [...first, ...small.filter((i) => !first.includes(i))]) {
       const others = inSight.filter((j) => j !== i).map((j) => onScreen[j]);
-      const spot = nameSpot(scene.parts[i].label, onScreen[i], size, others, written, first.includes(i));
+      const spot = nameSpot(scene.parts[i].label, onScreen[i], size, others, written, first.includes(i), Math.max(0, Math.min(onScreen[i].left, toScreen(view, size, 0, 0).x + 2)));
       if (!spot) continue;
       written.push(spot);
       out.push(text("laser-flat-part-name laser-flat-part-name-by", scene.parts[i].label, { x: (spot.left + spot.right) / 2, y: (spot.top + spot.bottom) / 2 + 4 }, "middle"));

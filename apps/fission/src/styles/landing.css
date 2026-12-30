@@ -22,7 +22,6 @@ html.landing #landing {
   --l-accent-soft: var(--shade-74-168-255-035);
   --l-view-top: var(--fill-1b2331);
   --l-view-bottom: var(--fill-101216);
-  --l-arm: var(--text-b9c3d1);
   display: block;
   position: fixed;
   inset: 0;
@@ -37,8 +36,6 @@ html.landing #landing {
   text-rendering: optimizeLegibility;
 }
 
-/* The light page: a pale arm, lit, not a dark cut-out. */
-html[data-theme="light"] #landing { --l-arm: var(--line-9aa3ad); }
 
 #landing a { color: inherit; text-decoration: none; }
 #landing a:focus-visible { outline: 2px solid var(--l-accent-link); outline-offset: 3px; border-radius: 6px; }

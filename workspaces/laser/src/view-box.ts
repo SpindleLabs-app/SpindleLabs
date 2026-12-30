@@ -235,14 +235,15 @@ export const boxesMeet = (a: Card, b: Card): boolean => a.left < b.right && b.le
  * beside it; the first of those clear of every other part and every name
  * already written (`taken`), and in sight. Null when none is: two names on
  * top of each other can be read as neither. `must` (the part picked): over
- * another part rather than nowhere.
+ * another part rather than nowhere. `from`: as far left as a name may start (the bed's left edge, so it is never over the
+ * numbers beside it).
  */
-export function nameSpot(text: string, part: Card, size: Size, parts: readonly Card[], taken: readonly Card[], must = false): Card | null {
+export function nameSpot(text: string, part: Card, size: Size, parts: readonly Card[], taken: readonly Card[], must = false, from = 0): Card | null {
   const w = wordsWidth(text);
   const above = part.top - NAME_GAP - NAME_HEIGHT;
   const mid = Math.min((part.top + part.bottom - NAME_HEIGHT) / 2, part.bottom - NAME_HEIGHT); // no lower than a flat part itself: in the rows the bed's edge is under it
   const at = (left: number, top: number): Card => ({ left, top, right: left + w, bottom: top + NAME_HEIGHT });
   const spots = [at((part.left + part.right - w) / 2, above), at(part.left, above), at(part.right - w, above), at(part.right + NAME_GAP, mid)];
-  const inSight = spots.filter((s) => s.left >= 0 && s.top >= 0 && s.right <= size.width && s.bottom <= size.height && !taken.some((t) => boxesMeet(s, t)));
+  const inSight = spots.filter((s) => s.left >= from && s.top >= 0 && s.right <= size.width && s.bottom <= size.height && !taken.some((t) => boxesMeet(s, t)));
   return inSight.find((s) => !parts.some((p) => boxesMeet(s, p))) ?? (must ? (inSight[0] ?? null) : null);
 }

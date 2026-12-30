@@ -1,15 +1,19 @@
 /* The Coming-soon page of a workspace not built yet (placeholder.ts): the lab's own mark and colour at the top, then what it
    will do as a short list. A rounded floating card on wide screens; at phone width it stays a sheet (phone-sheet.css). */
 .placeholder { --lab: var(--accent); }
-.placeholder .lab-mark { width: 76px; height: 76px; margin-bottom: 14px; border-radius: var(--look-radius-l); }
-.placeholder h2:not(#none) { font-size: 26px; font-weight: 700; letter-spacing: -0.02em; margin: 0; text-transform: none; color: var(--text-body); }
+.placeholder .lab-mark { width: 72px; height: 72px; margin-bottom: 14px; border-radius: var(--look-radius-l); }
+.placeholder h2:not(#none) { font-size: 30px; line-height: 1.15; font-weight: 700; letter-spacing: -0.02em; margin: 0; text-transform: none; color: var(--text-body); }
 .placeholder h3 { font-size: 14px; font-weight: 600; margin: 20px 0 8px; color: var(--text-body); }
 .placeholder p { margin: 8px 0; font-size: 15px; line-height: 1.5; text-wrap: pretty; }
 .placeholder ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; line-height: 1.45; }
 .placeholder li { position: relative; padding-left: 22px; color: var(--text-soft); }
 .placeholder li::before { content: ""; position: absolute; left: 2px; top: 0.36em; width: 10px; height: 10px; border-radius: 3px; background: var(--lab); }
 .placeholder .coming-soon { display: inline-block; padding: 3px 10px; border: 1px solid color-mix(in srgb, var(--lab) 45%, transparent); border-radius: var(--look-radius-pill); background: color-mix(in srgb, var(--lab) 14%, transparent); color: var(--text-body); font-size: 13px; }
+.placeholder .placeholder-art { display: none; }
 @media (min-width: 641px) {
   .placeholder:is(#workspace:not([data-split="on"]) #properties > .placeholder) { align-self: flex-start; box-sizing: border-box; max-height: 100%; overflow-y: auto; padding: 24px 26px 28px; background: radial-gradient(120% 220px at 0 0, color-mix(in srgb, var(--lab) 16%, transparent), transparent), var(--look-float); border: 1px solid var(--look-edge); border-radius: var(--look-radius-l); box-shadow: var(--look-top-light), var(--look-shadow-2); scrollbar-width: thin; scrollbar-color: transparent transparent; }
+  /* The lab's picture again, large and faint, filling the card's right side. */
+  .placeholder:is(#workspace:not([data-split="on"]) #properties > .placeholder)[data-lab] { position: relative; overflow: hidden auto; padding: 36px 260px 36px 36px; width: min(860px, 100%); }
+  .placeholder .placeholder-art { display: block; position: absolute; right: -28px; top: 50%; width: 280px; height: 280px; translate: 0 -50%; color: var(--lab); opacity: 0.5; }
   .placeholder:is(#workspace:not([data-split="on"]) #properties > .placeholder):is(:hover, :focus-within) { scrollbar-color: var(--line-4a515c) transparent; }
 }

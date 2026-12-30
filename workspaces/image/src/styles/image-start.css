@@ -1,0 +1,10 @@
+/* ImageLab with nothing open (workspace.ts): one card in the middle of the view that says what to do and does it. The 3D view's
+   buttons (turn, Top, Front) have nothing to turn here, so they come back with the picture. */
+.image-start { position: absolute; z-index: 3; left: 50%; top: 46%; translate: -50% -50%; box-sizing: border-box; width: 440px; max-width: calc(100% - 32px); display: grid; justify-items: center; gap: 8px; padding: 40px 32px; text-align: center; color: var(--text-body); background: radial-gradient(100% 200px at 50% 0, color-mix(in srgb, var(--lab-image) 16%, transparent), transparent), var(--look-float); border: 2px dashed color-mix(in srgb, var(--lab-image) 55%, transparent); border-radius: var(--look-radius-l); }
+.image-start[hidden] { display: none; }
+.image-start .lab-mark { width: 72px; height: 72px; margin-bottom: 8px; }
+.image-start h2 { margin: 0; font-size: 26px; font-weight: 700; letter-spacing: -0.02em; line-height: 1.15; }
+.image-start p { margin: 0 0 12px; font-size: 15px; line-height: 1.45; color: var(--text-soft); text-wrap: balance; }
+.image-start #image-start-open:not(#none) { min-height: var(--look-target-touch); padding: 0 22px; font-size: 15px; font-weight: 600; color: var(--look-on-accent); background: var(--look-primary-fill); border-color: transparent; border-radius: var(--look-radius-m); box-shadow: var(--look-primary-glow); }
+.image-start:not([hidden]) ~ .view-controls { display: none; }
+@media (max-width: 640px) { .image-start { padding: 28px 20px; } }

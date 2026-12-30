@@ -30,6 +30,11 @@
   .toolbar-group.toolbar-group-single:not(#workspace[data-split="on"] *) .toolbar-group-tool:not(#none) { gap: 2px; padding: 5px 8px; }
   .toolbar-group.toolbar-group-single:not(#workspace[data-split="on"] *) .toolbar-group-name:not(#none) { display: none; }
 }
+/* One line for every picture and one for every word: a group with no name under it starts at the top as the others do. */
+@media (min-width: 1260px) and (min-height: 501px) {
+  .toolbar-group:is(.toolbar-group-solo, .toolbar-group-single):not(#none):not(#workspace[data-split="on"] *) { align-self: stretch; justify-content: flex-start; }
+  .toolbar-group:is(.toolbar-group-solo, .toolbar-group-single):not(#workspace[data-split="on"] *) :is(.menu-button-toggle, .toolbar-group-tool):not(#none) { gap: 0; padding-top: 0; padding-bottom: 0; line-height: 15px; }
+}
 /* Split view (two panes, each about 640 px): each group in one line, its
    name first, every button 32 px, so a pane's toolbar stays one row of
    32 + 2 × 6 padding + 1 border = 45 px, under the 48 px the split's

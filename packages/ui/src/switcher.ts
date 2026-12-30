@@ -20,7 +20,8 @@ export interface SwitcherEntry {
 }
 
 /** What each workspace is for, in a few plain words (its `summary` is the longer tooltip). */
-const FOR: Readonly<Record<string, string>> = {
+/** What each lab is for, in a few words. */
+export const FOR: Readonly<Record<string, string>> = {
   design: "Draw and build parts",
   render: "Make realistic pictures",
   simulate: "See how a part bends under a load",

@@ -19,7 +19,8 @@
 .workspace-menu .menu-button-toggle:not(#none) { display: inline-flex; align-items: center; gap: 7px; }
 .workspace-menu .menu-button-toggle > .icon { flex: none; color: var(--text-body); }
 .workspace-menu .menu-button-toggle > .icon[hidden] { display: none; }
-.workspace-menu .menu-button-menu .menu-button-name > .icon { box-sizing: content-box; width: 20px; height: 20px; padding: 7px; color: var(--text); background: color-mix(in srgb, var(--lab, var(--text-dim)) 20%, var(--surface)); border: 1px solid color-mix(in srgb, var(--lab, var(--text-dim)) 40%, transparent); border-radius: var(--look-radius-s); }
+.workspace-menu .menu-button-menu .menu-button-name > .icon { box-sizing: content-box; width: 20px; height: 20px; padding: 7px; --icon-tone: currentColor; --icon-tone-strength: 0.32; color: var(--lab-ink); background: var(--lab, var(--text-dim)); border-radius: var(--look-radius-s); }
+.workspace-menu .menu-button-menu [data-soon] .menu-button-name > .icon { opacity: 0.75; }
 .workspace-menu .menu-button-menu .menu-button-two .menu-button-name { display: contents; }
 .workspace-menu .menu-button-menu .menu-button-two:not(#none) { grid-template-columns: auto minmax(0, 1fr) auto; }
 .workspace-menu .menu-button-menu .menu-button-two .icon { grid-row: 1 / span 2; align-self: center; }

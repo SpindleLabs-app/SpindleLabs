@@ -31,7 +31,7 @@ import { type FileFormat, ActionRegistry, CLIPBOARD_CHORDS, chordLabel, chordOf,
 import { ProjectGone, shellTabs, Stayed, type ShellTabs } from "./design-tabs.ts";
 import type { LiveShell } from "@fission/live";
 import { keepTyping } from "./keep-typing.ts";
-import { showAppVersion, startKeyFocus, sendBugReport, historyPanel, baseNameOf, startDesignDefaults, readGridSize, readGridSnap, readBuildTimes, bugReportEndpoint, feedbackDialog, shrinkPicture, startCounts, startPresence, countUsage, firstBodyMade, COUNTS_KEY, changeNote, fileMenu, fileSections, shellCommands, NEW_ID, type FileMenuParts, holdSkeleton, type HeldSkeleton, keepTypingVisible, PLAIN_PROJECT_KIND, PROJECT_KIND, repeatGuard, saveFile, type FileHandle, iconSvg, openElsewhere, parseWhatsNew, defaultSplit, workspaceEta, SPLIT_MIN_WIDTH_PX, splitChoices, WarmPool, fillSettings, SETTINGS_KEY, SettingsStore, startTheme, startUnits, readUnitChoice, startTemperatures, readTemperatureChoice, startMouse, readMouseChoice, startTooltips, readThemeChoice, applyCustom, readCustom, withIcon, workspaceSwitcher, homeScreen, projectNameBox, HOME_MOTION_KEY, motionChoiceOf, type MotionChoice, shortcutsDialog, whatsNewDialog, settingsDialog } from "@fission/ui";
+import { showAppVersion, startKeyFocus, sendBugReport, historyPanel, baseNameOf, startDesignDefaults, readGridSize, readGridSnap, readBuildTimes, bugReportEndpoint, feedbackDialog, shrinkPicture, startCounts, startPresence, countUsage, firstBodyMade, COUNTS_KEY, changeNote, fileMenu, fileSections, shellCommands, NEW_ID, type FileMenuParts, holdSkeleton, type HeldSkeleton, keepTypingVisible, PLAIN_PROJECT_KIND, PROJECT_KIND, repeatGuard, saveFile, type FileHandle, iconSvg, openElsewhere, parseWhatsNew, defaultSplit, workspaceEta, SPLIT_MIN_WIDTH_PX, splitChoices, WarmPool, fillSettings, SETTINGS_KEY, SettingsStore, startTheme, startUnits, readUnitChoice, startTemperatures, readTemperatureChoice, startMouse, readMouseChoice, startTooltips, readThemeChoice, applyCustom, readCustom, withIcon, LAB_FOR, workspaceSwitcher, homeScreen, projectNameBox, HOME_MOTION_KEY, motionChoiceOf, type MotionChoice, shortcutsDialog, whatsNewDialog, settingsDialog } from "@fission/ui";
 import { paneViewports, Viewer, type ViewportView } from "@fission/viewport";
 import { bringForward, forget, listWithHeld, openAsStored, MAX_PROJECT_NAME, ProjectChangedError, rename as renameKept, keepStorage, keptEntry, localStore, OPENING_KEY, recoverUnsaved, reopenGuard, startAutosave, STORAGE_ANSWER_MS, storedCopyOf, type Autosave, type ProjectSummary, type AutosaveStatus, type OpeningChannel } from "@fission/storage";
 import { listedProjects } from "./projects.ts";
@@ -513,9 +513,10 @@ const pool = new WarmPool<WorkspaceId, PaneId, { slots: Slots; view: MountedWork
 // A placeholder whose page its switch turns on (?testlab, ?laser, both in ?all) is listed as working.
 const pageOn = (id: string) => (id === "simulate" ? testlabShown() : id === "laser" ? laserShown() : false);
 const SLICE_SUMMARY = "Slice for printing: slice the design and save the printer's file";
+const labs = listed.map((w) => (w.id === "slice" ? { id: w.id, title: w.title, summary: SLICE_SUMMARY, placeholder: false } : { id: w.id, title: w.title, summary: w.summary, placeholder: greyedInMenu(w, pageOn) }));
 const markTab = workspaceSwitcher(
   $("workspaces"),
-  listed.map((w) => (w.id === "slice" ? { id: w.id, title: w.title, summary: SLICE_SUMMARY, placeholder: false } : { id: w.id, title: w.title, summary: w.summary, placeholder: greyedInMenu(w, pageOn) })),
+  labs,
   (id) => show(id as WorkspaceId),
   Object.fromEntries(workspaces.map((w) => [w.id, w.title])),
 );
@@ -1572,6 +1573,12 @@ const home = !HOME_SCREEN ? null : homeScreen(document, {
   chooseFile: () => $("open-file").click(),
   showGuide: () => $("guide-open").click(),
   workspaceTitle,
+  examples: [
+    { id: "arm", name: "Six-axis robot arm", note: "91 bodies, every step kept", picture: "./landing/robot-arm-600.webp", open: async () => openRobotArmProject(await loadRobotArm()) },
+    { id: "drone", name: "Drone frame", note: "Watch it being built", picture: "./landing/drone-six-arms.webp", open: () => location.assign("./?demo") },
+  ],
+  labs: labs.filter((l) => !l.placeholder).map((l) => ({ id: l.id, title: l.title, detail: LAB_FOR[l.id] })),
+  openLab: (id) => show(id as WorkspaceId),
   outline: () => viewer.outline(),
   surface: () => viewer.surface(),
   shown: () => shownOnScreen(), // the picture waits for the reopened project's body, so it never jumps to it
@@ -2476,13 +2483,15 @@ startOffline();
 
 // The landing page's robot arm pick (landing.ts; public/landing-init.js has the page): opened as its own project, as
 // Open does with a file, once the app has started; the page stays up until the arm is drawn.
+/** Opens the robot arm as a project of its own, settling once it is drawn (the landing page's pick, and the home screen's). */
+async function openRobotArmProject(text: string) {
+  await started;
+  await presses.replacing(() => openProject(text, ROBOT_ARM_FILE));
+  if (location.hash !== "#design") location.hash = "#design";
+  await shownOnScreen();
+}
 finishLandingPicks({
   load: loadRobotArm,
-  open: async (text) => {
-    await started;
-    await presses.replacing(() => openProject(text, ROBOT_ARM_FILE));
-    if (location.hash !== "#design") location.hash = "#design";
-    await shownOnScreen();
-  },
+  open: openRobotArmProject,
   failed: (why) => fileStatus(`The robot arm couldn't be opened (${why}).`),
 });

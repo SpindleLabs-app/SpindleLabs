@@ -2018,11 +2018,11 @@ export class Viewer implements SharedViewport {
     this.element.dataset.origin = "x y z"; // read by the e2e test
     // Lit like a part on a workshop bench: a warm lamp up and to the right of the front, a cool window behind it to the
     // left, and light off the floor, so no two sides of a box are the same shade.
-    const key = new THREE.DirectionalLight(0xfff1dc, 2.3);
-    key.position.set(1.2, -1.6, 3);
-    const fill = new THREE.DirectionalLight(0xbfe0ff, 0.9);
+    const key = new THREE.DirectionalLight(0xfff1dc, 2.7);
+    key.position.set(0.9, -2.2, 3);
+    const fill = new THREE.DirectionalLight(0xcfe6ff, 0.7);
     fill.position.set(-2.4, 0.6, 0.6);
-    this.scene.add(this.stage.group, grid, this.axes, this.originPlanes, this.buildArea, new THREE.HemisphereLight(0xeaf4ff, 0x6f7f78, 0.75), key, fill, this.body, this.sketches, this.sketchGridGroup, this.planes, this.extrude.group, this.moveLayer.group, this.aimLayer.group, this.placesLayer.group, this.cornerDot);
+    this.scene.add(this.stage.group, grid, this.axes, this.originPlanes, this.buildArea, new THREE.HemisphereLight(0xf4f8ff, 0x8f9f96, 1.15), key, fill, this.body, this.sketches, this.sketchGridGroup, this.planes, this.extrude.group, this.moveLayer.group, this.aimLayer.group, this.placesLayer.group, this.cornerDot);
 
     this.cornerDot.visible = false; // until a corner is under the pointer
     this.scene.add(this.savedShapes.group); // empty until an opened package's saved shapes are shown (showSavedShapes)

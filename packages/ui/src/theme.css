@@ -57,7 +57,7 @@
   --guide-sink: #07140f; /* the deep green the guide's sky is sunk toward, in both themes: its words are white */
   --fill-101216: #071512;
   --fill-120-165-230-01: rgba(219, 192, 125, 0.1);
-  --fill-121824: #10201d;
+  --fill-121824: #0d1a17;
   --fill-14171c: #0b1a16;
   --fill-15-20-28-085: rgba(5, 24, 19, 0.85);
   --fill-162030: #09251f;
@@ -139,9 +139,9 @@
   --shade-120-165-230-0075: rgba(219, 192, 125, 0.075);
   --shade-150-195-255-017: rgba(248, 222, 160, 0.17);
   --shade-18-23-32-072: rgba(7, 27, 22, 0.72);
-  --shade-21-27-38-096: rgba(9, 32, 26, 0.96);
+  --shade-21-27-38-096: rgba(20, 42, 36, 0.97);
   --shade-224-168-74-035: rgba(224, 168, 74, 0.35);
-  --shade-29-37-51-098: rgba(17, 42, 36, 0.98);
+  --shade-29-37-51-098: rgba(30, 58, 50, 0.98);
   --shade-74-168-255-016: rgba(230, 189, 83, 0.16);
   --shade-74-168-255-035: rgba(230, 189, 83, 0.35);
   --shade-black-032: rgba(0, 0, 0, 0.32);
@@ -195,6 +195,7 @@
   --text-ffd0d0: #c1e7dc;
   --text-info: #b18cf5;
   /* Each lab's own colour: it says where you are, never what to press (lab-mark.ts). */
+  --lab-ink: #17150a;
   --lab-design: #f2c14e;
   --lab-simulate: #b9a0ff;
   --lab-manufacture: #7fd0e8;
@@ -214,18 +215,20 @@
 /* The light theme (U1b): the same names with light values (picked by data-theme="light" on the root, which the page sets before it first paints: Settings, Theme). Text on a text-coloured fill stays at least 4.5 : 1 and icons and lines 3 : 1 (packages/ui/test/light.test.ts works the pairs out). The bright blue fill and its dark words, and white words on a coloured fill, are the same in both themes. */
 :root[data-theme="light"] {
   color-scheme: light;
-  --accent: #0b6b57;
-  --accent-text: #0a5d4c;
+  --look-field: #ffffff;
+  --lab-ink: #ffffff;
+  --accent: #8a5a00;
+  --accent-text: #7a4f00;
   --danger: #db0606;
   --fill-0b1024: #dbe6e0;
   --fill-101216: #e8ecea;
   --fill-120-165-230-01: rgba(7, 97, 70, 0.1);
-  --fill-121824: #dce4e0;
+  --fill-121824: #eef3ee;
   --fill-14171c: #e2e7e5;
   --fill-15-20-28-085: rgba(227, 234, 231, 0.85);
   --fill-162030: #d2dcd7;
   --fill-1b2331: #d0d9d5;
-  --fill-1b2332: #cfd8d4;
+  --fill-1b2332: #fbfcf8;
   --fill-1e3350: #b8c8c0;
   --fill-1f5f3f: #bad2c6;
   --fill-21-27-38-09: rgba(218, 226, 222, 0.9);
@@ -297,8 +300,8 @@
   --shade-21-27-38-096: rgba(255, 255, 255, 0.96);
   --shade-224-168-74-035: rgba(137, 95, 23, 0.35);
   --shade-29-37-51-098: rgba(243, 248, 246, 0.98);
-  --shade-74-168-255-016: rgba(1, 103, 73, 0.16);
-  --shade-74-168-255-035: rgba(1, 103, 73, 0.35);
+  --shade-74-168-255-016: rgba(214, 150, 10, 0.18);
+  --shade-74-168-255-035: rgba(170, 112, 0, 0.32);
   --shade-black-032: rgba(0, 0, 0, 0.144);
   --shade-black-035: rgba(0, 0, 0, 0.158);
   --shade-black-04: rgba(0, 0, 0, 0.18);
@@ -309,7 +312,7 @@
   --shade-white-006: rgba(0, 0, 0, 0.036);
   --shade-white-009: rgba(0, 0, 0, 0.054);
   --shade-white-025: rgba(0, 0, 0, 0.15);
-  --surface: #f3f8f6;
+  --surface: #f6f9f5;
   --surface-raised: #ffffff;
   --text: #111513;
   --text-6f7680: #7d8581;
@@ -375,6 +378,19 @@
 :is(body[data-active-workspace="vector"], [data-lab="vector"], .design-tabs-tab[data-workspace="vector"]) { --lab: var(--lab-vector); }
 :is(body[data-active-workspace="image"], [data-lab="image"], .design-tabs-tab[data-workspace="image"]) { --lab: var(--lab-image); }
 :is(body[data-active-workspace="layout"], [data-lab="layout"], .design-tabs-tab[data-workspace="layout"]) { --lab: var(--lab-layout); }
+/* In each lab but DesignLab (whose colour the accent is) what is chosen, focused or on is that lab's colour, so each lab is
+   its own room. The one main button stays brass in all of them: --accent-bright and --accent-deep are not touched. A
+   Custom theme's highlight is the person's own choice and stays everywhere. */
+:root:not([data-custom-vars]) body[data-active-workspace]:not([data-active-workspace="design"]) {
+  --accent: var(--lab);
+  --accent-text: color-mix(in srgb, var(--lab) 88%, var(--text));
+  --shade-74-168-255-016: color-mix(in srgb, var(--lab) 16%, transparent);
+  --shade-74-168-255-035: color-mix(in srgb, var(--lab) 35%, transparent);
+  --look-accent: var(--accent);
+  --look-accent-text: var(--accent-text);
+  --look-active-fill: var(--shade-74-168-255-016);
+  --look-glow: 0 0 0 1px var(--shade-74-168-255-035), 0 0 14px var(--shade-74-168-255-035);
+}
 /* end of the colour tokens */
 html, body { margin: 0; height: 100%; background: var(--page); color: var(--text-body); font: 14px system-ui, sans-serif; }
 body { display: flex; flex-direction: column; }
@@ -405,7 +421,7 @@ body { display: flex; flex-direction: column; }
    placed explicitly so an empty slot (hidden) leaves the others where they are. */
 #workspace { flex: 1; display: grid; grid-template-columns: auto minmax(0, 1fr) auto auto; grid-template-rows: auto minmax(0, 1fr) auto; min-height: 0; }
 #toolbar { grid-column: 1 / -1; grid-row: 1; }
-#toolbar, #split-toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; padding: 6px 12px; background: linear-gradient(180deg, var(--surface), var(--fill-121824)); border-bottom: 1px solid var(--look-edge); box-shadow: inset 0 1px 0 var(--shade-white-003); }
+#toolbar, #split-toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; padding: 6px 12px; background: var(--fill-121824); border-bottom: 1px solid var(--look-edge); box-shadow: inset 0 1px 0 var(--shade-white-003); }
 #browser { grid-column: 1; grid-row: 2; width: 220px; border-right: 1px solid var(--line); }
 #viewport { grid-column: 2; grid-row: 2; }
 /* The floating browser: in the viewport's own cell, over it (later in the
@@ -436,7 +452,7 @@ body { display: flex; flex-direction: column; }
 #toolbar:empty, #browser:empty, #properties:empty, #timeline:empty, #split-toolbar:empty, #split-browser:empty, #split-properties:empty, #split-timeline:empty { display: none; }
 #workspace aside h2 { font-size: 13px; font-weight: 600; margin: 8px 0 0; color: var(--text-body); }
 label { display: flex; align-items: center; gap: 8px; }
-label input, label select { flex: 1; min-width: 0; padding: 6px 8px; background: var(--page); border: 1px solid var(--line); color: inherit; border-radius: var(--look-radius-s); font-family: inherit; font-variant-numeric: tabular-nums; } /* the app's own font, figures of equal width so numbers line up (UI review 2026-12-10: monospace boxes looked like code) */
+label input, label select { flex: 1; min-width: 0; padding: 6px 8px; background: var(--look-field); border: 1px solid var(--line); color: inherit; border-radius: var(--look-radius-s); font-family: inherit; font-variant-numeric: tabular-nums; } /* the app's own font, figures of equal width so numbers line up (UI review 2026-12-10: monospace boxes looked like code) */
 label input:not([type="checkbox"], [type="radio"]), label select { width: 0; } /* sized by flex alone: in the body font a box's own 20-letter width no longer pushes a narrow card wider (Image's at 1280 px) */
 label input:is([type="checkbox"], [type="radio"]) { flex: none; } /* a tick box keeps its own size: with flex: 1 and min-width: 0 it shrank to 0 px beside words that wrap (LaserLab parts list, website bug hunt 2026-12-11) and grew to the middle of a short row (Settings snap) */
 /* Every drop-down list, tick box and radio button in every lab looks the same, from here: left to themselves they are the
