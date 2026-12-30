@@ -7,11 +7,16 @@
 .image-start p { margin: 0 0 12px; font-size: 15px; line-height: 1.45; color: var(--text-soft); text-wrap: balance; }
 .image-start #image-start-open:not(#none) { min-height: var(--look-target-touch); padding: 0 22px; font-size: 15px; font-weight: 600; color: var(--look-on-accent); background: var(--look-primary-fill); border-color: transparent; border-radius: var(--look-radius-m); box-shadow: var(--look-primary-glow); }
 .image-start:not([hidden]) ~ .view-controls { display: none; }
-@media (max-width: 640px) { .image-start { padding: 28px 20px; } }
+
 .image-start .image-start-error:not(#none) { margin: 4px 0 0; color: var(--danger); overflow-wrap: anywhere; }
 .image-start .image-start-error:empty { display: none; }
 /* The view behind it glows in the lab's own colour, as a lit table does. */
 .image-start::before { content: ""; position: absolute; z-index: -1; left: 50%; top: 50%; width: 1500px; height: 1000px; translate: -50% -50%; pointer-events: none; background: radial-gradient(closest-side, color-mix(in srgb, var(--lab-image) 17%, transparent), transparent); }
 @media (min-width: 641px) {
   .image-start:is(#workspace:not([data-split="on"]) .image-start) { width: 560px; padding: 64px 40px; }
+}
+/* On a phone the glow ends with the window, or the page would scroll to it. */
+@media (max-width: 640px) {
+  .image-start { padding: 28px 20px; }
+  .image-start::before { width: 100vw; height: 60vh; }
 }

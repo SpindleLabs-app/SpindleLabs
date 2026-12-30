@@ -65,7 +65,7 @@ async function design(page, tap) {
   await press("#sketch-tool-circle");
   await page.waitForTimeout(800);
   const box = await page.locator("#viewport").boundingBox();
-  const at = [box.x + box.width * 0.24, box.y + box.height * 0.71];
+  const at = [box.x + box.width * (tap ? 0.24 : 0.05), box.y + box.height * (tap ? 0.71 : 0.9)];
   await (tap ? page.touchscreen.tap(...at) : page.mouse.click(...at));
   await page.locator("#typed-diameter").waitFor();
   await page.fill("#typed-diameter", "5");

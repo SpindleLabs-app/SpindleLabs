@@ -37,11 +37,11 @@ try {
     await page.mouse.click(box.x + box.width / 2 + ((x - cam.target[0]) / half) * (box.height / 2), box.y + box.height / 2 - ((y - cam.target[1]) / half) * (box.height / 2));
   };
   await page.click("#sketch-tool-rectangle");
-  await at([0, 0]);
-  await at([60, 40]);
-  await page.click("#sketch-tool-circle");
+  await at([-30, -20]);
   await at([30, 20]);
-  await at([40, 20]);
+  await page.click("#sketch-tool-circle");
+  await at([0, 0]);
+  await at([10, 0]);
   await page.waitForTimeout(500);
   await page.click("#finish-sketch");
   await page.waitForFunction(() => document.querySelector("#viewport").dataset.sketching !== "true");

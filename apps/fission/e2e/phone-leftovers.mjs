@@ -122,6 +122,21 @@ for (const [width, height, touch] of [[200, 150, true], [100, 2000, true], [80, 
 }
 console.log("checked - tiny windows: no sideways scroll, the 3D view at least 120 px; phones unchanged");
 
+// 2b. No lab makes a phone's page scroll (ImageLab's glow once made it 939 px wide and 1851 tall, and its menus opened off screen).
+{
+  const { page, context } = await open(375, 740, true, false);
+  await page.goto(`${url}?all-workspaces&laser&testlab#design`);
+  for (const lab of ["design", "simulate", "slice", "laser", "image", "render"]) {
+    await page.evaluate((h) => (location.hash = `#${h}`), lab);
+    await page.waitForFunction((h) => document.body.dataset.activeWorkspace === h, lab);
+    await page.waitForTimeout(400);
+    const size = await page.evaluate(() => [document.documentElement.scrollWidth, document.documentElement.scrollHeight]);
+    check(size[0] <= 375 && size[1] <= 740, `${lab} on a 375 × 740 phone: the page is ${size.join(" × ")} px`);
+  }
+  await context.close();
+  console.log("checked - no lab makes a phone's page scroll");
+}
+
 // 3. The keyboard opening over the box with the focus.
 for (const [[width, height], keyboardTop] of [[[393, 852], 480], [[852, 393], 200]]) {
   const { page, context } = await open(width, height);
