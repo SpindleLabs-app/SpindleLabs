@@ -481,7 +481,7 @@ await check("without ?all there is no home screen, so no background", async () =
       const home = () => page.$eval("#home", (h) => ({ shown: !h.hidden, folded: h.classList.contains("home-folded") }));
       const place = () => page.$eval("#home .home-backdrop", (c) => c.dataset.place.split(" ").map(Number));
       const icons = () => Promise.all(["#home-motion", "#home-fold"].map((s) => page.locator(s).boundingBox()));
-      await page.waitForTimeout(1500); // settled in its place under the list
+      await page.waitForTimeout(1500); // settled in its place beside the list
       const [, cyBefore, scaleBefore] = await place();
       const before = await icons();
       const title = await page.locator("#home-title").boundingBox();
@@ -507,7 +507,10 @@ await check("without ?all there is no home screen, so no background", async () =
       // The design glides to the window's middle, a little bigger (placeShape with the whole window as its room).
       await page.waitForTimeout(2500);
       const [, cyAfter, scaleAfter] = await place();
-      assert.ok(cyAfter < cyBefore && scaleAfter > scaleBefore, `glided up and grew: ${cyBefore} ${scaleBefore} to ${cyAfter} ${scaleAfter}`);
+      const middle = page.viewportSize().height / 2;
+      const seen = `${cyBefore} ${scaleBefore} to ${cyAfter} ${scaleAfter}, the middle at ${middle}`;
+      assert.ok(Math.abs(cyAfter - middle) < Math.abs(cyBefore - middle) && Math.abs(cyAfter - middle) <= 40, `glided to the middle: ${seen}`);
+      assert.ok(scaleAfter > scaleBefore, `grew: ${seen}`);
       // The icons still readable with no scrim behind them (read with no focus ring or hover on them, as everywhere here).
       await page.evaluate(() => document.activeElement?.blur());
       if (!tap) await page.mouse.move(2, 2);
