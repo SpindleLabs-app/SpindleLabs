@@ -184,13 +184,16 @@ try {
 
   await check("the box is actually drawn", async () => {
     await page.waitForTimeout(300);
-    // The backdrop (packages/viewport/src/backdrop.ts) runs from (30, 38, 52) at the top
-    // to (14, 16, 22) at the bottom: 2 % down it is (30 − 0.32, 38 − 0.44, 52 − 0.6) =
-    // (29.68, 37.56, 51.4); halfway, each channel's mean, (22, 27, 37).
+    // The backdrop (packages/viewport/src/backdrop.ts) runs from (30, 38, 52) at the window's top
+    // to (14, 16, 22) at its bottom, behind the cards too: a fraction f of the way down it is
+    // (30 − 16 f, 38 − 22 f, 52 − 30 f). Halfway, each channel's mean, (22, 27, 37).
+    const view = await page.locator("#viewport").boundingBox();
+    const f = (view.y + 0.02 * view.height) / page.viewportSize().height;
+    assert.ok(f > 0.02 && f < 0.15, `the corner is near the window's top: ${f}`);
     const corner = await pixel(0.02, 0.02);
     const centre = await pixel(0.5, 0.5);
     const near = (got, want) => got.every((c, i) => Math.abs(c - want[i]) <= 1.5);
-    assert.ok(near(corner, [29.68, 37.56, 51.4]), `corner should be empty backdrop, got ${corner}`);
+    assert.ok(near(corner, [30 - 16 * f, 38 - 22 * f, 52 - 30 * f]), `corner should be empty backdrop, got ${corner}`);
     assert.ok(!near(centre, [22, 27, 37]) && centre.some((c, i) => Math.abs(c - [22, 27, 37][i]) > 12), `centre of the view should show the body, got ${centre}`);
   });
 
@@ -214,7 +217,7 @@ try {
     await page.mouse.move(front.x + 30, front.y, { steps: 5 });
     await page.mouse.up();
     assert.equal(await selection(), "face:feature-1/top face:feature-1/front", "a drag does not pick");
-    await page.mouse.click(box.x + 0.02 * box.width, box.y + 0.98 * box.height); // bottom left: the browser floats over the top left (SF3d)
+    await page.mouse.click(box.x + 0.02 * box.width, box.y + 0.1 * box.height); // top left, over the floor's far edge
     assert.equal(await selection(), "", "a click on empty space clears");
     await page.mouse.click(top.x, top.y);
     await page.keyboard.press("Escape");
@@ -402,9 +405,9 @@ try {
       const s = screenPoint(box, p, view);
       return pixel((s.x - box.x) / box.width, (s.y - box.y) / box.height);
     };
-    // The body is lit grey-blue, far brighter than the backdrop (a dark
-    // blue, every channel under 60, backdrop.ts) and the grid lines on it.
-    const isBody = ([r, g, b]) => r + g + b > 3 * 80;
+    // The body is lit grey, its red well over 100; the backdrop, the lit
+    // floor and its grid lines are blues with little red in them.
+    const isBody = ([r]) => r > 100;
     const clickView = async (name) => {
       await page.click(`#view-controls [data-view=${name}]`);
       await page.mouse.move(box.x + 2, box.y + 2); // nothing hovered
@@ -1459,7 +1462,7 @@ try {
         assert.ok(b.left >= 0 && b.right <= 375 && b.top >= bar.top && b.bottom <= bar.bottom, `${id} whole in the bar: ${JSON.stringify(b)}`);
       }
       assert.ok((await rect("#workspace-menu")).right <= (await rect("#menu-toggle")).left, "the workspace button clear of Menu");
-      assert.equal(bar.height, 44, "one row");
+      assert.equal(bar.height, 46, "one row: 44 px and the card's edges");
       for (const id of ["save", "assistant-toggle", "guide-open", "settings-open"]) assert.equal(await visible(`#${id}`), false, `${id} folded away`);
       assert.equal(await phone.evaluate(() => document.documentElement.scrollWidth), 375, "no sideways scroll");
       // Menu shows them, inside the screen.
@@ -1543,7 +1546,7 @@ try {
     }
   });
 
-  await check("wide screen: File ▾, Save, Undo, Redo, the workspace button, the status in one row, AI, Guide and Settings down the side, no Menu", async () => {
+  await check("wide screen: File ▾, Save, Undo, Redo, the status in one row, the workspace button, AI, Guide and Settings down the side, no Menu", async () => {
     const wide = await browser.newPage({ viewport: { width: 1280, height: 800 } });
     wide.on("pageerror", (e) => noteError(e.message));
     try {
@@ -1559,12 +1562,12 @@ try {
       // row once fitted locally and overflowed there (20b's Undo/Redo).
       await wide.addStyleTag({ content: "html, body { font-family: 'DejaVu Sans' !important; }" });
       assert.equal((await rect("#topbar")).height, 54, "one row in DejaVu Sans");
-      for (const id of ["file-menu", "save", "undo", "redo", "workspace-menu", "save-status"]) {
+      for (const id of ["file-menu", "save", "undo", "redo", "save-status"]) {
         const b = await rect(`#${id}`);
         assert.ok(b.width > 0 && b.right <= 1280 && b.top >= bar.top && b.bottom <= bar.bottom, id);
       }
       const rail = await rect(".lab-rail");
-      for (const id of ["assistant-toggle", "guide-open", "settings-open"]) {
+      for (const id of ["workspace-menu", "assistant-toggle", "guide-open", "settings-open"]) {
         const b = await rect(`#${id}`);
         assert.ok(b.width > 0 && b.left >= rail.left && b.right <= rail.right && b.top >= rail.top && b.bottom <= rail.bottom, id);
       }
