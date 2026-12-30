@@ -99,7 +99,10 @@
   .tool-dock #workspace > #viewport > .laser-flat, .tool-dock #workspace > #viewport > .laser-flat > svg { overflow: visible; }
   .tool-dock #topbar:not(#none) { z-index: 21; margin: 6px 6px 0; border: 1px solid var(--look-edge); border-radius: var(--look-radius-m); background: var(--dock-card); box-shadow: var(--look-top-light), var(--look-shadow-1); }
   .tool-dock #workspace > :is(#toolbar, #timeline):not(:empty) { position: relative; z-index: 1; margin: 6px 6px 0; border: 1px solid var(--look-edge); border-radius: var(--look-radius-m); background: var(--dock-card); box-shadow: var(--look-top-light), var(--look-shadow-1); }
-  .tool-dock #workspace > #timeline:not(:empty) { margin: 0 6px 6px; }
+  .tool-dock #workspace > #timeline:not(:empty) { margin: 0 6px 6px; overflow: clip; }
+  .tool-dock #workspace > #timeline > *:not(#none):not(#no-such-id) { background: none; box-shadow: none; }
+  .tool-dock #workspace > #toolbar > .command-search-button:not(#none) { border-radius: var(--look-radius-m) 0 0 var(--look-radius-m); background: var(--surface); }
+  .tool-dock #topbar .menu-button > .menu-button-toggle[aria-expanded="true"]:not(#none):not(#no-such-id) { border-radius: var(--look-radius-s); border-bottom-color: transparent; }
   /* A tool's list, a sheet along the foot, opens over the timeline and any sheet already up. */
   .tool-dock #workspace > #toolbar:has(.menu-button-menu:not([hidden])):not(#none) { z-index: 41; }
 }

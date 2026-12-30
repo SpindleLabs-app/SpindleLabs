@@ -161,10 +161,10 @@ try {
       assert.deepEqual(await bbox("#redo"), [4, 5, 16, 16]);
       // Save, Undo and Redo at 20 px; the right end's icons 16 px before 13 px words.
       for (const id of ["save", "undo", "redo"]) assert.deepEqual(await page.$eval(`#${id} svg.icon`, (s) => [s.getBoundingClientRect().width, s.getBoundingClientRect().height]), [20, 20], id);
-      // The side bar's foot is words alone: the pictures there are the labs'.
+      // Each with its picture over its words; a window under 750 px tall keeps the words.
       for (const id of ["assistant-toggle", "guide-open", "settings-open"]) {
         const m = await page.$eval(`#${id}`, (b) => [b.querySelector("svg.icon").getBoundingClientRect().width, getComputedStyle(b).fontSize, b.querySelector(".tool-word").getBoundingClientRect().width > 10]);
-        assert.deepEqual(m, [0, "13px", true], id);
+        assert.deepEqual(m, [20, "13px", true], id);
       }
       assert.equal((await page.textContent("#assistant-toggle")).trim(), "Assistant", "said by name, with nothing after it while it is off");
       assert.equal(await page.textContent("#ai-status"), "");

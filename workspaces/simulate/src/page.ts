@@ -917,8 +917,10 @@ export function mountTestLabPage(ctx: WorkspaceContext): MountedWorkspace {
    * at the panel's bottom edge with what happened beside it, in sight wherever the panel is scrolled to: Run was a
    * screen away from the box just changed, and the colours went without a word.
    */
-  const placeRun = (run: HTMLElement[]): { atRun: HTMLElement[]; again: HTMLElement[] } => {
-    if (stateLine.dataset.stale !== "true" && stateLine.dataset.changed !== "true") return { atRun: run, again: [] };
+  const placeRun = (run: HTMLElement[], upToDate: boolean): { atRun: HTMLElement[]; again: HTMLElement[] } => {
+    // Ready and not run yet, on a wide window: in sight too, since the filled-in set-up is taller than the panel.
+    const ready = !phoneNow() && !runOff && running === null && !upToDate;
+    if (stateLine.dataset.stale !== "true" && stateLine.dataset.changed !== "true" && !ready) return { atRun: run, again: [] };
     const box = el("div", "testlab-run-again");
     box.append(...run);
     return { atRun: [], again: [box] };
@@ -1056,7 +1058,7 @@ export function mountTestLabPage(ctx: WorkspaceContext): MountedWorkspace {
           temperature: temperatureUnit(),
         });
       const upToDate = heatResult !== null && stateLine.dataset.stale !== "true";
-      const { atRun, again } = placeRun(status.run);
+      const { atRun, again } = placeRun(status.run, upToDate);
       panel.append(...backToGuide(s));
       if (!phoneNow()) {
         const [made, groups, detail] = setUp();
@@ -1465,7 +1467,7 @@ export function mountTestLabPage(ctx: WorkspaceContext): MountedWorkspace {
     if (guided(s)) panel.append(chooser(s), status.words);
     else {
       const upToDate = ran && stateLine.dataset.stale !== "true";
-      const { atRun, again } = placeRun(status.run);
+      const { atRun, again } = placeRun(status.run, upToDate);
       panel.append(...backToGuide(s));
       if (!phoneNow()) panel.append(...form([["made", materialSection(s)], ["held", heldSection(s)], ["pushed", loadsSection(s)], ["run", runPart(s.mesh, meshSection(s), [status.words, ...atRun])]], needs, upToDate), ...stressResultParts(s), ...again);
       else {

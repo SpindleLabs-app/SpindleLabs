@@ -26,7 +26,7 @@ function page(startWide: boolean) {
 const ids = (el: Element) => [...el.children].map((c) => c.id || c.className);
 
 test("the rail lists the labs that work, in order, by their own names; a press goes there; the one on screen is marked", () => {
-  const { rail, chosen, mark, asked } = page(true);
+  const { rail, chosen, mark, asked, $ } = page(true);
   assert.deepEqual(asked, [RAIL_MEDIA]);
   const labs = [...rail.querySelectorAll<HTMLElement>(".lab-rail-lab")];
   assert.deepEqual(labs.map((b) => [b.textContent, b.getAttribute("aria-label")]), [["DesignLab", "DesignLab"], ["SliceLab", "SliceLab"]]);
@@ -34,8 +34,10 @@ test("the rail lists the labs that work, in order, by their own names; a press g
   assert.deepEqual(chosen, ["slice"]);
   mark("slice");
   assert.deepEqual(labs.map((b) => b.getAttribute("aria-current")), [null, "page"]);
+  assert.equal($("labs").hasAttribute("data-here"), false);
   mark("render"); // a lab that isn't in the rail
   assert.deepEqual(labs.map((b) => b.getAttribute("aria-current")), [null, null]);
+  assert.equal($("labs").hasAttribute("data-here"), true, "All labs is lit instead");
 });
 
 test("the bar's own buttons move into the rail on a wide window and back to their places on a narrow one, the same elements", () => {

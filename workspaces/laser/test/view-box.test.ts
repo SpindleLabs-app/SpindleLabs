@@ -3,7 +3,7 @@
 // never by running the code.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { CARD_GAPS, FIT_MARGINS, fitBox, fitView, KEEP_IN_SIGHT, keepInSight, LEAST_ROOM, marginsClearOf, marginsFor, marksBetween, markStep, MAX_SCALE, minScale, NAME_GAP, NAME_HEIGHT, nameFits, nameSpot, panBy, sideCrosses, toBed, toScreen, wheelZoom, zoomAt, type View } from "../src/view-box.ts";
+import { CARD_GAPS, FIT_MARGINS, fitBox, fitView, KEEP_IN_SIGHT, keepInSight, LEAST_ROOM, marginsClearOf, marginsFor, marksBetween, markStep, NAME_CLEAR, partsBox, MAX_SCALE, minScale, NAME_GAP, NAME_HEIGHT, nameFits, nameSpot, panBy, sideCrosses, toBed, toScreen, wheelZoom, zoomAt, type View } from "../src/view-box.ts";
 
 const near = (got: number, want: number, what: string, eps = 1e-9) => assert.ok(Math.abs(got - want) <= eps, `${what}: got ${got}, want ${want}`);
 const BED = { width: 400, height: 400 };
@@ -261,8 +261,13 @@ test("hand-worked: a name too big for its part goes above it, else along a side 
   const part = { left: 100, top: 200, right: 120, bottom: 220 };
   const spot = (left: number, top: number) => ({ left, top, right: left + 27.2, bottom: top + 14 });
   assert.deepEqual(nameSpot("Part", part, size, [], []), spot(96.4, 181));
-  // A taller part right beside it on the left, to x = 98: the name starts at the part's own left side instead.
-  const left = { left: 40, top: 150, right: 98, bottom: 220 };
+  // A taller part beside it on the left, to x = 90: over the middle the name would be 6.4 px from it, nearer than the 9 px kept
+  // from any part but its own, so it starts at the part's own left side instead, 10 px from it.
+  assert.equal(NAME_CLEAR, 9);
+  const left = { left: 40, top: 150, right: 90, bottom: 220 };
+  // That 9 px, at 0.9 and 1.1 times: a part ending 8.1 px left of the name in the middle moves it, one ending 9.9 px left does not.
+  assert.deepEqual(nameSpot("Part", part, size, [{ ...left, right: 96.4 - 8.1 }], []), spot(100, 181));
+  assert.deepEqual(nameSpot("Part", part, size, [{ ...left, right: 96.4 - 9.9 }], []), spot(96.4, 181));
   assert.deepEqual(nameSpot("Part", part, size, [left], []), spot(100, 181));
   // One on the right too, from x = 122: neither of those is clear, nor along the right side (92.8 is on the left one): it
   // goes beside the part, unless that is taken as well: the right one is there, so nowhere…
@@ -294,4 +299,17 @@ test("at phone width the bed's name sits below the app's Browser and Properties 
   const view = fitView(BED, size, marginsFor(size));
   near(view.scale, 0.7675, "scale");
   near(toScreen(view, size, 0, 400).y, 228.5, "top edge");
+});
+
+test("hand-worked: Fit frames small parts close up, and the whole bed once they reach most of the way along a side", () => {
+  const bed = { width: 400, height: 300 };
+  // 1.3 × 100 = 130 mm across; 1.3 × 50 = 65 up, under the least share, 0.3 × 300 = 90.
+  assert.deepEqual(partsBox(bed, [{ minX: 3, minY: 3, maxX: 100, maxY: 50 }]), { minX: 0, minY: 0, maxX: 130, maxY: 90 });
+  // The side is needed whole from 400 ÷ 1.3 = 307.7 mm: at 307 it is 399.1, close up still; at 308 the bed is shown whole.
+  const close = partsBox(bed, [{ minX: 3, minY: 3, maxX: 307, maxY: 50 }]);
+  assert.ok(Math.abs(close.maxX - 399.1) < 1e-9 && close.maxY === 90, JSON.stringify(close));
+  const whole = { minX: 0, minY: 0, maxX: 400, maxY: 300 };
+  assert.deepEqual(partsBox(bed, [{ minX: 3, minY: 3, maxX: 308, maxY: 50 }]), whole);
+  assert.deepEqual(partsBox(bed, [{ minX: 3, minY: 3, maxX: 50, maxY: 250 }]), whole, "up the other side too");
+  assert.deepEqual(partsBox(bed, []), whole);
 });

@@ -81,5 +81,6 @@ export function startLabRail(labs: readonly RailLab[], choose: (id: string) => v
       if (lab === id) b.setAttribute("aria-current", "page");
       else b.removeAttribute("aria-current");
     }
+    parts.menu.toggleAttribute("data-here", !buttons.has(id)); // a lab with no button of its own: All labs, where it was chosen, is lit
   };
 }

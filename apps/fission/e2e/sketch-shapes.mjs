@@ -190,11 +190,11 @@ await check("a polygon refused as drawn already keeps its typed boxes, and Escap
     await page.keyboard.press("Escape");
     await page.keyboard.press("Escape");
     await until(page, () => !document.querySelector("#typed-sides") || document.querySelector("#typed-sides").closest("[hidden]") !== null || document.querySelector("#typed-sides").offsetParent === null, null, "the centre dropped, the boxes gone");
-    await clickPlane(page, [-20, 10]);
+    await clickPlane(page, [20, -14]);
     await until(page, () => !!document.querySelector("#typed-sides"), null, "the boxes for the next polygon");
-    await hover(page, [-10, 10]);
+    await hover(page, [30, -14]);
     await until(page, () => document.querySelector("#typed-sides").placeholder === "8", null, "8 sides shown for the next polygon");
-    await clickPlane(page, [-10, 10]);
+    await clickPlane(page, [30, -14]);
     await status(page, /^16 lines/, "a second octagon");
   } finally {
     await page.context().close();

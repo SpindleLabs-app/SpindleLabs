@@ -2755,12 +2755,12 @@ export class Viewer implements SharedViewport {
       this.planes.add(fill, rim);
       if (p.offered) this.planeHits.push(fill);
     }
-    // Each name lies on its plane's outer half, where the other planes and a part at the origin are not.
+    // Each name lies on its plane's outer half, where the other planes and a part at the origin are not: the ground's by its side edge, past the part standing on it.
     this.planeNames.show(
       planes.filter((p) => p.name !== undefined).map((p) => {
         const element = Object.assign(this.element.ownerDocument.createElement("span"), { className: "view-plane-name", textContent: p.name });
-        const at = p.centred ? 0.6 * half : 1.5 * half;
-        return { id: `plane-${p.id}`, world: toWorld(p.plane, [at, at]), element };
+        const [along, up] = p.centred ? [0.6, 0.6] : Math.abs(p.plane.normal[2]) > 0.5 ? [1.95, 0.7] : Math.abs(p.plane.normal[1]) > 0.5 ? [1.7, 1.6] : [1.5, 1.5];
+        return { id: `plane-${p.id}`, world: toWorld(p.plane, [along * half, up * half]), element };
       }),
     );
     this.element.dataset.planes = planes.map((p) => `${p.id}${p.offered ? "" : " (not offered)"}`).join(", "); // read by the e2e test

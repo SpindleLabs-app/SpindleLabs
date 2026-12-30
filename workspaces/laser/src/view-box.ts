@@ -272,13 +272,17 @@ export const PAST_PARTS = 0.3;
 
 /**
  * What Fit frames: from the bed's lower-left corner, where parts are laid from, out past the furthest part, so small
- * parts are seen close up and not as specks on a big sheet; the whole bed when they take most of it, when one lies
- * past its lower or left side, or with none on it. Each side is worked out on its own, never past the bed's far side
+ * parts are seen close up and not as specks on a big sheet; the whole bed when they reach most of the way along either
+ * side of it, or with none on it. Each side is worked out on its own, never past the bed's far side
  * (a part hanging over that is framed whole).
  */
 export function partsBox(bed: Bed, parts: readonly BedBox[]): BedBox {
+  const whole = { minX: 0, minY: 0, maxX: bed.width, maxY: bed.height };
+  if (parts.length === 0) return whole;
   const far = (length: number, ends: number[]) => Math.max(...ends, Math.min(length, Math.max(LEAST_BED_SHARE * length, (1 + PAST_PARTS) * Math.max(...ends))));
-  if (parts.length === 0) return { minX: 0, minY: 0, maxX: bed.width, maxY: bed.height };
+  // Parts right along one side need that whole side in view, and the other then fits in with it: the bed is shown whole, not cut by the view.
+  const alone = parts.every((p) => p.minX >= 0 && p.minY >= 0 && p.maxX <= bed.width && p.maxY <= bed.height);
+  if (alone && (far(bed.width, parts.map((p) => p.maxX)) >= bed.width || far(bed.height, parts.map((p) => p.maxY)) >= bed.height)) return whole;
   return {
     minX: Math.min(0, ...parts.map((p) => p.minX)),
     minY: Math.min(0, ...parts.map((p) => p.minY)),
@@ -290,6 +294,8 @@ export function partsBox(bed: Bed, parts: readonly BedBox[]): BedBox {
 /** How tall a part's name is taken to be, px, and how far it is kept from its part when it doesn't fit inside. */
 export const NAME_HEIGHT = 14;
 export const NAME_GAP = 5;
+/** How far a name is kept from every other part, px: further than from its own. */
+export const NAME_CLEAR = 9;
 
 /** Whether two boxes on screen share any area. */
 export const boxesMeet = (a: Card, b: Card): boolean => a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom;
@@ -310,5 +316,7 @@ export function nameSpot(text: string, part: Card, size: Size, parts: readonly C
   const at = (left: number, top: number): Card => ({ left, top, right: left + w, bottom: top + NAME_HEIGHT });
   const spots = [at((part.left + part.right - w) / 2, above), at(part.left, above), at(part.right - w, above), at(part.right + NAME_GAP, mid)];
   const inSight = spots.filter((s) => s.left >= from && s.top >= 0 && s.right <= to && s.bottom <= size.height && !taken.some((t) => boxesMeet(s, t)));
-  return inSight.find((s) => !parts.some((p) => boxesMeet(s, p))) ?? (must ? (inSight[0] ?? null) : null);
+  // Closer to another part than to its own, it would read as that one's name.
+  const near = (s: Card, p: Card) => boxesMeet({ left: s.left - NAME_CLEAR, top: s.top - NAME_CLEAR, right: s.right + NAME_CLEAR, bottom: s.bottom + NAME_CLEAR }, p);
+  return inSight.find((s) => !parts.some((p) => near(s, p))) ?? (must ? (inSight[0] ?? null) : null);
 }
