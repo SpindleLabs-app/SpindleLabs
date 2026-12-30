@@ -13,6 +13,7 @@ import { projectStore } from "./store.ts";
 import { versionedStore, type VersionedStore } from "./versions.ts";
 
 export { indexedDbKeyValue } from "./indexeddb.ts";
+export { PICTURE_LIMIT, projectPictures, type ProjectPictures } from "./pictures.ts";
 export { memoryKeyValue, type KeyValue } from "./key-value.ts";
 export { startAutosave, LONGEST_MS, QUIET_MS, RETRY_MS, STORAGE_ANSWER_MS, STORAGE_NOT_ANSWERING, wontOpenAgain, type Autosave, type AutosaveOptions, type AutosaveStatus, type Timers } from "./autosave.ts";
 export { ProjectChangedError, projectStore, storedCopy, storedCopyOf, STORED_COPY_BATCH, type ProjectStore, type ProjectSummary } from "./store.ts";

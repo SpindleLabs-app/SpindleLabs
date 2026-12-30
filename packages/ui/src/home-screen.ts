@@ -121,6 +121,8 @@ export interface HomeParts {
   /** The labs that work today, as tiles; `openLab` goes to one with the project that is open. Left out: none. */
   labs?: readonly { id: string; title: string; detail?: string }[];
   openLab?(id: string): void;
+  /** A small picture of a kept project (a data URL), or null for none. Left out: each row has its lab's mark. */
+  picture?(id: string): Promise<string | null>;
 }
 
 export interface HomeExample {
@@ -420,7 +422,13 @@ export function homeScreen(doc: Document, parts: HomeParts): HomeScreen {
     const open = small("", () => void act(() => (r.open ? Promise.resolve() : parts.open(r.id, r.problem ? null : modifiedOf(r.id))), true), "home-open");
     open.title = r.open ? `Carry on with “${r.name}”` : r.problem ? "Open this project" : `Open “${r.name}”`;
     const mark = labMark(doc, r.works.find((w) => w !== "design") ?? "design", 22) ?? "";
-    open.append(mark, el("span", { className: "home-row-name", textContent: r.name }), about(r, r.open ? `${r.when} · open now` : r.when));
+    const picture = el("span", { className: "home-row-picture" });
+    picture.setAttribute("aria-hidden", "true");
+    picture.append(mark);
+    void parts.picture?.(r.id).then((src) => {
+      if (src !== null) picture.replaceChildren(el("img", { src, alt: "", draggable: false }));
+    }, () => {}); // no picture: the mark stays
+    open.append(picture, el("span", { className: "home-row-name", textContent: r.name }), about(r, r.open ? `${r.when} · open now` : r.when));
     li.append(open);
     if (r.open || r.problem) return li; // the open project is renamed and kept by the app itself; one unreadable can't be renamed
     const more = menuButton(doc, {

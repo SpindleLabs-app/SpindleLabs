@@ -425,6 +425,28 @@ export class ViewportView {
     return new Promise((resolve) => canvas.toBlob(resolve, "image/png"));
   }
 
+  /** A small picture of the middle of this view, `width` by `height` pixels, as a data URL (the home screen's cards); null when the browser won't let one be read. */
+  thumbnail(width: number, height: number): string | null {
+    const small = document.createElement("canvas");
+    small.width = PATTERN_SIDE;
+    small.height = PATTERN_SIDE;
+    const c = small.getContext("2d");
+    const view = this.element.getBoundingClientRect();
+    if (!c || !canvasReads(c) || !(view.width > 0 && view.height > 0)) return null;
+    this.host.frame(this);
+    paintBackdrop(this.renderer);
+    this.renderer.render(this.host.scene, this.camera);
+    const canvas = this.renderer.domElement;
+    const across = canvas.width / canvas.getBoundingClientRect().width; // canvas pixels a page pixel
+    // The largest piece of the picture's shape in the middle of the view.
+    const w = Math.min(view.width, (view.height * width) / height);
+    const h = (w * height) / width;
+    small.width = width;
+    small.height = height;
+    c.drawImage(canvas, (this.bleed.left + (view.width - w) / 2) * across, (this.bleed.top + (view.height - h) / 2) * across, w * across, h * across, 0, 0, width, height);
+    return small.toDataURL("image/webp", 0.8);
+  }
+
   private draw = () => {
     // App hunt A6-7: the page's pixel ratio changed (the window moved to a sharper screen, zoom) with the view's size the
     // same, so no resize ran and the canvas stayed blurry until a reload. One number compared a frame; resize sets it.
@@ -3022,6 +3044,10 @@ export class Viewer implements SharedViewport {
   /** A picture of the main view as on screen, without the view cube (File > Save picture). */
   picture(): Promise<Blob | null> {
     return this.main.picture();
+  }
+
+  thumbnail(width: number, height: number): string | null {
+    return this.main.thumbnail(width, height);
   }
 
   /** Turns the main view's camera to a standard view, framing the current body. */

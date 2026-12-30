@@ -17,6 +17,20 @@
 .testlab-situations .testlab-situations-about { font-size: 13px; color: var(--text-dim); white-space: normal; }
 .testlab-situations .testlab-situations-list li { padding: 0; border: 0; background: none; }
 .testlab-situations button:not(#none) { min-height: 32px; }
+/* On a wide window each is a tile, its drawing large over its name, two to a row, so the drawings are what is chosen
+   between; what it is about stays its tooltip and is read out. Setting it up by hand is the last tile. */
+@media (min-width: 1000px) and (min-height: 501px) {
+  .testlab-situations:not(.testlab-situations-guide) { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+  .testlab-situations:not(.testlab-situations-guide) > :not(.testlab-situations-list, .testlab-situations-skip) { grid-column: 1 / -1; margin: 0; }
+  .testlab-situations .testlab-situations-list { display: contents; }
+  .testlab-situations .testlab-situations-pick:not(#none) { height: 100%; min-height: 128px; grid-template-columns: minmax(0, 1fr); grid-template-rows: 1fr auto; justify-items: center; gap: 6px; padding: 12px 8px 10px; text-align: center; background: color-mix(in srgb, var(--text) 5%, transparent); border-color: transparent; transition: background-color 160ms ease, border-color 160ms ease; }
+  .testlab-situations .testlab-situations-pick:not(#none):hover { background: color-mix(in srgb, var(--lab, var(--accent)) 14%, transparent); border-color: color-mix(in srgb, var(--lab, var(--accent)) 60%, transparent); }
+  .testlab-situations .testlab-situations-art { align-self: center; }
+  .testlab-situations .testlab-situations-art svg { width: 84px; height: auto; }
+  .testlab-situations .testlab-situations-name { font-size: 13px; line-height: 1.3; text-wrap: balance; }
+  .testlab-situations .testlab-situations-about { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+  .testlab-situations .testlab-situations-skip:not(#none):not(#no-such-id) { min-height: 128px; margin: 0; border: 1px dashed var(--line-strong); border-radius: var(--look-radius-m); white-space: normal; }
+}
 /* The other way in, apart from the cards and plainly a button. */
 .testlab-situations .testlab-situations-skip:not(#none) { width: 100%; min-height: 40px; margin: var(--look-space-3) 0 0; background: transparent; }
 

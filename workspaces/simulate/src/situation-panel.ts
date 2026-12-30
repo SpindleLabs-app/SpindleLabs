@@ -58,6 +58,7 @@ export function situationChooser(doc: Document, kind: TestStudy["kind"], ui: Cho
     const li = el("li");
     const b = buttonOf(doc, "", `situation-${s.id}`, () => ui.start(s.id));
     b.className = "testlab-situations-pick";
+    b.title = s.about;
     const words = el("span", "testlab-situations-words");
     words.append(el("span", "testlab-situations-name", choiceName(s.name, kind === "heat")), el("span", "testlab-situations-about", s.about));
     b.append(...[situationArt(doc, s.id), words].filter((x) => x !== null));

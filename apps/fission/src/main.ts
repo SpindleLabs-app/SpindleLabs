@@ -33,7 +33,7 @@ import type { LiveShell } from "@fission/live";
 import { keepTyping } from "./keep-typing.ts";
 import { showAppVersion, startKeyFocus, sendBugReport, historyPanel, baseNameOf, startDesignDefaults, readGridSize, readGridSnap, readBuildTimes, bugReportEndpoint, feedbackDialog, shrinkPicture, startCounts, startPresence, countUsage, firstBodyMade, COUNTS_KEY, changeNote, fileMenu, fileSections, shellCommands, NEW_ID, type FileMenuParts, holdSkeleton, type HeldSkeleton, keepTypingVisible, PLAIN_PROJECT_KIND, PROJECT_KIND, repeatGuard, saveFile, type FileHandle, iconSvg, openElsewhere, parseWhatsNew, defaultSplit, workspaceEta, SPLIT_MIN_WIDTH_PX, splitChoices, WarmPool, fillSettings, SETTINGS_KEY, SettingsStore, startTheme, startUnits, readUnitChoice, startTemperatures, readTemperatureChoice, startMouse, readMouseChoice, startTooltips, readThemeChoice, applyCustom, readCustom, withIcon, LAB_FOR, startLabRail, workspaceSwitcher, homeScreen, projectNameBox, HOME_MOTION_KEY, motionChoiceOf, type MotionChoice, shortcutsDialog, whatsNewDialog, settingsDialog } from "@fission/ui";
 import { paneViewports, Viewer, type ViewportView } from "@fission/viewport";
-import { bringForward, forget, listWithHeld, openAsStored, MAX_PROJECT_NAME, ProjectChangedError, rename as renameKept, keepStorage, keptEntry, localStore, OPENING_KEY, recoverUnsaved, reopenGuard, startAutosave, STORAGE_ANSWER_MS, storedCopyOf, type Autosave, type ProjectSummary, type AutosaveStatus, type OpeningChannel } from "@fission/storage";
+import { bringForward, forget, indexedDbKeyValue, projectPictures, listWithHeld, openAsStored, MAX_PROJECT_NAME, ProjectChangedError, rename as renameKept, keepStorage, keptEntry, localStore, OPENING_KEY, recoverUnsaved, reopenGuard, startAutosave, STORAGE_ANSWER_MS, storedCopyOf, type Autosave, type ProjectSummary, type AutosaveStatus, type OpeningChannel } from "@fission/storage";
 import { listedProjects } from "./projects.ts";
 import { startPrintLog } from "./print-log.ts";
 import { versionList, versionTime, type VersionPlace } from "@fission/ui";
@@ -871,7 +871,7 @@ const leaving = () => {
 // on saying "Saved"). Known stale before its next edit, it also writes no undo steps over the other tab's (item 4).
 const backInView = () => void autosave?.check();
 document.addEventListener("visibilitychange", () => {
-  if (document.visibilityState === "hidden") leaving();
+  if (document.visibilityState === "hidden") (leaving(), takePicture());
   else backInView();
 });
 window.addEventListener("focus", backInView);
@@ -926,8 +926,19 @@ let canKeep = true;
 let lastWrites: Promise<void> = Promise.resolve();
 /** The project last finished wouldn't open again with its last change, so that change is not in it (`leftWords`). */
 let leftUnopenable = false;
+/** The home screen's small pictures of the kept projects: this browser's only, in a database of their own. */
+const pictures = projectPictures(indexedDbKeyValue("spindlelabs-pictures"));
+let pictureKept: Promise<void> = Promise.resolve();
+/** Keeps a picture of the open project as DesignLab shows it now, when it is kept and has a body on show. */
+function takePicture(): void {
+  const id = keptId();
+  if (!HOME_SCREEN || id === null || current !== "design" || viewer.outline() === null) return;
+  const url = viewer.thumbnail(480, 300);
+  if (url !== null) pictureKept = pictures.keep(id, url);
+}
 /** Finishes the open project's autosave (`Autosave.finish`), noting its last saves in `lastWrites`. */
 function finishAutosave(): string | null {
+  takePicture(); // while it is still on screen
   leftUnopenable = false;
   if (autosave === null) return null;
   const done = autosave;
@@ -1567,13 +1578,20 @@ document.body.classList.add("tool-dock");
 markTabs = () => tabs?.strip.mark(shownStatus.state !== "saved" && !storingAgain.has(shownStatus));
 /** The home screen (U6b, only when the build has it): over the open project, which stays open under it. */
 const home = !HOME_SCREEN ? null : homeScreen(document, {
-  list: () => listWithHeld(store, local), // with a project only the journal holds (storage full, #643 item 3)
+  list: async () => {
+    takePicture();
+    const listed = await listWithHeld(store, local); // with a project only the journal holds (storage full, #643 item 3)
+    void pictures.keepOnly(listed.map((p) => p.id));
+    return listed;
+  },
+  picture: async (id) => (await pictureKept, pictures.of(id)),
   openId: keptId,
   openName: () => (keptId() !== null || ctx.history.canUndo() ? ctx.project.name || "Untitled" : null),
   open: openStored,
   remove: async (id) => {
     if (id === keptId()) throw new Error("the open project can't be deleted here");
     await forget(store, local, id);
+    void pictures.forget(id);
     tabs?.forget(id); // its tab goes too (tabs hunt B3)
   },
   // Not the open project (its name is the open one's to change; the screen offers no Rename for it).

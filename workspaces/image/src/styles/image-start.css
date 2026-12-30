@@ -10,6 +10,8 @@
 @media (max-width: 640px) { .image-start { padding: 28px 20px; } }
 .image-start .image-start-error:not(#none) { margin: 4px 0 0; color: var(--danger); overflow-wrap: anywhere; }
 .image-start .image-start-error:empty { display: none; }
+/* The view behind it glows in the lab's own colour, as a lit table does. */
+.image-start::before { content: ""; position: absolute; z-index: -1; left: 50%; top: 50%; width: 1500px; height: 1000px; translate: -50% -50%; pointer-events: none; background: radial-gradient(closest-side, color-mix(in srgb, var(--lab-image) 17%, transparent), transparent); }
 @media (min-width: 641px) {
   .image-start:is(#workspace:not([data-split="on"]) .image-start) { width: 560px; padding: 64px 40px; }
 }
