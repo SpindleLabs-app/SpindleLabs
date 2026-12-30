@@ -1,6 +1,6 @@
 /* What a slice came to (result-card.ts): the time and the plastic, big, then what it costs, whether supports are needed and
    what to know before printing. A box on the panel (packages/ui lab-panel.css, lab-panel-card). Tokens only. */
-.slice-result.lab-panel-card { gap: var(--look-space-1); }
+.slice-result.lab-panel-card { gap: var(--look-space-1); padding: 0 0 var(--look-space-3); background: none; border: 0; border-bottom: 1px solid var(--look-edge); border-radius: 0; box-shadow: none; }
 .slice-result .slice-result-main { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px var(--look-space-2); font-size: 15px; font-weight: 600; line-height: 1.35; }
 .slice-result .slice-result-main:focus-visible { outline: 2px solid var(--look-accent); outline-offset: 2px; border-radius: var(--look-radius-s); }
 .slice-result .slice-result-time { font-size: 24px; font-weight: 650; line-height: 32px; font-variant-numeric: tabular-nums; }

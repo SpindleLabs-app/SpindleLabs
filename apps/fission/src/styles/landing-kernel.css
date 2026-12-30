@@ -1,7 +1,7 @@
 /* The landing page's "Its own exact geometry engine" section (index.html .landing-kernel, Ben 2026-12-11): a heading,
    a plain paragraph beside a quieter technical one, and a link to the README's About the kernel. Uses the landing
    page's own colours (landing.css --l-*). */
-.landing-kernel { width: min(1360px, calc(100% - 48px)); margin-inline: auto; box-sizing: border-box; position: relative; isolation: isolate; margin-top: 120px; padding: 88px 0; }
+.landing-kernel { width: min(1360px, calc(100% - 48px)); margin-inline: auto; box-sizing: border-box; position: relative; isolation: isolate; padding: 96px 0; }
 /* A full-width sheet of drawing paper behind it, so the page changes ground once on the way down. */
 .landing-kernel::before { content: ""; position: absolute; z-index: -1; inset: 0 calc(50% - 50vw); border-block: 1px solid var(--l-line); background:
   linear-gradient(90deg, transparent 0 calc(100% - 1px), var(--l-line) 0) 50% 0 / 160px 160px,
@@ -20,13 +20,23 @@
 .landing-kernel-art .kernel-art-split { stroke: var(--l-line-strong); stroke-width: 2; stroke-dasharray: 3 9; }
 .landing-kernel-art .kernel-art-size { stroke: var(--l-text); stroke-width: 2; }
 .landing-kernel-art text { fill: var(--l-text); font-size: 19px; font-weight: 600; font-variant-numeric: tabular-nums; }
-.landing-kernel .landing-specs { display: grid; grid-template-columns: repeat(4, 1fr); gap: 20px; margin: 64px 0 0; padding: 26px 0 0; border-top: 1px solid var(--l-line); }
+.landing-kernel .landing-specs { display: grid; grid-template-columns: repeat(2, 1fr); gap: 20px; margin: 56px 0 0; padding: 26px 0 0; border-top: 1px solid var(--l-line); }
 .landing-kernel .landing-specs dt { font-size: 14px; color: var(--l-body); }
 .landing-kernel .landing-specs dd { margin: 2px 0 0; font-size: clamp(20px, 2.2vw, 30px); font-weight: 720; letter-spacing: -0.025em; line-height: 1.25; font-variant-numeric: tabular-nums; color: var(--l-text); }
 #landing .landing-kernel-detail { margin-top: 32px; max-width: 110ch; color: var(--l-body); font-size: 14.5px; }
 
+/* How it measured, led by its number. */
+.landing-measured { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 0 56px; align-items: center; margin-top: 72px; }
+.landing-measured-number { grid-row: 1 / span 2; display: grid; justify-items: start; }
+.landing-measured-number strong { font-size: clamp(140px, 17vw, 260px); line-height: 0.82; font-weight: 780; font-stretch: 125%; letter-spacing: -0.05em; color: var(--l-accent); }
+#landing .landing-measured-number span { margin-top: 20px; font-size: 19px; font-weight: 650; color: var(--l-text); }
+#landing .landing-measured h3 { align-self: end; font-size: 26px; font-weight: 720; }
+#landing .landing-measured h3 + p { align-self: start; margin-top: 12px; max-width: 64ch; font-size: 16.5px; }
+
 @media (max-width: 900px) {
-  .landing-kernel { margin-top: 72px; padding: 56px 0; }
+  .landing-measured { grid-template-columns: minmax(0, 1fr); gap: 0; margin-top: 48px; }
+  .landing-measured-number { grid-row: auto; margin-bottom: 28px !important; }
+  .landing-kernel { padding: 56px 0; }
   .landing-kernel-top { grid-template-columns: minmax(0, 1fr); gap: 32px; }
   .landing-kernel .landing-specs { grid-template-columns: 1fr 1fr; margin-top: 32px; }
 }

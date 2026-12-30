@@ -27,6 +27,9 @@
   .lab-rail #topbar-actions button:not(#none):not(#no-such-id):hover { color: var(--text); background: var(--fill-120-165-230-01); }
   .lab-rail #topbar-actions button[aria-pressed="true"]:not(#none):not(#no-such-id) { color: var(--text); background: var(--look-active-fill); }
   .lab-rail #topbar-actions .tool-word:not(#none) { position: static; width: auto; height: auto; overflow: visible; clip-path: none; }
+  /* The labs still to come open two to a row, so every lab is in sight at once. */
+  .lab-rail .workspace-menu .menu-button-menu:has(.menu-button-folded:not([hidden])) { width: 560px; max-width: calc(100vw - 120px); }
+  .lab-rail .workspace-menu .menu-button-menu:has(.menu-button-folded:not([hidden])) :is(.menu-button-section:not(:has(.menu-button-fold)), .menu-button-folded) { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
   /* One row at the top: the mark over the rail, File and its neighbours, then the open designs. */
 }
 /* A shorter window: the names stay, the pictures give way first. */

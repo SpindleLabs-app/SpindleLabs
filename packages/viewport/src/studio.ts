@@ -21,12 +21,12 @@ const unit = (v: V3): V3 => {
 /** The lamps: the main soft box, the window at the left, and a strip behind that draws a line round the far side. */
 export const LAMPS: readonly Lamp[] = [
   { at: unit([1.1, -1.7, 2.2]), colour: [5.2, 4.8, 4.2], edge: 0.8 },
-  { at: unit([-2.6, -1.1, 0.7]), colour: [1.3, 1.9, 2.9], edge: 0.7 },
+  { at: unit([-2.6, -1.1, 0.7]), colour: [0.8, 1.2, 2.0], edge: 0.7 },
   { at: unit([0.8, 2.6, 1.1]), colour: [1.8, 2.2, 2.6], edge: 0.86 },
 ];
-const CEILING: V3 = [0.62, 0.68, 0.78];
+const CEILING: V3 = [0.84, 0.9, 1];
 const WALL: V3 = [0.15, 0.19, 0.27];
-const FLOOR: V3 = [0.1, 0.14, 0.22];
+const FLOOR: V3 = [0.07, 0.11, 0.19];
 
 const ease = (t: number) => {
   const c = Math.min(1, Math.max(0, t));

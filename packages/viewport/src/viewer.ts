@@ -2063,7 +2063,7 @@ export class Viewer implements SharedViewport {
     // Lit like a part on a workshop bench: a warm lamp up and to the right of the front, a cool window behind it to the
     // left, and light off the floor, so no two sides of a box are the same shade.
     const key = new THREE.DirectionalLight(0xfff1dc, 1.6);
-    key.position.set(0.9, -2.2, 3);
+    key.position.set(1.1, -1.5, 3.4);
     const fill = new THREE.DirectionalLight(0xcfe6ff, 0.12);
     fill.position.set(-2.4, 0.6, 0.6);
     // A cool light from behind draws a bright line round the far side of a round part.

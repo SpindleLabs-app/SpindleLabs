@@ -162,7 +162,7 @@
   .home-screen .home-examples { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; }
   .home-screen .home-example:not(#none) { flex-direction: row; height: clamp(236px, 28vh, 360px); }
   .home-screen .home-example { position: relative; }
-  .home-screen .home-example img { width: 100%; height: 100%; aspect-ratio: auto; object-position: 50% 34%; }
+  .home-screen .home-example img { width: 100%; height: 100%; aspect-ratio: auto; object-position: 50% 42%; }
   /* The picture fills the card; its name lies along its foot, on the dark the picture is sunk into, in both themes. */
   .home-screen .home-example-words { position: absolute; inset: auto 0 0; box-sizing: border-box; gap: 2px; padding: 44px 22px 16px; background: linear-gradient(transparent, color-mix(in srgb, var(--guide-sink) 88%, transparent) 46%); }
   .home-screen .home-example-name { font-size: 20px; font-weight: 650; color: var(--white); }
@@ -173,6 +173,9 @@
   .home-screen .home-labs .home-lab:not(#none):hover { background: var(--look-active-fill); }
   .home-screen .home-labs .lab-mark { width: 38px; height: 38px; }
   .home-screen > .home-links { position: fixed; z-index: 2; left: 8px; bottom: 18px; width: 80px; flex-direction: column; flex-wrap: nowrap; }
+  .home-screen > .home-links .home-icon:not(#none) { display: grid; justify-items: center; align-content: center; gap: 3px; width: 68px; min-height: 44px; font-size: 13px; line-height: 15px; color: var(--text-dim); background: none; border-color: transparent; }
+  .home-screen > .home-links .home-icon:not(#none):hover { color: var(--text-body); background: var(--look-active-fill); }
+  .home-screen > .home-links .home-icon::after { content: attr(data-word); }
   .home-screen .home-motion-tip:not([hidden]) { position: fixed; left: 100px; bottom: 14px; padding: 6px 12px; }
 }
 @media (min-width: 1100px) and (min-height: 560px) and (max-height: 700px) {

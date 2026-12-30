@@ -174,6 +174,7 @@ export function menuButton(doc: Document, options: MenuButtonOptions): MenuButto
   function setFold(row: HTMLElement, box: HTMLElement, on: boolean) {
     box.hidden = !on;
     row.setAttribute("aria-expanded", String(on));
+    if (button.closest(".lab-rail")) place(); // it slides up to show all of it
     if (!on) return;
     const height = doc.defaultView?.innerHeight ?? 0;
     const at = menu.getBoundingClientRect();

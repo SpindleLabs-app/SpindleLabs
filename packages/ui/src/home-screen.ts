@@ -137,6 +137,9 @@ export interface HomeExample {
 export const SHAPE_WAIT_MS = 4000;
 
 /** The fold icon's names (for screen readers and its tooltip): folding the screen away, and bringing it back. */
+/** The one word under each of the small icons, where the rail has room for it (home-screen.css). */
+const ICON_WORDS: Partial<Record<IconName, string>> = { guide: "Guide", pause: "Pause", play: "Play", fold: "Hide", unfold: "Show" };
+
 export const FOLD_WORDS = { fold: "Fold the screen away to watch the background", unfold: "Bring the screen back" } as const;
 
 export interface HomeScreen {
@@ -182,6 +185,7 @@ export function homeScreen(doc: Document, parts: HomeParts): HomeScreen {
   const links = el("div", { className: "home-links" });
   /** Shows icon `icon` alone on `b`, `name` its name for screen readers and its tooltip. */
   const setIcon = (b: HTMLButtonElement, icon: IconName, name: string) => {
+    b.dataset.word = ICON_WORDS[icon] ?? "";
     if (b.dataset.icon === icon && b.getAttribute("aria-label") === name) return;
     b.replaceChildren(iconSvg(doc, icon, 20));
     b.dataset.icon = icon;

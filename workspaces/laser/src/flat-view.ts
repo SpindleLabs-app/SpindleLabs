@@ -36,7 +36,7 @@
 import { OP_LOOK, OPS, type LaserOp } from "./ops.ts";
 import { listMm, mmWords, type Bed, type OutlineBox } from "./sheet.ts";
 import { snapMm } from "./place.ts";
-import { boxesMeet, fitBox, marginsClearOf, marginsFor, marksBetween, markStep, nameFits, NAME_HEIGHT, nameSpot, panBy, partsBox, PHONE_WIDTH, toBed, toScreen, wheelZoom, wordsWidth, ZOOM_STEP, zoomAt, type BedBox, type Card, type ScreenPoint, type Size, type View } from "./view-box.ts";
+import { boxesMeet, fitBox, marginsClearOf, marginsFor, marksBetween, markStep, nameFits, NAME_HEIGHT, nameSpot, panBy, partsBox, PHONE_TOP, PHONE_WIDTH, toBed, toScreen, wheelZoom, wordsWidth, ZOOM_STEP, zoomAt, type BedBox, type Card, type ScreenPoint, type Size, type View } from "./view-box.ts";
 import { woodPattern } from "./wood.ts";
 
 /** A part as the view draws it: its path data in bed mm with y flipped (as the SVG file's), and its box on the bed (y up). */
@@ -310,7 +310,7 @@ export function createFlatView(doc: Document, options: FlatViewOptions = {}): Fl
     for (const x of xs) out.push(text(`laser-flat-mark${over(origin.x + 1, below)}`, mmWords(x), { x: toScreen(view, size, x, 0).x, y: below }, "middle"));
     for (const y of ys) if (y !== 0) out.push(text(`laser-flat-mark${over(left, corner.y + 1)}`, mmWords(y), { x: left, y: toScreen(view, size, 0, y).y + 4 }, "end"));
     const bedName = `Bed ${mmWords(bed.width)} × ${mmWords(bed.height)} mm`;
-    const named = { x: Math.max(8, corner.x), y: Math.max(16, corner.y - 8) };
+    const named = { x: Math.max(8, corner.x), y: Math.max(size.width <= PHONE_WIDTH ? PHONE_TOP - 14 : 16, corner.y - 8) }; // on a phone under the pills over the view's top
     out.push(text(`laser-flat-bed-name${over(named.x + 1, named.y)}`, bedName, named));
     // The key to the layers on the bed (L1c), above the bed's top-right corner, right to left: only the layers in use. By a
     // bed too narrow for the name and the key side by side it goes on past the corner, or up onto a line of its own.

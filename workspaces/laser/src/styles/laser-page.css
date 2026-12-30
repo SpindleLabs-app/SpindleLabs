@@ -14,9 +14,9 @@
 /* A layer's choice with its swatch before it, painted as the key on the bed is (laser-flat.css). */
 .laser-page .laser-page-layer { display: flex; align-items: center; gap: var(--look-space-2); min-width: 0; }
 .laser-page .laser-page-layer select { flex: 1; min-width: 0; }
-.laser-page .laser-page-swatch { flex: none; box-sizing: border-box; width: 14px; height: 14px; border: 2px solid var(--look-accent); border-radius: 3px; background: var(--shade-74-168-255-016); }
-.laser-page .laser-page-swatch-score { border-color: var(--text-info); background: transparent; }
-.laser-page .laser-page-swatch-engrave { border-color: var(--text-body); background: var(--text-dim); }
+.laser-page .laser-page-swatch { flex: none; box-sizing: border-box; width: 14px; height: 14px; border: 2px solid var(--ply-cut); border-radius: 3px; background: var(--ply); }
+.laser-page .laser-page-swatch-score { border-color: var(--ply-score); }
+.laser-page .laser-page-swatch-engrave { border-color: var(--ply-ink); background: var(--ply-burn); }
 
 /* The part picked. */
 .laser-page .laser-page-head { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 0 var(--look-space-3); }

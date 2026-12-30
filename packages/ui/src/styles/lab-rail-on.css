@@ -15,4 +15,5 @@
   .lab-rail-on #topbar #save-status { order: 5; margin-left: auto; }
   .lab-rail-on #topbar .project-name:not(#none) { display: block; margin: 0 auto 0 4px; text-align: left; }
   .lab-rail-on #topbar #save-status[data-state="error"] { flex-basis: auto; padding: 0; }
+  .lab-rail-on #topbar .menu-button-toggle:not(#none) { min-height: 34px; padding: 6px 10px; border: 0; border-radius: var(--look-radius-s); }
 }

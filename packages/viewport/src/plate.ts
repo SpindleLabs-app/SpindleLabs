@@ -93,7 +93,7 @@ function face(plate: PrinterPlate, theme: "dark" | "light"): HTMLCanvasElement |
 }
 
 /** The least of the plate's width a fit takes in, so a small part is seen standing on a plate. */
-export const PLATE_SHARE = 0.22;
+export const PLATE_SHARE = 0.16;
 /** What Fit frames with a plate shown: the part as before, or with a small one enough of the plate round it. */
 export function onPlate(part: Framing, plate: PrinterPlate | null): Framing {
   if (!plate || !(part.radius > 0)) return part;
