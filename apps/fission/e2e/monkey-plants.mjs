@@ -59,8 +59,9 @@ export const MONKEY_PLANTS = {
     what: "Escape (and Close) no longer closes the delete-ask box",
     expect: "never stuck",
     // Missed in 6 seeds (nightly 6 Dec): the ask needs a sketch an extrude uses, its menu's Delete, then Escape before a
-    // click answers it. `focus` "timeline" adds sketch extrudes, opens item menus and leaves every mode more often.
-    focus: "timeline",
+    // click answers it. Missed in 6 again with `focus` "timeline" (private bug-reports #112), which left those steps in a row
+    // to chance; "ask" goes for each as soon as the page offers it.
+    focus: "ask",
     edits: [{ file: "workspaces/design/src/delete-ask.ts", find: "leave: () => shut(box) }", replace: "leave: () => {} }" }],
   },
   "no-finish-on-phone": {

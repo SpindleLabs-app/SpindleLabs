@@ -93,6 +93,13 @@ export function nextAction(random, page) {
     // 35f1d: the hidden Combine tool, through its panel, when the page offers it (two bodies, `?combine`).
     combine: page.combine ? 6 : 0,
   };
+  // "ask" (private bug-reports #112): a file edit that adds a sketch and its extrude, a sketch's menu, its Delete, then Escape
+  // on the question. "timeline" left each of those four in a row to chance, and 6 seeds of 120 steps could miss them all.
+  if (page.focus === "ask") {
+    if (targets.some((t) => t.sel === "#delete-ask-cancel") && random() < 0.7) return { do: "unstick" };
+    if (targets.some((t) => t.sel === "#row-menu-delete") && random() < 0.7) return { do: "click", sel: "#row-menu-delete" };
+    Object.assign(weights, { menu: page.rows.length ? 40 : 0, open: page.haveSave ? 18 : 0 });
+  }
   const kind = weighted(random, weights);
   const frac = () => Math.round((0.05 + 0.9 * random()) * 1000) / 1000;
   switch (kind) {
@@ -138,7 +145,7 @@ export function nextAction(random, page) {
     case "resize":
       return { do: "resize", size: page.focus === "phone" ? PHONE : pick(random, SIZES) };
     case "open":
-      return { do: "open", edit: pick(random, page.focus === "timeline" ? TIMELINE_EDITS : FILE_EDITS), at: Math.floor(random() * 1000) };
+      return { do: "open", edit: page.focus === "ask" ? "add-sketch-extrude" : pick(random, page.focus === "timeline" ? TIMELINE_EDITS : FILE_EDITS), at: Math.floor(random() * 1000) };
     case "combine":
       return { do: "combine", a: random(), b: random(), op: pick(random, ["join", "cut", "intersect"]), keep: random() < 0.25, ok: random() < 0.85 };
     default:
@@ -148,6 +155,19 @@ export function nextAction(random, page) {
 
 /** Edits a user could make to a saved file before opening it (24f's timeline edits, ahead of their buttons, and plain damage). */
 export const FILE_EDITS = ["same", "suppress", "suppress", "suppress", "marker", "marker", "marker-start", "no-marker", "swap", "drop", "bad-number", "truncate", "add-solid", "add-solid", "add-solid"];
+
+/**
+ * What the kernel did while a page didn't settle, for the failure's message (private bug-reports #115 couldn't say if the
+ * page or the kernel had been slow): `calls` as the page made them, `ms` the worker's own time once answered, `at` when it
+ * was sent. Only told, never taken off the limit: a page that calls the kernel for ever is a fault too.
+ */
+export function kernelShare(calls, now) {
+  const s = (ms) => (ms / 1000).toFixed(1);
+  const answered = calls.filter((c) => c.ms !== undefined);
+  const out = calls.filter((c) => c.ms === undefined);
+  const worked = `${answered.length} kernel answer${answered.length === 1 ? "" : "s"}, ${s(answered.reduce((sum, c) => sum + c.ms, 0))} s of its work`;
+  return out.length ? `${worked}, ${out.length} still waited for, the oldest ${s(now - Math.min(...out.map((c) => c.at)))} s` : worked;
+}
 
 /** The file edits `focus` "timeline" makes: solids (one in four a sketch and its extrude) to have items, then suppressing and moving the marker. */
 export const TIMELINE_EDITS = ["add-solid", "add-solid", "suppress", "suppress", "marker"];

@@ -132,3 +132,12 @@ test("a tab that knows no stored state, held back by the last visit's kept chang
   assert.deepEqual([...journal.items], [[unsavedKey("p"), kept]]);
   a.stop();
 });
+
+test("a stored project that can't be read says why, and keeps the reader's own error behind it for a bug report (kills store.ts { cause: e } => {})", async () => {
+  const kv = memoryKeyValue();
+  await kv.set("project/p", "{");
+  const refused = (await projectStore(kv, []).open("p").then(() => null, (e: unknown) => e)) as Error;
+  assert.match(refused.message, /^can't open the stored project "p": /);
+  assert.ok(refused.cause instanceof Error);
+  assert.equal(refused.message, `can't open the stored project "p": ${refused.cause.message}`);
+});

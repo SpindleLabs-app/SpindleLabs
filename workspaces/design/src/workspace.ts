@@ -3869,26 +3869,30 @@ function mount(ctx: WorkspaceContext): MountedWorkspace {
       const sketchId = mode.tool.sketch;
       const sketch = designDoc().sketches.find((s) => s.id === sketchId);
       const pointId = pointer.grab === undefined ? undefined : grabbable[pointer.grab];
-      const point = pointId === undefined ? undefined : sketch?.points.find((p) => p.id === pointId);
-      // A point a delete has taken since it was drawn: nothing to drag (the delete may still be in line, and then the drag waits for it).
-      const separate = mode.tool.separate === true;
-      const curve = separate && sketch && point ? curveToSeparate(sketch, point.id, mode.tool.hover, pointer.at) : null;
-      // Separate on a corner only projected curves meet at: none of them comes off. A point on its own has nothing to part, and is dragged.
-      const stuck = separate && curve === null && sketch && point && curvesAt(sketch, point.id).length > 0 ? SEPARATE_PROJECTED : null;
-      const problem = !sketch || pointId === undefined ? "" : !point ? null : curve !== null ? null : (stuck ?? grabProblem(sketch, pointId, lostPinsOf(sketch)));
-      if (problem === "") return void (viewport.element.dataset.pointDrags = String(++dragsEnded));
-      sketchBox.showError(problem ?? "");
-      // Refused: nothing moves, and the drag counts as ended at once (its moves and release go nowhere).
-      if (problem !== null) return void (viewport.element.dataset.pointDrags = String(++dragsEnded));
+      if (!sketch || pointId === undefined) return void (viewport.element.dataset.pointDrags = String(++dragsEnded));
+      const lit = mode.tool.hover; // the line lit under the press: what is lit when its turn comes is for where the pointer is then
+      const pressed = pointer.at;
       let finished = () => {};
       const done = new Promise<void>((resolve) => (finished = resolve));
-      const drag: PointDrag = { sketch: sketchId, point: pointId!, before: null, doc: null, start: null, off: curve !== null && point ? { curve, at: [point.x, point.y] } : null, landed: null, want: null, touch: pointer.touch === true, pixel: pointer.pixel, running: false, dropped: null, changes: toolChanges, ended: false, finished };
+      const drag: PointDrag = { sketch: sketchId, point: pointId, before: null, doc: null, start: null, off: null, landed: null, want: null, touch: pointer.touch === true, pixel: pointer.pixel, running: false, dropped: null, changes: toolChanges, ended: false, finished };
       liveDrag = drag;
       inTurn(async () => {
         // Its turn: what came before it has landed. Gone with the sketch, the tool, or the point (a delete before it took it): it comes to nothing.
         const now = designDoc();
-        const there = now.sketches.find((s) => s.id === sketchId)?.points.some((p) => p.id === pointId);
-        if (drag.ended || mode.kind !== "edit" || mode.tool.kind !== "select" || !there || drag.dropped === "cancel") return endDrag(drag);
+        const open = now.sketches.find((s) => s.id === sketchId);
+        const point = open?.points.find((p) => p.id === pointId);
+        if (drag.ended || mode.kind !== "edit" || mode.tool.kind !== "select" || !open || !point || drag.dropped === "cancel") return endDrag(drag);
+        // Whether Separate is on is read here, not as the point is pressed: the tool press or the drag before this one may
+        // have been waiting then, and it is what turns Separate off (private bug-reports #100).
+        if (mode.tool.separate === true) {
+          const curve = curveToSeparate(open, point.id, lit, pressed);
+          if (curve !== null) drag.off = { curve, at: [point.x, point.y] };
+          // A corner only projected curves meet at: none of them comes off. A point on its own has nothing to part, and is dragged.
+          else if (curvesAt(open, point.id).length > 0) return refuseDrag(drag, SEPARATE_PROJECTED);
+        }
+        const problem = drag.off === null ? grabProblem(open, point.id, lostPinsOf(open)) : null;
+        if (problem !== null) return refuseDrag(drag, problem);
+        sketchBox.showError("");
         drag.changes = toolChanges; // Select pressed again before the grab came in first
         // The corner joined as one point (or, with Separate, one curve's end taken off it) before anything moves.
         const start = startDrag(now, sketchId, drag.point, drag.off?.curve ?? null);
@@ -4043,14 +4047,21 @@ function mount(ctx: WorkspaceContext): MountedWorkspace {
     await showOutline();
   }
 
+  /** A point that can't be dragged: it says why and nothing moves. Separate stays on, for the corner pressed next (off if the corner is fixed: startDrag's refusals end the drag). */
+  function refuseDrag(drag: PointDrag, problem: string) {
+    sketchBox.showError(problem);
+    endDrag(drag, true);
+  }
+
   /** The drag over (once): what it showed goes unless it was recorded, and its turn in line ends. */
-  function endDrag(drag: PointDrag) {
+  function endDrag(drag: PointDrag, keepSeparate = false) {
     if (drag.ended) return;
     drag.ended = true;
     if (pointDrag === drag) pointDrag = null;
+    if (liveDrag === drag) liveDrag = null; // still pressed, but nothing is held any more: Escape is for what comes next
     if (mode.kind === "edit") {
       mode.snap = null;
-      if (mode.tool.kind === "select" && mode.tool.separate) {
+      if (!keepSeparate && mode.tool.kind === "select" && mode.tool.separate) {
         const { separate: _once, ...tool } = mode.tool; // one press parts one corner
         mode.tool = tool;
       }

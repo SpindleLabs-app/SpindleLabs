@@ -39,7 +39,8 @@
 // action list; MONKEY_SHRINK=0 skips shrinking; MONKEY_SHRINK_MINUTES
 // (default 60) stops it, keeping the shortest list found so far; MONKEY_KNOWN=0 fails on the
 // known bugs too (KNOWN_BUGS); MONKEY_FOCUS=edit picks item menus and
-// double-clicks four times as often (hunts on editing early items, 25a5);
+// double-clicks four times as often (hunts on editing early items, 25a5),
+// and timeline, ask and phone steer the plant hunts (monkey-core.mjs nextAction);
 // MONKEY_MINUTES, the run's own time limit (past it a session stops after
 // its action and says "cut off", shrinking stops, later seeds say "not
 // started", and the summary is printed; issues #476, #477);
@@ -52,7 +53,7 @@ import { preview } from "vite";
 import { launch } from "./browser.mjs";
 import { switchTo } from "./start.mjs";
 import { shownNumber, summaryShown, volumeShown } from "./monkey-units.mjs";
-import { documentRules, editFile, editLeaks, expectedView, kernelVerdict, modelVolume, newPiecesOnly, nextAction, unsettled, pressed, reusedIds, rng, settledText, shrinkFailure, signature } from "./monkey-core.mjs";
+import { documentRules, editFile, editLeaks, expectedView, kernelShare, kernelVerdict, modelVolume, newPiecesOnly, nextAction, unsettled, pressed, reusedIds, rng, settledText, shrinkFailure, signature } from "./monkey-core.mjs";
 
 const PORT = Number(process.env.MONKEY_PORT || 4210);
 const STEPS = Number(process.env.MONKEY_STEPS || 60);
@@ -104,6 +105,28 @@ async function open(browser) {
   page.on("dialog", (d) => {
     if (d.type() === "beforeunload") asks.leave++;
     d.dismiss().catch(() => {});
+  });
+  // The kernel calls since `settle` began, for its message (`kernelShare`); the calls themselves go through untouched.
+  await page.addInitScript(() => {
+    window.__monkeyCalls = [];
+    const heard = new WeakSet();
+    const { postMessage, terminate } = Worker.prototype;
+    Worker.prototype.terminate = function () {
+      window.__monkeyCalls = window.__monkeyCalls.filter((c) => c.worker !== this || c.ms !== undefined);
+      return terminate.call(this);
+    };
+    Worker.prototype.postMessage = function (message, ...rest) {
+      postMessage.call(this, message, ...rest);
+      if (typeof message?.op !== "string") return;
+      window.__monkeyCalls.push({ worker: this, id: message.id, at: performance.now() });
+      if (heard.has(this)) return;
+      heard.add(this);
+      this.addEventListener("message", ({ data }) => {
+        // Progress on the way has the call's id too; only its answer says ok or not.
+        const call = data?.ok === undefined ? undefined : window.__monkeyCalls.find((c) => c.worker === this && c.id === data.id);
+        if (call) call.ms = data.ms ?? 0;
+      });
+    };
   });
   await page.goto(url);
   // A new project starts empty (U0c): ready once the kernel has said its version and the start hint shows.
@@ -190,7 +213,6 @@ function shown() {
   };
 }
 
-/** Waits until the page stops changing (two reads 150 ms apart agree, no rebuild running, no Combine check waiting), at most 6 s; a page still changing then is a failure. */
 /**
  * Leaves full screen (the nav bar's Full screen button, which the monkey
  * clicks like any other) before the window is resized, as a person must:
@@ -205,10 +227,14 @@ async function leaveFullScreen(page) {
   await page.waitForFunction(() => document.fullscreenElement === null, null, { timeout: 5000 });
 }
 
+/** Waits until the page stops changing (two reads 150 ms apart agree, no rebuild running, no Combine check waiting), at most 6 s; a page still changing then is a failure. */
 async function settle(page) {
   let last = "";
   let before = null;
   let view = null;
+  // A call the action itself made may still be out: it stays.
+  await page.evaluate(() => void (window.__monkeyCalls = (window.__monkeyCalls ?? []).filter((c) => c.ms === undefined)));
+  const kernel = async () => kernelShare(...(await page.evaluate(() => [window.__monkeyCalls.map(({ at, ms }) => ({ at, ms })), performance.now()])));
   const until = Date.now() + 6000;
   while (Date.now() < until) {
     const now = JSON.stringify(await page.evaluate(shown));
@@ -219,7 +245,7 @@ async function settle(page) {
     await page.waitForTimeout(150);
   }
   // What kept it from settling, so a nightly failure that never replays (#397: timing on CI's runner) still names its cause.
-  fail("settles", `the page was still changing 6 s after the action (${unsettled(before, view)})`);
+  fail("settles", `the page was still changing 6 s after the action (${unsettled(before, view)}; ${await kernel()})`);
 }
 
 /** More than Save's double-click time (REPEAT_MS, 500 ms), so each of the monkey's saves is a press of its own. */
@@ -365,6 +391,11 @@ async function check(s) {
 const LEAVES = '.account-google, a[href]:not([href^="#"]):not([href^="blob:"])';
 /** Is the point (page pixels) on a control that leaves the app, as when a dialog lies over the view? */
 const leavesAt = (page, x, y) => page.evaluate(([px, py, leaves]) => document.elementFromPoint(px, py)?.closest(leaves) != null, [x, y, LEAVES]);
+/**
+ * Would `key` press such a control? Enter and Space press whatever has the keyboard, and the sign-in dialog opens with
+ * its Google button focused (private bug-reports #114: the run went to Google's page and every check after it failed).
+ */
+const leavesByKey = async (page, key) => (key === "Enter" || key === "Space" || key === " ") && page.evaluate((leaves) => document.activeElement?.closest(leaves) != null, LEAVES);
 
 const viewBox = (page) => page.evaluate(() => {
   const r = document.querySelector("#viewport").getBoundingClientRect();
@@ -396,6 +427,7 @@ async function act(s, a) {
       const loc = await find();
       if (!loc) return false;
       await loc.click({ timeout: 2000 }).catch(() => {});
+      if (await leavesByKey(page, "Space")) return false; // the click missed the box: a space typed would press the control
       await page.keyboard.press("Control+a");
       await page.keyboard.press("Backspace"); // emptied first, as a user clearing the box does
       await page.keyboard.type(a.text);
@@ -433,6 +465,7 @@ async function act(s, a) {
       return true;
     }
     case "key":
+      if (await leavesByKey(page, a.key)) return false;
       await page.keyboard.press(a.key);
       return true;
     case "resize":
@@ -912,6 +945,49 @@ async function main() {
       } catch (e) {
         failed++;
         console.log(`self-test check waits for an STL export: FAIL: ${e.detail ?? e.message}`);
+      } finally {
+        await s.context.close();
+      }
+    }
+    // And no key presses a control that leaves the app (private bug-reports #114): the sign-in dialog opens with its
+    // Google button focused, and Enter or a typed space there would leave for Google's page.
+    {
+      const s = await open(browser);
+      try {
+        await s.page.click("#account-open");
+        await s.page.waitForFunction((leaves) => document.activeElement?.closest(leaves) != null, LEAVES, { timeout: 5000 }); // else this tests nothing
+        const at = s.page.url();
+        for (const key of ["Enter", "Space"]) if (await act(s, { do: "key", key })) throw new Error(`${key} was pressed on it`);
+        if (!(await act(s, { do: "key", key: "Escape" }))) throw new Error("Escape was not pressed");
+        await check(s);
+        if (s.page.url() !== at) throw new Error(`the page went to ${s.page.url()}`);
+        console.log("self-test no key leaves the app: pass");
+      } catch (e) {
+        failed++;
+        console.log(`self-test no key leaves the app: FAIL: ${e.detail ?? e.message}`);
+      } finally {
+        await s.context.close();
+      }
+    }
+    // And a page that doesn't settle says what the kernel was doing (private bug-reports #115): nothing, or an answer that never came.
+    for (const [name, never, says] of [
+      ["a page changing by itself", false, /still changing 6 s .*; 0 kernel answers, 0\.0 s of its work\)$/],
+      ["a kernel that never answers", true, /still changing 6 s .*; 0 kernel answers, 0\.0 s of its work, \d+ still waited for, the oldest [5-7]\.\d s\)$/],
+    ]) {
+      const s = await open(browser);
+      try {
+        await s.page.evaluate((never) => {
+          // A worker with nothing in it: no call to it is ever answered.
+          if (never) new Worker(URL.createObjectURL(new Blob([""]))).postMessage({ id: 1, op: "never" });
+          let n = 0;
+          setInterval(() => (document.querySelector("#viewport").dataset.planted = String(n++)), 50);
+        }, never);
+        const said = await settle(s.page).then(() => "nothing", (e) => e.message);
+        if (!says.test(said)) throw new Error(`it said: ${said}`);
+        console.log(`self-test ${name} says so: pass`);
+      } catch (e) {
+        failed++;
+        console.log(`self-test ${name} says so: FAIL: ${e.detail ?? e.message}`);
       } finally {
         await s.context.close();
       }
