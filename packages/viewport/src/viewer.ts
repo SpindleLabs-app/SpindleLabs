@@ -37,7 +37,7 @@ import { groundGrid, Stage, UNDER } from "./stage.ts";
 import { studioRoom } from "./studio.ts";
 import { BUILD_AREA_COLOURS, GROUND_GRID, SKETCH_COLOURS, STAGE_LIGHT, onViewTheme, viewTheme } from "./view-theme.ts";
 import { edgeSegments, EDGE_COLOUR, EDGE_WIDTH_PX, MARKED_EDGE_PX, MARKED_EDGE_RIM, SELECTION_COLOUR, type Rgb } from "./highlight.ts";
-import { LightMoves, STILL_MS } from "./light-moves.ts";
+import { LightMoves } from "./light-moves.ts";
 import { quietFrame, samePose } from "./quiet-frames.ts";
 import { coverOf, coverShare, shownHeight, shownNdc, sphereWhole, viewWindow, WHOLE_SLACK, wholeScale } from "./cover.ts";
 
@@ -53,6 +53,8 @@ const freeImageLayers = Array.from({ length: 31 }, (_, i) => i + 1);
 /** What a view needs from the viewer it shows: the one scene, body, selection and picking. */
 interface ViewHost {
   readonly scene: THREE.Scene;
+  /** Fewer pixels while a slow computer moves any pane (light-moves.ts). */
+  readonly lightMoves: LightMoves;
   readonly body: THREE.Group;
   mesh(): DisplayMesh | null;
   faceMesh(): THREE.Mesh | null;
@@ -401,7 +403,7 @@ export class ViewportView {
       this.element.addEventListener(type, () => void (this.pokedAt = performance.now()), { capture: true, passive: true, signal: this.listening.signal });
     }
 
-    this.element.addEventListener("pointermove", (e) => void (e.buttons !== 0 && (this.draggedAt = performance.now())), { capture: true, passive: true, signal: this.listening.signal });
+    this.element.addEventListener("pointermove", (e) => void (e.buttons !== 0 && (this.dragged = true)), { capture: true, passive: true, signal: this.listening.signal });
 
     this.resizer = new ResizeObserver(() => this.resize());
     this.resizer.observe(container);
@@ -452,7 +454,7 @@ export class ViewportView {
     return small.toDataURL("image/webp", 0.8);
   }
 
-  private draw = () => {
+  private draw = (time: number) => {
     // App hunt A6-7: the page's pixel ratio changed (the window moved to a sharper screen, zoom) with the view's size the
     // same, so no resize ran and the canvas stayed blurry until a reload. One number compared a frame; resize sets it.
     if (window.devicePixelRatio !== this.pageRatio) this.resize();
@@ -469,7 +471,8 @@ export class ViewportView {
     const camera = this.pose();
     const turned = gliding || !samePose(camera.slice(0, -2), this.drawnPose.slice(0, -2)); // the canvas's size aside
     // On a slow computer a moving view is drawn with fewer pixels (light-moves.ts), and whole again once it stops.
-    this.setShare(this.lightMoves.frame(now, turned || now - this.draggedAt < STILL_MS, this.pageRatio));
+    this.setShare(this.host.lightMoves.frame({ time, turned, dragged: this.dragged, busy: this.quiet, ratio: this.pageRatio }));
+    this.dragged = false;
     const pose = this.pose();
     if (this.drawing) {
       // This page frame comes once the last one drawn is done (its drawing kept the page until then).
@@ -477,7 +480,8 @@ export class ViewportView {
       this.endedAt = now;
       this.costMs = now - this.drawnAt;
     }
-    const moved = gliding || !samePose(pose, this.drawnPose);
+    const moved = this.cleared || gliding || !samePose(pose, this.drawnPose);
+    this.cleared = false;
     if (!quietFrame({ quiet: this.quiet, now, endedAt: this.endedAt, costMs: this.costMs, pokedAt: this.pokedAt, moved })) {
       this.element.dataset.framesLeftOut = String(++this.leftOut); // read by the e2e test
       return;
@@ -494,17 +498,19 @@ export class ViewportView {
     if (!this.image) this.cube.render(this.renderer, this.camera);
   };
 
-  private lightMoves = new LightMoves();
-  /** When something was last dragged on this view with a button or finger down. */
-  private draggedAt = -Infinity;
+  /** Something was dragged on this view with a button or finger down since the last frame. */
+  private dragged = false;
   /** The page's pixel ratio the canvas was sized by, and the share of its pixels drawn now (under 1 only while a slow view moves). */
   private pageRatio = window.devicePixelRatio;
   private share = 1;
+  /** The canvas was made again at another size, which empties it: the next frame is drawn even when quiet. */
+  private cleared = false;
 
   private setShare(share: number) {
     if (share === this.share) return;
     this.share = share;
-    this.renderer.setPixelRatio(this.pageRatio * share); // clears the canvas: always followed by a frame
+    this.renderer.setPixelRatio(this.pageRatio * share);
+    this.cleared = true;
     this.element.dataset.pixels = share.toFixed(2); // read by the e2e test
   }
 
@@ -2116,6 +2122,7 @@ export class Viewer implements SharedViewport {
     this.cornerDot.renderOrder = CORNER_DOT_ORDER;
     this.host = {
       scene: this.scene,
+      lightMoves: new LightMoves(),
       body: this.body,
       mesh: () => this.mesh,
       faceMesh: () => this.faceMesh,

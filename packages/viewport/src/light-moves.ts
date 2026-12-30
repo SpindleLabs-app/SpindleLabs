@@ -3,90 +3,114 @@
  *
  * The scene fills the whole window, and without a graphics chip what a frame costs is its pixels, not its lights:
  * at 1280 x 800 in software drawing a frame took 37 ms, 35 without the room's light, 13 at 0.6 of the pixels each way.
- * So while the view moves and its frames come slower than SLOW_MS, they are drawn with fewer pixels, and the first frame
- * after it stops has them all again. A computer that keeps up is never changed. Where fewer pixels don't help (a screen
- * that shows 30 frames a second, a page busy with something else) the full picture comes straight back.
+ * So while the view moves and its frames come slowly, they are drawn with fewer pixels, and it is drawn whole again
+ * STILL_MS after its last move. Fewer pixels are kept only where they prove to help, and the whole picture is timed again
+ * now and then, sooner the less sure it is: a computer that was only busy for a moment is whole again within seconds,
+ * and a screen that shows 30 frames a second gives up fewer pixels after a few frames.
+ *
+ * One of these serves every pane: the page's frame draws them all, so its time is theirs together.
  */
 
-/** A frame slower than this while moving is slow: under about 42 a second. */
-export const SLOW_MS = 24;
-/** What a slow view aims for: 60 a second. */
-export const AIM_MS = 1000 / 60;
-/** How many moving frames are timed before anything changes; their middle one counts, so one hiccup never does. */
+/** Moving frames slower than this on average are slow: under about 48 a second. */
+export const SLOW_MS = 21;
+/** How many moving frames are timed before anything changes; the slowest is left out, so one hiccup never counts. */
 export const TIMED_FRAMES = 7;
 /** Fewer pixels must bring a frame under this share of its time, or they aren't what is slow. */
 export const HELPED = 0.85;
-/** How long after the last move the full picture is drawn, ms. */
-export const STILL_MS = 100;
-/** How long a choice stands before the full picture is timed again, ms: a computer is often only busy for a while. */
-export const AGAIN_MS = 60_000;
-/** The same after fewer pixels didn't help, ms. */
-export const NO_HELP_MS = 600_000;
+/** How long after the last move the view is drawn whole, ms: longer than a turning wheel's notches are apart. */
+export const STILL_MS = 150;
+/** How long the first finding stands before the whole picture is timed again, ms; WAIT_TIMES longer each time it comes out the same, up to LONGEST_MS. */
+export const AGAIN_MS = 3000;
+export const WAIT_TIMES = 5;
+export const LONGEST_MS = 600_000;
 /** A gap longer than this is the page having been away, not a frame. */
 const AWAY_MS = 2000;
 
-/** The fewest pixels a moving frame has, as a share of each side: 0.6 of the page's own pixels, 0.4 on a screen with several to each. */
-export const fewest = (ratio: number): number => Math.min(0.9, Math.max(0.4, 0.6 / ratio));
+/** The pixels a light frame has, as a share of each side: 0.6 of a plain screen's, 0.4 where there are several to each. */
+export const lightShare = (ratio: number): number => Math.min(0.9, Math.max(0.4, 0.6 / ratio));
 
-const middle = (times: readonly number[]): number => [...times].sort((a, b) => a - b)[times.length >> 1];
+export interface MovingFrame {
+  /** The page frame's own time (requestAnimationFrame's): the same for every pane drawn in it. */
+  time: number;
+  /** The camera moves in this pane. */
+  turned: boolean;
+  /** Something is dragged in this pane with a button or finger down: light too, but not timed, as the page works at it. */
+  dragged?: boolean;
+  /** The design is rebuilding, so the page's time says nothing about drawing. */
+  busy?: boolean;
+  /** The page's pixel ratio. */
+  ratio: number;
+}
 
 export class LightMoves {
-  /** The share of each side's pixels a moving frame has. */
-  private share = 1;
-  /** The share before the last step down and the frame time there, while that step is still being timed. */
-  private trial: { from: number; ms: number } | null = null;
+  /** Moving frames are light. */
+  private light = false;
+  /** The whole picture's frame time, while light frames are timed against it. */
+  private whole: number | null = null;
   private times: number[] = [];
-  private againAt = Infinity;
-  private noTryUntil = -Infinity;
+  /** The last finding (did fewer pixels help?), and how long it stands. */
+  private found: boolean | null = null;
+  private wait = AGAIN_MS;
+  private againAt = -Infinity;
   private movedAt = -Infinity;
-  private lastAt = -Infinity;
-  private lastMoving = false;
   private ratio = 0;
+  /** This page frame, and whether its time is to count: the camera moved in some pane, and none was busy. */
+  private at = -Infinity;
+  private turned = false;
+  private busy = false;
+  /** The next time is left out: the canvas was just made again at another size. */
+  private skip = false;
 
-  /** The share of each side's pixels to draw this frame with. `now` in ms, `moving` whether the view moves in it, `ratio` the page's pixel ratio. */
-  frame(now: number, moving: boolean, ratio: number): number {
+  /** The share of each side's pixels to draw this pane's frame with. */
+  frame({ time, turned, dragged = false, busy = false, ratio }: MovingFrame): number {
     if (ratio !== this.ratio) {
-      Object.assign(this, { ratio, share: 1, trial: null, times: [], againAt: Infinity, noTryUntil: -Infinity, lastMoving: false });
+      this.ratio = ratio;
+      this.found = null;
+      this.wait = AGAIN_MS;
+      this.againAt = -Infinity;
+      this.look(false);
     }
-    const took = now - this.lastAt;
-    const timed = moving && this.lastMoving && took > 0 && took < AWAY_MS;
-    if (moving && !this.lastMoving && now - this.movedAt > STILL_MS && now >= this.againAt) this.set(1); // a new move, a while on
-    this.lastAt = now;
-    this.lastMoving = moving;
-    if (moving) this.movedAt = now;
-    if (timed) this.time(took, now);
-    return now - this.movedAt < STILL_MS ? this.share : 1;
+    if (time !== this.at) {
+      const took = time - this.at;
+      if (this.turned && !this.busy && took > 0 && took < AWAY_MS) {
+        if (this.skip) this.skip = false;
+        else this.time(took, time);
+      }
+      this.at = time;
+      this.turned = this.busy = false;
+    }
+    if ((turned || dragged) && time - this.movedAt >= STILL_MS) {
+      this.skip = true; // a move's first frame may be waiting on whatever began it
+      if (this.light && this.whole === null && time >= this.againAt) this.look(false); // whole again, to be timed
+    }
+    this.turned ||= turned;
+    this.busy ||= busy;
+    if (turned || dragged) this.movedAt = time;
+    return this.light && time - this.movedAt < STILL_MS ? lightShare(this.ratio) : 1;
   }
 
-  private set(share: number) {
-    this.share = share;
-    this.trial = null;
+  /** Starts timing light frames or whole ones. */
+  private look(light: boolean) {
+    this.light = light;
+    this.whole = null;
     this.times = [];
-    this.againAt = Infinity;
+    this.skip = true;
   }
 
   private time(took: number, now: number) {
     this.times.push(took);
     if (this.times.length < TIMED_FRAMES) return;
-    const ms = middle(this.times);
+    const ms = (this.times.reduce((a, b) => a + b, 0) - Math.max(...this.times)) / (TIMED_FRAMES - 1);
     this.times = [];
-    if (this.trial) {
-      const { from, ms: before } = this.trial;
-      this.trial = null;
-      if (ms > HELPED * before) {
-        this.set(from);
-        this.noTryUntil = now + NO_HELP_MS;
-        if (from < 1) this.againAt = now + AGAIN_MS;
-        return;
-      }
+    if (this.whole !== null) {
+      const helped = ms <= HELPED * this.whole;
+      this.wait = helped === this.found ? Math.min(LONGEST_MS, WAIT_TIMES * this.wait) : AGAIN_MS;
+      this.found = helped;
+      this.againAt = now + this.wait;
+      this.look(helped);
+    } else if (!this.light && ms > SLOW_MS && now >= this.againAt) {
+      this.look(true);
+      this.whole = ms;
     }
-    const least = fewest(this.ratio);
-    if (ms <= SLOW_MS || this.share <= least || now < this.noTryUntil) return;
-    // A frame's cost goes with its pixels, the share squared.
-    const share = Math.max(least, Math.min(0.9 * this.share, this.share * Math.sqrt(AIM_MS / ms)));
-    const from = this.share;
-    this.set(share);
-    this.trial = { from, ms };
-    this.againAt = now + AGAIN_MS;
   }
 }

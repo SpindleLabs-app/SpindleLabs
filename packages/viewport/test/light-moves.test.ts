@@ -2,11 +2,11 @@
 // `fixed + pixels × share²` ms, rounded up to its screen's next frame, moved and stopped by hand-worked cases and a seeded walk.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { AGAIN_MS, AIM_MS, HELPED, LightMoves, NO_HELP_MS, SLOW_MS, STILL_MS, TIMED_FRAMES, fewest } from "../src/light-moves.ts";
+import { AGAIN_MS, HELPED, LONGEST_MS, LightMoves, SLOW_MS, STILL_MS, TIMED_FRAMES, WAIT_TIMES, lightShare } from "../src/light-moves.ts";
 
+type Doing = "turn" | "drag" | "busy" | "still";
 class Computer {
   now = 1000;
-  share = 1;
   readonly moves = new LightMoves();
   fixed: number;
   pixels: number;
@@ -15,110 +15,145 @@ class Computer {
   constructor(fixed: number, pixels: number, screen = 0.001, ratio = 1) {
     [this.fixed, this.pixels, this.screen, this.ratio] = [fixed, pixels, screen, ratio];
   }
-  /** `n` frames, moving or still; the share each was drawn with. */
-  frames(n: number, moving: boolean): number[] {
+  /** `n` page frames; the share each was drawn with. */
+  frames(n: number, doing: Doing): number[] {
     return Array.from({ length: n }, () => {
-      this.share = this.moves.frame(this.now, moving, this.ratio);
-      this.now += Math.max(1, Math.ceil((this.fixed + this.pixels * this.share ** 2) / this.screen - 1e-9)) * this.screen;
-      return this.share;
+      const share = this.moves.frame({ time: this.now, turned: doing === "turn" || doing === "busy", dragged: doing === "drag", busy: doing === "busy", ratio: this.ratio });
+      this.now += Math.max(1, Math.ceil((this.fixed + this.pixels * share ** 2) / this.screen - 1e-9)) * this.screen;
+      return share;
     });
   }
 }
-const near = (a: number, b: number) => assert.ok(Math.abs(a - b) < 1e-3, `${a} is ${b}`);
+const all = (shares: number[], s: number) => shares.every((x) => x === s);
 
-test("a computer that keeps up is never changed, just under the slow line for good, and just over it is", () => {
-  assert.ok(new Computer(0, 1000 / 60).frames(500, true).every((s) => s === 1));
-  assert.ok(new Computer(0, 0.9 * SLOW_MS).frames(500, true).every((s) => s === 1)); // 21.6 ms
-  assert.ok(new Computer(0, 1.1 * SLOW_MS).frames(500, true).some((s) => s < 1)); // 26.4 ms
+test("a computer that keeps up is never changed; the slow line at 0.9 and 1.1 of it", () => {
+  for (const screen of [1000 / 60, 1000 / 144]) assert.ok(all(new Computer(1, 5, screen).frames(500, "turn"), 1));
+  assert.ok(all(new Computer(0, 0.9 * SLOW_MS).frames(500, "turn"), 1)); // 18.9 ms
+  assert.equal(new Computer(0, 1.1 * SLOW_MS).frames(60, "turn").at(-1), 0.6); // 23.1 ms
 });
 
-test("a slow one: 7 frames timed whole, then fewer pixels, whole again 100 ms after it stops, and fewer from the next move's first frame", () => {
-  // 40 ms a frame, all of it pixels: 16.67 ms needs 16.67 / 40 = 0.4167 of them, a share of sqrt(0.4167) = 0.6455 each way.
-  const c = new Computer(0, 40);
-  const shares = c.frames(20, true);
-  // The first frame has none before it to be timed against, so the 7th time is known at the 8th frame.
-  assert.deepEqual(shares.slice(0, TIMED_FRAMES), Array(TIMED_FRAMES).fill(1));
-  for (const s of shares.slice(TIMED_FRAMES)) near(s, 0.6455);
-  // Frames now 16.67 ms: the last move was a frame before the first still one, so still frames 1 to 5 come 16.67 to 83.3 ms
-  // after it, the 6th at 100.0 (not under STILL_MS or just under it by rounding), the 7th at 116.7.
-  const after = c.frames(8, false);
-  for (const s of after.slice(0, 5)) near(s, 0.6455);
-  assert.deepEqual(after.slice(6), [1, 1]);
-  near(c.frames(1, true)[0], 0.6455);
+test("a slow one: 7 frames timed whole, then light ones, whole again 150 ms after it stops, light from the next move's first frame", () => {
+  const c = new Computer(0, 40); // 40 ms whole, 40 × 0.36 = 14.4 ms light
+  const shares = c.frames(30, "turn");
+  // The move's first frame isn't timed; frames 2 to 8 are, and the 8th's time is known at the 9th.
+  assert.deepEqual(shares, [...Array(TIMED_FRAMES + 1).fill(1), ...Array(30 - TIMED_FRAMES - 1).fill(0.6)]);
+  // Still frames come 14.4, 28.8 ... ms after the last move: the 10th at 144, the 11th at 158.4.
+  assert.deepEqual(c.frames(12, "still"), [...Array(10).fill(0.6), 1, 1]);
+  assert.equal(c.frames(1, "turn")[0], 0.6);
 });
 
-test("never fewer than the least: 0.6 of a plain screen's pixels, 0.4 where there are several to each", () => {
-  assert.equal(fewest(1), 0.6);
-  assert.ok(Math.abs(fewest(1.25) - 0.48) < 1e-12); // 0.6 / 1.25
-  assert.equal(fewest(2), 0.4); // 0.3, held at 0.4
-  assert.equal(fewest(0.5), 0.9); // 1.2: zoomed far out there are few enough already
-  assert.equal(new Computer(0, 300).frames(100, true).at(-1), 0.6);
-  assert.equal(new Computer(0, 300, 0.001, 2).frames(100, true).at(-1), 0.4);
+test("a light frame's pixels: 0.6 of a plain screen's each way, never under 0.4 where there are several to each", () => {
+  assert.equal(lightShare(1), 0.6);
+  assert.ok(Math.abs(lightShare(1.25) - 0.48) < 1e-12); // 0.6 / 1.25
+  assert.equal(lightShare(2), 0.4); // 0.3, held at 0.4
+  assert.equal(lightShare(0.5), 0.9); // 1.2, held under the whole
 });
 
-test("fewer pixels that don't help go: a screen of 30 a second is whole again after 7 more frames, for ten minutes", () => {
+test("a screen's own frames hide nothing: 5 ms and 26 of pixels show at 33 ms whole, and at 17 light", () => {
+  assert.equal(new Computer(5, 26, 1000 / 60).frames(60, "turn").at(-1), 0.6); // 5 + 26 × 0.36 = 14.4 ms
+});
+
+test("fewer pixels that don't help go: a screen of 30 a second is whole again after 8 frames, tried 3 s on, then 15, 75 ... ten minutes at most", () => {
   const c = new Computer(0, 5, 1000 / 30);
-  const shares = c.frames(400, true);
-  // sqrt(16.67 / 33.33) = 0.7071, from the 8th frame; its own times: the 7th is known at the 15th.
-  for (const s of shares.slice(7, 14)) near(s, 0.7071);
-  assert.ok(shares.slice(14).every((s) => s === 1));
-  const start = c.now;
-  while (c.now < start + NO_HELP_MS - 400 * 34) assert.equal(c.frames(1, true)[0], 1);
-  assert.ok(c.frames(600, true).some((s) => s < 1), "tried again after that");
+  const tries: number[] = [];
+  let before = 1;
+  while (c.now < 3_000_000) {
+    const at = c.now;
+    const [s] = c.frames(1, "turn");
+    if (s < 1 && before === 1) tries.push(at);
+    before = s;
+  }
+  assert.deepEqual(c.frames(1, "turn"), [1]);
+  // Each wait is WAIT_TIMES the one before (3, 15, 75, 375 s), then LONGEST_MS; a try and the timing before it take under a second.
+  const waits = tries.slice(1).map((t, i) => t - tries[i]);
+  for (const [i, wait] of [3000, 15_000, 75_000, 375_000, 600_000, 600_000].entries()) assert.ok(waits[i] >= wait && waits[i] < wait + 1000, `wait ${i}: ${waits[i]}`);
+  assert.deepEqual([AGAIN_MS, WAIT_TIMES, LONGEST_MS], [3000, 5, 600_000]);
 });
 
-test("helped means under 0.85 of the time: 0.9 of the line keeps fewer, 1.1 of it goes back", () => {
-  // At 50 ms the share is 0.6 (sqrt(1/3) = 0.577, held), so 0.64 of the pixels' time is saved: pixels = saved / 0.64.
+test("helped means at most 0.85 of the time: 0.9 of the line keeps light frames, 1.1 of it goes back", () => {
+  // 50 ms whole; light saves 0.64 of the pixels' share of it.
   const after = (times: number) => {
-    const saved = 50 * (1 - times);
-    return new Computer(50 - saved / 0.64, saved / 0.64).frames(60, true).at(-1);
+    const pixels = (50 * (1 - times)) / 0.64;
+    return new Computer(50 - pixels, pixels).frames(30, "turn").at(-1);
   };
   assert.equal(after(0.9 * HELPED), 0.6); // 38.25 ms
   assert.equal(after(1.1 * HELPED), 1); // 46.75 ms
 });
 
-test("one slow frame, or the page away for a while, changes nothing", () => {
-  const c = new Computer(0, 16);
-  for (let i = 0; i < 50; i++) {
-    c.frames(6, true);
-    c.now += i % 2 ? 300 : 5000;
-  }
-  assert.equal(c.share, 1);
+test("a fast computer busy for a moment as the view turns, which ends while light frames are timed: whole again at the first move 3 s on", () => {
+  const c = new Computer(40, 5);
+  c.frames(10, "turn");
+  c.fixed = 1; // done: 46 ms was the page, not the pixels, but it looks as if they helped
+  c.frames(20, "turn");
+  assert.equal(c.frames(1, "turn")[0], 0.6);
+  c.frames(Math.ceil((AGAIN_MS + 200) / 6), "still");
+  assert.ok(all(c.frames(500, "turn"), 1));
 });
 
-test("a computer only busy for a while: whole again from the first move after a minute, not in the middle of one", () => {
+test("a slow computer is asked again too, and stays light: a few whole frames 3 s on, and longer apart each time", () => {
   const c = new Computer(0, 40);
-  c.frames(20, true);
-  c.pixels = 10; // no longer busy
-  const until = c.now + AGAIN_MS;
-  while (c.now < until) assert.ok(c.frames(1, true)[0] < 1);
-  c.frames(60, false);
-  assert.ok(c.frames(200, true).every((s) => s === 1));
+  let whole = 0;
+  while (c.now < 120_000) {
+    whole += c.frames(40, "turn").filter((s) => s === 1).length;
+    c.frames(20, "still");
+  }
+  // At the start and about 3, 18 and 93 s on: 8 or 9 whole frames each.
+  assert.ok(whole >= 4 * 8 && whole <= 4 * 9, `${whole}`);
+});
+
+test("what the page is busy with isn't timed: a rebuild's or a drag's slow frames change nothing, but a drag is light where turning is", () => {
+  const c = new Computer(0, 200);
+  assert.ok(all(c.frames(50, "drag"), 1));
+  assert.ok(all(c.frames(50, "busy"), 1));
+  c.pixels = 40;
+  c.frames(30, "turn");
+  assert.ok(all(c.frames(50, "drag"), 0.6));
+});
+
+test("one slow frame in seven, or the page away for a while, changes nothing", () => {
+  const c = new Computer(0, 16);
+  for (let i = 0; i < 50; i++) {
+    assert.ok(all(c.frames(7, "turn"), 1));
+    c.now += i % 2 ? 100 : 5000;
+  }
+});
+
+test("panes share it: two of them drawn in each page frame are one time, and the still one is light with the other", () => {
+  const moves = new LightMoves();
+  let now = 0;
+  let last: number[] = [];
+  for (let i = 0; i < 40; i++) {
+    last = [false, true].map((turned) => moves.frame({ time: now, turned, ratio: 1 }));
+    now += 2 * 18 * last[1] ** 2; // 18 ms each, 36 together: neither is slow alone
+  }
+  assert.deepEqual(last, [0.6, 0.6]);
 });
 
 test("another pixel ratio starts again", () => {
   const c = new Computer(0, 40);
-  c.frames(20, true);
+  c.frames(20, "turn");
   c.ratio = 2;
-  assert.equal(c.frames(1, true)[0], 1);
+  assert.equal(c.frames(1, "turn")[0], 1);
+  assert.equal(c.frames(20, "turn").at(-1), 0.4);
 });
 
-test("seeded walks: still for 100 ms is always whole, a share is never outside its bounds, a fast computer always whole", () => {
+test("seeded walks: still for 150 ms is always whole, a share is only ever 1 or the light one, a fast computer always whole", () => {
   let seed = 1230;
   const random = () => (seed = (seed * 48271) % 2147483647) / 2147483647;
-  for (let run = 0; run < 200; run++) {
+  let light = 0;
+  for (let run = 0; run < 300; run++) {
     const [fixed, pixels, ratio] = [random() * 30, random() * 80, [1, 1.25, 1.5, 2, 3][Math.floor(random() * 5)]];
     const c = new Computer(fixed, pixels, random() < 0.5 ? 1000 / 60 : 0.001, ratio);
     const fast = Math.ceil((fixed + pixels) / c.screen - 1e-9) * c.screen <= SLOW_MS;
     let moved = -Infinity;
     for (let i = 0; i < 300; i++) {
-      const moving = Math.floor(i / 40) % 2 === 0 || random() < 0.1;
-      const at = c.now;
-      const [s] = c.frames(1, moving);
-      if (moving) moved = at;
-      assert.ok(s === 1 || (s >= fewest(ratio) && s < 1), `run ${run}: ${s}`);
-      if (at - moved >= STILL_MS || fast) assert.equal(s, 1, `run ${run} frame ${i}`);
+      const doing = Math.floor(i / 40) % 2 === 0 || random() < 0.1 ? (["turn", "turn", "turn", "drag", "busy"] as const)[Math.floor(random() * 5)] : "still";
+      if (doing !== "still") moved = c.now;
+      const whole = c.now - moved >= STILL_MS || fast;
+      const [s] = c.frames(1, doing);
+      assert.ok(s === 1 || (!whole && s === lightShare(ratio)), `run ${run} frame ${i}: ${s}`);
+      if (s < 1) light++;
     }
   }
-  assert.ok(AIM_MS < SLOW_MS);
+  assert.ok(light > 5000, `${light} light frames seen`);
 });

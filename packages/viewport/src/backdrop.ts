@@ -35,7 +35,9 @@ const colour = new THREE.Color();
  * checks use (median 48 to 70 ms, e2e/switching.mjs).
  */
 export function paintBackdrop(renderer: THREE.WebGLRenderer): void {
-  const size = renderer.getSize(new THREE.Vector2());
+  // In the canvas's own pixels: with fewer of them than the page's, or more, bands cut in the page's leave rows between them unpainted.
+  const size = renderer.getDrawingBufferSize(new THREE.Vector2());
+  const ratio = renderer.getPixelRatio();
   const before = renderer.getClearColor(new THREE.Color());
   const alpha = renderer.getClearAlpha();
   renderer.setScissorTest(true);
@@ -45,7 +47,7 @@ export function paintBackdrop(renderer: THREE.WebGLRenderer): void {
     const bottom = Math.round((size.y * (i + 1)) / BACKDROP_BANDS);
     const [r, g, b] = backdropAt((i + 0.5) / BACKDROP_BANDS);
     renderer.setClearColor(colour.setRGB(r / 255, g / 255, b / 255, THREE.SRGBColorSpace), 1);
-    renderer.setScissor(0, size.y - bottom, size.x, bottom - top);
+    renderer.setScissor(0, (size.y - bottom) / ratio, size.x / ratio, (bottom - top) / ratio);
     renderer.clear(true, false, false);
   }
   renderer.setScissorTest(false);

@@ -36,14 +36,15 @@ test("outside the canvas or not a number, the nearer end (never NaN)", () => {
 });
 
 /** A stand-in renderer that records what paintBackdrop asks of it (the real one needs WebGL). */
-function fakeRenderer(width: number, height: number) {
+function fakeRenderer(width: number, height: number, ratio = 1) {
   const calls: { scissor: [number, number, number, number]; rgb: number[] }[] = [];
   let scissor: [number, number, number, number] = [0, 0, 0, 0];
   let clear = new THREE.Color(0.1, 0.2, 0.3);
   let alpha = 0.5;
   let scissorTest = false;
   const r = {
-    getSize: (v: THREE.Vector2) => v.set(width, height),
+    getPixelRatio: () => ratio,
+    getDrawingBufferSize: (v: THREE.Vector2) => v.set(width * ratio, height * ratio).floor(), // as three.js does
     getClearColor: (c: THREE.Color) => c.copy(clear),
     getClearAlpha: () => alpha,
     setClearColor: (c: THREE.Color, a: number) => ((clear = c.clone()), (alpha = a)),
@@ -85,4 +86,16 @@ test("paintBackdrop covers the whole canvas in bands, top to bottom, with no gap
   assert.equal(after.scissorTest, false);
   assert.equal(after.alpha, 0.5);
   assert.ok(Math.abs(after.clear.r - 0.1) < 1e-9 && Math.abs(after.clear.g - 0.2) < 1e-9 && Math.abs(after.clear.b - 0.3) < 1e-9);
+});
+
+test("no row is left unpainted where the canvas has fewer or more pixels than the page (a slow computer's moving view, a zoomed page)", () => {
+  for (const [height, ratio] of [[1080, 0.6], [800, 0.6], [800, 1.25], [653, 1.5], [700, 2]]) {
+    const { renderer, calls } = fakeRenderer(1920, height, ratio);
+    paintBackdrop(renderer);
+    // three.js turns a scissor into the canvas's pixels by timesing each number by the ratio and rounding it.
+    const painted = new Set<number>();
+    for (const { scissor: [, y, , h] } of calls) for (let k = 0; k < Math.round(h * ratio); k++) painted.add(Math.round(y * ratio) + k);
+    const rows = Math.floor(height * ratio);
+    assert.deepEqual([Math.min(...painted), Math.max(...painted), painted.size], [0, rows - 1, rows], `${height} at ${ratio}`);
+  }
 });
