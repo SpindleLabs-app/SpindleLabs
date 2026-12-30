@@ -3,7 +3,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
-import { documentRules, editFile, expectedView, newPiecesOnly, unsettled, pressed, settledText, kernelVerdict, modelVolume, nextAction, outlineArea, plainOutline, reusedIds, editLeaks, rng, shrink, shrinkFailure, signature, SKIP_TARGETS, weighted } from "./monkey-core.mjs";
+import { documentRules, editFile, expectedView, newPiecesOnly, unsettled, pressed, settledText, kernelShare, kernelVerdict, modelVolume, nextAction, outlineArea, plainOutline, reusedIds, editLeaks, rng, shrink, shrinkFailure, signature, SKIP_TARGETS, weighted } from "./monkey-core.mjs";
 import { allPlants, MONKEY_PLANTS } from "./monkey-plants.mjs";
 
 /** A box, Sketch 2 on XY, and an extrude of Sketch 2: the smallest file with both kinds of body. */
@@ -843,4 +843,12 @@ test("issue #397: a page that never settles is reported with the work still runn
   assert.equal(unsettled(b, { ...b, checking: false }), "changed: checking true -> false");
   assert.equal(unsettled({ ...b, checking: false }, { ...b, checking: false, held: true }), "still held; changed: held - -> true");
   assert.equal(unsettled(null, null), "nothing differed");
+});
+
+test("a page that didn't settle says what the kernel did meanwhile (private bug-reports #115)", () => {
+  assert.equal(kernelShare([], 9_000), "0 kernel answers, 0.0 s of its work");
+  assert.equal(kernelShare([{ at: 1_000, ms: 1_500 }], 9_000), "1 kernel answer, 1.5 s of its work");
+  // 1.5 + 0.7 = 2.2 s of work; the older of the two still out went at 2,500, so 9,000 - 2,500 = 6.5 s.
+  const calls = [{ at: 1_000, ms: 1_500 }, { at: 4_000 }, { at: 2_500 }, { at: 1_200, ms: 700 }];
+  assert.equal(kernelShare(calls, 9_000), "2 kernel answers, 2.2 s of its work, 2 still waited for, the oldest 6.5 s");
 });

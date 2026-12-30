@@ -156,6 +156,19 @@ export function nextAction(random, page) {
 /** Edits a user could make to a saved file before opening it (24f's timeline edits, ahead of their buttons, and plain damage). */
 export const FILE_EDITS = ["same", "suppress", "suppress", "suppress", "marker", "marker", "marker-start", "no-marker", "swap", "drop", "bad-number", "truncate", "add-solid", "add-solid", "add-solid"];
 
+/**
+ * What the kernel did while a page didn't settle, for the failure's message (private bug-reports #115 couldn't say if the
+ * page or the kernel had been slow): `calls` as the page made them, `ms` the worker's own time once answered, `at` when it
+ * was sent. Only told, never taken off the limit: a page that calls the kernel for ever is a fault too.
+ */
+export function kernelShare(calls, now) {
+  const s = (ms) => (ms / 1000).toFixed(1);
+  const answered = calls.filter((c) => c.ms !== undefined);
+  const out = calls.filter((c) => c.ms === undefined);
+  const worked = `${answered.length} kernel answer${answered.length === 1 ? "" : "s"}, ${s(answered.reduce((sum, c) => sum + c.ms, 0))} s of its work`;
+  return out.length ? `${worked}, ${out.length} still waited for, the oldest ${s(now - Math.min(...out.map((c) => c.at)))} s` : worked;
+}
+
 /** The file edits `focus` "timeline" makes: solids (one in four a sketch and its extrude) to have items, then suppressing and moving the marker. */
 export const TIMELINE_EDITS = ["add-solid", "add-solid", "suppress", "suppress", "marker"];
 
