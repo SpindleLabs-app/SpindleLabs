@@ -125,7 +125,13 @@ async function hoverAt(page, p, want) {
 async function arrow(page) {
   // The panel's preview volume is set before the viewer next draws the arrow, so wait for it rather than read at once.
   await until(page, () => (document.querySelector("#viewport").dataset.arrow ?? "") !== "", null, "the arrow drawn");
-  const said = await view(page, "arrow");
+  // And where it stays: the first frame can draw it before the preview has settled its length.
+  let said = await view(page, "arrow");
+  for (let still = 0; still < 3; await page.waitForTimeout(100)) {
+    const now = await view(page, "arrow");
+    still = now === said ? still + 1 : 0;
+    said = now;
+  }
   assert.ok(said, "the arrow is drawn");
   const [foot, tip] = said.split(" ").map((xy) => xy.split(",").map(Number));
   return { foot, tip };

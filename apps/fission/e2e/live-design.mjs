@@ -326,6 +326,7 @@ try {
   await check("no room on the server: after 10 s Ada is told her changes are waiting, and they arrive once there is room", async () => {
     live.full = true;
     try {
+      await ada.page.waitForTimeout(1100); // one size typed twice within a second is one undo step (core history.ts MERGE_MS)
       await ada.page.fill("#width", "60"); // 60 · 30 · 20 = 36,000 mm³
       await untilVolume(ada.page, "36,000 mm³", "Ada's own box");
       const waiting = () => ada.page.evaluate(() => { const n = document.getElementById("app-update"); return n && !n.hidden && n.dataset.kind === "live-waiting" ? n.textContent : null; });

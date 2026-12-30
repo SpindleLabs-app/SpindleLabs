@@ -61,7 +61,8 @@ const buried = (page) => page.evaluate(() => {
     let clipped = false;
     for (let a = b.parentElement; a; a = a.parentElement) {
       const o = getComputedStyle(a).overflowX;
-      if (o !== "visible" && a !== document.body && a !== document.documentElement) { const q = a.getBoundingClientRect(); if (x < q.left || x > q.right) clipped = true; }
+      const end = o === "auto" || o === "scroll" ? 4 : 0; // a scrolling bar's last 4 px are its rounded, faded end: what has its middle there is scrolled out
+      if (o !== "visible" && a !== document.body && a !== document.documentElement) { const q = a.getBoundingClientRect(); if (x < q.left + end || x > q.right - end) clipped = true; }
     }
     if (clipped) continue;
     const e = document.elementFromPoint(x, y);

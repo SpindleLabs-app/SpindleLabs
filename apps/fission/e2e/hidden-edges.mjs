@@ -239,12 +239,13 @@ try {
         const along = Array.from({ length: 161 }, (_, i) => i / 160);
         // The scene behind is dark blue everywhere (its red under 90 of 255, whatever the light on the floor) and the body
         // light grey (over 110), so which of the two a probe's surroundings are is read from their own colour.
-        const beside = probe(img, [-60, 15, 0], [100, 15, 0], along).filter((p) => p.refs.every((r) => r[0] < 90));
+        // Where one of the two lies on a line of the floor's own, a line's colour is nothing new beside it: not a probe.
+        const beside = probe(img, [-60, 15, 0], [100, 15, 0], along).filter((p) => p.refs.every((r) => r[0] < 90) && !far(p.refs[0], p.refs[1], SHOWS));
         const behind = probe(img, [-60, 15, 0], [100, 15, 0], along).filter((p) => p.refs.every((r) => r[0] > 110));
         if (MEASURE) console.log(`back\n  ${say(back)}\nleft\n  ${say(left)}\nbeside\n  ${say(beside)}\nbehind\n  ${say(behind)}`);
 
         // The probes can fail: Sketch 2 beside the body is a line to them.
-        assert.ok(beside.length >= 3, `Sketch 2 should be beside the body at 3 probes or more:\n  ${say(beside)}`);
+        assert.ok(beside.length >= 20, `Sketch 2 should be beside the body at 20 probes or more:\n  ${say(beside)}`);
         assert.ok(beside.every((p) => p.verdict === "line"), `Sketch 2 beside the body should be drawn:\n  ${say(beside)}`);
         assert.ok(behind.length >= 3, `Sketch 2 should pass behind the body at 3 probes or more`);
         // Hidden: every probe lying on one face (both references agree) sees a plain face, and there are at least 3 such.

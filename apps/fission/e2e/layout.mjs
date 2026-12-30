@@ -158,7 +158,7 @@ function checkTimelineRow(m) {
   if (m.window.w <= 640) {
     assert.ok(Math.abs(m.timeline.bottom - (m.window.h - 6)) <= 1, `the timeline is the window's last row (bottom ${m.timeline.bottom} of ${m.window.h})`);
     assert.ok(Math.abs(m.timeline.x - 6) <= 1 && Math.abs(m.timeline.right - (m.window.w - 6)) <= 1, "the timeline runs the full width");
-    assert.ok(m.timeline.h <= 42, `the timeline is a thin row (${m.timeline.h} px)`);
+    assert.ok(m.timeline.h <= 41, `the timeline is a thin row (${m.timeline.h} px)`);
   } else {
     assert.ok(Math.abs(m.timeline.bottom - (m.window.h - GAP)) <= 1, `the timeline is the window's last row, a gap up (bottom ${m.timeline.bottom} of ${m.window.h})`);
     about(m.timeline.x, m.toolbar.x, "the timeline starts level with the tools");
@@ -750,11 +750,11 @@ try {
     assert.equal(await page.getAttribute(full, "aria-label"), "Full screen");
     await page.click(full);
     await page.waitForFunction(() => document.fullscreenElement === document.documentElement);
-    assert.equal(await page.getAttribute(full, "data-on"), "true");
+    await page.waitForFunction((s) => document.querySelector(s)?.dataset.on === "true", full, { timeout: 2000 }); // it follows the browser's own word, a moment after
     assert.equal(await page.getAttribute(full, "aria-label"), "Exit full screen");
     await page.click(full);
     await page.waitForFunction(() => document.fullscreenElement === null);
-    assert.equal(await page.getAttribute(full, "data-on"), "false");
+    await page.waitForFunction((s) => document.querySelector(s)?.dataset.on === "false", full, { timeout: 2000 });
     assert.equal(await page.getAttribute(full, "aria-label"), "Full screen");
   });
 
@@ -792,7 +792,7 @@ try {
     assert.equal(m.browser, null, "the browser waits behind its toggle");
     assert.ok(Math.abs(m.timeline.y - m.viewport.bottom) <= 1, `the timeline is right under the view (${m.timeline.y} vs ${m.viewport.bottom})`);
     checkTimelineRow(m);
-    // A row 2 px taller than its 40 px taps (and the card's border) need fails the thin rule.
+    // A row 2 px taller than its 40 px taps need fails the thin rule.
     const taller = await phone.addStyleTag({ content: "#timeline .timeline-bar:not(#none):not(#none), #timeline .timeline-marker-buttons:not(#none) { height: 42px; }" });
     await assert.rejects(async () => checkTimelineRow(await measure(phone)), /a thin row/);
     await taller.evaluate((el) => el.remove());

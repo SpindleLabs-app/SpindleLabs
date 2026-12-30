@@ -309,13 +309,13 @@ try {
     } finally {
       await stuck.context().close();
     }
-    const over = await firstDesign(1280, 800, false, { css: "#viewport .start-path:not(#none) { top: auto; bottom: 0; left: 400px; }" });
+    const over = await firstDesign(1280, 800, false, { css: "#viewport#viewport#viewport .start-path#start-path:not(#none) { top: auto; bottom: -40px; left: 200px; }" });
     try {
       await assert.rejects(clear(over, "broken"), /covers #view-controls/);
     } finally {
       await over.context().close();
     }
-    const across = await firstDesign(375, 740, true, { css: "#viewport .start-path:not(#none) { bottom: 40%; }" });
+    const across = await firstDesign(375, 740, true, { css: "#viewport#viewport#viewport .start-path#start-path:not(#none) { bottom: 40%; }" });
     try {
       await assert.rejects(follows(across, 375, true), /over the drawing|covers/);
     } finally {

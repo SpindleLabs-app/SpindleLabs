@@ -87,16 +87,14 @@ async function frameDrawn() {
   return page.evaluate(
     () =>
       new Promise((resolve) => {
-        requestAnimationFrame(() => {
-          const at = window.drawn.calls.length;
-          requestAnimationFrame(() =>
-            requestAnimationFrame(() => {
-              const calls = window.drawn.calls.slice(at);
-              const tick = calls[0]?.[0];
-              resolve(calls.filter(([t]) => t === tick).map(([, n]) => n));
-            }),
-          );
-        });
+        // A still view is drawn again only now and then, so the next frame that is drawn, whole once another page frame starts.
+        const at = window.drawn.calls.length;
+        const look = () => {
+          const calls = window.drawn.calls.slice(at);
+          if (!calls.length) return void requestAnimationFrame(look);
+          requestAnimationFrame(() => resolve(window.drawn.calls.slice(at).filter(([t]) => t === calls[0][0]).map(([, n]) => n)));
+        };
+        requestAnimationFrame(look);
       }),
   );
 }
