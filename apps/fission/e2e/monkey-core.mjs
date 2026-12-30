@@ -93,6 +93,13 @@ export function nextAction(random, page) {
     // 35f1d: the hidden Combine tool, through its panel, when the page offers it (two bodies, `?combine`).
     combine: page.combine ? 6 : 0,
   };
+  // "ask" (private bug-reports #112): a file edit that adds a sketch and its extrude, a sketch's menu, its Delete, then Escape
+  // on the question. "timeline" left each of those four in a row to chance, and 6 seeds of 120 steps could miss them all.
+  if (page.focus === "ask") {
+    if (targets.some((t) => t.sel === "#delete-ask-cancel") && random() < 0.7) return { do: "unstick" };
+    if (targets.some((t) => t.sel === "#row-menu-delete") && random() < 0.7) return { do: "click", sel: "#row-menu-delete" };
+    Object.assign(weights, { menu: page.rows.length ? 40 : 0, open: page.haveSave ? 18 : 0 });
+  }
   const kind = weighted(random, weights);
   const frac = () => Math.round((0.05 + 0.9 * random()) * 1000) / 1000;
   switch (kind) {
@@ -138,7 +145,7 @@ export function nextAction(random, page) {
     case "resize":
       return { do: "resize", size: page.focus === "phone" ? PHONE : pick(random, SIZES) };
     case "open":
-      return { do: "open", edit: pick(random, page.focus === "timeline" ? TIMELINE_EDITS : FILE_EDITS), at: Math.floor(random() * 1000) };
+      return { do: "open", edit: page.focus === "ask" ? "add-sketch-extrude" : pick(random, page.focus === "timeline" ? TIMELINE_EDITS : FILE_EDITS), at: Math.floor(random() * 1000) };
     case "combine":
       return { do: "combine", a: random(), b: random(), op: pick(random, ["join", "cut", "intersect"]), keep: random() < 0.25, ok: random() < 0.85 };
     default:

@@ -506,9 +506,22 @@ test("MONKEY_FOCUS=timeline and phone steer the plant hunts (issue sweep 11 Dec)
   assert.ok(Math.abs(share(phone, (a) => a.do === "unstick") - 12 / 121) < 0.02);
   assert.ok(phone.filter((a) => a.do === "resize").every((a) => a.size[0] === 375), "phone resizes only to phone width");
   assert.ok(plain.some((a) => a.do === "resize" && a.size[0] !== 375), "without focus every size");
+  // "ask" (private bug-reports #112): each step towards the Delete question is taken as soon as the page offers it, 7 times in
+  // 10, or by the usual draw otherwise. 2000 draws spread 0.7 by sqrt(0.7 × 0.3 / 2000) ≈ 1%, so 3% is three of those. The
+  // usual draw can take the step too, so the share is a little over 0.7, by at most a third of the 0.3 left.
+  const asks = (targets) => {
+    const random = rng(7);
+    return Array.from({ length: 2000 }, () => nextAction(random, { ...page, focus: "ask", targets: [...page.targets, ...targets] }));
+  };
+  const escaped = share(asks([{ sel: "#delete-ask-cancel" }, { sel: "#delete-ask-confirm" }]), (a) => a.do === "unstick");
+  assert.ok(escaped > 0.67 && escaped < 0.75, `Escape on the question ${escaped}`);
+  const deleted = share(asks([{ sel: "#row-menu-delete" }]), (a) => a.sel === "#row-menu-delete");
+  assert.ok(deleted > 0.67 && deleted < 0.81, `the menu's Delete ${deleted}`);
+  assert.ok(asks([]).filter((a) => a.do === "open").every((a) => a.edit === "add-sketch-extrude"), "its files add a sketch and the extrude built from it");
+  assert.ok(share(asks([]), (a) => a.do === "menu") > share(timeline, (a) => a.do === "menu"), "a menu more often than timeline's");
   // The three plants random seeds stopped reaching carry their focus to the hunt.
   assert.equal(MONKEY_PLANTS["bar-forgets-suppressed"].focus, "timeline");
-  assert.equal(MONKEY_PLANTS["escape-keeps-delete-ask"].focus, "timeline");
+  assert.equal(MONKEY_PLANTS["escape-keeps-delete-ask"].focus, "ask");
   assert.equal(MONKEY_PLANTS["no-finish-on-phone"].focus, "phone");
   // And so does a model plant, with its seeds and its check.
   const reuse = (await allPlants())["reuse-ids"];

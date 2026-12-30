@@ -365,6 +365,11 @@ async function check(s) {
 const LEAVES = '.account-google, a[href]:not([href^="#"]):not([href^="blob:"])';
 /** Is the point (page pixels) on a control that leaves the app, as when a dialog lies over the view? */
 const leavesAt = (page, x, y) => page.evaluate(([px, py, leaves]) => document.elementFromPoint(px, py)?.closest(leaves) != null, [x, y, LEAVES]);
+/**
+ * Would `key` press such a control? Enter and Space press whatever has the keyboard, and the sign-in dialog opens with
+ * its Google button focused (private bug-reports #114: the run went to Google's page and every check after it failed).
+ */
+const leavesByKey = async (page, key) => (key === "Enter" || key === "Space" || key === " ") && page.evaluate((leaves) => document.activeElement?.closest(leaves) != null, LEAVES);
 
 const viewBox = (page) => page.evaluate(() => {
   const r = document.querySelector("#viewport").getBoundingClientRect();
@@ -399,7 +404,7 @@ async function act(s, a) {
       await page.keyboard.press("Control+a");
       await page.keyboard.press("Backspace"); // emptied first, as a user clearing the box does
       await page.keyboard.type(a.text);
-      if (a.finish !== "none") await page.keyboard.press(a.finish);
+      if (a.finish !== "none" && !(await leavesByKey(page, a.finish))) await page.keyboard.press(a.finish);
       return true;
     }
     case "canvas": {
@@ -433,6 +438,7 @@ async function act(s, a) {
       return true;
     }
     case "key":
+      if (await leavesByKey(page, a.key)) return false;
       await page.keyboard.press(a.key);
       return true;
     case "resize":

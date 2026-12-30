@@ -340,3 +340,12 @@ test("who hears what the pointer is over (onHover) is the pane's whose pick hand
   a.onHover = null;
   assert.equal(scene.onHover ?? null, null);
 });
+
+test("the body shown (Move's preview draws from it) is the one viewer's, from either pane; a viewer that can't say offers none", () => {
+  const { scene } = fakeScene();
+  assert.equal(Object.hasOwn(paneViewports(scene)(fakeView("a", [])), "bodyShown"), false);
+  const mesh = { positions: [] } as never;
+  const pane = paneViewports({ ...scene, bodyShown: () => mesh });
+  assert.equal(pane(fakeView("a", [])).bodyShown!(), mesh);
+  assert.equal(pane(fakeView("b", [])).bodyShown!(), mesh);
+});

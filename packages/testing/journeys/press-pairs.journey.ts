@@ -44,6 +44,10 @@ const ROWS: [why: string, rows: string[]][] = [
     "model 3 extrude-ok new-project insert-box", "model 3 edit-ok new-project insert-cylinder", "model 3 extrude-ok open insert-box", "model 3 edit-ok restore insert-box",
     "model 3 extrude-ok undo rename", "model 3 extrude-ok restore rename", "model 2 edit-ok open rename",
   ]],
+  // Found by the seeded rows on 28 Dec 2026 (private bug-reports #100): whether Separate is on was read as the point was pressed, with the tool press that turns it off still waiting.
+  ["Separate is on or off for a drag by what was pressed before it", [
+    "sketch 0 separate shape drag-point", "sketch 0 separate drag-point", "sketch 0 shape separate drag-point",
+  ]],
   ["a file asked for just before Design is left", ["model 3 extrude-ok export-3mf away", "model 3 extrude-ok export-obj away"]],
   ["Copy pressed as the sketch is left, and Escape after coming back", [
     "sketch 0 shape extrude-key suppress copy-paste", "sketch 0 typed-line restore copy-paste", "sketch 3 move-edit-ok away escape eye-origin width", "model 3 copy-paste away save copy-paste escape",

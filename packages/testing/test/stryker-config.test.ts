@@ -219,6 +219,12 @@ test("AU-5: print, solid and slice split one target's mutants and keep its comma
   assert.deepEqual([print, ...rest].flatMap((c) => c.mutate).sort(), ["src/overhang.ts", "src/print-check.ts", "src/slice-run.ts", "src/solid.ts"]);
 });
 
+test("Design's and the print targets' mutants get four times the plain run, so one nothing catches is never cut off and counted as caught (private bug-reports #27)", () => {
+  // The same code read 138, 147 and 179 survivors on three nights: 44, 35 and 3 more ran every test, as a survivor does,
+  // and were stopped at 1.5 times the plain run's time (Stryker's own factor) on a slow runner. 182 each night together.
+  for (const t of ["design", "print", "solid", "slice"]) assert.equal((JSON.parse(readFileSync(join(stryker, `${t}.json`), "utf8")) as { timeoutFactor?: number }).timeoutFactor, 4, t);
+});
+
 /** The tests a sandboxed target runs (any target without "inPlace": Stryker copies only its folder into .stryker-tmp/sandbox-x and runs there) that reach outside that folder by a relative path, as "<target>.json runs test/x.test.ts, which imports <path> from outside <folder>". Such an import works in the real folder but not in the copy, so the first, unmutated run fails and the leg ends with no report (bug-reports#25: testlab's scope-line.test.ts read the guide's chapters by ../../../packages/viewport, two nights running). A type-only import or a `typeof import(...)` is erased before it runs, so it is fine (packages/account finds such files with its repoFile(), its sandbox-paths.test.ts). */
 function sandboxEscapes(dir: string, target: string, folder: string, read: Read): string[] {
   const c = JSON.parse(read(join(dir, `${target}.json`)) ?? "{}") as { inPlace?: boolean; commandRunner: { command: string } };

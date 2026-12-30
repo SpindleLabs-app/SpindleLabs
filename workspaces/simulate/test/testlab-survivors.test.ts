@@ -215,3 +215,32 @@ test("a load to keep below 1 is given to three significant figures", () => {
   const r = resultOf({ ...crease(-Math.PI / 2), safetyFactor: 0.0246 }, pla, { ...setUp, loads: [load({ amount: 1 })] });
   assert.match(suggestionsOf(r).find((x) => x.id === "load")!.words, /keep the load to about 0\.0123 N\./);
 });
+
+test("a suggestion that reaches exactly 1 is short, not still breaking, and one at exactly the target reaches it, unless that is only its best", () => {
+  // A made-up print of 28 MPa (28e6 Pa) across its layers and 56 along them, where the strongest other filament is PC at 56 across
+  // them: a stronger material and the layers each give exactly 56 / 28 = 2 times the safety factor.
+  const half = { ...pla, name: "Half of PC", mechanical: { ...pla.mechanical, strength: { ...pla.mechanical.strength, alongLayers: 56e6, acrossLayers: 28e6 } } as Mechanical };
+  const reach = (safetyFactor: number) => Object.fromEntries(suggestionsOf(resultOf({ ...crease(0), safetyFactor }, half, setUp)).map((x) => [x.id, x.reach]));
+  // 0.5 × 2 = 1: it holds, with nothing to spare.
+  assert.deepEqual(reach(0.5), { load: "target", material: "short", layers: "short" });
+  // 1 × 2 = 2, the target. The layers give at most that, so they are never said to reach it.
+  assert.deepEqual(reach(1), { material: "target", load: "target", layers: "short" });
+});
+
+test("a part that holds with little to spare: the smaller load is said as a sentence, and the aim is said even where the load is all there is", () => {
+  // PLA at 1.5: 9,800 × 1.5 / 2 = 7,350 N.
+  const line = (r: ReturnType<typeof resultOf>) => suggestionsOf(r).find((x) => x.id === "load")!;
+  const r = resultOf({ ...crease(0), safetyFactor: 1.5 }, pla, setUp);
+  assert.equal(line(r).title, "Load it less");
+  assert.equal(line(r).line, "Keep it to about 7,350 N for a safety factor of 2.");
+  // Aluminium 7075-T6 is the library's strongest stock that isn't printed, so only the load is left to change.
+  const best = resultOf({ ...crease(0), safetyFactor: 1.5 }, mat("aluminium-7075", "Aluminium 7075-T6"), setUp);
+  assert.deepEqual(suggestionsOf(best).map((x) => x.id), ["load"]);
+  const box = suggestSection(new Window().document as unknown as Document, best)!;
+  assert.equal(box.querySelector(".testlab-suggest-intro")!.textContent, "Aim for a safety factor of 2 or more, so it doesn't bend for good.");
+  // Each suggestion's own line, then its working folded away under Details.
+  const li = box.querySelector("li[data-suggest=load]")!;
+  assert.equal(li.querySelector("p.testlab-suggest-gain")!.textContent, "Keep it to about 7,350 N for a safety factor of 2.");
+  const sums = li.querySelector("details.fold.testlab-suggest-sums.testlab-suggest-sums-load")!;
+  assert.equal(sums.querySelector("summary")!.textContent, "Details");
+});

@@ -149,11 +149,17 @@ const fail = (cycleNo, list) => list.length && problems.push(...list.map((x) => 
  * Another workspace shown, then Design again. DESIGN ▾'s Slice item runs Design's Slice for printing instead of showing
  * the Slice workspace (src/main.ts, sliceForPrinting, since 2026-11-04), so Slice's own screen is opened by its link, as
  * an unlisted workspace is: the soak still visits all nine, and the seed draws the same cycles.
+ * SliceLab slices what is on the plate as it opens (since 27 Dec 2026), so with a design to slice (`slices`) the visit
+ * waits for the answer. Left at once, a slow machine was still slicing: the app then rightly stops the slice, which starts
+ * the kernel afresh with its memory back at the start, and a quick machine kept the 1 to 5 MB the slice took, so whether
+ * the memory read level or growing was the machine's luck (private bug-reports #113).
  */
-async function visit(id) {
+async function visit(id, slices = false) {
   if (id === "slice") await page.evaluate((hash) => (location.hash = hash), `#${id}`);
   else await switchTo(page, id);
   await until(page, (w) => document.body.dataset.activeWorkspace === w, id);
+  // Its answer: a print, or why not (a box lifted by Move hangs in the air, which the slicer finds too).
+  if (id === "slice" && slices) await until(page, () => /^(result|refused)$/.test(document.getElementById("slice-page-result")?.dataset.state ?? "") && document.querySelector(".slice-page-print").getAttribute("aria-busy") !== "true");
   await switchTo(page, "design");
   await until(page, () => document.body.dataset.activeWorkspace === "design");
 }
@@ -234,7 +240,7 @@ async function cycle(i, random) {
   did.push(`undo ${k}`);
   if (i <= 2 || random() < 0.6) {
     const id = OTHERS[Math.floor(random() * OTHERS.length)];
-    await visit(id);
+    await visit(id, true);
     did.push(id);
   }
   // Never in cycle 2, so the warm-up ends one cycle with the Move's handles still made, whatever the screen (see the warm-up).
@@ -370,6 +376,15 @@ try {
   await page.fill("#move-z", "5");
   await page.click("#move-ok");
   await until(page, () => document.getElementById("move-panel")?.hidden === true);
+  // And the most any cycle slices, so the kernel's memory has been as large as slicing makes it before the first reading:
+  // two boxes 60 × 30 × 20 and 40 × 30 × 20 (a cycle's are at most 60 × 30 × 20 and 40 × 30 × 18).
+  await pinProperties(page);
+  await page.fill("#width", "60");
+  await page.press("#width", "Enter");
+  await insertPreset(page, "box");
+  await untilShown(page, 2);
+  await rebuilt(page);
+  await visit("slice", true);
   await emptyDesign(page);
   readings.push(await reading(0));
 
