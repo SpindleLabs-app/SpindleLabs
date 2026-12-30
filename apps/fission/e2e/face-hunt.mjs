@@ -196,6 +196,8 @@ try {
       await shot(page, `face-hunt-rolled-${width}`);
       await playback(page, "forward", tap);
       await until(page, () => Number(document.querySelector("#viewport").dataset.sketchLines) > 0, null, "drawn again");
+      // The timeline is drawn once more when the rebuild ends: an item found before that is gone from the page by its tap (WebKit).
+      await until(page, () => document.querySelector("#viewport").dataset.rebuilding === "false", null, "the rebuild ended");
       // ---- The circle extruded 10 (Edit Sketch from its timeline item, then Extrude): the part, "Extrude by 10".
       const item = page.locator('#timeline [data-item="sketch-2"]');
       await item.scrollIntoViewIfNeeded();
