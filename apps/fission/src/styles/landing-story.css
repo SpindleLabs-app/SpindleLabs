@@ -63,6 +63,8 @@
 
 @media (min-width: 901px) { .landing-step-laser .landing-sheet-narrow { display: none; } }
 .landing-sheet-narrow text { font-size: 8px; }
+/* Narrower, the whole sheet is drawn smaller: its words larger in it, so they are still 13 px to read. */
+@media (min-width: 901px) and (max-width: 1240px) { .landing-sheet-wide text { font-size: 5.8px; } }
 
 /* SliceLab: one print, three moments, on one line that fills as it goes up. */
 .landing-step-print { padding-top: 112px; }

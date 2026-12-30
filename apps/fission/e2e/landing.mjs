@@ -54,7 +54,9 @@ async function easyToRead(page, what) {
       const e = n.parentElement;
       if (!n.textContent.trim() || !e.checkVisibility()) continue;
       const s = getComputedStyle(e);
-      if (parseFloat(s.fontSize) < 13) out.push(`"${n.textContent.trim()}" is ${s.fontSize}`);
+      // A drawing's words are sized in its own units: as many times larger on screen as the drawing is.
+      const px = parseFloat(s.fontSize) * (e.ownerSVGElement ? e.getScreenCTM().a : 1);
+      if (px < 13) out.push(`"${n.textContent.trim()}" is ${Math.round(px * 10) / 10}px`);
       if (/mono|consolas|menlo/i.test(s.fontFamily)) out.push(`"${n.textContent.trim()}" is in typewriter type`);
     }
     const range = document.createRange();

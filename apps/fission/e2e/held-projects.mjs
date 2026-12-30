@@ -96,6 +96,8 @@ try {
     await page.waitForTimeout(1500);
     console.log(`  after the reload: ${await page.textContent("#volume")} | ${await mark(page)}`);
     assert.equal(await page.textContent("#volume"), "42,000 mm³", "the Bracket 70 wide the person last saw (it opened the other project)");
+    await until(page, () => !/^Saving/.test(document.querySelector("#save-status").textContent), null, "the save tried");
+    console.log(`  settled ${await page.evaluate(() => Math.round(performance.now()))} ms after the reload`);
     assert.match(await mark(page), /^Not saved: (browser storage is full|this browser's storage had no room for your latest changes)/, "never Saved");
     assert.match(await saveFile(page), /"width": ?70/, "Save to a file holds the width 70");
     await showList(page);

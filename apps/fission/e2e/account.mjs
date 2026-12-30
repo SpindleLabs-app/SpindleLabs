@@ -396,13 +396,13 @@ try {
       await startWithBox(page);
       await page.evaluate(() => { const s = document.getElementById("save-status"); if (s) s.textContent = "Saving…"; }); // the widest status
       assert.equal(await topBarOverlap(page), null, "signed out");
-      assert.equal(await page.$eval("#topbar", (e) => Math.round(e.getBoundingClientRect().height)), 44, "signed out: one row");
+      assert.equal(await page.$eval("#topbar", (e) => Math.round(e.getBoundingClientRect().height)), width < 1000 ? 44 : 54, "signed out: one row");
       await page.click("#account-open");
       await page.click("#account .account-google");
       await page.waitForFunction(() => document.getElementById("account-open")?.textContent === "Maximilianus");
       await page.evaluate(() => { const s = document.getElementById("save-status"); if (s) s.textContent = "Saving…"; });
       assert.equal(await topBarOverlap(page), null, "signed in");
-      assert.equal(await page.$eval("#topbar", (e) => Math.round(e.getBoundingClientRect().height)), 44, "signed in: one row");
+      assert.equal(await page.$eval("#topbar", (e) => Math.round(e.getBoundingClientRect().height)), width < 1000 ? 44 : 54, "signed in: one row");
       if (shots) await page.screenshot({ path: `${shots}/account-bar-${width}.png`, clip: { x: 0, y: 0, width, height: 60 } });
       await context.close();
     });

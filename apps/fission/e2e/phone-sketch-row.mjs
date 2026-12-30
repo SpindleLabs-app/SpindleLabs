@@ -78,8 +78,9 @@ const reach = (page, id) =>
 
 // The 3D view's height with a sketch open before the change (measured on main 2026-11-12, the toolbar wrapped to 5, 3
 // and 3 rows: 195, 149 and 149 px). One row of at most 60 px gives back at least 195 − 60 = 135 and 149 − 60 = 89 px.
-// The top bar, the tools and the timeline are cards with 6 px of the scene round them now: 18 px of it outside the view itself.
-const GAPS = 18;
+// The top bar, the tools and the timeline are cards with 6 px of the scene round them now: 18 px of it outside the view
+// itself, and the top bar is 2 px taller, for buttons of 44 px (they were 42).
+const GAPS = 20;
 const VIEW_BEFORE = { 320: [289, 135], 375: [434, 89], 393: [619, 89] };
 
 for (const [width, height] of [[320, 568], [375, 667], [393, 852]]) {

@@ -43,5 +43,5 @@
 }
 @media (max-width: 560px) {
   .landing-kernel { width: calc(100% - 40px); }
-  .landing-kernel-art text { font-size: 23px; }
+  .landing-kernel-art text { font-size: 26px; }
 }
