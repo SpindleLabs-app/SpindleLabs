@@ -55,7 +55,7 @@ export const layoutWorkspace: WorkspacePlugin = {
       plans: [
         "Pages for posters, social posts and slides, with our own templates and preset sizes",
         "Text, shapes, grids, guides and snapping",
-        "Place VectorLab artwork, ImageLab photos, RenderLab images and DesignLab views, live-linked so edits flow through",
+        "Place VectorLab artwork, ImageLab photos, RenderLab images and DesignLab views that follow your edits",
         "DesignLab parameters as text that follows the design",
         "PDF, PNG and SVG export, print at real size, and full-screen slides",
         "Send a page to LaserLab to engrave or cut it",

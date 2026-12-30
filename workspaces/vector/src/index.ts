@@ -43,11 +43,11 @@ export const vectorWorkspace: WorkspacePlugin = {
       title: "VectorLab",
       summary,
       plans: [
-        "Paths and shapes with Bézier editing",
-        "Boolean path operations (join, cut, intersect)",
-        "Text to outlines, layers",
-        "SVG import and export",
-        "Use a graphic as an emboss or deboss in DesignLab, an engraving or cut in LaserLab, a decal in RenderLab or silkscreen in PCBLab, live-linked",
+        "Draw shapes and smooth curves",
+        "Join, cut and intersect shapes",
+        "Turn text into outlines, and work in layers",
+        "Open and save SVG files",
+        "Raise a graphic on a part, engrave or cut it, or print it on a circuit board, and it follows your edits",
       ],
       startsAfter: "after CAD step 52 (when the sketcher is solid: it reuses its curves and constraints)",
     });

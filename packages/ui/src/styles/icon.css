@@ -9,5 +9,5 @@
 .icon:is([data-icon="inspect"], [data-icon="search"], [data-icon="print-check"], [data-icon="measure"], [data-icon="explode"], [data-icon="ai"], [data-icon="guide"]) { --icon-tone: var(--tone-look); --icon-tone-strength: 0.85; }
 .icon:is([data-icon="export"], [data-icon="save"], [data-icon="save-as"], [data-icon="open"], [data-icon="cloud"], [data-icon="mesh"], [data-icon="package"], [data-icon="picture"], [data-icon="layers"]) { --icon-tone: var(--tone-keep); --icon-tone-strength: 0.8; }
 .icon[data-icon="delete"] { --icon-tone: var(--danger); --icon-tone-strength: 0.75; }
-.icon[data-icon^="lab-"]:not(.lab-mark *, .menu-button-menu *) { --icon-tone: var(--lab, currentColor); --icon-tone-strength: 1; }
+.icon[data-icon^="lab-"]:not(.lab-mark *, .menu-button-menu *, .placeholder-art, .placeholder-art *) { --icon-tone: var(--lab, currentColor); --icon-tone-strength: 1; }
 .icon:is([aria-disabled="true"] *, :disabled *) { --icon-tone: currentColor; --icon-tone-strength: 0.35; }

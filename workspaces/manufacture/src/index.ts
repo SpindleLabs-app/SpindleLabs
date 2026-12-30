@@ -33,7 +33,7 @@ export const manufactureWorkspace: WorkspacePlugin = {
       eta: workspaceEta("manufacture"),
       title: "CNCLab",
       summary: "CNC toolpaths from the design: setups, stock, tools, strategies, simulation and G-code.",
-      plans: ["Setups with stock and work coordinates", "A tool library shared across projects", "2D, 2.5D and 3D strategies on design faces and edges, by reference", "Toolpath simulation in the shared viewport", "G-code through post-processors for different machines"],
+      plans: ["Set up the block of material and where the machine starts", "One tool library for all your projects", "Cut faces and edges picked straight from the design", "Watch the cut before you run it", "G-code for different machines"],
       startsAfter: "after CAD step 40 (booleans and full topological naming), so a toolpath stays on the right pocket",
     });
     return { unmount: () => ctx.properties.replaceChildren() };

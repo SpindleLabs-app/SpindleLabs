@@ -34,7 +34,7 @@ export const renderWorkspace: WorkspacePlugin = {
       eta: workspaceEta("render"),
       title: "RenderLab",
       summary: "Realistic images of your design, straight from the DesignLab timeline.",
-      plans: ["Path-traced images of the bodies in the current design, updated when the design changes", "Materials from the shared library (the same ones DesignLab shows)", "Lighting, environments and saved cameras", "Scenes saved in the project file next to the design"],
+      plans: ["Lifelike pictures of the open design, updated when it changes", "Materials from the shared library (the same ones DesignLab shows)", "Lights, backgrounds and saved views", "Scenes saved in the project file next to the design"],
       startsAfter: "after CAD step 25 (editing the timeline and rebuilding)",
     });
     return { unmount: () => ctx.properties.replaceChildren() };

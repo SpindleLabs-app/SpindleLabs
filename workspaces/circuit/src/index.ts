@@ -48,12 +48,12 @@ export const circuitWorkspace: WorkspacePlugin = {
       title: "PCBLab",
       summary,
       plans: [
-        "Schematic capture with a shared component library",
-        "Board layout and routing, with design-rule checks",
-        "Board outline taken from a face or sketch in DesignLab, by reference",
-        "Components shown in 3D inside the enclosure, with live collision checks",
-        "Mounting holes linked both ways to screw posts in the enclosure",
-        "Gerber and drill export",
+        "Draw the circuit from a shared parts library",
+        "Lay out and route the board, with mistakes marked as you go",
+        "Take the board's outline from a face or sketch in DesignLab",
+        "See the parts in 3D inside the case, and where they would hit it",
+        "Mounting holes that follow the case's screw posts",
+        "Save the files a board maker needs (Gerber and drill)",
       ],
       startsAfter: "after CAD step 79 (full topological naming, then assemblies and joints)",
     });

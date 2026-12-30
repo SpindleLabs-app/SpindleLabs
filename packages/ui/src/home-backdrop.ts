@@ -2068,15 +2068,15 @@ export function homeBackdrop(canvas: HTMLCanvasElement, env: Env = { win: window
     for (const m of placed) if (m.depth < 0) drawMote(m);
     ctx.fillStyle = ink;
     if (size3) {
-      ctx.globalAlpha = 0.42;
-      ctx.font = "11px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace";
+      ctx.globalAlpha = 0.85;
+      ctx.font = "13px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace";
       ctx.textAlign = "center";
       ctx.textBaseline = "top";
       ctx.fillText(sizeWords(size3, currentUnit(doc)), cx, ringFoot + 12);
     } else if (!project3) {
       // No project: say this is a sample, so nobody takes it for their own design.
-      ctx.globalAlpha = 0.42 * fade;
-      ctx.font = "11px ui-sans-serif, system-ui, sans-serif";
+      ctx.globalAlpha = 0.85 * fade;
+      ctx.font = "13px ui-sans-serif, system-ui, sans-serif";
       ctx.textAlign = "center";
       ctx.textBaseline = "top";
       ctx.fillText(SAMPLE_WORDS, cx, ringFoot + 12);
