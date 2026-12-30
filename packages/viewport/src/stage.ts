@@ -121,24 +121,45 @@ function shadowPicture(positions: ArrayLike<number>, indices: ArrayLike<number>,
   return from;
 }
 
+/**
+ * One flat colour laid over what is behind it, its strength from the disc's own fade or a picture's. The colour is
+ * written as it is seen: three's own flat material works every pixel's colour out through two light curves, and over a
+ * whole window that took a third of a frame on a computer without a graphics chip.
+ */
+function wash(fade: "disc" | "picture"): THREE.ShaderMaterial {
+  const disc = fade === "disc";
+  return new THREE.ShaderMaterial({
+    uniforms: { ink: { value: new THREE.Color(0x000000) }, strength: { value: 0 }, map: { value: null } },
+    vertexShader: disc
+      ? "attribute float fade; varying float v; void main() { v = fade; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }"
+      : "varying vec2 v; void main() { v = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }",
+    fragmentShader: disc
+      ? "uniform vec3 ink; uniform float strength; varying float v; void main() { gl_FragColor = vec4(ink, strength * v); }"
+      : "uniform vec3 ink; uniform float strength; uniform sampler2D map; varying vec2 v; void main() { gl_FragColor = vec4(ink, strength * texture2D(map, v).a); }",
+    depthWrite: false,
+    depthTest: false,
+    ...UNDER,
+  });
+}
+
 /** The light under the part and its shadow; `show` moves them to a part, null puts the light back at the origin. */
 export class Stage {
   readonly group = new THREE.Group();
-  private pool: THREE.Mesh<THREE.BufferGeometry, THREE.MeshBasicMaterial>;
-  private shadow: THREE.Mesh<THREE.PlaneGeometry, THREE.MeshBasicMaterial>;
+  private pool: THREE.Mesh<THREE.BufferGeometry, THREE.ShaderMaterial>;
+  private shadow: THREE.Mesh<THREE.PlaneGeometry, THREE.ShaderMaterial>;
 
   constructor(order: number) {
     // The pool: a disc fading from its middle to nothing at its rim, in rings so the fade is smooth.
     const [rings, spokes] = [8, 48];
     const at: number[] = [];
-    const colours: number[] = [];
+    const fades: number[] = [];
     const index: number[] = [];
     for (let r = 0; r <= rings; r++)
       for (let s = 0; s < spokes; s++) {
         const t = r / rings;
         const a = (2 * Math.PI * s) / spokes;
         at.push(t * Math.cos(a), t * Math.sin(a), 0);
-        colours.push(1, 1, 1, (1 - t * t) ** 2);
+        fades.push((1 - t * t) ** 2);
         if (r < rings) {
           const [p, q, u, v] = [r * spokes + s, r * spokes + ((s + 1) % spokes), (r + 1) * spokes + s, (r + 1) * spokes + ((s + 1) % spokes)];
           index.push(p, u, v, p, v, q);
@@ -146,11 +167,10 @@ export class Stage {
       }
     const disc = new THREE.BufferGeometry();
     disc.setAttribute("position", new THREE.Float32BufferAttribute(at, 3));
-    disc.setAttribute("color", new THREE.Float32BufferAttribute(colours, 4));
+    disc.setAttribute("fade", new THREE.Float32BufferAttribute(fades, 1));
     disc.setIndex(index);
-    const flat = { depthWrite: false, depthTest: false, ...UNDER } as const;
-    this.pool = new THREE.Mesh(disc, new THREE.MeshBasicMaterial({ ...flat, vertexColors: true }));
-    this.shadow = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), new THREE.MeshBasicMaterial({ ...flat, color: 0x000000 }));
+    this.pool = new THREE.Mesh(disc, wash("disc"));
+    this.shadow = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), wash("picture"));
     this.pool.renderOrder = order - 0.2; // the light first, then the shadow in it, then the grid over both
     this.shadow.renderOrder = order - 0.1;
     this.shadow.visible = false;
@@ -160,10 +180,10 @@ export class Stage {
 
   /** The theme's light and how strong it and the shadow are. */
   colour(light: number, glow: number, shade: number) {
-    this.pool.material.color.setHex(light);
-    this.pool.material.opacity = glow;
+    this.pool.material.uniforms.ink.value.setHex(light, THREE.LinearSRGBColorSpace); // as it is seen, not turned into light
+    this.pool.material.uniforms.strength.value = glow;
     this.shade = shade;
-    this.shadow.material.opacity = shade * this.strength;
+    this.shadow.material.uniforms.strength.value = shade * this.strength;
   }
   private shade = 0;
   private strength = 0;
@@ -174,15 +194,14 @@ export class Stage {
     const at = mesh ? footprint(mesh.positions, ground) : null;
     this.pool.position.set(at?.x ?? 0, at?.y ?? 0, 0);
     this.pool.scale.setScalar(Math.max(140, 3 * (at?.half ?? 0)));
-    this.shadow.material.map?.dispose();
-    this.shadow.material.map = null;
+    this.shadow.material.uniforms.map.value?.dispose();
+    this.shadow.material.uniforms.map.value = null;
     this.shadow.visible = false;
     this.strength = at?.strength ?? 0;
     const picture = mesh && at && at.strength > 0 ? shadowPicture(mesh.positions, mesh.indices, at) : null;
     if (!picture || !at) return;
-    this.shadow.material.map = new THREE.CanvasTexture(picture);
-    this.shadow.material.needsUpdate = true;
-    this.shadow.material.opacity = this.shade * this.strength;
+    this.shadow.material.uniforms.map.value = new THREE.CanvasTexture(picture);
+    this.shadow.material.uniforms.strength.value = this.shade * this.strength;
     this.shadow.position.set(at.x, at.y, 0);
     this.shadow.scale.setScalar(at.half);
     this.shadow.visible = true;
