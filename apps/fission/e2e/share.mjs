@@ -156,7 +156,7 @@ try {
   await check("without ?share there is no Share… in File ▾", async () => {
     await startWithBox(off.page);
     await off.page.click("#file-menu");
-    assert.equal(await off.page.$("#file-share"), null);
+    assert.equal(await off.page.locator("#file-share").count(), 0);
     await off.page.keyboard.press("Escape");
   });
   await off.context.close();
@@ -181,7 +181,7 @@ try {
     await a.page.click("#share-make");
     await until(a.page, () => document.getElementById("share-status")?.textContent === "Link copied.", undefined, "link made and copied");
     link = await a.page.evaluate(() => navigator.clipboard.readText());
-    assert.equal(await a.page.$("#share-address"), null, "nothing left to copy by hand");
+    assert.equal(await a.page.locator("#share-address").count(), 0, "nothing left to copy by hand");
     assert.match(link, /^http:\/\/localhost:4247\/\?share=10000000-0000-4000-8000-\d{12}$/);
     assert.equal(svc.shares.length, 1);
     assert.match(svc.shares[0].body, /"formatVersion"/);
@@ -218,7 +218,8 @@ try {
     await until(b.page, () => /sent for review/.test(document.getElementById("shared-status")?.textContent ?? ""), undefined, "report said");
     assert.deepEqual(svc.reports, [{ kind: "weapon", reason: "a gun part" }]);
     await b.page.click("#shared-close");
-    assert.equal(await b.page.$("#shared"), null, "the view is removed once closed");
+    // Removed as the browser says it closed, a moment after the press.
+    await until(b.page, () => document.getElementById("shared") === null, undefined, "the view is removed once closed");
   });
 
   await check("My links in the account dialog lists the link that is on, with Copy and Turn off asking first; nothing to make a link there", async () => {
@@ -226,12 +227,12 @@ try {
     await a.page.click("#account .account-my-links");
     await until(a.page, () => document.getElementById("my-links")?.open && !document.getElementById("account")?.open, undefined, "My links open, account closed");
     await until(a.page, () => document.querySelectorAll("#my-links-items .share-item").length === 1, undefined, "listed");
-    assert.equal(await a.page.$("#my-links-make"), null);
-    assert.equal(await a.page.$("#my-links-terms"), null);
+    assert.equal(await a.page.locator("#my-links-make").count(), 0);
+    assert.equal(await a.page.locator("#my-links-terms").count(), 0);
     assert.equal(await a.page.textContent("#my-links-title"), "My links");
     await a.page.click("#my-links .share-item-off");
     assert.match(await a.page.textContent("#my-links .share-item-question"), /Turn off the link to “Untitled”\?/);
-    assert.equal(await a.page.$("#my-links .share-item-name"), null, "the question takes the row's place");
+    assert.equal(await a.page.locator("#my-links .share-item-name").count(), 0, "the question takes the row's place");
     assert.equal(await a.page.evaluate(() => document.activeElement.classList.contains("share-item-keep")), true, "the safe answer has the focus");
     await checkFrame(a.page, "my-links");
     await a.page.keyboard.press("Escape");
@@ -248,7 +249,7 @@ try {
     const plain = await device(svc);
     await signIn(plain.page);
     await plain.page.click("#account-open");
-    assert.equal(await plain.page.$("#account .account-my-links"), null);
+    assert.equal(await plain.page.locator("#account .account-my-links").count(), 0);
     await plain.context.close();
   });
 
@@ -272,7 +273,7 @@ try {
     assert.equal(svc.shares[0].body, "", "the copy is deleted");
     await b.page.goto(link);
     await until(b.page, () => document.getElementById("shared-problem")?.open && /doesn't open a design/.test(document.getElementById("shared-problem-title")?.textContent ?? ""), undefined, "said");
-    assert.equal(await b.page.$("#shared"), null);
+    assert.equal(await b.page.locator("#shared").count(), 0);
     assert.equal(await b.page.evaluate(() => document.getElementById("account")?.open ?? false), false, "signing in wouldn't help, so it isn't offered");
     await checkFrame(b.page, "shared-problem");
     if (shots) await b.page.screenshot({ path: `${shots}/shared-gone-1280.png` });
