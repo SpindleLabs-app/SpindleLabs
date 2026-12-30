@@ -2212,7 +2212,7 @@ const nameBox = projectNameBox(document, {
     ),
   maxLength: MAX_PROJECT_NAME,
 });
-if (!tabs) $("workspaces").after(nameBox.element); // with the tabs on, the tab names the project and is renamed in place
+if (!tabs) $("save-status").before(nameBox.element); // with the tabs on, the tab names the project and is renamed in place
 ctx.history.onChange(nameBox.refresh);
 // History: every step kept, to go back (or forward) to any of them at once. Waits for an OK the kernel still checks
 // like Undo and Redo do, so it goes back from the finished step.

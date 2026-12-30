@@ -48,5 +48,5 @@
 }
 @media (min-width: 1000px) and (min-height: 501px) and (max-width: 1239px) {
   .tool-dock #workspace:not([data-split="on"]) > #toolbar:not(:empty) { width: 160px; padding: 6px; }
-  .tool-dock #workspace:not([data-split="on"]) > :is(#browser, #properties):not(:empty) { width: 280px; }
+  .tool-dock #workspace:not([data-split="on"]) > :is(#browser, #properties):not(:empty):not(:has(> .placeholder)) { width: 280px; }
 }
