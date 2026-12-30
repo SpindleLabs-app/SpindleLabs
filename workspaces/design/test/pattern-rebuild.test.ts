@@ -226,10 +226,11 @@ test("Join of copies of a ball: crossing copies join (kernel 0.33.102); touching
   assert.equal(one.build.results[ball.id].status, "built", JSON.stringify(one.build.results[ball.id]));
   near((await one.view("body:feature-1")).volume, 281.25 * Math.PI, "joined balls");
   await one.cache.close();
-  // Copies 10 mm apart only touch at a point, which the kernel refuses: said in the Pattern's words, nothing made.
+  // Copies 10 mm apart only touch at a point, which the kernel refuses: said in the Pattern's words, nothing made, with
+  // the place for the view to mark: the balls r 5 stand on z = 0 with centres (0, 0, 5) and (10, 0, 5), so (5, 0, 5).
   const touching = insertPattern(partDocument("sphere", 10, 10, 10), ["body:feature-1"], row({ spacing: 10, count: 2, join: true }));
   const apart = await built(touching.doc);
-  assert.deepEqual(held(apart.build.results[touching.id], 1), { status: "failed", cause: "error", message: `Pattern 1 can't be made: ${CURVED_JOIN}` });
+  assert.deepEqual(held(apart.build.results[touching.id], 1), { status: "failed", cause: "error", message: `Pattern 1 can't be made: ${CURVED_JOIN}`, touches: [{ at: "corner", point: [5, 0, 5] }] });
   await apart.cache.close();
   // A 20 × 20 × 10 box less a rod r 3 through its middle (4,000 − π·9·10 = 4,000 − 90π), two copies 15 mm along X joined:
   // the copies overlap 5 mm of box (5·20·10 = 1,000, no hole in that strip: the holes are at x 7..13 and 22..28), so

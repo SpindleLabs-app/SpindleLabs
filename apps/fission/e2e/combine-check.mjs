@@ -36,9 +36,12 @@
 //    kernel still checks it: the Insert waits, so both are made. Scene 3's
 //    boxes; the Cut of Box 2 from Box 1 leaves 24,000 − 3,000 = 21,000,
 //    with Box 3's 1,000 and the new 40 × 30 × 20 box's 24,000: 46,000.
-// 6. A round tool the kernel still refuses (#677 item 1): Insert > Sphere,
-//    then Combine cutting it from Box 1 is refused in the app's words, naming
-//    the sphere (a cylinder builds since curved Combine: combine-round.mjs).
+// 6. A round tool where it is inserted (#677 item 1): Insert > Sphere (Ø40,
+//    its centre (0, 0, 20)), then Combine cutting it from Box 1. With a 60 mm
+//    cube at x -20..40, y -30..30, z -10..50 the ball touches the wall x = -20
+//    from inside at (-20, 0, 20), a wall of no thickness: refused, naming both.
+//    With the 40 × 30 × 20 box's corner at the origin an eighth of the ball is
+//    in it (x > 0, y > 0, z < 20): it builds.
 // 7. Modify > Duplicate pressed right after Combine's OK (#760 item 5): the
 //    Duplicate waits, so the Cut is made (21,000 + 1,000 = 22,000); the OK
 //    clears the selection, so nothing is copied, as when pressed slowly.
@@ -251,10 +254,9 @@ try {
     assert.equal((await toolbarStl(page)).volume, 21000 + 1000 + 24000, "5: the Cut and the new box");
     await page.context().close();
   }
-  // 6. A sphere tool where it is inserted, meeting the box in a way the kernel still refuses (0.33.102), is refused in
-  // the app's words.
-  {
-    const page = await fresh(design([[[40, 30, 20], null]]));
+  // 6. A sphere tool where it is inserted: refused when it touches a wall from inside, built when it crosses the corner.
+  for (const [boxAt, refused] of [[[[60, 60, 60], [-20, -30, -10]], "the parts only touch at a point, at [-20, 0, 20], so the result would not be a solid; overlap the parts or move them apart by at least 0.001 mm"], [[[40, 30, 20], null], null]]) {
+    const page = await fresh(design([boxAt]));
     await page.click("#insert");
     await page.click("#insert-sphere");
     await until(page, () => document.getElementById("move-panel")?.hidden === false, null, "the sphere's Move panel opened");
@@ -263,8 +265,18 @@ try {
     assert.deepEqual(await bodyRows(page), ["Body 1", "Body 2"]);
     await combine(page, "Body 1", ["Body 2"], "cut", false, false);
     await page.click("#combine-ok");
-    await until(page, () => !document.getElementById("combine-error").hidden, null, "6: OK answered with words");
-    assert.equal(await page.$eval("#combine-error", (e) => e.textContent), "This Cut can't be made: where Box 1 (Body 1) and Sphere 1 (Body 2) meet, a tool body has a sphere face that meets the other body in a way not taken yet. Cut, Join and Intersect take a ball crossing flat faces, a rod through its centre or another ball for now; the other cases are coming.");
+    if (refused !== null) {
+      await until(page, () => !document.getElementById("combine-error").hidden, null, "6: OK answered with words");
+      assert.equal(await page.$eval("#combine-error", (e) => e.textContent), `This Cut can't be made: where Box 1 (Body 1) and Sphere 1 (Body 2) meet, ${refused}`);
+    } else {
+      await until(page, () => document.getElementById("combine-panel").hidden, null, "6: the Cut was made");
+      await rebuilt(page);
+      assert.deepEqual(await bodyRows(page), ["Body 1"]);
+      // 24,000 less an eighth of the ball, 4/3·π·20³/8 = 4000π/3 = 4,188.8: 19,811.2. The STL's flat triangles make the
+      // ball's hollow a little small, so its volume is a little over.
+      const over = (await toolbarStl(page)).volume - (24000 - (4000 * Math.PI) / 3);
+      assert.ok(over > 0 && over < 20, `6: ${over} mm³ over`);
+    }
     await page.context().close();
   }
   // 7. Modify > Duplicate pressed right after Combine's OK.

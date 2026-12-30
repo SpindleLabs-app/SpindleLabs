@@ -73,18 +73,35 @@ async function pickBoth(a: App) {
   assert.equal(a.$("#extrude-profile")!.textContent, "2 selected");
 }
 
-test("C1: a square and a circle of two sketches that overlap: OK refuses in plain words and records nothing", async () => {
-  // The circle r 5 at (110, 5) overlaps the square's right side and touches its front and back sides (y = 0 and
-  // y = 10) side on at the square's corners: the prisms must be joined, and the kernel refuses that contact for now
-  // (curved Combine joins a crossing one), so OK says so in the app's words before anything is recorded.
+test("C1: a square and a circle of two sketches that overlap: OK makes them one body, 500 + 62.5pi mm3", async () => {
+  // The circle r 5 at (110, 5) covers the square's right side x = 110 from corner to corner, and its left half is inside
+  // the square (x 105..110, y 0..10): joined, the square and half a disc, (100 + 25pi/2) x 5 = 500 + 62.5pi.
   const { doc } = squareThenCircle([110, 5]);
+  const a = await app(doc);
+  await pickBoth(a);
+  (a.$("#extrude-ok") as HTMLButtonElement).click();
+  await a.settle();
+  assert.equal(a.error(), "");
+  const f = a.doc().timeline.features.at(-1)!;
+  assert.equal(f.intent.type, "extrude");
+  const out = await volumesOf(a.doc(), f.id);
+  assert.equal(out.status, "built", JSON.stringify(out.r));
+  assert.equal(out.vols.length, 1, "one body");
+  near(out.vols[0], 500 + 62.5 * Math.PI, "the square and half a disc");
+  assert.ok(await a.close());
+});
+
+test("C1: a square and a circle of two sketches that only touch: OK refuses in plain words and records nothing", async () => {
+  // The circle r 5 at (115, 5) reaches the square's right side x = 110 at (110, 5) alone: the prisms 5 high would hang
+  // together by the line there, z 0..5, which is no solid, so OK says so before anything is recorded.
+  const { doc } = squareThenCircle([115, 5]);
   const a = await app(doc);
   const before = a.doc().timeline.features.length;
   await pickBoth(a);
   (a.$("#extrude-ok") as HTMLButtonElement).click();
   await a.settle();
   assert.equal(a.doc().timeline.features.length, before, "nothing recorded");
-  assert.match(a.$("#extrude-panel")!.textContent ?? "", /Extrude 1 can't be made: a round face touches a flat face side on, or comes very close to it without crossing it\./);
+  assert.match(a.$("#extrude-panel")!.textContent ?? "", /Extrude 1 can't be made: the parts only touch along a line, from \[110, 5, 0\] to \[110, 5, 5\], so the result would not be a solid/);
   assert.ok(await a.close());
 });
 

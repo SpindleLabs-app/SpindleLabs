@@ -53,14 +53,18 @@ for (const [bx, name, want] of [[10, "control: the Join reaches both cubes (Box 
     assert.deepEqual(r.listed, r.shown, "the bodies offered to other workspaces are the bodies shown");
   });
 
-// A Combine the rebuild fails (a ball cut from a box: the kernel's booleans don't take spheres yet, a known limit, so the
-// Combine is red and both bodies stay as they were, 2 bodies shown: the box 24,000 and the ball). The data alone says the
-// tool is used up. (A cylinder was the tool here until curved Combine built it, kernel 0.33.88.)
-test("a Combine that fails in the rebuild (box cut by a ball): other workspaces are offered the 2 bodies Design shows", async () => {
+// A Combine the rebuild fails: a ball r 5 cut from a box 40 x 30 x 20, its centre at (5, 15, 10), so it touches the wall
+// x = 0 from inside at (0, 15, 10). The hollow left would have a wall of no thickness there, which is no solid however good
+// the kernel gets, so the Combine is red and both bodies stay as they were, 2 bodies shown: the box 24,000 and the ball
+// 500π/3 = 523.6. The data alone says the tool is used up. (The ball stood at the box's corner until the kernel built that
+// cut: the next test.)
+test("a Combine that fails in the rebuild (a ball cut from a box, touching a wall): other workspaces are offered the 2 bodies Design shows", async () => {
   let doc = partDocument("box", 40, 30, 20);
   const box = doc.timeline.features[0].id;
   const c = insertPreset(doc, "sphere", 10, 10, 10);
-  doc = insertCombine(c.doc, `body:${box}`, [`body:${c.id}`], "cut").doc;
+  // Made standing on z = 0 with its centre at (0, 0, 5): moved by (5, 15, 5).
+  doc = insertMove(c.doc, [`body:${c.id}`], { ...NO_MOVE, x: 5, y: 15, z: 5 }).doc;
+  doc = insertCombine(doc, `body:${box}`, [`body:${c.id}`], "cut").doc;
   const cache = new BodyCache(kernel);
   const build = await rebuildTimeline(doc, cache, kernel);
   const combine = doc.timeline.features.at(-1)!.id;
@@ -68,8 +72,20 @@ test("a Combine that fails in the rebuild (box cut by a ball): other workspaces 
   await cache.close();
   const r = await both(doc);
   console.log(JSON.stringify(r));
-  assert.equal(build.results[combine].status, "failed", "the Combine is refused (the known limit)");
+  assert.equal(build.results[combine].status, "failed", "the Combine is refused");
   assert.equal(r.shown.length, 2, "bodies Design shows");
+  assert.deepEqual(r.volumes, [524, 24000], "both as they were");
+  assert.deepEqual(r.listed, r.shown, "the bodies offered to other workspaces are the bodies shown");
+});
+
+test("a ball cut from a box where it is inserted builds: other workspaces are offered the 1 body Design shows", async () => {
+  // The ball r 5 stands on z = 0 at the box's corner, its centre (0, 0, 5): the walls x = 0 and y = 0 go through its
+  // centre, so a quarter of it (500π/3 / 4 = 125π/3 = 130.9) is in the box: 24,000 − 130.9 = 23,869.1 is left.
+  const one = partDocument("box", 40, 30, 20);
+  const c = insertPreset(one, "sphere", 10, 10, 10);
+  const r = await both(insertCombine(c.doc, `body:${one.timeline.features[0].id}`, [`body:${c.id}`], "cut").doc);
+  assert.deepEqual(r.volumes, [23869]);
+  assert.equal(r.shown.length, 1, "bodies Design shows");
   assert.deepEqual(r.listed, r.shown, "the bodies offered to other workspaces are the bodies shown");
 });
 

@@ -6,6 +6,7 @@
 // two round faces meeting. A refusal between flat-sided bodies keeps its own words. On the real kernel.
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { KernelError } from "@fission/core";
 import { nodeKernel } from "../../../packages/testing/src/node-kernel.ts";
 import { insertCombine } from "../src/combine.ts";
 import { insertPreset, partDocument, type CombineOperation, type DesignDocument } from "../src/document.ts";
@@ -29,6 +30,8 @@ async function outcome(doc: DesignDocument, id: string): Promise<{ said: string;
     await cache.close();
   }
 }
+/** How the kernel ends a refusal of parts that only touch. */
+const NOT_SOLID = "so the result would not be a solid; overlap the parts or move them apart by at least 0.001 mm";
 /** Equal to a part in a billion: the kernel's volumes of planes and cylinders are exact up to rounding. */
 function near(actual: number | undefined, expected: number, what: string): void {
   assert.ok(actual !== undefined && Math.abs(actual - expected) <= 1e-9 * expected, `${what}: ${actual} is not ${expected}`);
@@ -101,7 +104,7 @@ test("hand-worked: a Combine with a cylinder as its tool builds for each operati
   }
 });
 
-test("hand-worked: a box cut from a cylinder leaves its ends; two rods 5 mm apart join, two side by side are said as round faces meeting", async () => {
+test("hand-worked: a box cut from a cylinder leaves its ends; two rods 5 mm apart join, two side by side only touch along a line, said with both named", async () => {
   // The rod is 30 high from z = -5 and the box takes z = 0..20 of it: the two ends left are π·25·5 each, 250π.
   const { doc, box, cylinder } = boxAndCylinder();
   const c = insertCombine(doc, cylinder, [box], "cut");
@@ -124,9 +127,11 @@ test("hand-worked: a box cut from a cylinder leaves its ends; two rods 5 mm apar
   near(crossing.volumes[cylinder], 1000 * Math.PI + 375 * Math.sqrt(3), "the two rods joined");
   near(crossing.volumes[box], 24000, "Box 1");
   assert.equal(Object.keys(crossing.volumes).length, 2, "the tool rod used up");
-  // Its axis 10 mm along x: the rods touch along a line, side by side, which the kernel still refuses.
-  // Both rods named, by item and by the number the browser shows (robot arm join, 2026-12-11).
-  assert.equal((await rod(30)).said, `Combine 1 can't be made: where Cylinder 1 (Body 2) and Cylinder 2 (Body 3) meet, ${roundWords("round-pair")}`);
+  // Its axis 10 mm along x: the rods r 5 touch along the line halfway between their axes, x = 25, their whole height
+  // z -5..25, which is no solid. Both rods named, by item and by the number the browser shows (robot arm join, 2026-12-11).
+  assert.equal((await rod(30)).said, `Combine 1 can't be made: where Cylinder 1 (Body 2) and Cylinder 2 (Body 3) meet, the parts only touch along a line, from [25, 15, -5] to [25, 15, 25], ${NOT_SOLID}`);
+  // Half a micrometre nearer they cut into each other less than the kernel's smallest size (0.001 mm): refused in the app's words.
+  assert.equal((await rod(30 - 0.0005)).said, `Combine 1 can't be made: where Cylinder 1 (Body 2) and Cylinder 2 (Body 3) meet, ${roundWords("round-pair")}`);
 });
 
 test("a Combine with a ball crossing the box's top builds every way round (kernel 0.33.102), worked by hand", async () => {
@@ -157,7 +162,7 @@ test("a Combine with a ball resting on the box's top: refused where the kernel r
   // naming that point; an Intersect in the app's words, said of the tool or of the body changed, whichever is the ball.
   const { doc, box, sphere } = boxAndSphere(0);
   const join = insertCombine(doc, box, [sphere], "join");
-  assert.match((await outcome(join.doc, join.id)).said, /^Combine 1 can't be made: the parts only touch at a point, at \[20, 15, 20\]/);
+  assert.match((await outcome(join.doc, join.id)).said, /^Combine 1 can't be made: where Box 1 \(Body 1\) and Sphere 1 \(Body 2\) meet, the parts only touch at a point, at \[20, 15, 20\]/);
   for (const [target, tool, who] of [[box, sphere, "tool"], [sphere, box, "target"]] as const) {
     const c = insertCombine(doc, target, [tool], "intersect");
     const { said, volumes } = await outcome(c.doc, c.id);
@@ -178,15 +183,22 @@ test("hand-worked: a circle on the ground extruded as a Cut into the box builds 
   near(volumes[`body:${box.timeline.features[0].id}`], 24000 - 250 * Math.PI, "the box with its hole");
 });
 
-test("a hole touching the box's side wall side on: said as a round face touching a flat one, the box as it was", async () => {
-  // The circle r 5 at (5, 15) touches the wall x = 0 along a line: the kernel refuses that contact for now.
+test("a hole touching the box's side wall side on: said as parts touching along a line, or a round face too close to a flat one; the box as it was", async () => {
   const box = partDocument("box", 40, 30, 20);
-  const s = addSketch(box);
-  const e = extrudeSketch(drawCircle(s.doc, s.id, [5, 15], 5).doc, s.id, 10, false, undefined, { operation: "cut", bodies: [`body:${box.timeline.features[0].id}`] });
-  const { said, volumes } = await outcome(e.doc, e.id);
+  const hole = (x: number) => {
+    const s = addSketch(box);
+    const e = extrudeSketch(drawCircle(s.doc, s.id, [x, 15], 5).doc, s.id, 10, false, undefined, { operation: "cut", bodies: [`body:${box.timeline.features[0].id}`] });
+    return outcome(e.doc, e.id);
+  };
+  // The circle r 5 at (5, 15) touches the wall x = 0 along the line y = 15, the hole's depth z 0..10: the wall left would
+  // have no thickness there. At (4.9995, 15) it breaks through the wall by half a micrometre, less than the kernel's
+  // smallest size (0.001 mm): refused in the app's words.
   // The extrude's own prism has no number yet (it is not a body of the design until it builds): said by its name.
-  assert.equal(said, `Extrude 1 can't be made: where Box 1 (Body 1) and Extrude 1 meet, ${roundWords("flat-side-on")}`);
-  near(volumes[`body:${box.timeline.features[0].id}`], 24000, "the box as it was");
+  for (const [x, why] of [[5, `the parts only touch along a line, from [0, 15, 0] to [0, 15, 10], ${NOT_SOLID}`], [4.9995, roundWords("flat-side-on")]] as const) {
+    const { said, volumes } = await hole(x);
+    assert.equal(said, `Extrude 1 can't be made: where Box 1 (Body 1) and Extrude 1 meet, ${why}`);
+    near(volumes[`body:${box.timeline.features[0].id}`], 24000, "the box as it was");
+  }
 });
 
 test("a refusal between flat-sided boxes keeps its own words, with nothing about round faces", async () => {
@@ -203,7 +215,7 @@ test("a refusal between flat-sided boxes keeps its own words, with nothing about
 test("a Join of several tools names the bodies where a round face touches a flat one side on, and leaves every body as it was (robot arm, 2026-12-11)", async () => {
   // Box 1 40 × 30 × 20 from the origin; Box 2 10 × 10 × 10 moved to (5, 5, 20), standing on Box 1's top (a flat
   // contact the kernel joins); a rod r 5, 30 high, moved so its axis is x = 45, y = 15: its round wall touches Box 1's
-  // side x = 40 along a line, side on, which the kernel refuses for now (step 41d). The rod is the second tool.
+  // side x = 40 along the line y = 15 for the box's height z 0..20, which is no solid. The rod is the second tool.
   const one = partDocument("box", 40, 30, 20);
   const cube = insertPreset(one, "box", 10, 10, 10);
   const onTop = insertMove(cube.doc, [`body:${cube.id}`], { ...NO_MOVE, x: 5, y: 5, z: 20 });
@@ -217,14 +229,73 @@ test("a Join of several tools names the bodies where a round face touches a flat
     const r = build.results[c.id];
     assert.equal(r.status, "failed");
     if (r.status !== "failed") return;
-    // Named by the faces the kernel gives, each by its body's place in the call: Box 1 (0) and the rod (tool 2), not the cube.
+    // Named by the place the kernel gives: Box 1's side and the rod pass through it, the cube doesn't. So the panel can
+    // offer to leave the rod out (the tool named that was picked last).
     assert.deepEqual(r.bodies, [box, `body:${rod.id}`]);
-    assert.equal(r.message, `Combine 1 can't be made: where Box 1 (Body 1) and Cylinder 1 (Body 3) meet, ${roundWords("flat-side-on")}`);
+    assert.equal(r.message, `Combine 1 can't be made: where Box 1 (Body 1) and Cylinder 1 (Body 3) meet, the parts only touch along a line, from [40, 15, 0] to [40, 15, 20], ${NOT_SOLID}`);
     // All or none: every body as it was (24000, 1000 and 750π).
     near((await cache.view(build.bodies[box].handle)).volume, 24000, "Box 1");
     near((await cache.view(build.bodies[`body:${cube.id}`].handle)).volume, 1000, "the cube");
     near((await cache.view(build.bodies[`body:${rod.id}`].handle)).volume, 750 * Math.PI, "the rod");
   } finally {
     await cache.close();
+  }
+});
+
+/** Ready-made parts, each moved, and a Combine of the first with the rest: what it says and the bodies it names, as places in the list. */
+async function refusedParts(operation: CombineOperation, parts: readonly [kind: "box" | "cylinder" | "sphere", size: [number, number, number], at: [number, number, number]][], client = kernel): Promise<{ said: string; named: number[] | undefined }> {
+  let doc = partDocument(...([parts[0][0], ...parts[0][1]] as const));
+  const ids = [`body:${doc.timeline.features[0].id}`];
+  for (const [kind, size, [x, y, z]] of parts.slice(1)) {
+    const more = insertPreset(doc, kind, ...size);
+    ids.push(`body:${more.id}`);
+    doc = insertMove(more.doc, [`body:${more.id}`], { ...NO_MOVE, x, y, z }).doc;
+  }
+  const c = insertCombine(doc, ids[0], ids.slice(1), operation);
+  const cache = new BodyCache(client);
+  try {
+    const r = (await rebuildTimeline(c.doc, cache, client)).results[c.id];
+    assert.equal(r.status, "failed", JSON.stringify(r));
+    return { said: r.status === "failed" ? r.message : "", named: r.status === "failed" ? r.bodies?.map((b) => ids.indexOf(b)) : undefined };
+  } finally {
+    await cache.close();
+  }
+}
+
+test("several tools that only touch: the bodies whose surfaces are at the place are named, not one it lies deep inside or whose box alone holds it", async () => {
+  // Two rods r 5, z 5..15, axes (15, 15) and (25, 15), cut from inside a box 40 × 30 × 20: they touch along x = 20 for
+  // z 5..15, 5 mm or more inside every face of the box, so the box is not named.
+  const cavities = await refusedParts("cut", [["box", [40, 30, 20], [0, 0, 0]], ["cylinder", [10, 10, 10], [15, 15, 5]], ["cylinder", [10, 10, 10], [25, 15, 5]]]);
+  assert.deepEqual(cavities.named, [1, 2]);
+  assert.equal(cavities.said, `Combine 1 can't be made: where Cylinder 1 (Body 2) and Cylinder 2 (Body 3) meet, the parts only touch along a line, from [20, 15, 5] to [20, 15, 15], ${NOT_SOLID}`);
+  // The same rods right through the plate (z -5..25): the line now ends on the plate's own top and bottom, so all three.
+  const holes = await refusedParts("cut", [["box", [40, 30, 20], [0, 0, 0]], ["cylinder", [10, 10, 30], [15, 15, -5]], ["cylinder", [10, 10, 30], [25, 15, -5]]]);
+  assert.deepEqual(holes.named, [0, 1, 2]);
+  // A rod r 5 standing on the plate, its axis (15, 15), and a cube with a side on x = 20, y 10..20: they touch along
+  // (20, 15), z 20..30. A ball r 5 centred (24.5, 19.5, 34.5) has a box x 19.5..29.5, y 14.5..24.5, z 29.5..39.5, which
+  // holds the line's top end (20, 15, 30), but the ball is √(4.5² + 4.5² + 4.5²) − 5 = 2.79 mm from it: not named.
+  const beside = await refusedParts("join", [["box", [40, 30, 20], [0, 0, 0]], ["cylinder", [10, 10, 10], [15, 15, 20]], ["box", [10, 10, 10], [20, 10, 20]], ["sphere", [10, 10, 10], [24.5, 19.5, 29.5]]]);
+  assert.deepEqual(beside.named, [1, 2]);
+  assert.doesNotMatch(beside.said, /tool \d/);
+});
+
+test("bodies the kernel can't measure at the place are left unnamed, in the kernel's own words; one it stops on is no refusal", async () => {
+  const parts: Parameters<typeof refusedParts>[1] = [["box", [40, 30, 20], [0, 0, 0]], ["box", [10, 10, 10], [5, 5, 20]], ["cylinder", [10, 10, 30], [45, 15, -5]]];
+  const failing = (kind: "invalid-input" | "timed-out") =>
+    ({ ...kernel, call: ((op: string, ...args: unknown[]) => (op === "body_measure" ? Promise.reject(new KernelError({ kind, inputs: [], message: "no" })) : (kernel.call as (o: string, ...a: unknown[]) => unknown)(op, ...args))) as typeof kernel.call });
+  const plain = await refusedParts("join", parts, failing("invalid-input"));
+  assert.equal(plain.named, undefined);
+  assert.equal(plain.said, `Combine 1 can't be made: tool 2: the parts only touch along a line, from [40, 15, 0] to [40, 15, 20], ${NOT_SOLID}`);
+  assert.doesNotMatch((await refusedParts("join", parts, failing("timed-out"))).said, /only touch/);
+});
+
+test("a body counts as at the place within 0.001 mm of it: 0.9 of that is named, 1.1 is not", async () => {
+  // A kernel stand-in says the touch is at (40 + off, 15, 10), off the box's side x = 40: the rod r 5 with axis x = 45
+  // has its wall at x = 40 there too, and the cube x 5..15 is far away. Named with the box and rod, or with none left.
+  const parts: Parameters<typeof refusedParts>[1] = [["box", [40, 30, 20], [0, 0, 0]], ["box", [10, 10, 10], [5, 5, 20]], ["cylinder", [10, 10, 30], [45, 15, -5]]];
+  for (const [off, named] of [[-0.0009, [0, 2]], [-0.0011, undefined]] as const) {
+    const refusal = new KernelError({ kind: "non-manifold-result", inputs: [], message: "tool 2: the parts only touch", touches: [{ at: "corner", point: [40 + off, 15, 10] }] });
+    const saying = { ...kernel, call: ((op: string, ...args: unknown[]) => (op === "body_boolean" ? Promise.reject(refusal) : (kernel.call as (o: string, ...a: unknown[]) => unknown)(op, ...args))) as typeof kernel.call };
+    assert.deepEqual((await refusedParts("join", parts, saying)).named, named, `${off}`);
   }
 });
