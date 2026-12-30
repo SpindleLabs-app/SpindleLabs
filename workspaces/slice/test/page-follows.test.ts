@@ -47,14 +47,17 @@ function setUp() {
     return { layers, filamentMm: 2730, filamentG: 8.1, printTimeS: 720, unprintedVolume: 0, package: new Uint8Array(0) };
   };
   let fits = 0;
+  let shown = 0;
   const ctx = {
     project, history, toolbar: slot(), browser: slot(), properties: slot(), representations: registry, kernel: { call, stopSlicing: () => undefined },
-    viewport: { showBody: () => null, fit: () => void fits++ }, kept: new Map<WorkspaceId, unknown>(),
+    viewport: { showBody: () => (shown++, null), fit: () => void fits++ }, kept: new Map<WorkspaceId, unknown>(),
   } as unknown as WorkspaceContext;
   const $ = (id: string) => ctx.properties.querySelector(`#slice-page-${id}`) as unknown as HTMLSelectElement;
   return {
     ctx, history, sliced, $,
     fits: () => fits,
+    /** How many times a body was put in the view: the plate read. */
+    shown: () => shown,
     /** The engine answers nothing it is asked from now on, until the function given back is called. */
     holdEngine: () => {
       let go!: () => void;
@@ -119,6 +122,7 @@ test("an OK pressed after the plate was read holds a press too", async () => {
   assert.equal(t.card().layers, null, "100 layers is not said for the design the press waits for");
   land(30);
   await until(() => t.card().layers === 150 && t.sliced.length >= 3, "the slice of the design with the step");
+  await wait(30); // and no other slice comes
   assert.deepEqual(t.sliced, [100, 150, 150]);
   assert.equal(t.card().layers, 150);
   page.unmount();
@@ -135,6 +139,7 @@ test("a refused OK lets the press go on with the design as it is", async () => {
   await wait(5);
   refuse();
   await until(() => t.card().layers === 100 && t.sliced.length >= 2, "the slice of the design as it is");
+  await wait(30); // and no other slice comes
   // The one slice from opening it, and the plain slice the preview asks for, both of the design as it is.
   assert.deepEqual(t.sliced, [100, 100]);
   assert.equal(t.card().layers, 100);
@@ -152,6 +157,7 @@ test("an edit beside the page (split view): the result is worked out again by it
   t.edit(40); // at once: read together
   assert.deepEqual([t.card().state, t.card().layers], ["working", null], "the old numbers go at the edit, not once the plate is read");
   await until(() => t.card().layers !== null, "the slice of the edited design");
+  await wait(300); // and the pause after a change (250 ms) brings no other
   assert.deepEqual(t.sliced, [100, 200]);
   assert.deepEqual([t.card().layers, t.card().said], [200, ""]);
   assert.equal(t.fits(), framed);
@@ -185,12 +191,14 @@ test("an edit beside the page while a slice runs: its result is not left as the 
   const answer = t.holdEngine();
   t.$("preview").click(); // asks for the plain slice
   await until(() => t.sliced.length === 2, "the plain slice asked for");
+  const before = t.shown();
   t.edit(30);
-  await wait(300); // the edit is read while the press runs
+  await until(() => t.shown() > before, "the edited plate read while the press runs");
   assert.equal(t.card().layers, null, "the slice under way is of the design before");
   const next = t.holdEngine(); // the slice of the edited design, which comes by itself, waits
   answer();
   await until(() => t.card().said === DESIGN_CHANGED_WORDS, "the words that the design changed");
+  assert.equal(t.card().layers, null, "the old design's layers are not said beside them");
   next();
   await until(() => t.card().layers === 150, "the slice of the edited design");
   page.unmount();
