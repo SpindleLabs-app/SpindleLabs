@@ -168,7 +168,7 @@ try {
           assert.ok(name.height >= 24, `Create ▾ ${name.height} px tall to press, at least 24`);
           // A card down the window's left, its tools two to a row, no wider than that needs: 2 × 80 px, 4 between, 20 of padding.
           const bar = await rect(page, "#toolbar");
-          assert.ok(bar.width <= 184 && bar.height > bar.width && bar.left <= 80, `the toolbar ${JSON.stringify(bar)}`);
+          assert.ok(bar.width <= 184 && bar.height > bar.width && bar.left <= 100, `the toolbar ${JSON.stringify(bar)}`);
           const next = await rect(page, "#extrude");
           assert.ok(Math.abs(next.top - tool.top) <= 0.5 && next.left >= tool.right, `Extrude beside Create sketch: ${JSON.stringify([tool, next])}`);
         }

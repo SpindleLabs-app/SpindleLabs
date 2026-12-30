@@ -62,7 +62,7 @@ html.landing #landing {
 
 /* The hero is a stage the size of the window: the headline across the top, the robot arm live in the middle with its name
    at one side and what it is built on at the other, and the three ways in side by side along the foot. */
-.landing-hero { position: relative; display: grid; grid-template-columns: minmax(170px, 1fr) minmax(0, 2.2fr) minmax(170px, 1fr); grid-template-rows: auto minmax(330px, 1fr) auto; align-items: end; min-height: min(calc(100svh - 64px), 980px); padding: clamp(18px, 4.4vh, 48px) 0 20px; }
+.landing-hero { position: relative; overflow-x: clip; display: grid; grid-template-columns: minmax(170px, 1fr) minmax(0, 2.2fr) minmax(170px, 1fr); grid-template-rows: auto minmax(330px, 1fr) auto; align-items: end; min-height: min(calc(100svh - 64px), 980px); padding: clamp(18px, 4.4vh, 48px) 0 20px; }
 .landing-intro { grid-column: 1 / -1; position: relative; z-index: 2; text-align: center; }
 .landing-eyebrow { font-size: 15px; font-weight: 600; line-height: 1.45; text-wrap: balance; color: var(--l-accent-link); margin-bottom: 12px !important; }
 .landing-hero h1 { font-size: clamp(2.5rem, 4.9vw, 5.4rem); line-height: 0.98; letter-spacing: -0.035em; font-weight: 780; text-wrap: balance; }

@@ -213,8 +213,8 @@ try {
     // Escape with only a first corner down still drops it.
     await page.evaluate(() => (window.kernelDelay = 0));
     await page.keyboard.press("r");
-    await at(page, [-30, 0]);
-    await points(page, "0,0 10,10 30,10 40,0 20,0 20,-10 40,-10 -30,0");
+    await at(page, [0, 30]);
+    await points(page, "0,0 10,10 30,10 40,0 20,0 20,-10 40,-10 0,30");
     await page.keyboard.press("Escape");
     await points(page, "0,0 10,10 30,10 40,0 20,0 20,-10 40,-10");
     await page.context().close();

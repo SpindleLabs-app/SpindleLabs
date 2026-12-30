@@ -16,7 +16,7 @@
   .tool-dock #workspace:not([data-split="on"]) > #viewport > .laser-flat, .tool-dock #workspace:not([data-split="on"]) > #viewport > .laser-flat > svg { overflow: visible; }
   .tool-dock #workspace:not([data-split="on"]) > :is(#toolbar, #browser, #properties, #assistant, #timeline) { z-index: 1; }
   /* A tool's list opens over the other cards. */
-  .tool-dock #workspace:not([data-split="on"]) > #toolbar:not(#none) { z-index: 2; }
+  .tool-dock #workspace:not([data-split="on"]) > #toolbar:has(.menu-button-menu:not([hidden])):not(#none) { z-index: 41; }
   .tool-dock #workspace:not([data-split="on"]) > #toolbar:not(:empty) { grid-column: 1; grid-row: 1 / 3; align-self: start; max-height: 100%; width: 184px; box-sizing: border-box; display: flex; flex-flow: column nowrap; align-items: stretch; gap: 0; padding: 10px; overflow: hidden auto; scrollbar-width: thin; scrollbar-color: var(--line-4a515c) transparent; background: var(--dock-card); border: 1px solid var(--look-edge); border-radius: var(--look-radius-l); box-shadow: var(--look-top-light), var(--look-shadow-1); }
   /* A group: its name, then its tools two to a row. */
   .tool-dock #workspace:not([data-split="on"]) > #toolbar > .tool-group:not([hidden]) { flex: none; display: flex; flex-flow: column nowrap; align-items: stretch; align-self: auto; justify-content: flex-start; gap: 2px; margin: 0; padding: 8px 0; border: 0; }
@@ -24,7 +24,7 @@
   .tool-dock #workspace:not([data-split="on"]) > #toolbar .toolbar-group-name:not(#no-such-id) { order: -1; display: flex; min-height: 24px; font-size: 13px; font-weight: 600; color: var(--text-dim); }
   .tool-dock #workspace:not([data-split="on"]) > #toolbar .toolbar-group-name .menu-button-toggle:not(#no-such-id) { padding: 0 4px; font-weight: 600; }
   .tool-dock #workspace:not([data-split="on"]) > #toolbar .toolbar-group-single .toolbar-group-name:not(#no-such-id) { display: none; }
-  .tool-dock #workspace:not([data-split="on"]) > #toolbar .toolbar-group-row { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 4px; }
+  .tool-dock #workspace:not([data-split="on"]) > #toolbar .toolbar-group-row { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: stretch; gap: 4px; }
   .tool-dock #workspace:not([data-split="on"]) > #toolbar .toolbar-group-tool:not(#no-such-id) { display: flex; flex-direction: column; align-items: center; justify-content: flex-start; gap: 5px; width: 100%; min-width: 0; height: auto; min-height: 58px; padding: 8px 2px 6px; border-radius: var(--look-radius-m); color: var(--text-body); }
   .tool-dock #workspace:not([data-split="on"]) > #toolbar .toolbar-group-tool > .icon { width: 24px; height: 24px; }
   .tool-dock #workspace:not([data-split="on"]) > #toolbar .toolbar-group-tool .tool-word { position: static; width: auto; height: auto; overflow: visible; clip-path: none; font-size: 13px; line-height: 15px; text-align: center; white-space: normal; overflow-wrap: break-word; }
@@ -80,7 +80,7 @@
   .tool-dock #workspace:not([data-split="on"]) > #timeline:not(:empty) { grid-column: 1 / -1; justify-self: start; max-width: 100%; border: 1px solid var(--look-edge); border-radius: var(--look-radius-l); overflow: clip; background: var(--dock-card); box-shadow: var(--look-top-light), var(--look-shadow-1); }
 }
 @media (min-width: 1000px) and (min-height: 501px) and (max-width: 1239px) {
-  .tool-dock #workspace:not([data-split="on"]) > #toolbar:not(:empty) { width: 160px; padding: 6px; }
+  .tool-dock #workspace:not([data-split="on"]) > #toolbar:not(:empty) { width: 172px; padding: 6px; }
   .tool-dock #workspace:not([data-split="on"]) > :is(#browser, #properties):not(:empty):not(:has(> .placeholder)) { width: 280px; }
 }
 /* A tablet's fingers: the tools with their word beside them are as tall as the others. */
@@ -98,8 +98,8 @@
   .tool-dock #topbar:not(#none) { z-index: 21; margin: 6px 6px 0; border: 1px solid var(--look-edge); border-radius: var(--look-radius-m); background: var(--dock-card); box-shadow: var(--look-top-light), var(--look-shadow-1); }
   .tool-dock #workspace > :is(#toolbar, #timeline):not(:empty) { position: relative; z-index: 1; margin: 6px 6px 0; border: 1px solid var(--look-edge); border-radius: var(--look-radius-m); background: var(--dock-card); box-shadow: var(--look-top-light), var(--look-shadow-1); }
   .tool-dock #workspace > #timeline:not(:empty) { margin: 0 6px 6px; }
-  /* A tool's list, a sheet along the foot, opens over the timeline. */
-  .tool-dock #workspace > #toolbar:not(:empty):not(#none) { z-index: 2; }
+  /* A tool's list, a sheet along the foot, opens over the timeline and any sheet already up. */
+  .tool-dock #workspace > #toolbar:has(.menu-button-menu:not([hidden])):not(#none) { z-index: 41; }
 }
 /* Narrower than any phone: what stands in the view is cut at its edges, so the page never scrolls sideways. */
 @media (max-width: 260px) {

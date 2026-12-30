@@ -84,7 +84,7 @@ async function shot(page, name) {
 async function square(page, tap) {
   const box = await page.locator("#viewport").boundingBox();
   const cx = box.x + box.width / 2;
-  const cy = box.y + box.height * 0.6;
+  const cy = box.y + box.height * (tap ? 0.5 : 0.6);
   for (const [dx, dy] of [[-50, -40], [50, -40], [50, 40], [-50, 40], [-50, -40]]) {
     const over = await page.evaluate(([x, y]) => document.elementFromPoint(x, y)?.closest("#start-path") != null, [cx + dx, cy + dy]);
     assert.equal(over, false, "Start here lies over the drawing");
