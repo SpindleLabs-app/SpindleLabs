@@ -6595,13 +6595,6 @@
   },
   {
     "file": "workspaces/design/src/document.ts",
-    "mutator": "ConditionalExpression",
-    "original": "typeof s.piece === \"string\"",
-    "replacement": "true",
-    "why": "The counter's check (private bug-reports #27): every piece an item keeps was checked to be a body's id, so text, by checkSplits before this (one that is not is refused there)."
-  },
-  {
-    "file": "workspaces/design/src/document.ts",
     "mutator": "ArrayDeclaration",
     "original": "[]",
     "replacement": "[\"Stryker was here\"]",

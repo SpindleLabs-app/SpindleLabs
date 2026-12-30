@@ -4047,7 +4047,7 @@ function mount(ctx: WorkspaceContext): MountedWorkspace {
     await showOutline();
   }
 
-  /** A point that can't be dragged: it says why and nothing moves. Separate stays on, for the corner pressed next. */
+  /** A point that can't be dragged: it says why and nothing moves. Separate stays on, for the corner pressed next (off if the corner is fixed: startDrag's refusals end the drag). */
   function refuseDrag(drag: PointDrag, problem: string) {
     sketchBox.showError(problem);
     endDrag(drag, true);

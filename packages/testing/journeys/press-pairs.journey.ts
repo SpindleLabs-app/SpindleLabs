@@ -44,8 +44,8 @@ const ROWS: [why: string, rows: string[]][] = [
     "model 3 extrude-ok new-project insert-box", "model 3 edit-ok new-project insert-cylinder", "model 3 extrude-ok open insert-box", "model 3 edit-ok restore insert-box",
     "model 3 extrude-ok undo rename", "model 3 extrude-ok restore rename", "model 2 edit-ok open rename",
   ]],
-  // Found by the seeded rows on 28 Dec 2026 (private bug-reports #100): whether Separate is on was read as the point was pressed, with the tool press that turns it off still waiting.
-  ["Separate is on or off for a drag by what was pressed before it", [
+  // Found by the seeded rows on 28 Dec 2026 (private bug-reports #100): whether Separate is on was read as the point was pressed, with the Select press that turns it off (drag-point's own first press) still waiting behind the shape change. Drags with it on: separate-drags.journey.ts.
+  ["Separate is off for a drag once Select was pressed before it", [
     "sketch 0 separate shape drag-point", "sketch 0 separate drag-point", "sketch 0 shape separate drag-point",
   ]],
   ["a file asked for just before Design is left", ["model 3 extrude-ok export-3mf away", "model 3 extrude-ok export-obj away"]],

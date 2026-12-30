@@ -482,7 +482,7 @@ test("MONKEY_FOCUS=edit opens item menus and double-clicks about four times as o
   assert.ok(Math.abs(share("edit") - 36 / 133) < 0.02, `with focus ${share("edit")}`);
 });
 
-test("MONKEY_FOCUS=timeline and phone steer the plant hunts (issue sweep 11 Dec)", async () => {
+test("MONKEY_FOCUS=timeline, ask and phone steer the plant hunts (issue sweep 11 Dec, #112)", async () => {
   const page = { prompt: false, targets: [{ sel: "#extrude", hot: true }], inputs: [], rows: [{ sel: "li[data-item=\"sketch-2\"]", sketch: true }], sketching: false, haveSave: true };
   const draws = (focus) => {
     const random = rng(7);

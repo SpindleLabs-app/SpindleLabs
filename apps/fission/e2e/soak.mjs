@@ -160,8 +160,10 @@ async function visit(id, slices = false) {
   await until(page, (w) => document.body.dataset.activeWorkspace === w, id);
   // Its answer: a print, or why not (a box lifted by Move hangs in the air, which the slicer finds too).
   if (id === "slice" && slices) await until(page, () => /^(result|refused)$/.test(document.getElementById("slice-page-result")?.dataset.state ?? "") && document.querySelector(".slice-page-print").getAttribute("aria-busy") !== "true");
+  const answer = await page.evaluate(() => document.getElementById("slice-page-result")?.dataset.state);
   await switchTo(page, "design");
   await until(page, () => document.body.dataset.activeWorkspace === "design");
+  return answer;
 }
 
 /** One cycle, from an empty design back to one; `random` the seeded generator. Throws when the app can't be driven; design mismatches go to `problems`. */
@@ -376,15 +378,16 @@ try {
   await page.fill("#move-z", "5");
   await page.click("#move-ok");
   await until(page, () => document.getElementById("move-panel")?.hidden === true);
-  // And the most any cycle slices, so the kernel's memory has been as large as slicing makes it before the first reading:
-  // two boxes 60 × 30 × 20 and 40 × 30 × 20 (a cycle's are at most 60 × 30 × 20 and 40 × 30 × 18).
+  // And a plate sliced at least as wide as any cycle's, so the kernel's memory has been as large as slicing makes it before
+  // the first reading: boxes 60 × 30 × 20 and 40 × 30 × 20 in one place (a cycle's are at most 60 × 30 × 20 and
+  // 40 × 30 × 18; a lifted one has more layers, which took no more memory over 60 cycles).
   await pinProperties(page);
   await page.fill("#width", "60");
   await page.press("#width", "Enter");
   await insertPreset(page, "box");
   await untilShown(page, 2);
   await rebuilt(page);
-  await visit("slice", true);
+  if ((await visit("slice", true)) !== "result") throw new Error("the warm-up's plate was refused, so the memory slicing needs was not reached");
   await emptyDesign(page);
   readings.push(await reading(0));
 

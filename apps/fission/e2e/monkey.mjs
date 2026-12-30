@@ -39,7 +39,8 @@
 // action list; MONKEY_SHRINK=0 skips shrinking; MONKEY_SHRINK_MINUTES
 // (default 60) stops it, keeping the shortest list found so far; MONKEY_KNOWN=0 fails on the
 // known bugs too (KNOWN_BUGS); MONKEY_FOCUS=edit picks item menus and
-// double-clicks four times as often (hunts on editing early items, 25a5);
+// double-clicks four times as often (hunts on editing early items, 25a5),
+// and timeline, ask and phone steer the plant hunts (monkey-core.mjs nextAction);
 // MONKEY_MINUTES, the run's own time limit (past it a session stops after
 // its action and says "cut off", shrinking stops, later seeds say "not
 // started", and the summary is printed; issues #476, #477);
@@ -401,10 +402,11 @@ async function act(s, a) {
       const loc = await find();
       if (!loc) return false;
       await loc.click({ timeout: 2000 }).catch(() => {});
+      if (await leavesByKey(page, "Space")) return false; // the click missed the box: a space typed would press the control
       await page.keyboard.press("Control+a");
       await page.keyboard.press("Backspace"); // emptied first, as a user clearing the box does
       await page.keyboard.type(a.text);
-      if (a.finish !== "none" && !(await leavesByKey(page, a.finish))) await page.keyboard.press(a.finish);
+      if (a.finish !== "none") await page.keyboard.press(a.finish);
       return true;
     }
     case "canvas": {
@@ -918,6 +920,26 @@ async function main() {
       } catch (e) {
         failed++;
         console.log(`self-test check waits for an STL export: FAIL: ${e.detail ?? e.message}`);
+      } finally {
+        await s.context.close();
+      }
+    }
+    // And no key presses a control that leaves the app (private bug-reports #114): the sign-in dialog opens with its
+    // Google button focused, and Enter or a typed space there would leave for Google's page.
+    {
+      const s = await open(browser);
+      try {
+        await s.page.click("#account-open");
+        await s.page.waitForFunction((leaves) => document.activeElement?.closest(leaves) != null, LEAVES, { timeout: 5000 }); // else this tests nothing
+        const at = s.page.url();
+        for (const key of ["Enter", "Space"]) if (await act(s, { do: "key", key })) throw new Error(`${key} was pressed on it`);
+        if (!(await act(s, { do: "key", key: "Escape" }))) throw new Error("Escape was not pressed");
+        await check(s);
+        if (s.page.url() !== at) throw new Error(`the page went to ${s.page.url()}`);
+        console.log("self-test no key leaves the app: pass");
+      } catch (e) {
+        failed++;
+        console.log(`self-test no key leaves the app: FAIL: ${e.detail ?? e.message}`);
       } finally {
         await s.context.close();
       }

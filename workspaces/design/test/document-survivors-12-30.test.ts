@@ -121,6 +121,8 @@ test("the pieces an item keeps: at most 5,000, each one's maker an item before i
   assert.throws(read(keeping(null)), { message: `Design duplicate ${id}'s splits are not a list of pieces (left out when it has none)` });
   // A piece of an item deleted since (feature-40, under nextId 60): kept.
   assert.doesNotThrow(read(keeping([{ piece: "body:feature-40/piece:1", of }])));
+  // A list holding a body's id reads as that id as text, but is no id: refused as a piece, not for its number (99 is over 60).
+  assert.throws(read(keeping([{ piece: ["body:feature-99/piece:1"], of }])), { message: `Design duplicate ${id}'s splits name something, which is not a body made before it in the timeline` });
   // Text that is no body id, and a body id whose item is no id the app makes ("Feature_40").
   for (const piece of ["junk", "body:Feature_40/piece:1"]) assert.throws(read(keeping([{ piece, of }])), { message: `Design duplicate ${id}'s splits name ${JSON.stringify(piece)}, which is not a body made before it in the timeline` });
 });

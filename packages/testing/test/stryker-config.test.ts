@@ -219,7 +219,7 @@ test("AU-5: print, solid and slice split one target's mutants and keep its comma
   assert.deepEqual([print, ...rest].flatMap((c) => c.mutate).sort(), ["src/overhang.ts", "src/print-check.ts", "src/slice-run.ts", "src/solid.ts"]);
 });
 
-test("Design's and the print targets' mutants get four times the plain run, so one nothing catches is never cut off and counted as caught (private bug-reports #27)", () => {
+test("Design's and the print targets' mutants get four times the plain run, so one nothing catches is not cut off on a slow runner and counted as caught (private bug-reports #27)", () => {
   // The same code read 138, 147 and 179 survivors on three nights: 44, 35 and 3 more ran every test, as a survivor does,
   // and were stopped at 1.5 times the plain run's time (Stryker's own factor) on a slow runner. 182 each night together.
   for (const t of ["design", "print", "solid", "slice"]) assert.equal((JSON.parse(readFileSync(join(stryker, `${t}.json`), "utf8")) as { timeoutFactor?: number }).timeoutFactor, 4, t);
