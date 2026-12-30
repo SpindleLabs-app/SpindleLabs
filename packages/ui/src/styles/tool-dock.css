@@ -53,7 +53,7 @@
   /* A sketch has the most tools: smaller steps between them, so all are in sight. */
   .tool-dock #workspace:not([data-split="on"]):has(#finish-sketch) > #toolbar > .tool-group:not([hidden]) { padding: 5px 0; }
   .tool-dock #workspace:not([data-split="on"]):has(#finish-sketch) > #toolbar .toolbar-group-row { gap: 0 4px; }
-  .tool-dock #workspace:not([data-split="on"]):has(#finish-sketch) > #toolbar .toolbar-group-tool:not(#no-such-id) { min-height: 48px; padding: 4px 2px 3px; gap: 2px; }
+  .tool-dock #workspace:not([data-split="on"]):has(#finish-sketch) > #toolbar .toolbar-group-tool:not(#no-such-id) { min-height: 47px; padding: 4px 2px 2px; gap: 2px; }
   /* The assistant is a card like the others; beside it the tools stand one to a row, so the part keeps its room. */
   .tool-dock #workspace:not([data-split="on"]) > #assistant:not([hidden]) { grid-row: 1 / -1; box-sizing: border-box; width: 300px; background: var(--dock-card); border: 1px solid var(--look-edge); border-radius: var(--look-radius-l); box-shadow: var(--look-top-light), var(--look-shadow-1); }
   .tool-dock #workspace:not([data-split="on"]):has(> #assistant:not([hidden])) > #timeline:not(:empty) { grid-column: 1 / 4; }

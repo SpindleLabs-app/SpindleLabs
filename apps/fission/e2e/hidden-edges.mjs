@@ -237,11 +237,10 @@ try {
         const left = probe(img, [0, 0, 0], [0, 30, 0], ts);
         // Sketch 2's line: where the body can't hide it (beside it), and where it passes behind.
         const along = Array.from({ length: 161 }, (_, i) => i / 160);
-        // The backdrop is a gradient down the canvas (backdrop.ts), so "background" is the canvas's
-        // left edge on the probe's own row, which nothing in this view covers.
-        const backdrop = (p) => img.at(2, p.at[1]);
-        const beside = probe(img, [-60, 15, 0], [100, 15, 0], along).filter((p) => p.refs.every((r) => !far(r, backdrop(p), FLAT)));
-        const behind = probe(img, [-60, 15, 0], [100, 15, 0], along).filter((p) => p.refs.every((r) => far(r, backdrop(p), 3 * SHOWS)));
+        // The scene behind is dark blue everywhere (its red under 90 of 255, whatever the light on the floor) and the body
+        // light grey (over 110), so which of the two a probe's surroundings are is read from their own colour.
+        const beside = probe(img, [-60, 15, 0], [100, 15, 0], along).filter((p) => p.refs.every((r) => r[0] < 90));
+        const behind = probe(img, [-60, 15, 0], [100, 15, 0], along).filter((p) => p.refs.every((r) => r[0] > 110));
         if (MEASURE) console.log(`back\n  ${say(back)}\nleft\n  ${say(left)}\nbeside\n  ${say(beside)}\nbehind\n  ${say(behind)}`);
 
         // The probes can fail: Sketch 2 beside the body is a line to them.
@@ -266,8 +265,9 @@ try {
         assert.equal(under, "CANVAS", "the front edge's middle is under the canvas, not a panel");
         const bluest = (r) => Math.max(...r.flatMap((p) => p.strip.map(([red, g, b]) => b - red)));
         const plain = bluest(probe(img, ...front, ts));
-        // Plain: the dark edge on the grey-blue body, whose blue is at most 184 − 154 = 30 above its red (BASE_COLOUR); measured 22.
-        assert.ok(plain < 40, `the front edge is not blue before it is hovered or picked (${plain})`);
+        // Plain: the dark edge on the grey-blue body, whose blue is at most 184 − 154 = 30 above its red (BASE_COLOUR); measured 22;
+        // the floor just in front of it is the bluer, measured 57 (the light on the scene's floor).
+        assert.ok(plain < 62, `the front edge is not blue before it is hovered or picked (${plain})`);
         if (!touch) {
           await page.mouse.move(cx, cy);
           await page.waitForFunction(() => /^edge \d+$/.test(document.querySelector("#viewport").dataset.hover ?? ""), null, { timeout: 5000 });
@@ -275,7 +275,7 @@ try {
           const hoverImg = await grab(page);
           if (MEASURE) console.log(`blue ${bluest(probe(hoverImg, ...front, ts))} hovered ${await page.evaluate(() => document.querySelector("#viewport").dataset.hover)}\n  ${say(probe(hoverImg, ...front, ts))}`);
           const hovered = bluest(probe(hoverImg, ...front, ts));
-          assert.ok(hovered > 65, `the hovered front edge is drawn in the hover tint, not under the sketch line (blue ${hovered})`);
+          assert.ok(hovered > 65 && hovered > plain + 20, `the hovered front edge is drawn in the hover tint, not under the sketch line (blue ${hovered})`);
           await page.mouse.click(cx, cy);
         } else await page.touchscreen.tap(cx, cy);
         await page.waitForFunction(() => /edges \d+$/.test(document.querySelector("#viewport").dataset.highlight ?? ""), null, { timeout: 5000 });

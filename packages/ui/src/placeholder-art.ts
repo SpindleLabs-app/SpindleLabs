@@ -67,7 +67,39 @@ const layout = () =>
   `<path class="art-title" d="M84 154H178" /><path class="art-text" d="M84 174H144M84 188H144M84 202H144M84 216H128M160 174H218M160 188H218M160 202H206" /><rect class="art-bright" x="160" y="216" width="42" height="20" rx="4" />` +
   `<path class="art-guide" d="M82 16V272M220 16V272M50 134H336M152 16V272" />`;
 
-const ART: Record<string, () => string> = { render, manufacture, circuit, vector, layout };
+/** A shelf held in a wall and pressed at its end: it bends, brightest where it strains most. */
+const simulate = () =>
+  block(-96, -70, -50, 26, 140, 112) +
+  `<defs><linearGradient id="art-strain" x1="0" y1="0" x2="1" y2="0.4"><stop offset="0" class="art-stop-light" /><stop offset="0.35" class="art-stop-mid" /><stop offset="1" class="art-stop-dark" /></linearGradient></defs>` +
+  (() => {
+    const at = (k: number) => [-70 + 160 * k, 0, 34 - 34 * k * k] as const;
+    const ks = Array.from({ length: 17 }, (_, i) => i / 16);
+    const top = [...ks.map((k) => [at(k)[0], -34, at(k)[2]]), ...[...ks].reverse().map((k) => [at(k)[0], 34, at(k)[2]])];
+    const side = [...ks.map((k) => [at(k)[0], 34, at(k)[2]]), ...[...ks].reverse().map((k) => [at(k)[0], 34, at(k)[2] - 16])];
+    const [ex, ey] = slant(82, 0, 4);
+    return (
+      face("art-left", side) +
+      face("art-right", [[90, -34, 0], [90, 34, 0], [90, 34, -16], [90, -34, -16]]) +
+      `<polygon fill="url(#art-strain)" points="${pts(top)}" />` +
+      line("art-path", [[-70, 34, 34], [90, 34, 34], [90, -34, 34]]) +
+      `<path class="art-bright" d="M${f(ex - 7)} ${f(ey - 92)}h14v50h13l-20 30l-20 -30h13z" />`
+    );
+  })();
+
+/** A sheet with parts laid on it, one being cut by the beam. */
+const laser = () => {
+  const [bx, by] = slant(30, -30, 6);
+  return (
+    block(-100, -100, 0, 200, 200, 6) +
+    line("art-path", [[-70, 78, 6], [-70, 20, 6], [-20, 20, 6], [-20, 78, 6], [-70, 78, 6]]) +
+    line("art-path", [[10, 78, 6], [70, 78, 6], [70, 30, 6], [40, 30, 6], [40, 52, 6], [10, 52, 6], [10, 78, 6]]) +
+    line("art-path", [[-70, -10, 6], [-70, -76, 6], [30, -76, 6], [30, -30, 6]]) +
+    `<path class="art-beam" d="M${f(bx - 12)} ${f(by - 96)}h24L${f(bx)} ${f(by)}z" /><circle class="art-shine" cx="${f(bx)}" cy="${f(by)}" r="7" />` +
+    `<path class="art-bright" d="M${f(bx - 20)} ${f(by - 142)}h40v32l-10 14h-20l-10 -14z" />`
+  );
+};
+
+const ART: Record<string, () => string> = { render, manufacture, circuit, vector, layout, simulate, laser };
 
 /** The drawing for a lab, or null when it has none. Only a picture: screen readers skip it. */
 export function placeholderArt(doc: Document, lab: string): Element | null {

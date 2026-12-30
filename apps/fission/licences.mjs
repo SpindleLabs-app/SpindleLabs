@@ -312,7 +312,10 @@ export function noticeTexts(pkg) {
  * The notices file: every shipped package with the licence it ships under
  * and that licence's text, each distinct text printed once.
  */
-export function noticesFile({ npm, crates, embedded = EMBEDDED, app = "SpindleLabs" }) {
+/** Fonts shipped as files beside the app, by hand like EMBEDDED: the SIL Open Font Licence asks only that its text goes with every copy (Ben said yes to Archivo, 2026-12-30). Not in ALLOWED, which is for code. */
+export const FONTS = [{ name: "Archivo", licence: "OFL-1.1", text: readFileSync(new URL("../../packages/ui/src/fonts/OFL.txt", import.meta.url), "utf8").trimEnd() }];
+
+export function noticesFile({ npm, crates, embedded = EMBEDDED, fonts = FONTS, app = "SpindleLabs" }) {
   const printed = new Map();
   const out = [
     `Third-party licences for ${app}`,
@@ -343,6 +346,7 @@ export function noticesFile({ npm, crates, embedded = EMBEDDED, app = "SpindleLa
   section("npm packages in the app", npm);
   section("Rust crates in the geometry kernel (kernel/*.wasm)", crates);
   section("Code bundled inside the packages above", embedded.map((e) => ({ ...e, texts: { chosen: [e.licence], texts: [{ file: "notice", text: e.text }] } })));
+  section("Fonts", fonts.map((e) => ({ ...e, texts: { chosen: [e.licence], texts: [{ file: "licence", text: e.text }] } })));
   return `${out.join("\n").trimEnd()}\n`;
 }
 
