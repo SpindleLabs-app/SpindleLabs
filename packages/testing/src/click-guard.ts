@@ -74,7 +74,6 @@ export const KNOWN_FAULTS: Record<Screen, string[]> = {
   ],
   "small phone": [
     "covered: #float-finish under #typed-entry",
-    "covered: #start-path under #typed-entry",
     "covered: .nav-button under #typed-entry",
     "small: #typed-entry",
     "small: .timeline-marker-button",
