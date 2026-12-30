@@ -78,6 +78,8 @@ const reach = (page, id) =>
 
 // The 3D view's height with a sketch open before the change (measured on main 2026-11-12, the toolbar wrapped to 5, 3
 // and 3 rows: 195, 149 and 149 px). One row of at most 60 px gives back at least 195 − 60 = 135 and 149 − 60 = 89 px.
+// The top bar, the tools and the timeline are cards with 6 px of the scene round them now: 18 px of it outside the view itself.
+const GAPS = 18;
 const VIEW_BEFORE = { 320: [289, 135], 375: [434, 89], 393: [619, 89] };
 
 for (const [width, height] of [[320, 568], [375, 667], [393, 852]]) {
@@ -89,7 +91,7 @@ for (const [width, height] of [[320, 568], [375, 667], [393, 852]]) {
     assert.ok(l.height <= 60, `the toolbar ${l.height} px tall, at most 60`);
     assert.equal(l.pageScrolls, false, "the page never scrolls sideways");
     const [before, gain] = VIEW_BEFORE[width];
-    assert.ok(l.view >= before + gain, `the view ${l.view} px tall, at least ${before} + ${gain}`);
+    assert.ok(l.view + GAPS >= before + gain, `the view ${l.view} px tall and ${GAPS} between the cards, at least ${before} + ${gain}`);
     assert.ok(l.barScrolls, "the toolbar scrolls sideways (more tools than the screen is wide)");
     for (const id of ["sketch-tool-line", "sketch-tool-dimension", "sketch-create", "sketch-snap", "finish-sketch"]) assert.ok(l.ids.includes(id), `${id} shown`);
     for (const id of l.ids) {
@@ -118,12 +120,13 @@ for (const [width, height] of [[320, 568], [375, 667], [393, 852]]) {
   });
 }
 
-await check("1280 px with a mouse: the sketch toolbar is one row with nothing to scroll, as before", async () => {
+await check("1280 px with a mouse: the sketch tools are one card down the side, two to a row, with nothing to scroll", async () => {
   const { page, context } = await sketchOpen(1280, 800, false);
   const l = await layout(page);
-  assert.equal(l.rows, 1, `one row (${l.rows})`);
-  assert.ok(l.height <= 71, `and no second one: ${l.height} px tall, a tool with its word and its group's name at most`);
   assert.equal(l.barScrolls, false, "nothing hidden past the edge");
+  const card = await page.$eval("#toolbar", (t) => ({ box: t.getBoundingClientRect().toJSON(), hidden: t.scrollHeight - t.clientHeight, columns: [...t.querySelectorAll(".toolbar-group-row")].map((r) => new Set([...r.children].filter((b) => b.checkVisibility()).map((b) => Math.round(b.getBoundingClientRect().left))).size) }));
+  assert.ok(card.box.width <= 184 && card.hidden <= 0, `one card, all of it in sight ${JSON.stringify(card)}`);
+  assert.ok(card.columns.length > 0 && card.columns.every((n) => n <= 2), `at most two to a row ${card.columns}`);
   await context.close();
 });
 

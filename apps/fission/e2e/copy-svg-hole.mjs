@@ -17,7 +17,7 @@ const server = await preview({ preview: { port: PORT, strictPort: true }, logLev
 const browser = await launch();
 let failed = 0;
 try {
-  const context = await browser.newContext({ viewport: { width: 1000, height: 640 }, permissions: ["clipboard-read", "clipboard-write"] });
+  const context = await browser.newContext({ viewport: { width: 1600, height: 900 }, permissions: ["clipboard-read", "clipboard-write"] });
   watchErrors(context); // every uncaught exception, console.error and failed request fails the run (test audit E-7)
   const page = await context.newPage();
   await page.addInitScript(() => indexedDB.deleteDatabase("fission"));

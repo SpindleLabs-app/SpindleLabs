@@ -116,10 +116,10 @@ await check("the top bar: a tip says what the button doesn't show, or stays away
   assert.deepEqual(await tip("#file-menu"), ["New, Open, Save and Export", ""]);
   assert.deepEqual(await tip("#save"), ["Save the whole project as a .spindle file (Ctrl+S)", ""]);
   assert.deepEqual(await tip("#feedback-open"), ["Tell the SpindleLabs team an idea, a problem or something you like.", "Right-click for more"]);
-  assert.deepEqual(await tip("#settings-open"), ["Settings", ""], "an icon's name");
+  assert.equal(await tip("#settings-open"), null, "Settings shows its word in the rail");
   assert.deepEqual(await tip("#project-name"), ["The project's name: click to rename it", ""], "not a button: all of it at once");
   // Where a tool shows no word (a narrower window) the box gives its name.
-  await page.setViewportSize({ width: 1100, height: 800 });
+  await page.setViewportSize({ width: 900, height: 800 });
   assert.deepEqual(await tip("#extrude"), ["Extrude", "Right-click for more"]);
   await page.context().close();
 });

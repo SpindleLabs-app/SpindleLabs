@@ -72,8 +72,8 @@ async function setUp(width, tap) {
 }
 
 try {
-  await check("1280 px: a part picked on the bed is the sketch picked in DesignLab, and back; Escape lets it go in both", async () => {
-    const { context, page } = await setUp(1280, false);
+  await check("1600 px: a part picked on the bed is the sketch picked in DesignLab, and back; Escape lets it go in both", async () => {
+    const { context, page } = await setUp(1600, false);
     await startWithBox(page);
     await sketchRectangle(page, [0, 0], [40, 30]);
     await sketchRectangle(page, [-40, 0], [-20, 20]);

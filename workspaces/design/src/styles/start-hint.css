@@ -81,4 +81,8 @@
 }
 
 /* A short phone keeps the three ways in; the shapes are still under Insert. */
-@media (max-width: 640px) and (max-height: 700px) { .start-hint .start-hint-shapes { display: none; } }
+@media (max-width: 640px) and (max-height: 480px) { .start-hint .start-hint-shapes { display: none; } }
+@media (max-width: 640px) and (min-height: 481px) and (max-height: 700px) {
+  .start-hint .start-hint-shapes { display: none; }
+  .start-hint .start-hint-actions > button:first-child:not(#none) { flex-direction: row; align-items: center; justify-content: flex-start; gap: 10px; min-height: 56px; padding: 0 14px; }
+}

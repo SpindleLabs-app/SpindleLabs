@@ -121,6 +121,8 @@ export function startTooltips(doc: Document): Tooltips {
 
   let on: HTMLElement | null = null;
   let pinned = false;
+  /** Closed with Escape while the pointer was on it: no box for it again until the pointer has left (a redraw under a still pointer says "over" anew). */
+  let quiet: HTMLElement | null = null;
 
   const place = (el: HTMLElement) => {
     const r = el.getBoundingClientRect();
@@ -235,7 +237,8 @@ export function startTooltips(doc: Document): Tooltips {
     const pe = e as PointerEvent;
     if (pinned || pe.pointerType === "touch") return;
     const target = (e.target as Element | null)?.closest?.("[title], [data-tooltip-held]") as HTMLElement | null;
-    if (!target || target === on) return;
+    if (!target || target === on || target === quiet) return;
+    quiet = null;
     if (on) hide();
     const text = hold(target);
     if (!text) return;
@@ -244,8 +247,9 @@ export function startTooltips(doc: Document): Tooltips {
     show(target, text, false);
   };
   const onOut = (e: Event) => {
-    if (pinned || !on) return;
     const to = (e as MouseEvent).relatedTarget as Node | null;
+    if (quiet && !(to && quiet.contains(to))) quiet = null;
+    if (pinned || !on) return;
     if (to && on.contains(to)) return;
     hide();
   };
@@ -282,7 +286,9 @@ export function startTooltips(doc: Document): Tooltips {
     hide();
   };
   const onKey = (e: Event) => {
-    if ((e as KeyboardEvent).key === "Escape") dismiss(e); // never stopped: Escape still reaches whoever else uses it
+    if ((e as KeyboardEvent).key !== "Escape") return;
+    if (!box.hidden) quiet = on;
+    dismiss(e); // never stopped: Escape still reaches whoever else uses it
   };
 
   doc.addEventListener("pointerover", onOver);

@@ -26,7 +26,7 @@ export const LAMPS: readonly Lamp[] = [
 ];
 const CEILING: V3 = [0.84, 0.9, 1];
 const WALL: V3 = [0.15, 0.19, 0.27];
-const FLOOR: V3 = [0.07, 0.11, 0.19];
+const FLOOR: V3 = [0.27, 0.3, 0.37]; // light come back up off it: an underside is in shade, but its colour (a support's red, a pick's blue) still reads
 
 const ease = (t: number) => {
   const c = Math.min(1, Math.max(0, t));
