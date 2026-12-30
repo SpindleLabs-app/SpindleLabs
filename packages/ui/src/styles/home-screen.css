@@ -3,6 +3,8 @@
 .home-screen { position: fixed; inset: 0; z-index: 60; overflow-y: auto; display: grid; grid-template-columns: minmax(0, 1fr); align-content: start; justify-items: center; gap: var(--look-space-3); padding: var(--look-space-4) var(--look-space-4); background: var(--surface); color: var(--text-body); }
 .home-screen[hidden] { display: none; }
 .home-screen > * { width: min(720px, 100%); box-sizing: border-box; }
+.home-screen .home-top { display: grid; grid-template-columns: minmax(0, 1fr); justify-items: stretch; align-content: start; gap: var(--look-space-3); }
+.home-screen .home-lede { display: none; margin: 0; }
 .home-screen .home-head { display: flex; align-items: center; justify-content: space-between; gap: var(--look-space-3); min-height: 44px; }
 /* The words straight on the picture have a plate of their own (the browser check reads the worst pixel behind them). */
 .home-screen .home-brand { display: flex; align-items: center; gap: 12px; }
@@ -87,7 +89,7 @@
 }
 /* The status sits straight on the picture: a plate of its own, so a line passing behind never takes its contrast. It is
    kept to the 720 px column's left edge (the screen's grid is the whole window wide). */
-.home-screen .home-status:not(:empty) { justify-self: start; width: fit-content; max-width: min(720px, 100%); margin-left: max(0px, (100% - 720px) / 2); padding: var(--look-space-2) var(--look-space-3); font-size: 14px; background: color-mix(in srgb, var(--surface) 94%, transparent); border: 1px solid var(--look-edge); border-radius: var(--look-radius-m); }
+.home-screen .home-status:not(:empty) { justify-self: start; width: fit-content; max-width: 100%; padding: var(--look-space-2) var(--look-space-3); font-size: 14px; background: color-mix(in srgb, var(--surface) 94%, transparent); border: 1px solid var(--look-edge); border-radius: var(--look-radius-m); }
 /* Under the list (home-screen.ts): the guide's book and the picture's Pause or Play, small square icon buttons, and the
    gentle motion suggestion where the picture was slowing the computer down, on a plate of its own. */
 .home-screen .home-icon:not(#none) { display: inline-flex; align-items: center; justify-content: center; width: 40px; min-height: 40px; padding: 0; }
@@ -111,15 +113,6 @@
 @media (pointer: coarse), (max-width: 640px) {
   .home-screen .home-search, .home-screen .home-filter, .home-screen .home-rename-box { font-size: 16px; }
 }
-/* A wide window: the words are a column at the left and the turning part has the right to itself (home-backdrop.ts
-   placeShape, the same two numbers). */
-@media (min-width: 1100px) and (min-height: 560px) {
-  .home-screen { --home-side: max(56px, calc((100vw - 1320px) / 2)); justify-items: start; gap: var(--look-space-4); padding: 11vh 0 48px var(--home-side); }
-  .home-screen > :not(.home-backdrop, .home-scrim, .home-status) { width: min(540px, 42vw); }
-  .home-screen .home-status:not(:empty) { margin-left: 0; max-width: min(540px, 42vw); }
-  .home-screen .home-head { flex-wrap: wrap; margin-bottom: 8px; }
-  .home-screen > .home-scrim { background: linear-gradient(90deg, color-mix(in srgb, var(--surface) 80%, transparent) 30%, transparent 60%); }
-}
 /* Something to open first, and the labs: pictures with their names, then a tile for each lab in its own colour. */
 .home-screen .home-start { display: grid; gap: var(--look-space-3); }
 .home-screen .home-start:empty { display: none; }
@@ -134,3 +127,45 @@
 .home-screen .home-labs { display: grid; grid-template-columns: repeat(auto-fit, minmax(92px, 1fr)); gap: var(--look-space-2); }
 .home-screen .home-lab:not(#none) { display: grid; justify-items: center; gap: 8px; padding: 12px 4px 10px; font-size: 13px; font-weight: 600; background: var(--surface-raised); border-radius: var(--look-radius-m); }
 .home-screen .home-lab .lab-mark { width: 44px; height: 44px; }
+/* A wide window: the labs down the left as in the app (lab-rail.css), what to do now at the upper left beside the turning
+   part (home-backdrop.ts placeShape, the same share of the height), and everything to open in rows of cards the whole
+   width under both. */
+@media (min-width: 1100px) and (min-height: 560px) {
+  .home-screen { --home-side: max(40px, calc((100vw - 84px - 1440px) / 2)); justify-items: stretch; gap: var(--look-space-3); padding: 0 var(--home-side) 40px calc(84px + var(--home-side)); }
+  .home-screen > * { width: 100%; }
+  .home-screen > .home-top { width: min(600px, 46vw); min-height: 60vh; align-content: center; gap: 18px; padding-top: 20px; }
+  /* Back to the open design: the window's top right corner, out of the way of the title. */
+  .home-screen .home-close:not(#none) { position: absolute; z-index: 1; top: 20px; right: var(--home-side); }
+  .home-screen .home-brand { gap: 16px; }
+  .home-screen .home-brand svg { width: 68px; height: 68px; }
+  .home-screen .home-title { font-size: clamp(52px, 5.2vw, 84px); font-weight: 780; letter-spacing: -0.045em; line-height: 1.05; }
+  .home-screen .home-lede { display: block; width: fit-content; font-size: 21px; line-height: 1.4; color: var(--text-soft); background: color-mix(in srgb, var(--surface) 90%, transparent); }
+  .home-screen .home-actions { margin-top: 6px; gap: 12px; }
+  .home-screen .home-actions .home-button:not(#none) { min-height: 58px; padding: 0 30px; font-size: 18px; }
+  .home-screen > .home-scrim { background: linear-gradient(90deg, color-mix(in srgb, var(--surface) 80%, transparent) 30%, transparent 60%), linear-gradient(transparent 56vh, color-mix(in srgb, var(--surface) 88%, transparent) 66vh); }
+  /* Projects and examples: cards four or more to a row. */
+  .home-screen .home-items { grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 14px; }
+  .home-screen .home-find { max-width: 520px; }
+  .home-screen .home-examples { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; }
+  .home-screen .home-example:not(#none) { flex-direction: row; height: 236px; }
+  .home-screen .home-example img { width: 56%; height: 100%; aspect-ratio: auto; }
+  .home-screen .home-example-words { align-content: center; gap: 6px; padding: 16px 24px; }
+  .home-screen .home-example-name { font-size: 20px; font-weight: 650; }
+  .home-screen .home-example-note { font-size: 14px; }
+  .home-screen .home-heading-labs { position: absolute; width: 1px; height: 1px; margin: 0; padding: 0; overflow: hidden; clip-path: inset(50%); }
+  .home-screen .home-labs { position: fixed; z-index: 1; left: 0; top: 0; bottom: 0; width: 84px; box-sizing: border-box; display: flex; flex-direction: column; gap: 4px; padding: 20px 8px 0; background: var(--page); }
+  .home-screen .home-labs .home-lab:not(#none) { width: 100%; gap: 5px; padding: 8px 0 7px; font-size: 13px; font-weight: 400; line-height: 16px; background: none; border-color: transparent; box-shadow: none; }
+  .home-screen .home-labs .home-lab:not(#none):hover { background: var(--look-active-fill); }
+  .home-screen .home-labs .lab-mark { width: 38px; height: 38px; }
+  .home-screen > .home-links { position: fixed; z-index: 2; left: 0; bottom: 14px; width: 84px; flex-direction: column; flex-wrap: nowrap; }
+  .home-screen .home-motion-tip:not([hidden]) { position: fixed; left: 100px; bottom: 14px; padding: 6px 12px; }
+}
+@media (min-width: 1100px) and (min-height: 560px) and (max-height: 700px) {
+  .home-screen .home-labs { gap: 0; padding-top: 10px; }
+  .home-screen .home-labs .lab-mark { width: 30px; height: 30px; }
+}
+/* A phone with a design open: a smaller title, so the way back keeps its name. */
+@media (max-width: 480px) {
+  .home-screen .home-head:has(.home-close:not([hidden])) .home-title { font-size: 28px; }
+  .home-screen .home-head:has(.home-close:not([hidden])) .home-brand { gap: 6px; }
+}

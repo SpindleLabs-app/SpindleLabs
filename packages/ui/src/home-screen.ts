@@ -220,7 +220,7 @@ export function homeScreen(doc: Document, parts: HomeParts): HomeScreen {
   let folded = false;
   // It waits (draws nothing) until the list is painted and the design is here, then fades in already in place. Folded, the
   // whole window is its room, so the design glides to the middle.
-  const backdrop = homeBackdrop(backdropCanvas, { win, doc, room: () => (folded ? 0 : links.getBoundingClientRect().bottom), waits: true, changed: () => paintMotion() });
+  const backdrop = homeBackdrop(backdropCanvas, { win, doc, room: () => (folded ? 0 : links.getBoundingClientRect().bottom), waits: true, first: 1, changed: () => paintMotion() });
   function setFolded(next: boolean) {
     if (next === folded) return;
     folded = next;
@@ -270,6 +270,9 @@ export function homeScreen(doc: Document, parts: HomeParts): HomeScreen {
   const brand = el("div", { className: "home-brand" });
   brand.append(brandMark(doc, 52), title);
   head.append(brand, close);
+  // On a wide window (home-screen.css): what to do now over the picture's left side, everything to open in rows under both.
+  const top = el("div", { className: "home-top" });
+  top.append(head, el("p", { className: "home-lede", textContent: "Draw it, test it, cut it, print it." }), card, actions, status);
   const more = el("div", { className: "home-start" });
   if (parts.examples?.length) {
     const row = el("div", { className: "home-examples" });
@@ -280,19 +283,21 @@ export function homeScreen(doc: Document, parts: HomeParts): HomeScreen {
       b.append(el("img", { src: x.picture, alt: "", loading: "lazy", decoding: "async" }), words);
       row.append(b);
     }
-    more.append(el("h2", { className: "home-heading", textContent: "Take one apart" }), row);
+    more.append(el("h2", { className: "home-heading", textContent: "Take one apart" }), row); // to look inside, not a template
   }
   if (parts.labs?.length && parts.openLab) {
     const row = el("div", { className: "home-labs" });
+    row.setAttribute("role", "group");
+    row.setAttribute("aria-label", "Labs");
     for (const lab of parts.labs) {
       const b = button(`home-lab-${lab.id}`, "", () => (hide(), parts.openLab!(lab.id)), "home-lab");
       b.title = lab.detail ?? "";
       b.append(labMark(doc, lab.id, 24) ?? "", el("span", { textContent: lab.title }));
       row.append(b);
     }
-    more.append(el("h2", { className: "home-heading", textContent: "Go straight to a lab" }), row);
+    more.append(el("h2", { className: "home-heading home-heading-labs", textContent: "Go straight to a lab" }), row);
   }
-  root.append(backdropCanvas, scrim, head, card, actions, find, status, items, more, links);
+  root.append(backdropCanvas, scrim, top, find, items, more, links);
   doc.body.append(root);
 
   let rows: HomeRow[] = [];

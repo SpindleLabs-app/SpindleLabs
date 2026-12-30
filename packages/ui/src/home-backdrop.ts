@@ -11,7 +11,6 @@
 // camera sway or drift in and out. Paused by the screen's button (`choose`), or once even the lightest proves too slow,
 // it draws one still picture. The pure parts are tested by hand in test/home-backdrop.test.ts. Styles: the end of
 // src/styles/home-screen.css.
-import { faceTraces, lightAt, type FaceTrace } from "./home-traces.ts";
 import { formatLength, fromMm, type Unit } from "@fission/core";
 import { currentUnit } from "./unit-choice.ts";
 import { decimate, simplifyLines, standOnFoot, TURNTABLE_MAX } from "./home-detail.ts";
@@ -873,17 +872,21 @@ export interface Placement {
 export function placeShape(w: number, h: number, top: number, extent: Reach = { above: ABOVE, below: BELOW }): Placement {
   const short = Math.min(w, h);
   const beside = w >= BESIDE_W && h >= BESIDE_H;
-  const free = h - (beside ? 0 : Math.max(0, top));
+  // Beside the words it has the window's upper part at the right; the rows of things to open run under both.
+  const free = beside ? h * BESIDE_FREE : h - Math.max(0, top);
   const reach = extent.above + extent.below;
-  const scale = Math.max(MIN_SCALE * short, Math.min(MAX_SCALE * short, (free - LABEL_PX - 32) / reach));
+  const fits = (free - LABEL_PX - 32) / reach;
+  const scale = beside ? Math.min(MAX_SCALE * short, fits) : Math.max(MIN_SCALE * short, Math.min(MAX_SCALE * short, fits));
   if (w < NARROW_W && (free - LABEL_PX - 32) / reach < MIN_SCALE * short) return { cx: w - CORNER_IN, cy: CORNER_DOWN, scale: CORNER_SCALE, corner: true };
   const block = reach * scale + LABEL_PX;
-  const blockTop = free - 32 >= block ? h - free + 16 + (free - 32 - block) / 2 : h - block - 16;
+  const blockTop = beside ? 16 + (free - 32 - block) / 2 : free - 32 >= block ? h - free + 16 + (free - 32 - block) / 2 : h - block - 16;
   return { cx: beside ? w * BESIDE_AT : w / 2, cy: blockTop + extent.above * scale, scale };
 }
 export const BESIDE_W = 1100;
 export const BESIDE_H = 560;
 export const BESIDE_AT = 0.72;
+/** The share of the window's height the shape has beside the words (home-screen.css gives the words the same). */
+export const BESIDE_FREE = 0.6;
 export const NARROW_W = 640;
 export const CORNER_IN = 58;
 export const CORNER_DOWN = 82;
@@ -1371,6 +1374,8 @@ interface Env {
   room?: () => number;
   /** Draw nothing until `reveal()` (the home screen: so the picture never shows at one size and moves to another). */
   waits?: boolean;
+  /** Which simple part comes first with no project (0, the cube, when left out). */
+  first?: number;
   /** Told after every change of what is drawn (moving, still, off, ready), so the screen's Pause and Play button follows. */
   changed?: () => void;
 }
@@ -1494,7 +1499,6 @@ export function homeBackdrop(canvas: HTMLCanvasElement, env: Env = { win: window
     faces = stood.faces;
     turntable = stood.turntable;
     groups = faces ? groupFaces(faces.positions, faces.indices) : { tris: [], normals: [], offsets: [] };
-    traces = faces && !project3 ? faceTraces(groups, faces.positions, faces.indices, seeded(11)) : [];
     links = linksOf(shape);
     top = topFace(shape);
     topFacts();
@@ -1504,8 +1508,6 @@ export function homeBackdrop(canvas: HTMLCanvasElement, env: Env = { win: window
   }
   /** The body's slices at LAYER_LINES levels (fitted units), for the layer lines while it builds. */
   let layers3: { z: number; segs: number[] }[] = [];
-  /** The circuit lines on a simple part's faces (none on a person's own design). */
-  let traces: FaceTrace[] = [];
   function watching() {
     watch = 0;
     if (!running) return;
@@ -1589,7 +1591,7 @@ export function homeBackdrop(canvas: HTMLCanvasElement, env: Env = { win: window
   const waits = env.waits ?? false;
   let shown = !waits;
 
-  const colour = () => win.getComputedStyle(doc.documentElement).getPropertyValue("--tone-change").trim() || "#4da3ff";
+  const colour = () => win.getComputedStyle(doc.documentElement).getPropertyValue("--look-accent").trim() || "#4da3ff";
 
   function size() {
     const rect = canvas.getBoundingClientRect();
@@ -1606,7 +1608,6 @@ export function homeBackdrop(canvas: HTMLCanvasElement, env: Env = { win: window
   }
 
   /** The page's colour (faces are mixed from it). */
-  const brass = () => win.getComputedStyle(doc.documentElement).getPropertyValue("--tone-make").trim() || "#f2bc3f";
   const pageColour = () => win.getComputedStyle(doc.documentElement).getPropertyValue("--surface").trim();
 
   function draw(seconds: number) {
@@ -1621,7 +1622,7 @@ export function homeBackdrop(canvas: HTMLCanvasElement, env: Env = { win: window
     // With no project, a different simple part each story, changed at the story's turn while the last has sunk away.
     if (!project3) {
       const n = neutrals.length;
-      const next = ((Math.floor(seconds / STORY_SECONDS) % n) + n) % n; // a frame stamped just before the start is story −1
+      const next = (((Math.floor(seconds / STORY_SECONDS) + (env.first ?? 0)) % n) + n) % n; // a frame stamped just before the start is story −1
 
       if (next !== part) {
         part = next;
@@ -1799,39 +1800,6 @@ export function homeBackdrop(canvas: HTMLCanvasElement, env: Env = { win: window
         }
         ctx.fill();
         ctx.stroke();
-        if (!f.front || traces.length === 0) continue;
-        // Its circuit lines: brass on top, the picture's own colour on the sides, with a light running along each now and then.
-        const own = groups.normals[f.group][2] > 0.9 ? brass() : ink;
-        ctx.strokeStyle = own;
-        ctx.fillStyle = own;
-        ctx.lineWidth = Math.max(1, 0.0085 * scale);
-        for (const t of traces) {
-          if (t.group !== f.group) continue;
-          if (building && t.points.some((p) => p[2] > planeZ)) continue; // that part of the face is still to be built
-          const drawn = t.points.map((p) => at(...p));
-          ctx.globalAlpha = (glow ? 0.62 : 0.7) * fade;
-          ctx.beginPath();
-          drawn.forEach((p, k) => (k === 0 ? ctx.moveTo(p.x, p.y) : ctx.lineTo(p.x, p.y)));
-          ctx.stroke();
-          for (const p of [drawn[0], drawn[drawn.length - 1]]) {
-            ctx.beginPath();
-            ctx.arc(p.x, p.y, Math.max(1.4, 0.017 * scale), 0, Math.PI * 2);
-            ctx.fill();
-          }
-          const light = lightAt(t, calm ? 0 : seconds);
-          if (!light) continue;
-          const l = at(...light);
-          ctx.globalAlpha = 0.28 * fade;
-          ctx.beginPath();
-          ctx.arc(l.x, l.y, 0.036 * scale, 0, Math.PI * 2);
-          ctx.fill();
-          ctx.globalAlpha = fade;
-          ctx.beginPath();
-          ctx.arc(l.x, l.y, 0.016 * scale, 0, Math.PI * 2);
-          ctx.fill();
-        }
-        ctx.globalAlpha = fade;
-        ctx.lineWidth = 0.75;
       }
       ctx.globalCompositeOperation = glow ? "lighter" : "source-over";
       ctx.strokeStyle = ink;
