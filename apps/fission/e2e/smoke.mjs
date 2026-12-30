@@ -228,6 +228,7 @@ try {
     // rather than letting the camera drift off the framing (a flaky failure
     // of the upright pick below before 17d).
     await chooseShape(page, "cylinder");
+    await page.waitForFunction(() => document.querySelector("#viewport").dataset.shape === "cylinder"); // on screen: two quick choices are no change of shape
     await chooseShape(page, "box");
     await rebuilt();
     await page.waitForFunction(() => document.querySelector("#viewport").dataset.shape === "box");
@@ -264,6 +265,7 @@ try {
     await page.keyboard.press("Escape");
     // Put the camera back where fit() left it for the checks below.
     await chooseShape(page, "cylinder");
+    await page.waitForFunction(() => document.querySelector("#viewport").dataset.shape === "cylinder"); // on screen: two quick choices are no change of shape
     await chooseShape(page, "box");
     await rebuilt();
     await page.waitForFunction(() => document.querySelector("#viewport").dataset.shape === "box");
