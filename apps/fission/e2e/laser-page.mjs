@@ -83,6 +83,13 @@ const boxOf = (page, selector) =>
     return r.width === 0 && r.height === 0 ? null : [r.left, r.top, r.right, r.bottom];
   }, selector);
 const scaleNow = (page) => page.$eval(".laser-flat", (e) => Number(e.dataset.scale));
+const FIT = '.laser-flat-bar button[data-view="fit"]';
+/** The whole bed in view: Laser opens on the parts close up, and Fit pressed with them so shows the whole bed. */
+async function wholeBed(page) {
+  const close = await scaleNow(page);
+  await page.click(FIT);
+  await until(page, (s) => Number(document.querySelector(".laser-flat").dataset.scale) < s, close, "Fit, pressed on the parts close up, showing the whole bed");
+}
 const apart = (a, b) => a[2] <= b[0] || b[2] <= a[0] || a[3] <= b[1] || b[3] <= a[1];
 const closeTo = (got, want, slack, what) => assert.ok(Math.abs(got - want) <= slack, `${what}: got ${got}, want ${want} (within ${slack})`);
 
@@ -158,6 +165,12 @@ try {
     assert.equal(await page.getAttribute("#viewport", "aria-label"), "Laser bed, flat view");
     assert.deepEqual(await page.$$eval(".laser-flat-bar button", (bs) => bs.filter((b) => b.offsetParent !== null).map((b) => b.getAttribute("aria-label"))), ["Zoom out", "Zoom in", "Fit"]);
     assert.deepEqual(await page.$$eval("#viewport button", (bs) => bs.filter((b) => b.offsetParent !== null).map((b) => b.getAttribute("aria-label"))), ["Zoom out", "Zoom in", "Fit"]);
+    // It opens on the part close up, whole and clear of both cards, not as a speck on the big sheet; Fit then shows the whole bed.
+    const close = await scaleNow(page);
+    const [nearView, near] = [await boxOf(page, ".laser-flat"), await boxOf(page, ".laser-flat path.laser-flat-part")];
+    assert.ok(near[0] >= nearView[0] && near[1] >= nearView[1] && near[2] <= nearView[2] && near[3] <= nearView[3], `the part ${near} inside the view ${nearView}`);
+    for (const card of ["#browser", "#properties .laser-page", ".laser-flat-bar"]) assert.ok(apart(near, await boxOf(page, card)), `the part clear of ${card}`);
+    await wholeBed(page);
     // True scale: the bed is 400 mm and the part 40 × 30 mm, drawn by one scale (px per mm), the part 3 mm in from the
     // bed's lower-left corner. Boxes include half of each 1.5 px line, hence the 2 px of slack.
     const scale = await scaleNow(page);
@@ -176,9 +189,9 @@ try {
     assert.ok(apart(bed, await boxOf(page, ".laser-flat-bar")), "the bed clear of the row of buttons");
     assert.deepEqual(await page.$$eval(".laser-flat text.laser-flat-bed-name, .laser-flat text.laser-flat-part-name", (t) => t.map((x) => x.textContent)), ["Bed 400 × 400 mm", "Sketch 1"]);
     assert.ok(apart(await boxOf(page, ".laser-flat text.laser-flat-bed-name"), await boxOf(page, "#browser")), "the bed's name clear of the parts list");
-    // The panel lies over the view (no black strip beside a short one), clear of the bed.
+    // The view ends a card's gap from the panel (the app's own floor shows between them), and the panel is clear of the bed.
     const panel = await boxOf(page, "#properties .laser-page");
-    assert.ok(view[2] >= 1280 - 1 && view[2] >= panel[2], `the view ${view} runs under the panel ${panel}`);
+    assert.ok(panel[0] - view[2] >= 8 && panel[0] - view[2] <= 16 && panel[2] <= 1280 - 8, `the view ${view} a gap from the panel ${panel}`);
     assert.ok(apart(bed, panel), "the bed clear of the panel");
     assert.deepEqual(await page.$$eval(".laser-flat text.laser-flat-mark", (t) => t.slice(0, 9).map((x) => x.textContent)), ["0", "50", "100", "150", "200", "250", "300", "350", "400"]);
     await page.screenshot({ path: "e2e/laser-page-1280.png" });
@@ -203,11 +216,13 @@ try {
     closeTo(after[0] - before[0], -120, 0.5, "slid across");
     closeTo(after[1] - before[1], -80, 0.5, "slid up");
     closeTo(after[2] - after[0], before[2] - before[0], 0.5, "the same size after the drag");
-    // The buttons: Zoom in is ×1.25, Fit shows the whole bed again where it was.
+    // The buttons: Zoom in is ×1.25, Fit brings the part back close up, and pressed again the whole bed where it was.
     await page.click('.laser-flat-bar button[data-view="zoom-in"]');
     closeTo(await scaleNow(page), scale * Math.exp(0.2) * 1.25, 1e-6, "Zoom in");
-    await page.click('.laser-flat-bar button[data-view="fit"]');
-    closeTo(await scaleNow(page), scale, 1e-9, "Fit");
+    await page.click(FIT);
+    closeTo(await scaleNow(page), close, 1e-9, "Fit");
+    await page.click(FIT);
+    closeTo(await scaleNow(page), scale, 1e-9, "Fit again");
     const fitted = await boxOf(page, ".laser-flat-bed");
     for (let i = 0; i < 4; i++) closeTo(fitted[i], bed[i], 0.5, `Fit puts the bed back (${i})`);
     // The keyboard: + zooms in, 0 fits.
@@ -215,7 +230,7 @@ try {
     await page.keyboard.press("+");
     closeTo(await scaleNow(page), scale * 1.25, 1e-9, "the + key");
     await page.keyboard.press("0");
-    closeTo(await scaleNow(page), scale, 1e-9, "the 0 key");
+    closeTo(await scaleNow(page), close, 1e-9, "the 0 key");
 
     // Back in Design the 3D view is as it was left: its buttons, the view cube, the body, the camera.
     await page.evaluate(() => (location.hash = "#design"));
@@ -226,9 +241,11 @@ try {
     assert.equal(await page.getAttribute("#viewport", "data-image"), null);
     assert.equal(await page.getAttribute("#viewport", "aria-label"), "3D view");
     assert.equal(await cameraAtRest(page), designCamera);
-    // And Laser again: flat, the whole bed in view.
+    // And Laser again: flat, the part close up, and the whole bed by Fit.
     await toLaser(page);
     await page.locator(".laser-flat path.laser-flat-part").waitFor();
+    closeTo(await scaleNow(page), close, 1e-9, "close up again");
+    await wholeBed(page);
     closeTo(await scaleNow(page), scale, 1e-9, "the bed fitted again");
 
     // The window made phone-sized: the untouched view fits the bed again by itself, under the app's Browser and Properties
@@ -342,6 +359,7 @@ try {
 
   await check("at 375 px with a part: either sheet opened, the whole bed is above it, clear of Undo and the app's buttons, and back exactly once it is shut; Edit opens the picked part's numbers and the sheet stays while the bed is tapped", async () => {
     const { context, page } = await phoneWithPart();
+    await wholeBed(page);
     const at = await scaleNow(page);
     const rest = await boxOf(page, ".laser-flat-bed");
     for (const which of ["browser", "properties"]) {
@@ -400,7 +418,9 @@ try {
     for (const [width, height] of [[1280, 800], [1920, 1080]]) {
       await page.setViewportSize({ width, height });
       await page.keyboard.press("Escape");
-      await page.click('.laser-flat-bar button[data-view="fit"]');
+      await page.focus(".laser-flat-sheet");
+      await page.keyboard.press("0"); // the part close up, whatever was shown before
+      await wholeBed(page);
       const clear = async (what) => {
         const [bed, panel, parts] = [await boxOf(page, ".laser-flat-bed"), await boxOf(page, "#properties .laser-page"), await boxOf(page, "#browser")];
         assert.ok(apart(bed, panel) && apart(bed, parts), `${width}, ${what}: the bed ${bed} clear of ${panel} and ${parts}`);
@@ -448,6 +468,7 @@ try {
     await words(page, "1 part on the bed.");
     const part = ".laser-flat path.laser-flat-part";
     const value = (name) => page.$eval(`.laser-page input[name="${name}"]`, (i) => Number(i.value));
+    await wholeBed(page);
     const pathOf = (x, y, w, h) => `M${x} ${-y}L${x + w} ${-y}L${x + w} ${-(y + h)}L${x} ${-(y + h)}Z`;
     const scale = await scaleNow(page);
     const before = await boxOf(page, part);
@@ -497,7 +518,8 @@ try {
     assert.notEqual(colours[1], "none", "the warned part is dashed");
     assert.equal(await page.isDisabled(".laser-page button[data-save=svg]"), false); // the file can still be saved: the warning is the person's to act on
     const off = await save(page, "svg");
-    assert.match(off.text, /d="M420 -36L420 -76L390 -76L390 -36Z"/, "saved where it is, past the bed's side");
+    const low = await value("y"); // where the drag and the turn left it
+    assert.ok(off.text.includes(`d="M420 ${-low}L420 ${-(low + 40)}L390 ${-(low + 40)}L390 ${-low}Z"`), "saved where it is, past the bed's side");
     assert.equal(await page.textContent(".laser-page-words"), `Saved ${off.name}. Check before cutting: Sketch 1 is off the bed: 20 mm past the right side.`);
     // The arrows move it a mm at a time, back onto the bed side.
     await page.focus(".laser-flat svg");
@@ -525,7 +547,7 @@ try {
     await until(page, () => document.querySelector("#viewport").dataset.sketching === "true", null, "sketching again");
     await gridSnapOn(page);
     await page.click("#sketch-tool-rectangle");
-    for (const p of [[-30, 0], [-10, 20]]) await clickPlane(page, p, TOP);
+    for (const p of [[10, -25], [30, -5]]) await clickPlane(page, p, TOP);
     await until(page, () => document.querySelector("#sketch-status")?.textContent === "4 lines, a closed outline.", null, "a closed square");
     await page.click("#finish-sketch");
     await until(page, () => document.querySelector("#viewport").dataset.sketching !== "true", null, "the second sketch finished");
@@ -561,7 +583,16 @@ try {
     // Each part's swatch in the list is painted as the key is.
     const paint = (sel) => page.$$eval(sel, (es) => es.map((e) => { const c = getComputedStyle(e); return e instanceof SVGElement ? [c.fill, c.stroke] : [c.backgroundColor, c.borderTopColor]; }));
     const inKey = { cut: (await paint("rect.laser-flat-part-cut"))[0], engrave: (await paint("rect.laser-flat-part-engrave"))[0] };
-    assert.deepEqual(await paint(".laser-page-parts .laser-page-swatch"), [inKey.cut, inKey.engrave]);
+    // The key's cut is see-through over the wood; the list's, on the dark panel, is painted with that same mix.
+    const numbers = (c) => { const n = c.match(/[\d.]+/g).map(Number); return c.startsWith("color(") ? [...n.slice(0, 3).map((v) => v * 255), n[3] ?? 1] : [...n.slice(0, 3), n[3] ?? 1]; };
+    const wood = numbers(await page.$eval(".laser-page", (e) => { e.style.outlineColor = "var(--ply)"; const c = getComputedStyle(e).outlineColor; e.style.outlineColor = ""; return c; }));
+    const onWood = (c) => { const [r, g, b, a] = numbers(c); return [r, g, b].map((v, i) => Math.round(v * a + wood[i] * (1 - a))); };
+    const inList = await paint(".laser-page-parts .laser-page-swatch");
+    for (const [i, op] of ["cut", "engrave"].entries()) {
+      const [got, want] = [onWood(inList[i][0]), onWood(inKey[op][0])];
+      assert.ok(got.every((v, k) => Math.abs(v - want[k]) <= 1), `${op}: ${got} in the list, ${want} in the key`);
+      assert.equal(inList[i][1], inKey[op][1], `${op}'s outline`);
+    }
     await page.screenshot({ path: "e2e/laser-page-1280-layers.png" });
     const layered = await save(page, "svg");
     assert.deepEqual([...layered.text.matchAll(/<g id="(\w+)">/g)].map((m) => m[1]), ["engrave", "cut"]);

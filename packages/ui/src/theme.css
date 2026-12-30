@@ -412,6 +412,9 @@ html, body { margin: 0; height: 100%; background: var(--page); color: var(--text
 /* Names of places and things stand a little wider than what is said about them. */
 h1, h2, h3 { font-stretch: var(--look-wide); }
 body { display: flex; flex-direction: column; }
+/* Nothing scrolls sideways: the 3D picture runs out under the cards to the window's edges (viewport bleed.ts), and for a moment
+   while the page settles it is still the size of the view's last place. */
+html { overflow-x: clip; }
 /* Hint words in an empty box: the dim token, not the browser's own grey (4.0 : 1 dark, 3.8 : 1 light on the page). */
 ::placeholder { color: var(--text-dim); opacity: 1; }
 

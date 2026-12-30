@@ -1767,6 +1767,7 @@ export class ViewportView {
     if (!this.image?.sheet) return null;
     const { widthMm, heightMm } = this.image.sheet;
     const dist = topDownDistance(widthMm, heightMm, this.camera.fov, this.camera.aspect);
+    this.imageFrom = dist;
     this.place([0, 0, dist], [0, 0, 0], [0, 1, 0]);
     const range = imageZoomRange(dist);
     this.controls.minDistance = range.minDistance;
@@ -1775,6 +1776,15 @@ export class ViewportView {
     this.camera.far = range.far;
     this.camera.updateProjectionMatrix();
     return { centre: [0, 0, 0], radius: Math.hypot(widthMm, heightMm) / 2 };
+  }
+
+  /** How far up the image was last framed from, mm. */
+  private imageFrom = 0;
+  /** The image is as it was framed, not moved or zoomed since: a view that changes size frames it again. */
+  private imageAsFramed(): boolean {
+    if (!this.image?.sheet || this.imageFrom === 0) return false;
+    const [p, t] = [this.camera.position, this.controls.target];
+    return Math.hypot(p.x, p.y, p.z - this.imageFrom, t.x, t.y, t.z) <= 1e-6 * this.imageFrom;
   }
 
   /** The width the view last had (0 before its first real size), so a resize knows whether the phone was turned. */
@@ -1805,6 +1815,7 @@ export class ViewportView {
     const { clientWidth: w, clientHeight: h } = this.element;
     if (w === 0 || h === 0) return;
     const box = this.element.getBoundingClientRect();
+    const imageAsFramed = this.imageAsFramed();
     const coverBefore = this.cover;
     const lensBefore = { fov: this.camera.fov, aspect: this.camera.aspect };
     this.cover = coverOf(box.top, box.top + h, this.coverTop);
@@ -1843,7 +1854,8 @@ export class ViewportView {
       const moved = { position: position.map((p, i) => target[i] + (p - target[i]) * scale), target, up };
       whole = wholeScale(moved, { fov: this.camera.fov, aspect: lens.aspect }, framing.centre, framing.radius);
     }
-    if (scale * whole !== 1) {
+    if (imageAsFramed) this.frameImage();
+    else if (scale * whole !== 1) {
       const { position, target, up } = this.cameraPose();
       const away = this.camera.position.distanceTo(this.controls.target);
       const k = away > 0 ? Math.min(Math.max(away * scale * whole, this.controls.minDistance), this.controls.maxDistance) / away : 1;

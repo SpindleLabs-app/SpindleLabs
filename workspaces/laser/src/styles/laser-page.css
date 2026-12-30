@@ -14,7 +14,7 @@
 /* A layer's choice with its swatch before it, painted as the key on the bed is (laser-flat.css). */
 .laser-page .laser-page-layer { display: flex; align-items: center; gap: var(--look-space-2); min-width: 0; }
 .laser-page .laser-page-layer select { flex: 1; min-width: 0; }
-.laser-page .laser-page-swatch { flex: none; box-sizing: border-box; width: 14px; height: 14px; border: 2px solid var(--ply-cut); border-radius: 3px; background: var(--ply); }
+.laser-page .laser-page-swatch { flex: none; box-sizing: border-box; width: 14px; height: 14px; border: 2px solid var(--ply-cut); border-radius: 3px; background: color-mix(in srgb, var(--ply-cut) 14%, var(--ply)); }
 .laser-page .laser-page-swatch-score { border-color: var(--ply-score); }
 .laser-page .laser-page-swatch-engrave { border-color: var(--ply-ink); background: var(--ply-burn); }
 

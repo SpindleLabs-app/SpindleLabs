@@ -1,7 +1,7 @@
-// Browser check of the window's layout (sketch feel SF3d): the browser
-// floats over the 3D view's top-left corner instead of taking a column, the
-// view runs the full width (from U0b the properties float over its right side and fold away), the timeline is a thin
-// row along the very bottom under the view's own buttons (each item in build
+// Browser check of the window's layout: on a wide window everything floats over
+// one 3D picture that fills it (viewport bleed.ts). The browser is a card down
+// the right, the properties under it in the same column (they fold to a strip), the timeline a thin
+// card along the bottom, clear of the view's own buttons (each item in build
 // order, the rollback marker between two, rolled-back items greyed, a
 // suppressed one crossed out), the browser is one rounded card (UX2; its
 // rows were compact blocks with the view between them, SF3d) whose words
@@ -64,19 +64,28 @@ const measure = (page) =>
       properties: box("#properties"),
       timeline: box("#timeline"),
       bar: box("#view-controls"),
-      // A browser row's middle, and a point 20 px right of the panel.
+      toolbar: box("#toolbar"),
+      canvas: box("#viewport > canvas"),
+      // A browser row's middle, and a point 20 px left of its column, below the view cube.
       atBrowser: browser && onTop(browser.x + 30, browser.y + 12),
-      besideBrowser: browser && onTop(browser.right + 20, browser.y + 12),
+      besideBrowser: browser && onTop(browser.x - 20, browser.y + 160),
     };
   });
 
-/** The floating browser at 1280 px: worked from the layout rules (8 px in from the view's corner, the view the whole width left of the properties). */
+/** The room between the cards and round the window, px (tool-dock.css), and how wide the right-hand cards are at 1280 px. */
+const GAP = 10;
+const CARD = 300;
+/** The labs down the left side: 8 px in and 80 px wide. */
+const RAIL = 88;
+const about = (got, want, what) => assert.ok(Math.abs(got - want) <= 1, `${what}: ${got}, want ${want}`);
+
+/** The floating browser at 1280 px: a card at the top of the right-hand column, over a picture that fills the window. */
 function checkFloating(m) {
-  assert.equal(m.viewport.x, 0, "the view starts at the window's left edge: the browser takes no column");
-  // From U0b the properties float over the view too (or fold to one button), so the view is the window's whole width.
-  assert.ok(Math.abs(m.viewport.w - m.window.w) <= 1, `the view fills the width: the properties take no column (${m.viewport.w} vs ${m.window.w})`);
-  assert.ok(Math.abs(m.browser.x - (m.viewport.x + 8)) <= 1 && Math.abs(m.browser.y - (m.viewport.y + 8)) <= 1, `the browser sits 8 px into the view's corner (${m.browser.x}, ${m.browser.y})`);
-  assert.ok(m.browser.right <= m.viewport.right && m.browser.bottom <= m.bar.y, "the browser stays over the view and clear of its buttons");
+  about(m.browser.right, m.window.w - GAP, "the browser is the right-hand card, a gap in from the window's side");
+  about(m.browser.w, CARD, "the browser's width");
+  about(m.browser.y, m.viewport.y, "the browser's top is level with the view's");
+  about(m.browser.x - m.viewport.right, GAP, "a gap between the view and the browser: the part is framed clear of it");
+  assert.deepEqual([m.canvas.x, m.canvas.y, m.canvas.w, m.canvas.h].map(Math.round), [0, 0, m.window.w, m.window.h], "the picture fills the window, on under the cards");
   assert.equal(m.atBrowser, "browser", "the browser is on top of the view");
   assert.equal(m.besideBrowser, "canvas", "the part shows right beside it");
 }
@@ -93,10 +102,10 @@ function contrast(a, b) {
 }
 /** A colour with alpha [r, g, b, a] laid over an opaque one, channel by channel, as the page composites it. */
 const over = ([r, g, b, a], [R, G, B]) => [r * a + R * (1 - a), g * a + G * (1 - a), b * a + B * (1 - a)];
-/** "rgb(1, 2, 3)" or "rgba(1, 2, 3, 0.5)" as [r, g, b, a]. */
+/** "rgb(1, 2, 3)", "rgba(1, 2, 3, 0.5)" or a mixed colour's "color(srgb 0.1 0.2 0.3 / 0.5)" (channels 0 to 1) as [r, g, b, a]. */
 const rgba = (css) => {
   const [r, g, b, a = 1] = css.match(/[\d.]+/g).map(Number);
-  return [r, g, b, a];
+  return css.startsWith("color(") ? [r * 255, g * 255, b * 255, a] : [r, g, b, a];
 };
 /** WCAG AA for normal text: the least contrast a row's words may have over the view behind them. */
 const READABLE = 4.5;
@@ -143,12 +152,19 @@ async function checkCard(page, { panel, blocks }) {
   assert.equal(await page.evaluate(({ x, y }) => Boolean(document.elementFromPoint(x, y)?.closest("#browser")), spot), true, "inside the card, the card takes the click");
 }
 
-/** The timeline row: the very bottom of the window, full width, thin, under the view and its buttons. */
+/** The timeline: a thin card along the bottom of the window, under the view and its buttons (on a phone the same card, 6 px in). */
 function checkTimelineRow(m) {
   assert.ok(m.timeline, "the timeline row is shown");
-  assert.ok(Math.abs(m.timeline.bottom - m.window.h) <= 1, `the timeline is the window's last row (bottom ${m.timeline.bottom} of ${m.window.h})`);
-  assert.ok(m.timeline.x === 0 && Math.abs(m.timeline.w - m.window.w) <= 1, "the timeline runs the full width");
-  assert.ok(m.timeline.h <= 40, `the timeline is a thin row (${m.timeline.h} px)`);
+  if (m.window.w <= 640) {
+    assert.ok(Math.abs(m.timeline.bottom - (m.window.h - 6)) <= 1, `the timeline is the window's last row (bottom ${m.timeline.bottom} of ${m.window.h})`);
+    assert.ok(Math.abs(m.timeline.x - 6) <= 1 && Math.abs(m.timeline.right - (m.window.w - 6)) <= 1, "the timeline runs the full width");
+    assert.ok(m.timeline.h <= 42, `the timeline is a thin row (${m.timeline.h} px)`);
+  } else {
+    assert.ok(Math.abs(m.timeline.bottom - (m.window.h - GAP)) <= 1, `the timeline is the window's last row, a gap up (bottom ${m.timeline.bottom} of ${m.window.h})`);
+    about(m.timeline.x, m.toolbar.x, "the timeline starts level with the tools");
+    assert.ok(m.timeline.right <= m.window.w - GAP + 1, `the timeline ends inside the window (${m.timeline.right})`);
+    assert.ok(m.timeline.h <= 48, `the timeline is a thin row (${m.timeline.h} px)`);
+  }
   assert.ok(m.timeline.y >= m.viewport.bottom - 1 && m.timeline.y >= m.bar.bottom, "the timeline is under the view and its buttons");
 }
 
@@ -271,27 +287,35 @@ const fold = (page) =>
       // What a person sees of the panel: the selection's words, the size boxes.
       sizesShown: shown(document.querySelector("#width")) && document.querySelector("#width").getClientRects().length > 0,
       view: box(document.querySelector("#viewport")),
+      canvas: box(document.querySelector("#viewport > canvas")),
+      browser: box(document.querySelector("#browser")),
       cube: box(document.querySelector("#viewport .view-cube")),
     };
   });
 
-/** Folded: one small button under the view cube's corner, nothing else of the panel, the view the whole width. */
+/** The view's own width at `width` px: what the labs' rail, the tools and the right-hand column leave it, whatever the properties do. */
+const viewWidth = (width) => width - 292 - CARD - 2 * GAP;
+
+/** Folded: a strip of one row under the browser's card, nothing else of the panel, the view as it was. */
 function checkFolded(f, width) {
   assert.equal(f.folded, true, "the panel is folded");
   assert.equal(f.expanded, "false");
-  assert.ok(f.handle && f.handle.w < 140 && f.handle.h < 30, `only a small button shows (${JSON.stringify(f.handle)})`);
+  assert.ok(f.handle && f.handle.h <= 42 && f.panel.h <= 44, `only one row shows (${JSON.stringify(f.handle)})`);
   assert.equal(f.sizesShown, false, "the size boxes are folded away");
-  assert.ok(Math.abs(f.view.w - width) <= 1, `the view has the whole width (${f.view.w})`);
-  assert.ok(f.handle.y >= f.cube.bottom && Math.abs(f.handle.right - (f.view.right - 8)) <= 1, "the button sits under the view cube, 8 px in from the right");
+  about(f.view.w, viewWidth(width), "the view keeps its width");
+  about(f.canvas.w, width, "the picture fills the window");
+  assert.ok(Math.abs(f.panel.y - (f.browser.bottom + GAP)) <= 1 && Math.abs(f.panel.right - f.browser.right) <= 1 && Math.abs(f.panel.x - f.browser.x) <= 1, `the strip sits under the browser's card, in its column (${JSON.stringify(f.panel)})`);
+  assert.ok(f.cube.right <= f.panel.x, "clear of the view cube");
 }
 
-/** Shown: 300 px over the view's right side, 112 px down (under the view cube), the view still the whole width. */
+/** Shown: a card under the browser's, as wide, the view exactly as it was. */
 function checkShown(f, width) {
   assert.equal(f.folded, false, "the panel shows");
   assert.equal(f.expanded, "true");
   assert.equal(f.sizesShown, true, "the size boxes show");
-  assert.ok(Math.abs(f.panel.w - 300) <= 1 && Math.abs(f.panel.right - (f.view.right - 8)) <= 1 && Math.abs(f.panel.y - (f.view.y + 112)) <= 1, `300 px wide, 8 px in, 112 px down (${JSON.stringify(f.panel)})`);
-  assert.ok(Math.abs(f.view.w - width) <= 1, "opening it resized nothing: the view keeps the whole width");
+  assert.ok(Math.abs(f.panel.w - CARD) <= 1 && Math.abs(f.panel.right - f.browser.right) <= 1 && Math.abs(f.panel.y - (f.browser.bottom + GAP)) <= 1, `${CARD} px wide, under the browser's card (${JSON.stringify(f.panel)})`);
+  about(f.view.w, viewWidth(width), "opening it resized nothing: the view keeps its width");
+  about(f.canvas.w, width, "the picture fills the window");
 }
 
 /** A Design whose one extrude fails: its sketch has nothing drawn. Written by hand as docs/project-format.md describes. */
@@ -336,9 +360,15 @@ const failing = {
   },
 };
 
+let failed = 0;
 const check = async (name, fn) => {
-  await fn();
-  console.log(`ok - ${name}`);
+  try {
+    await fn();
+    console.log(`ok - ${name}`);
+  } catch (e) {
+    failed++;
+    console.log(`not ok - ${name}\n  ${e.message.split("\n").join("\n  ")}`);
+  }
 };
 
 /**
@@ -415,15 +445,15 @@ try {
 
   await check("each check fails on the old layout", async () => {
     // The browser back in a column of its own, as before SF3d.
-    const column = await page.addStyleTag({ content: "#workspace #browser:not(#none) { grid-column: 1; margin: 0; }" });
-    await assert.rejects(async () => checkFloating(await measure(page)), /the browser takes no column/);
+    const column = await page.addStyleTag({ content: "#workspace #browser:not(#none) { grid-column: 1 !important; margin: 0; }" });
+    await assert.rejects(async () => checkFloating(await measure(page)), /the right-hand card/);
     await column.evaluate((el) => el.remove());
     // The timeline over the view instead of under it.
-    const above = await page.addStyleTag({ content: "#workspace #timeline:not(#none) { grid-row: 1; }" });
+    const above = await page.addStyleTag({ content: "#workspace #timeline:not(#none) { grid-row: 1 !important; }" });
     await assert.rejects(async () => checkTimelineRow(await measure(page)), /the window's last row/);
     await above.evaluate((el) => el.remove());
     // The browser under the view instead of over it.
-    const under = await page.addStyleTag({ content: "#workspace #browser:not(#none) { z-index: auto; } #workspace #viewport:not(#none) { z-index: 3; }" });
+    const under = await page.addStyleTag({ content: "#workspace #browser:not(#none) { z-index: auto !important; } #workspace #viewport:not(#none) { z-index: 3 !important; }" });
     await assert.rejects(async () => checkFloating(await measure(page)), /on top of the view/);
     await under.evaluate((el) => el.remove());
     checkFloating(await measure(page));
@@ -596,14 +626,14 @@ try {
 
   await check("the fold checks fail on the old panel", async () => {
     // The panel back in a column of its own, always shown, as before U0b.
-    const column = await page.addStyleTag({ content: "#workspace #properties.properties-fold:not(#none) { grid-column: 3; margin: 0; } #workspace #properties[data-folded]:not(#none) > * { display: block !important; }" });
-    await assert.rejects(async () => checkFolded(await fold(page), 1280), /the size boxes are folded away|the view has the whole width/);
+    const column = await page.addStyleTag({ content: "#workspace #properties.properties-fold:not(#none) { grid-column: 2 !important; margin: 0; } #workspace #properties[data-folded]:not(#none) > * { display: block !important; }" });
+    await assert.rejects(async () => checkFolded(await fold(page), 1280), /only one row shows|the size boxes are folded away/);
     await column.evaluate((el) => el.remove());
-    // A panel that pushes the view aside when shown.
+    // A panel in the tools' column when shown.
     await page.click('#browser .tree-row[data-node="body-1"]');
     await page.waitForFunction(() => !document.querySelector("#properties").hasAttribute("data-folded"));
-    const pushing = await page.addStyleTag({ content: "#workspace #properties.properties-fold:not(#none) { grid-column: 3; margin: 0; }" });
-    await assert.rejects(async () => checkShown(await fold(page), 1280), /8 px in|resized nothing/);
+    const pushing = await page.addStyleTag({ content: "#workspace #properties.properties-fold:not(#none) { grid-column: 2 !important; margin: 0; }" });
+    await assert.rejects(async () => checkShown(await fold(page), 1280), /under the browser's card|resized nothing/);
     await pushing.evaluate((el) => el.remove());
     checkShown(await fold(page), 1280);
     await page.keyboard.press("Escape");
@@ -675,14 +705,14 @@ try {
     await checkCard(page, found);
     checkReadable(found);
     // Worked by hand for the Body 1 row (words #e6e9ee, the row see-through, on the card's
-    // rgba(21, 27, 38, 0.96), look.css) over a white view: the backdrop is
-    // 0.96 × (21, 27, 38) + 0.04 × 255 = (30.36, 36.12, 46.68), linear (0.01325, 0.01775, 0.02807),
-    // luminance 0.2126 × 0.01325 + 0.7152 × 0.01775 + 0.0722 × 0.02807 = 0.01754; the words'
+    // rgba(22, 29, 42, 0.9), look.css) over a white view: the backdrop is
+    // 0.9 × (22, 29, 42) + 0.1 × 255 = (45.3, 51.6, 63.3), linear (0.02656, 0.03384, 0.05017),
+    // luminance 0.2126 × 0.02656 + 0.7152 × 0.03384 + 0.0722 × 0.05017 = 0.03347; the words'
     // luminance is 0.2126 × 0.7913 + 0.7152 × 0.8150 + 0.0722 × 0.8550 = 0.8129;
-    // (0.8129 + 0.05) / (0.01754 + 0.05) = 12.78.
+    // (0.8129 + 0.05) / (0.03347 + 0.05) = 10.34.
     const body = found.blocks.find((b) => b.text === "Body 1");
     const c = contrast(rgba(body.color).slice(0, 3), behind(body, found.panel, WHITE));
-    assert.ok(Math.abs(c - 12.78) < 0.02, `Body 1 over white: ${c.toFixed(3)}`);
+    assert.ok(Math.abs(c - 10.34) < 0.02, `Body 1 over white: ${c.toFixed(3)}`);
     if (shots) await page.screenshot({ path: `${shots}/browser-rows-1280.png` });
   });
 
@@ -732,10 +762,10 @@ try {
     await page.click("#split-toggle");
     await page.waitForFunction(() => document.querySelector("#workspace").dataset.split === "on");
     const m = await measure(page);
-    assert.equal(m.browser.x, 0, "the browser is back in its column");
+    assert.equal(m.browser.x, RAIL, "the browser is back in its column, beside the labs");
     assert.ok(m.viewport.x >= m.browser.right - 1, "the view starts after it");
     assert.equal(rgba(await page.$eval("#browser", (el) => getComputedStyle(el).backgroundColor))[3], 1, "in its column the browser keeps its solid backdrop");
-    assert.ok(m.timeline.x === 0 && Math.abs(m.timeline.right - m.viewport.right) <= 1, "the timeline spans Design's own pane");
+    assert.ok(m.timeline.x === RAIL && Math.abs(m.timeline.right - m.viewport.right) <= 1, "the timeline spans Design's own pane");
     assert.ok(Math.abs(m.timeline.bottom - m.window.h) <= 1, "still the bottom row");
     assert.equal(await page.$eval("#viewport > .notes-strip", (el) => getComputedStyle(el).left), "8px", "with no browser over it, the notes keep the corner");
     await page.click("#split-close");
@@ -744,11 +774,12 @@ try {
   });
 
   await check("a workspace with no timeline gives the row back to the view", async () => {
+    const withRow = await measure(page);
     await switchTo(page, "image");
     await page.waitForFunction(() => document.body.dataset.activeWorkspace === "image");
     const m = await measure(page);
     assert.equal(m.timeline, null, "no timeline row");
-    assert.ok(Math.abs(m.viewport.bottom - m.window.h) <= 1, "the view reaches the bottom");
+    assert.ok(m.viewport.bottom >= withRow.viewport.bottom + 40 && Math.abs(m.canvas.bottom - m.window.h) <= 1, `the view reaches on down (${m.viewport.bottom}, ${withRow.viewport.bottom} over a timeline)`);
     await switchTo(page, "design");
     await page.waitForFunction(() => document.querySelector("#timeline .timeline-bar"));
     checkTimelineRow(await measure(page));
@@ -760,9 +791,8 @@ try {
     const m = await measure(phone);
     assert.equal(m.browser, null, "the browser waits behind its toggle");
     assert.ok(Math.abs(m.timeline.y - m.viewport.bottom) <= 1, `the timeline is right under the view (${m.timeline.y} vs ${m.viewport.bottom})`);
-    assert.ok(m.timeline.x === 0 && Math.abs(m.timeline.w - 375) <= 1, "full width");
     checkTimelineRow(m);
-    // A row 2 px taller than its 40 px taps need fails the thin rule.
+    // A row 2 px taller than its 40 px taps (and the card's border) need fails the thin rule.
     const taller = await phone.addStyleTag({ content: "#timeline .timeline-bar:not(#none):not(#none), #timeline .timeline-marker-buttons:not(#none) { height: 42px; }" });
     await assert.rejects(async () => checkTimelineRow(await measure(phone)), /a thin row/);
     await taller.evaluate((el) => el.remove());
@@ -798,7 +828,8 @@ try {
   });
 
   assert.deepEqual(errors, [], "no page errors");
-  console.log("layout: all checks passed");
+  if (failed) process.exitCode = 1;
+  console.log(failed ? `layout: ${failed} check(s) failed` : "layout: all checks passed");
 } finally {
   await browser.close();
   await server.close();

@@ -173,7 +173,9 @@ try {
   await check("Image opens empty: an Open button, no layers, and the Design body hidden", async () => {
     assert.equal(await page.textContent("#image-open"), "Open…");
     assert.equal(await page.textContent("#layers-empty"), "No image open");
-    assert.equal(await page.isVisible("#image-empty"), true);
+    // The prompt is one card over the view with its own button; the bare toolbar, layers and size cards wait for a picture.
+    assert.equal(await page.isVisible(".image-start"), true);
+    assert.deepEqual([await page.isVisible("#image-open"), await page.isVisible("#layers-empty")], [false, false]);
     // Image's own empty 2D view: no body, grid or view cube from Design.
     await settle();
     assert.ok(designCentre.some((c, i) => Math.abs(c - BACKGROUND[i]) > 20), `the body's centre ${designCentre} should differ from the background`);
@@ -181,7 +183,8 @@ try {
     assert.equal(await page.isVisible(".view-cube"), false);
     assert.equal(await page.$eval("#viewport", (el) => el.dataset.image ?? null), "none");
     assert.equal(await page.$eval("#viewport", (el) => el.classList.contains("image-empty")), true, "the empty view carries the prompt's class");
-    assert.equal(await page.$eval("#viewport", (el) => getComputedStyle(el, "::after").content), '"Open a PNG or JPEG to start"');
+    assert.equal(await page.$eval("#viewport", (el) => getComputedStyle(el, "::after").content), "none", "said once, by the card");
+    assert.equal(await page.textContent(".image-start h2"), "Open a picture");
     await page.screenshot({ path: "e2e/image-empty.png" });
   });
 
@@ -391,7 +394,7 @@ try {
     const p = await browser.newPage(options);
     p.on("pageerror", (e) => errors.push(e.message));
     await p.goto(url + "#image");
-    await p.waitForSelector("#image-open");
+    await p.waitForSelector("#image-open", { state: "attached" }); // shown once a picture is open: with none, the card over the view has the button
     await p.setInputFiles("#image-file", { name: "plate.png", mimeType: "image/png", buffer: plate });
     await p.waitForFunction(() => document.querySelector("#image-mm")?.textContent === "20 × 10 mm");
     await p.waitForTimeout(400);
