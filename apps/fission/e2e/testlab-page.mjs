@@ -36,6 +36,7 @@ import assert from "node:assert/strict";
 import { preview } from "vite";
 import { launch, listenErrors } from "./browser.mjs";
 import { openPanel, chooseShape, closePanels, startWithBox } from "./start.mjs";
+import { settledView } from "./view-point.mjs";
 import { openFold, openMore, setStored, setUpMyself, stepsFollow } from "./testlab-step.mjs";
 import { pinProperties } from "./properties.mjs";
 
@@ -184,8 +185,9 @@ async function setUpStudy(page, tap) {
 }
 
 /** The colour of the canvas pixel at world point `p` (premultiplied RGBA). */
-async function pixel(page, p) {
-  const s = await screenOf(page, p);
+const pixel = async (page, p) => pixelAt(page, await screenOf(page, p));
+/** The same at a place on screen already found. */
+async function pixelAt(page, s) {
   const shot = await page.screenshot({ clip: { x: Math.round(s.x), y: Math.round(s.y), width: 1, height: 1 } });
   const { decodePng } = await import("./png.mjs");
   const img = decodePng(shot);
@@ -282,10 +284,9 @@ async function showsFace(page, tap, name, centre, toward, shot) {
   if (tap) await button.tap();
   else await button.click();
   await until(page, () => /faces \d/.test(document.querySelector("[data-highlight]")?.dataset.highlight ?? ""), null, `${name} lit`);
-  await page.waitForTimeout(700); // the glide is about half a second
+  const { cam } = await settledView(page); // the glide is about half a second; the light lasts two, so nothing is waited for twice
   // On a phone the Properties sheet stays open, the view framing the face in the room above it (UI review R2b).
   if (tap) assert.equal(await page.getAttribute("#properties-toggle", "aria-expanded"), "true", "the Properties sheet stays open");
-  const cam = await page.evaluate(() => window.fissionTest.camera());
   const off = Math.hypot(...sub(cam.target, centre));
   assert.ok(off < 4, `the view looks at ${cam.target.map((x) => x.toFixed(1))}, ${off.toFixed(1)} mm from ${name}'s middle ${centre}`);
   const back = unit(sub(cam.position, cam.target));
@@ -298,7 +299,7 @@ async function showsFace(page, tap, name, centre, toward, shot) {
   if (tap) assert.ok(shown < box.height, "a phone's open sheet covers the bottom of the view");
   assert.ok(Math.abs(s.x - (box.x + box.width / 2)) < box.width * 0.1 && Math.abs(s.y - (box.y + shown / 2)) < shown * 0.1, `${name}'s middle at ${s.x.toFixed(0)},${s.y.toFixed(0)} on screen`);
   // Lit, the face is a pale patch over the stress colours (a blue tint would vanish on the scale's blue end).
-  const lit = await pixel(page, centre);
+  const lit = await pixelAt(page, s);
   assert.match(await page.getAttribute("[data-highlight]", "data-highlight"), /faces \d/, "still lit when its pixel was read");
   if (shots && shot) await page.screenshot({ path: `${shots}/${shot}` });
   // The light goes out after a moment and the camera stays.
