@@ -6307,6 +6307,20 @@
     "why": "Storing a null or undefined says nothing new: pickWants and sync both read wants.get(key) ?? null, null either way, and nothing asks wants.has."
   },
   {
+    "file": "packages/viewport/src/pane.ts",
+    "mutator": "ConditionalExpression",
+    "original": "handler",
+    "replacement": "true",
+    "why": "onHover set to nothing (private bug-reports #19): kept as null instead of left out, and both readers of the map give null for either (`?? null`)."
+  },
+  {
+    "file": "packages/viewport/src/pane.ts",
+    "mutator": "ConditionalExpression",
+    "original": "picking === undefined",
+    "replacement": "false",
+    "why": "onHover with no pane picking (private bug-reports #19): the handlers are kept by pane, never under undefined, so `hovers.get(undefined) ?? null` is null, as for the line above it."
+  },
+  {
     "file": "workspaces/simulate/src/suggest.ts",
     "mutator": "ConditionalExpression",
     "original": "l2 > 0",
@@ -6417,13 +6431,6 @@
     "original": "x.then >= MATERIAL_MARGIN * sf",
     "replacement": "x.then > MATERIAL_MARGIN * sf",
     "why": "Another material gives exactly 1.25 times the safety factor only if it is exactly 1.25 times as strong the weaker way; no two of the library's materials are (PLA 35, PETG 23, ABS 32, aluminium 276, steel 248.21 MPa), and the same material is kept out by name."
-  },
-  {
-    "file": "workspaces/simulate/src/suggest.ts",
-    "mutator": "BooleanLiteral",
-    "original": "false",
-    "replacement": "true",
-    "why": "gainWords reads upTo first: with upTo true the words start with \"up to\" whatever about is."
   },
   {
     "file": "workspaces/simulate/src/suggest.ts",
@@ -6559,6 +6566,76 @@
     "why": "k is i only when the plane is not in the timeline or is the sketch itself, and item i is a sketch, which isPlaneMaker refuses: the answer is false either way."
   },
   {
+    "file": "workspaces/design/src/document.ts",
+    "mutator": "ConditionalExpression",
+    "original": "maker === null",
+    "replacement": "false",
+    "why": "isBodyOf (private bug-reports #27): byId's keys are the timeline's ids, all text, so byId.get(null) is undefined, and each answer after needs `at !== undefined`: false either way."
+  },
+  {
+    "file": "workspaces/design/src/document.ts",
+    "mutator": "ConditionalExpression",
+    "original": "on.size === 0",
+    "replacement": "false",
+    "why": "migrateDesignV32 (private bug-reports #27): a shortcut only. With no sketch on a chamfer's face, on.has() is false for every sketch, so each is copied over as it is and the data read is equal."
+  },
+  {
+    "file": "workspaces/design/src/document.ts",
+    "mutator": "OptionalChaining",
+    "original": "f.intent?.parameters",
+    "replacement": "f.intent.parameters",
+    "why": "In the splits check (private bug-reports #27): every item's intent was checked to be an object earlier in readDesignDocument (\"has no id or intent\"), so f.intent is never undefined here."
+  },
+  {
+    "file": "workspaces/design/src/document.ts",
+    "mutator": "MethodExpression",
+    "original": "old.timeline.features.filter(isSketchItem)",
+    "replacement": "old.timeline.features",
+    "why": "withoutLostPins (private bug-reports #27) looks each item up among the sketches by its id and passes over one that has none, so the items that are no sketches change nothing."
+  },
+  {
+    "file": "workspaces/design/src/document.ts",
+    "mutator": "ArrayDeclaration",
+    "original": "[]",
+    "replacement": "[\"Stryker was here\"]",
+    "why": "hasVersion28Fields' hidden list when the data has no list (private bug-reports #27): a text in place of the empty list is no construction or folder of them, and nothing is found either way."
+  },
+  {
+    "file": "workspaces/design/src/document.ts",
+    "mutator": "ArrayDeclaration",
+    "original": "[]",
+    "replacement": "[\"Stryker was here\"]",
+    "why": "hasVersion35Fields' features when the data has no list (private bug-reports #27): a text in place of the empty list is not a record, so no field of version 35 is found either way."
+  },
+  {
+    "file": "workspaces/design/src/document.ts",
+    "mutator": "ArrayDeclaration",
+    "original": "[]",
+    "replacement": "[\"Stryker was here\"]",
+    "why": "hasVersion36Fields' features when the data has no list (private bug-reports #27): a text in place of the empty list is not a record, so no extrude with both is found either way."
+  },
+  {
+    "file": "workspaces/design/src/document.ts",
+    "mutator": "ArrayDeclaration",
+    "original": "[]",
+    "replacement": "[\"Stryker was here\"]",
+    "why": "hasVersion37Fields' features when the data has no list (private bug-reports #27): a text in place of the empty list is not a record, so no extrude with an end is found either way."
+  },
+  {
+    "file": "workspaces/design/src/document.ts",
+    "mutator": "ArrayDeclaration",
+    "original": "[]",
+    "replacement": "[\"Stryker was here\"]",
+    "why": "migrateDesignV32' features when the data has no list (private bug-reports #27): a text in place of the empty list is not a record, so no sketch counts as on a chamfer either way."
+  },
+  {
+    "file": "workspaces/design/src/document.ts",
+    "mutator": "ArrayDeclaration",
+    "original": "[]",
+    "replacement": "[\"Stryker was here\"]",
+    "why": "The counter's check (private bug-reports #27): a text in place of no ids to look at has no number at its end, so idNumber gives null for it and it is passed over."
+  },
+  {
     "file": "packages/core/src/model/history.ts",
     "mutator": "ConditionalExpression",
     "original": "calledOffAt !== null",
@@ -6634,6 +6711,13 @@
     "original": "x.name !== r.material.name",
     "replacement": "true",
     "why": "The part's own material gives the safety factor it has now, below the 1.25 times MATERIAL_MARGIN asks for, so it is dropped two lines on."
+  },
+  {
+    "file": "workspaces/simulate/src/suggest.ts",
+    "mutator": "StringLiteral",
+    "original": "\"target\"",
+    "replacement": "\"\"",
+    "why": "The order's first entry (private bug-reports #103): indexOf(\"target\") is then -1 instead of 0, still before the other two, so the list sorts the same."
   },
   {
     "file": "packages/print/src/slice-run.ts",

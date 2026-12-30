@@ -1,0 +1,14 @@
+{
+  "seed": 202612281,
+  "what": "Sign in opened, then Enter: the dialog opens with its Google button focused, so the tester's Enter left for Google's page and every check after it failed (nightly 28 Dec 2026, private bug-reports #114). The tester skips a key that would press a control that leaves the app.",
+  "actions": [
+    {
+      "do": "click",
+      "sel": "#account-open"
+    },
+    {
+      "do": "key",
+      "key": "Enter"
+    }
+  ]
+}

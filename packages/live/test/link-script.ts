@@ -3,6 +3,7 @@
 import type { ChannelState, Clock, LiveCalls, LiveChannel, LiveSocket } from "../src/link.ts";
 import { LiveLink } from "../src/link.ts";
 import type { StepMessage } from "../src/messages.ts";
+import { quiet } from "./digests.ts";
 
 export const S = "0f0e0d0c-0b0a-4908-8706-050403020100";
 export const ME = "aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee";
@@ -44,10 +45,8 @@ export class ManualClock implements Clock {
   }
 }
 
-/** Lets pending promise callbacks run. */
-export async function settle() {
-  for (let i = 0; i < 5; i++) await new Promise<void>((r) => setImmediate(r));
-}
+/** Lets pending promise callbacks run, and a SHA-256 on its way land. */
+export const settle = () => quiet(5, () => new Promise<void>((r) => setImmediate(r)));
 
 export class ScriptChannel implements LiveChannel {
   readonly topic: string;

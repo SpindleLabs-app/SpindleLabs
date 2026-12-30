@@ -11,12 +11,9 @@ import type { TransportStatus } from "../src/transport.ts";
 import { toChunks } from "../src/chunks.ts";
 import { diffProject, type Json } from "../src/diff.ts";
 import { ManualClock, ME, OTHER, S } from "./link-script.ts";
+import { settleTimers as settle } from "./digests.ts";
 import { hashOf } from "./link-sim.ts";
 
-/** Lets every answer under way land: SHA-256 (Web Crypto) answers from another thread, so a few real timer turns. */
-const settle = async () => {
-  for (let i = 0; i < 12; i++) await new Promise((r) => setTimeout(r, 1));
-};
 const text = (x: Json) => projectToJson(x as unknown as Project);
 /** The page's solid fingerprint for a text: made up, but the same for the same text. */
 const fpOf = (t: string) => hashOf(`solid of ${t}`);
