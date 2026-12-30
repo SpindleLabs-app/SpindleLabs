@@ -1,5 +1,5 @@
 // A small drawing for each situation's card (situation-panel.ts): what holds the part (hatched), the part in the lab's own
-// colour, and the load or the heat as a brass arrow, the colours the page uses for the same things. Pictures only: the card's
+// colour, and the load or the heat as a bright blue arrow, the colours the page uses for the same things. Pictures only: the card's
 // name and its line under it say the same in words. Colours: styles/testlab-situations.css.
 const hatch = (d: string) => `<path class="art-wall" d="${d}" />`;
 const part = (d: string) => `<path class="art-part" d="${d}" />`;

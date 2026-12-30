@@ -253,6 +253,12 @@ test("hand-worked: a name too big for its part goes above it, else along a side 
   assert.deepEqual(nameSpot("Part", { ...part, bottom: 206 }, size, [], [spot(96.4, 181)]), spot(125, 192));
   // At the view's top edge there is no room above (10 − 19 is off it): beside it.
   assert.deepEqual(nameSpot("Part", { left: 100, top: 10, right: 120, bottom: 30 }, size, [], []), spot(125, 13));
+  // The bed from x = 98 (numbers left of it): the name about the part's middle would start at 96.4, so it starts at the part's side.
+  assert.deepEqual(nameSpot("Part", part, size, [], [], false, 98), spot(100, 181));
+  // The bed to x = 125 as well: from 100 it would end at 127.2, so it ends at the part's right, 120 − 27.2 = 92.8… which is
+  // left of 98: nowhere, not even for the part picked.
+  assert.equal(nameSpot("Part", part, size, [], [], true, 98, 125), null);
+  assert.deepEqual(nameSpot("Part", part, size, [], [], false, 90, 122), spot(92.8, 181));
 });
 
 test("at phone width the bed's name sits below the app's Browser and Properties buttons", () => {

@@ -1,5 +1,5 @@
 // The drawing on each coming-later lab's page (placeholder.ts): one scene of what the lab will make, in the lab's own
-// colour (--lab-tile, theme.css) and brass, drawn by hand here as SVG. Solids are drawn in the same slanted view as the
+// colour (--lab-tile, theme.css) and the bright blue, drawn by hand here as SVG. Solids are drawn in the same slanted view as the
 // app's own parts. Colours come from the classes in styles/placeholder.css, so both themes are right.
 const f = (n: number) => String(Math.round(n * 10) / 10);
 /** A point in the slanted view: x to the right and down, y to the left and down, z up. */
@@ -23,9 +23,9 @@ const render = () =>
   `<polygon class="art-beam" points="66 44 104 196 262 150" />` +
   block(-78, -78, -46, 156, 156, 26) +
   `<ellipse class="art-shadow" cx="196" cy="174" rx="64" ry="24" /><circle cx="180" cy="112" r="66" fill="url(#art-ball)" /><ellipse class="art-shine" cx="154" cy="80" rx="17" ry="10" transform="rotate(-34 154 80)" />` +
-  `<g transform="rotate(38 62 40)"><rect class="art-brass" x="44" y="22" width="36" height="26" rx="5" /><path class="art-brass" d="M42 48H82L88 60H36Z" /></g>`;
+  `<g transform="rotate(38 62 40)"><rect class="art-bright" x="44" y="22" width="36" height="26" rx="5" /><path class="art-bright" d="M42 48H82L88 60H36Z" /></g>`;
 
-/** A block of metal with a pocket being cut in it, the cutter's path so far in brass. */
+/** A block of metal with a pocket being cut in it, the cutter's path so far in bright blue. */
 const manufacture = () => {
   const z = 34;
   const path: number[][] = [];
@@ -36,7 +36,7 @@ const manufacture = () => {
     face("art-pit", [[-66, -66, z], [66, -66, z], [66, 66, z], [-66, 66, z]]) +
     face("art-floor", [[-66, -52, z - 14], [-52, -66, z - 14], [66, -66, z - 14], [66, 66, z - 14], [-66, 66, z - 14]].map(([x, y, q]) => [Math.min(x, 66), Math.min(y, 66), q])) +
     line("art-path", path) +
-    `<g transform="translate(${f(tx)} ${f(ty)})"><path class="art-cutter" d="M-9 0V-62H9V0Q0 6 -9 0Z" /><path class="art-flute" d="M-9 -8 9 -22M-9 -24 9 -38M-9 -40 9 -54" /><path class="art-brass" d="M-20 -62H20V-92H-20Z" /><path class="art-holder" d="M-28 -92H28V-138H-28Z" /></g>`
+    `<g transform="translate(${f(tx)} ${f(ty)})"><path class="art-cutter" d="M-9 0V-62H9V0Q0 6 -9 0Z" /><path class="art-flute" d="M-9 -8 9 -22M-9 -24 9 -38M-9 -40 9 -54" /><path class="art-bright" d="M-20 -62H20V-92H-20Z" /><path class="art-holder" d="M-28 -92H28V-138H-28Z" /></g>`
   );
 };
 
@@ -48,7 +48,7 @@ const circuit = () => {
   return (
     block(-100, -84, 0, 200, 168, z) +
     run([[-84, 66], [-84, 20], [-60, -4], [-36, -4]]) + run([[-64, 66], [-24, 66], [-8, 50], [-8, 42]]) + run([[8, 42], [8, 58], [24, 70], [84, 70]]) + run([[42, 8], [62, 8], [84, 30], [84, 50]]) + run([[42, -8], [70, -8], [84, -22], [84, -68]]) + run([[-84, -68], [-30, -68], [-16, -54], [-16, -36]]) + run([[8, -36], [8, -56], [20, -68], [60, -68]]) +
-    pins + block(-32, -32, z, 64, 64, 16, "art-chip") + pad(-22, 22, z + 16, 3) + block(-86, -44, z, 24, 14, 12, "art-brass") + block(54, 34, z, 14, 14, 20, "art-brass")
+    pins + block(-32, -32, z, 64, 64, 16, "art-chip") + pad(-22, 22, z + 16, 3) + block(-86, -44, z, 24, 14, 12, "art-bright") + block(54, 34, z, 14, 14, 20, "art-bright")
   );
 };
 
@@ -57,14 +57,14 @@ const vector = () =>
   `<path class="art-fill" d="M62 214C62 110 130 46 292 46C292 176 222 250 118 238C96 236 76 230 62 214Z" /><path class="art-line" d="M62 214C62 110 130 46 292 46C292 176 222 250 118 238C96 236 76 230 62 214Z" /><path class="art-line" d="M62 214C120 160 170 124 234 96" />` +
   `<path class="art-handle" d="M62 214V96M292 46H172M292 46V170" />` +
   [[62, 214], [292, 46], [118, 238]].map(([x, y]) => `<rect class="art-anchor" x="${x - 6}" y="${y - 6}" width="12" height="12" rx="2" />`).join("") +
-  [[62, 96], [172, 46], [292, 170]].map(([x, y]) => `<circle class="art-brass" cx="${x}" cy="${y}" r="6" />`).join("") +
+  [[62, 96], [172, 46], [292, 170]].map(([x, y]) => `<circle class="art-bright" cx="${x}" cy="${y}" r="6" />`).join("") +
   `<path class="art-pointer" d="M298 178 306 214 314 202 328 200Z" />`;
 
 /** Pages being laid out: a picture, a heading, text and the guides they line up on. */
 const layout = () =>
   `<rect class="art-page-back" x="150" y="34" width="158" height="214" rx="6" transform="rotate(7 229 141)" /><rect class="art-page" x="66" y="30" width="170" height="228" rx="6" />` +
-  `<rect class="art-fill" x="82" y="46" width="138" height="88" rx="3" /><path class="art-hill" d="M82 134V112L116 84 146 114 170 94 220 134Z" /><circle class="art-brass" cx="194" cy="68" r="10" />` +
-  `<path class="art-title" d="M84 154H178" /><path class="art-text" d="M84 174H144M84 188H144M84 202H144M84 216H128M160 174H218M160 188H218M160 202H206" /><rect class="art-brass" x="160" y="216" width="42" height="20" rx="4" />` +
+  `<rect class="art-fill" x="82" y="46" width="138" height="88" rx="3" /><path class="art-hill" d="M82 134V112L116 84 146 114 170 94 220 134Z" /><circle class="art-bright" cx="194" cy="68" r="10" />` +
+  `<path class="art-title" d="M84 154H178" /><path class="art-text" d="M84 174H144M84 188H144M84 202H144M84 216H128M160 174H218M160 188H218M160 202H206" /><rect class="art-bright" x="160" y="216" width="42" height="20" rx="4" />` +
   `<path class="art-guide" d="M82 16V272M220 16V272M50 134H336M152 16V272" />`;
 
 const ART: Record<string, () => string> = { render, manufacture, circuit, vector, layout };

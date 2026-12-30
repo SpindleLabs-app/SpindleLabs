@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { MENU_GAP, menuButton, menuPlace, type MenuSection } from "../src/menu-button.ts";
+import { menuBeside, MENU_GAP, menuButton, menuPlace, type MenuSection } from "../src/menu-button.ts";
 
 const { Window } = await import("happy-dom");
 
@@ -13,6 +13,15 @@ test("hand-worked: the menu goes under the button, moved in from the window's ed
   assert.deepEqual(menuPlace({ left: 10, top: 600, bottom: 630 }, { width: 200, height: 300 }, { width: 1280, height: 720 }), { left: 10, top: 296 });
   // A menu wider than the window keeps its left edge on the screen.
   assert.equal(menuPlace({ left: 10, top: 0, bottom: 30 }, { width: 500, height: 100 }, { width: 375, height: 667 }).left, MENU_GAP);
+});
+
+test("hand-worked: from the rail down the window's side it opens beside the button, never over the rail", () => {
+  // A button in an 84 px rail, its right edge at 76 and its top at 320: left 76 + 2 × 4 = 84, the rail's own edge; a 300 px menu ends at 620 of 860, so level with the button.
+  assert.deepEqual(menuBeside({ right: 76, top: 320 }, { height: 300 }, { height: 860 }), { left: 84, top: 320 });
+  // 600 px tall it would end at 920: up to 860 − 600 − 4 = 256.
+  assert.deepEqual(menuBeside({ right: 76, top: 320 }, { height: 600 }, { height: 860 }), { left: 84, top: 256 });
+  // Taller than the window: its top stays on the screen.
+  assert.equal(menuBeside({ right: 76, top: 320 }, { height: 1200 }, { height: 860 }).top, MENU_GAP);
 });
 
 function made(sections: () => MenuSection[]) {

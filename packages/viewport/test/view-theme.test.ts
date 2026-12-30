@@ -4,8 +4,8 @@ import { backdropAt } from "../src/backdrop.ts";
 import { EDGE_COLOUR } from "../src/highlight.ts";
 import { BUILD_AREA_COLOURS, GROUND_GRID, PALETTES, SKETCH_COLOURS, setViewTheme, setViewCustom, customSky, onViewTheme, viewTheme, type ViewTheme } from "../src/view-theme.ts";
 
-// U1b: the 3D view's colours in each theme. The dark palette is exactly what the
-// view always used; the light one is a pale sky with the drawing colours
+// U1b: the 3D view's colours in each theme. The dark palette is what the view always
+// used, its floor grid lifted to a blue that shows (30 Dec 2026: it was hard to see); the light one is a pale sky with the drawing colours
 // darkened until they read on it (WCAG's 3 : 1 for lines and icons).
 
 type Rgb = readonly [number, number, number];
@@ -17,10 +17,17 @@ const contrast = (a: Rgb, b: Rgb) => {
   return (hi + 0.05) / (lo + 0.05);
 };
 
-test("the dark palette is the one the view always had", () => {
+test("the dark palette: the sky and the sketch as ever, and a blue floor grid that shows on it", () => {
   assert.deepEqual(PALETTES.dark.backdrop, { top: [30, 38, 52], bottom: [14, 16, 22] });
   assert.equal(PALETTES.dark.sketch.line, 0x6cc4ff);
-  assert.deepEqual(PALETTES.dark.ground, { centre: 0x46536a, lines: 0x2a3242 });
+  assert.deepEqual(PALETTES.dark.ground, { centre: 0x7d93bd, lines: 0x46587a });
+  // The old lines, #2a3242 = (42, 50, 66), were 1.18 : 1 on the sky's top (30, 38, 52); each is now clearly over it, the
+  // centre lines most, and all of them blue (the third number the largest).
+  const sky = PALETTES.dark.backdrop.top;
+  assert.ok(contrast(hex(0x2a3242), sky) < 1.25, `the old lines ${contrast(hex(0x2a3242), sky)}`);
+  assert.ok(contrast(hex(PALETTES.dark.ground.lines), sky) > 2, `lines ${contrast(hex(PALETTES.dark.ground.lines), sky)}`);
+  assert.ok(contrast(hex(PALETTES.dark.ground.centre), sky) > 4.5, `centre ${contrast(hex(PALETTES.dark.ground.centre), sky)}`);
+  for (const n of [PALETTES.dark.ground.centre, PALETTES.dark.ground.lines]) assert.equal(Math.max(...hex(n)), hex(n)[2]);
   assert.equal(viewTheme(), "dark");
 });
 

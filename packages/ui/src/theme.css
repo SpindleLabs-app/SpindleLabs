@@ -32,7 +32,6 @@
   --view-cover: 0px; /* how much of a view its phone sheet covers; the viewer sets it on the view (cover.ts) */
   --look-float: var(--shade-21-27-38-096);
   --look-float-raised: var(--shade-29-37-51-098);
-  --look-field: var(--page);
   --look-edge: var(--line-120-165-230-016);
   --look-top-light: inset 0 1px 0 var(--shade-white-006);
   --look-shadow-1: 0 1px 2px var(--shade-black-04), 0 4px 14px var(--shade-black-032);
@@ -47,6 +46,7 @@
 }
 /* The colour tokens (U1a, 2026-11-04): every colour the app paints with is named here and nowhere else (a source test refuses a raw colour in any other CSS file). These are the DARK values, unchanged; the light theme (U1b) overrides them. Names say the role: text, fill (backgrounds), line (borders and outlines), shade (shadows and veils), accent/danger/warn/ok; a name ending in a hex number is a one-off shade of that role (misc: used in a gradient or a shorthand). */
 :root, [data-scene="dark"] {
+  --look-field: var(--page); /* a box to type or choose in */
   color-scheme: dark;
   --accent: #4aa8ff;
   --accent-bright: #62b6ff;
@@ -387,19 +387,20 @@
   --tone-keep: #2f9a68;
 }
 
-/* The lab a thing belongs to: the page by the workspace on screen, a mark, a menu row or a design's tab by its own. */
-:is(body[data-active-workspace="design"], [data-lab="design"], .design-tabs-tab[data-workspace="design"]) { --lab: var(--lab-design); --lab-tile: var(--tile-design); }
-:is(body[data-active-workspace="simulate"], [data-lab="simulate"], .design-tabs-tab[data-workspace="simulate"]) { --lab: var(--lab-simulate); --lab-tile: var(--tile-simulate); }
-:is(body[data-active-workspace="manufacture"], [data-lab="manufacture"], .design-tabs-tab[data-workspace="manufacture"]) { --lab: var(--lab-manufacture); --lab-tile: var(--tile-manufacture); }
-:is(body[data-active-workspace="laser"], [data-lab="laser"], .design-tabs-tab[data-workspace="laser"]) { --lab: var(--lab-laser); --lab-tile: var(--tile-laser); }
-:is(body[data-active-workspace="slice"], [data-lab="slice"], .design-tabs-tab[data-workspace="slice"]) { --lab: var(--lab-slice); --lab-tile: var(--tile-slice); }
-:is(body[data-active-workspace="render"], [data-lab="render"], .design-tabs-tab[data-workspace="render"]) { --lab: var(--lab-render); --lab-tile: var(--tile-render); }
-:is(body[data-active-workspace="circuit"], [data-lab="circuit"], .design-tabs-tab[data-workspace="circuit"]) { --lab: var(--lab-circuit); --lab-tile: var(--tile-circuit); }
-:is(body[data-active-workspace="vector"], [data-lab="vector"], .design-tabs-tab[data-workspace="vector"]) { --lab: var(--lab-vector); --lab-tile: var(--tile-vector); }
-:is(body[data-active-workspace="image"], [data-lab="image"], .design-tabs-tab[data-workspace="image"]) { --lab: var(--lab-image); --lab-tile: var(--tile-image); }
-:is(body[data-active-workspace="layout"], [data-lab="layout"], .design-tabs-tab[data-workspace="layout"]) { --lab: var(--lab-layout); --lab-tile: var(--tile-layout); }
-:is(body[data-active-workspace="video"], [data-lab="video"], .design-tabs-tab[data-workspace="video"]) { --lab: var(--lab-video); --lab-tile: var(--tile-video); }
 /* end of the colour tokens */
+
+/* The lab a thing belongs to: the page by the workspace on screen, a mark, a menu row or a design's tab by its own. */
+:is(body[data-active-workspace="design"], [data-lab="design"], [data-workspace="design"]) { --lab: var(--lab-design); --lab-tile: var(--tile-design); }
+:is(body[data-active-workspace="simulate"], [data-lab="simulate"], [data-workspace="simulate"]) { --lab: var(--lab-simulate); --lab-tile: var(--tile-simulate); }
+:is(body[data-active-workspace="manufacture"], [data-lab="manufacture"], [data-workspace="manufacture"]) { --lab: var(--lab-manufacture); --lab-tile: var(--tile-manufacture); }
+:is(body[data-active-workspace="laser"], [data-lab="laser"], [data-workspace="laser"]) { --lab: var(--lab-laser); --lab-tile: var(--tile-laser); }
+:is(body[data-active-workspace="slice"], [data-lab="slice"], [data-workspace="slice"]) { --lab: var(--lab-slice); --lab-tile: var(--tile-slice); }
+:is(body[data-active-workspace="render"], [data-lab="render"], [data-workspace="render"]) { --lab: var(--lab-render); --lab-tile: var(--tile-render); }
+:is(body[data-active-workspace="circuit"], [data-lab="circuit"], [data-workspace="circuit"]) { --lab: var(--lab-circuit); --lab-tile: var(--tile-circuit); }
+:is(body[data-active-workspace="vector"], [data-lab="vector"], [data-workspace="vector"]) { --lab: var(--lab-vector); --lab-tile: var(--tile-vector); }
+:is(body[data-active-workspace="image"], [data-lab="image"], [data-workspace="image"]) { --lab: var(--lab-image); --lab-tile: var(--tile-image); }
+:is(body[data-active-workspace="layout"], [data-lab="layout"], [data-workspace="layout"]) { --lab: var(--lab-layout); --lab-tile: var(--tile-layout); }
+:is(body[data-active-workspace="video"], [data-lab="video"], [data-workspace="video"]) { --lab: var(--lab-video); --lab-tile: var(--tile-video); }
 html, body { margin: 0; height: 100%; background: var(--page); color: var(--text-body); font: 14px system-ui, sans-serif; }
 body { display: flex; flex-direction: column; }
 /* Hint words in an empty box: the dim token, not the browser's own grey (4.0 : 1 dark, 3.8 : 1 light on the page). */

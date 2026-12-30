@@ -25,7 +25,7 @@
 .placeholder .placeholder-art :is(.art-chip, .art-holder) { fill: color-mix(in srgb, var(--lab-tile) 14%, var(--guide-sink)); }
 .placeholder .placeholder-art .art-cutter { fill: color-mix(in srgb, var(--white) 86%, var(--guide-sink)); }
 .placeholder .placeholder-art .art-flute { stroke: var(--guide-sink); stroke-opacity: 0.5; stroke-width: 2.5; }
-.placeholder .placeholder-art :is(.art-brass, .art-pad) { fill: var(--accent-bright); }
+.placeholder .placeholder-art :is(.art-bright, .art-pad) { fill: var(--accent-bright); }
 .placeholder .placeholder-art .art-path { stroke: var(--accent-bright); stroke-width: 3; }
 .placeholder .placeholder-art .art-pin { stroke: var(--white); stroke-width: 3; }
 .placeholder .placeholder-art .art-beam { fill: var(--accent-bright); fill-opacity: 0.16; }

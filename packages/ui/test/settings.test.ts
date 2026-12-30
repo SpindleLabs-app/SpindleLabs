@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { Window } from "happy-dom";
-import { fillSettings, PRIVACY_POINTS, SETTINGS_KEY, SETTINGS_SECTIONS, SettingsStore, type SettingsParts, type SettingsStorage } from "../src/settings.ts";
+import { fillSettings, PRIVACY_POINTS, SETTINGS_KEY, SETTINGS_SECTIONS, sectionAt, SettingsStore, type SettingsParts, type SettingsStorage } from "../src/settings.ts";
 
 const memory = (initial?: string): SettingsStorage & { data: Map<string, string> } => {
   const data = new Map<string, string>(initial === undefined ? [] : [[SETTINGS_KEY, initial]]);
@@ -77,6 +77,32 @@ test("hand-listed: the sections and their rows, by what people look for", () => 
     ["Privacy", "Count my visits anonymously", "Privacy page"],
     ["About", "SpindleLabs", "Kernel", "What's new"],
   ]);
+});
+
+test("the sections are listed at the left in their order, each a press away, one lit; a section left out isn't listed", () => {
+  const { dialog } = filled();
+  const names = (d: Element) => [...d.querySelectorAll(".settings-nav button")].map((b) => b.textContent);
+  assert.deepEqual(names(dialog), outline(dialog).map((s) => s[0]));
+  assert.equal(dialog.firstElementChild!.getAttribute("aria-label"), "Settings sections");
+  const lit = () => [...dialog.querySelectorAll('.settings-nav [aria-current="true"]')].map((b) => b.textContent);
+  assert.deepEqual(lit(), ["Appearance"]);
+  const went: string[] = [];
+  for (const s of dialog.querySelectorAll<HTMLElement>(".settings-section")) s.scrollIntoView = () => void went.push(s.dataset.section!);
+  [...dialog.querySelectorAll<HTMLElement>(".settings-nav button")][4].click();
+  assert.deepEqual(went, ["privacy"]);
+  assert.deepEqual(lit(), ["Privacy"]);
+  assert.deepEqual(names(filled({ theme: undefined, motion: undefined }).dialog)[0], "Units");
+});
+
+test("hand-worked: which section is being read", () => {
+  // Tops 0, 200, 450 on a page that scrolls 500 at most: at 191 the second's top is 9 px below, not reached; at 192 it is
+  // 8 away, near enough; at 499 the page has ended, so the last, though its own top could never have been missed at 450.
+  assert.deepEqual([0, 191, 192, 441, 442, 499].map((y) => sectionAt([0, 200, 450], y, 500)), [0, 0, 1, 1, 2, 2]);
+  // A page that ends at 300, before the third's top comes up: at its end the third is the one read.
+  assert.equal(sectionAt([0, 200, 450], 298, 300), 1);
+  assert.equal(sectionAt([0, 200, 450], 299, 300), 2);
+  // A page with nothing to scroll stays on the first.
+  assert.equal(sectionAt([0, 200, 450], 0, 0), 0);
 });
 
 test("nothing is promised for later: no section without a row, no 'will be set here'", () => {

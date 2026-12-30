@@ -104,10 +104,12 @@ test("a part too small on screen for its name has it above; an empty bed says so
   near(phone.matrix()[0], 0.7675, "a phone's fitted scale"); // the part is 30.7 px wide: under the 62.4 its name needs
   assert.deepEqual(phone.texts("laser-flat-part-name"), ["Sketch 1"]);
   // The bed's lower-left corner is at (48, 535.5): the room, 92 to 672, has its middle at 382, and the bed is 307 px tall.
-  // The part's top is at 535.5 − 33 × 0.7675 = 510.17, its middle at 48 + 23 × 0.7675 = 65.65 across: the name's box, 14 px
-  // tall, ends 5 px above it, so its middle is at 498.17 and its baseline 4 px lower.
+  // The part's top is at 535.5 − 33 × 0.7675 = 510.17, its middle at 48 + 23 × 0.7675 = 65.65 across. The name is
+  // 8 letters × 6.8 = 54.4 px: about that middle it would start at 38.45, off the bed and over its numbers, so it starts at
+  // the part's own left, 48 + 3 × 0.7675 = 50.30, and its middle is at 50.30 + 27.2 = 77.5. Its box, 14 px
+  // tall, ends 5 px above the part, so its middle is at 498.17 and its baseline 4 px lower.
   const name = phone.view.element.querySelector("text.laser-flat-part-name")!;
-  assert.deepEqual([name.getAttribute("x"), name.getAttribute("y"), name.getAttribute("class")], ["65.7", "502.2", "laser-flat-part-name laser-flat-part-name-by"]);
+  assert.deepEqual([name.getAttribute("x"), name.getAttribute("y"), name.getAttribute("class")], ["77.5", "502.2", "laser-flat-part-name laser-flat-part-name-by"]);
   assert.equal(phone.view.element.querySelectorAll("path.laser-flat-part").length, 1); // still drawn
   phone.view.show({ bed: SCENE.bed, parts: [], note: ["No parts on the bed", "Tick one in the parts list"] }, false);
   assert.deepEqual(phone.texts("laser-flat-note"), ["No parts on the bed", "Tick one in the parts list"]);

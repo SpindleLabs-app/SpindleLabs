@@ -59,7 +59,7 @@
 /* The sections' names down the left of a wide window; none on a narrow one, where the page is one short column. */
 .settings .settings-nav { display: none; }
 @media (min-width: 760px) {
-  .settings .settings-body { grid-template-columns: 172px minmax(0, 1fr); column-gap: var(--look-space-5, 24px); padding: 0 var(--look-space-4) var(--look-space-4) 0; }
+  .settings .settings-body { grid-template-columns: 172px minmax(0, 1fr); column-gap: 24px; padding: 0 var(--look-space-4) var(--look-space-4) 0; }
   .settings .settings-section { grid-column: 2; scroll-margin-top: var(--look-space-4); }
   .settings .settings-nav + .settings-section { margin-top: var(--look-space-4); }
   .settings .settings-nav { position: sticky; top: 0; grid-column: 1; grid-row: 1 / span 6; align-self: start; display: grid; align-content: start; gap: 2px; padding: var(--look-space-4) var(--look-space-2) 0 var(--look-space-4); }

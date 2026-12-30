@@ -1,5 +1,5 @@
 /* An icon's second tone (icons.ts) in a colour that says what the tool does, the same in the toolbar, its menus, the search
-   and the browser: brass makes something, blue changes it, violet looks at it, green keeps or sends it, red takes it away.
+   and the browser: blue makes something, teal changes it, violet looks at it, green keeps or sends it, red takes it away.
    The lines stay the words' colour, so an icon never depends on its tone to be read. Anything not named keeps the plain
    grey tone. On a filled main button the tone is the button's own words' colour again. */
 .icon { --icon-tone: currentColor; --icon-tone-strength: 0.35; }
