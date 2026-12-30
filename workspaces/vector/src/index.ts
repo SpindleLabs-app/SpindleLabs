@@ -11,7 +11,7 @@
 import type { WorkspacePlugin } from "@fission/core";
 import { showPlaceholder, workspaceEta } from "@fission/ui";
 
-const summary = "2D design: paths, shapes and text for logos and artwork that flow into every making workspace.";
+const summary = "Draw logos and artwork, then cut, engrave or print them.";
 
 /** DRAFT: one drawing. Paths are exact curves, never a raster. */
 export interface Drawing {

@@ -557,6 +557,7 @@ function showPage(page: WorkspaceId) {
   setViewFloor(page === "slice" ? "plate" : page === "simulate" ? "bench" : "workshop");
   // On a phone the panel waits behind a button, which says what is in it for the lab in use.
   $("properties-toggle").textContent = PANEL_NAMES[page] ?? "Properties";
+  $("browser-toggle").textContent = page === "slice" ? "Plate" : page === "laser" ? "Parts" : page === "image" ? "Layers" : "Browser";
   current = page;
   tabs?.sync();
   if (swap) mountSplit(swap);

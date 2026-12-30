@@ -1865,7 +1865,7 @@ export const PLANE_OPACITY = { offered: 0.2, hover: 0.45, off: 0.12 };
 const CREASE_DEGREES = 30;
 const CREASE_TRIANGLES = 150_000;
 /** How opaque the body's faces and edges are while a sketch is edited, so what is drawn shows through it (SF2). */
-export const BODY_FADE = { faces: 0.3, edges: 0.35 };
+export const BODY_FADE = { faces: 0.3, edges: { dark: 0.9, light: 0.35 } };
 /**
  * Draw order of the opaque lines and the body (three.js draws opaque objects
  * by renderOrder). The ground grid and axes come first and write no depth,
@@ -2581,7 +2581,7 @@ export class Viewer implements SharedViewport {
       if (m.transparent !== faded) m.needsUpdate = true;
       m.transparent = faded;
       m.depthWrite = !faded && o === this.faceMesh; // the edges never write depth (showBody)
-      m.opacity = faded ? (o === this.faceMesh ? BODY_FADE.faces : BODY_FADE.edges) : 1;
+      m.opacity = faded ? (o === this.faceMesh ? BODY_FADE.faces : BODY_FADE.edges[viewTheme()]) : 1;
     }
     this.element.dataset.bodyFaded = String(faded);
   }

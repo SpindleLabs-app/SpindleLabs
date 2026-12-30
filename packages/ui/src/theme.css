@@ -208,6 +208,13 @@
   --tile-layout: #d9c3a0;
   --tile-video: #ff8a7a;
   --lab-ink: #17150a;
+  /* LaserLab's sheet of plywood and what the beam does to it, the same in both themes. */
+  --ply: #e3c79a;
+  --ply-line: #b8965f;
+  --ply-ink: #2b1f0e;
+  --ply-cut: #b0125b;
+  --ply-score: #1f4fa8;
+  --ply-burn: #6b4a26;
   --lab-design: #f2c14e;
   --lab-simulate: #b9a0ff;
   --lab-manufacture: #7fd0e8;

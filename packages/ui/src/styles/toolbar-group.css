@@ -13,7 +13,7 @@
 .toolbar-group .toolbar-group-tool:not(#none) { position: relative; display: inline-flex; align-items: center; justify-content: center; width: 36px; height: 36px; padding: 0; background: none; border-color: transparent; color: var(--text-d4d9e0); }
 .toolbar-group .toolbar-group-tool:not(#none) { border-radius: var(--look-radius-s); }
 .toolbar-group .toolbar-group-tool:not(#none):hover { background: var(--fill-120-165-230-01); border-color: var(--look-edge); }
-.toolbar-group .toolbar-group-tool[aria-pressed="true"]:not(#none) { background: var(--fill-23384f); border-color: var(--accent); color: var(--text); }
+.toolbar-group .toolbar-group-tool[aria-pressed="true"]:not(#none) { background: var(--look-active-fill); border-color: var(--look-accent); box-shadow: var(--look-glow); color: var(--text); }
 /* Clipped inside its own button (position: relative above), so a word never leaks past a toolbar that scrolls sideways. */
 .toolbar-group .toolbar-group-tool .tool-word { position: absolute; left: 0; top: 0; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 /* The names: 13 px in plain case, a menu's name 24 px tall to press. */

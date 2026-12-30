@@ -139,7 +139,7 @@ export class ViewCube {
         ctx.fillRect(dot(d, face.right) > 0 ? s - c : 0, dot(d, face.up) > 0 ? 0 : s - c, c, c);
       }
       ctx.fillStyle = CUBE_COLOURS.label;
-      ctx.font = `600 ${face.label.length > 4 ? 20 : 24}px system-ui, sans-serif`;
+      ctx.font = `700 ${face.label.length > 4 ? 22 : 26}px system-ui, sans-serif`;
       ctx.textAlign = "center";
       ctx.textBaseline = "middle";
       ctx.fillText(face.label, s / 2, s / 2);
