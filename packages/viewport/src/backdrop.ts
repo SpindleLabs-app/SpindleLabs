@@ -1,13 +1,13 @@
 // The 3D view's backdrop (UX2, the owner's ask 2026-10-28: the view looked
-// blank): a soft dark green gradient, lighter at the top as Fusion's
+// blank): a soft near-black blue gradient, lighter at the top as Fusion's
 // sky is, instead of one flat grey. Painted onto each view's canvas before
 // its scene, so it fills the canvas top to bottom whatever the camera does.
 import * as THREE from "three";
 import type { Rgb } from "./highlight.ts";
 
 /** The colour at the canvas's top row, and at its bottom row (0–255 sRGB). */
-export const BACKDROP_TOP: Rgb = [41, 57, 54];
-export const BACKDROP_BOTTOM: Rgb = [13, 19, 18];
+export const BACKDROP_TOP: Rgb = [30, 38, 52];
+export const BACKDROP_BOTTOM: Rgb = [14, 16, 22];
 
 /**
  * The backdrop's colour a fraction `fy` of the way down the canvas (0 the
@@ -20,8 +20,8 @@ export function backdropAt(fy: number): Rgb {
   return [mix(0), mix(1), mix(2)];
 }
 
-/** How many bands of flat colour `paintBackdrop` draws: the gradient spans at most 38 steps of 0–255 (green, 57 to 19), so neighbouring bands differ by under one step and read as smooth. */
-export const BACKDROP_BANDS = 40;
+/** How many bands of flat colour `paintBackdrop` draws: the gradient spans at most 30 steps of 0–255 (blue, 52 to 22), so neighbouring bands differ by under one step and read as smooth. */
+export const BACKDROP_BANDS = 32;
 
 const colour = new THREE.Color();
 

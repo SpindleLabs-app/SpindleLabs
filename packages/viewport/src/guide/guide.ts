@@ -197,10 +197,10 @@ export function openGuide(opener?: HTMLElement | null, start?: string): GuideDia
 
   const world = new THREE.Scene();
   // A strong light from above right and a soft fill, so each side of a part gets its own shade.
-  world.add(new THREE.HemisphereLight(0xf4f8ff, 0x16302a, 0.9));
+  world.add(new THREE.HemisphereLight(0xdfe6ff, 0x1a2140, 0.9));
   const key = new THREE.DirectionalLight(0xffffff, 2.6);
   key.position.set(3, 8, 4);
-  const rim = new THREE.DirectionalLight(0x9fe0d0, 0.7);
+  const rim = new THREE.DirectionalLight(0x9fb4ff, 0.7);
   rim.position.set(-6, 1, -2);
   world.add(key, rim);
   const spin = new THREE.Group();

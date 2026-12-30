@@ -12,8 +12,8 @@ import { checkBodyOf } from "./timeline-edits.ts";
 /** A colour as three sRGB numbers from 0 to 1. */
 export type Rgb = readonly [number, number, number];
 
-/** The grey every body shows until it is given a colour (the viewport's BASE_COLOUR, #d6d3ca). */
-export const BODY_GREY = "#d6d3ca";
+/** The grey every body shows until it is given a colour (the viewport's BASE_COLOUR, #9aa7b8). */
+export const BODY_GREY = "#9aa7b8";
 
 /** One colour offered in the palette: its words for a tooltip and a screen reader, and its value. */
 export interface PaletteColour {

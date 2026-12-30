@@ -29,8 +29,7 @@ export interface GuideScene {
 }
 
 const INK = 0xffffff;
-const BRASS = 0xf2c14e; // the corners of the part being shown
-const SKIN = 0xe6dfcf; // the bone of the app's own parts
+const SKIN = 0xc9d2e6;
 const clamp01 = (x: number) => Math.min(1, Math.max(0, x));
 const ease = (x: number) => {
   const s = clamp01(x);
@@ -148,7 +147,7 @@ function bracketModel() {
         for (const vtx of [edge.start, edge.end])
           if (!seen.has(vtx)) {
             seen.add(vtx);
-            g.add(dot(v3(b.vertices[vtx]), BRASS, 0.035));
+            g.add(dot(v3(b.vertices[vtx])));
           }
       }
     faceGroups.push(g);
@@ -247,7 +246,7 @@ function parametric(): GuideScene {
   box.add(new THREE.LineSegments(new THREE.EdgesGeometry(new THREE.BoxGeometry(1, 1, 1)), new THREE.LineBasicMaterial({ color: INK })));
   root.add(box);
   // A hole that stays in the middle however wide the box gets: built on the width, it follows it.
-  const hole = new THREE.Mesh(new THREE.CylinderGeometry(0.3, 0.3, 1.24, 40), new THREE.MeshStandardMaterial({ color: 0x10302a, roughness: 0.8 }));
+  const hole = new THREE.Mesh(new THREE.CylinderGeometry(0.3, 0.3, 1.24, 40), new THREE.MeshStandardMaterial({ color: 0x1e2550, roughness: 0.8 }));
   const holeRim = line(Array.from({ length: 49 }, (_, i) => new THREE.Vector3(0.3 * Math.cos((i / 48) * Math.PI * 2), 0.61, 0.3 * Math.sin((i / 48) * Math.PI * 2))), INK);
   root.add(hole, holeRim);
   const dim = new THREE.Group();

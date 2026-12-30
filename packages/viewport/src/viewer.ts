@@ -32,7 +32,7 @@ import { paintBackdrop } from "./backdrop.ts";
 import { SketchLabels, type PlacedLabel } from "./sketch-labels.ts";
 import { ViewPins } from "./view-pins.ts";
 import { groundGrid, Stage, UNDER } from "./stage.ts";
-import { BUILD_AREA_COLOURS, GROUND_GRID, SKETCH_COLOURS, STAGE_LIGHT, onViewTheme } from "./view-theme.ts";
+import { BUILD_AREA_COLOURS, GROUND_GRID, SKETCH_COLOURS, STAGE_LIGHT, onViewTheme, viewTheme } from "./view-theme.ts";
 import { edgeSegments, EDGE_COLOUR, EDGE_WIDTH_PX, MARKED_EDGE_PX, MARKED_EDGE_RIM, SELECTION_COLOUR, type Rgb } from "./highlight.ts";
 import { quietFrame, samePose } from "./quiet-frames.ts";
 import { coverOf, coverShare, shownHeight, shownNdc, sphereWhole, viewWindow, WHOLE_SLACK, wholeScale } from "./cover.ts";

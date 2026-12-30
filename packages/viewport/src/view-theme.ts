@@ -17,11 +17,11 @@ export const SKETCH_COLOURS = { picked: 0xffe14d, hover: 0xb8e4ff, line: 0x6cc4f
 /** The build area's colours: a quiet blue when the bodies fit, red when they go outside, grey for the floor kept clear. */
 export const BUILD_AREA_COLOURS = { fits: 0x6fa8ff, outside: 0xff4d4d, keptClear: 0x9aa3b2 };
 /** The ground grid's centre lines and the other lines (stage.ts fades them). */
-export const GROUND_GRID = { centre: 0x7fa399, lines: 0x4d6a63 };
+export const GROUND_GRID = { centre: 0x7d93bd, lines: 0x46587a };
 /** The light under the part (stage.ts): its colour, how strong it is, and how dark the part's shadow in it. */
-export const STAGE_LIGHT = { colour: 0x5d8a7f, glow: 0.42, shade: 0.55 };
+export const STAGE_LIGHT = { colour: 0x4a78c4, glow: 0.4, shade: 0.55 };
 /** The view cube's faces: the face, its corner squares, its label, and the box's outline. */
-export const CUBE_COLOURS = { face: "#21332f", corner: "#2f4741", label: "#eef3ee", outline: 0x8fb0a6 };
+export const CUBE_COLOURS = { face: "#28313d", corner: "#323d4c", label: "#dfe5ee", outline: 0x8c9bb0 };
 
 interface Palette {
   backdrop: { top: Rgb; bottom: Rgb };
@@ -53,28 +53,13 @@ const light: Palette = {
   edge: [0x28 / 255, 0x2b / 255, 0x31 / 255],
   sketch: { picked: 0xb45309, hover: 0x3b9ae8, line: 0x0b6fcf, finished: 0x5d6978, projected: 0x8e3fd1, projectedFinished: 0x7a52a8, lost: 0xd32f2f, preview: 0xb05c00, snap: 0x0a7f3a, constraint: 0x0f766e, construction: 0xb4531f, point: 0x1b2330, grid: 0x6b7a8f, axisX: 0xd0372d, axisY: 0x2f8a3a, plane: 0x0b6fcf, planeOff: 0x5d6978 },
   buildArea: { fits: 0x2f6fd0, outside: 0xd32f2f, keptClear: 0x667283 },
-  ground: { centre: 0x567a6e, lines: 0x7f9f94 },
+  ground: { centre: 0x5f7fae, lines: 0x8ba6cc },
   stage: { colour: 0xffffff, glow: 0.55, shade: 0.34 },
-  cube: { face: "#fbfbf6", corner: "#dfe8e2", label: "#17332c", outline: 0x5f7a71 },
+  cube: { face: "#e9eef6", corner: "#d6deea", label: "#1d2735", outline: 0x5c6b80 },
   extrude: { fill: 0x2f8fe0, refused: 0xd32f2f, preview: 0x1f7ad6, intersect: 0xb07400, arrow: 0x1f7ad6, arrowHot: 0xe08a00 },
 };
 
 export const PALETTES: Record<ViewTheme, Palette> = { dark, light };
-
-/** What the part stands on: the workshop's green floor, SliceLab's gold print plate, or TestLab's slate bench. */
-export type ViewFloor = "workshop" | "plate" | "bench";
-/** The floors other than the theme's own: their grid and the light on them, per theme (the sky stays the theme's). */
-export const FLOORS: Record<Exclude<ViewFloor, "workshop">, Record<ViewTheme, { ground: typeof GROUND_GRID; stage: typeof STAGE_LIGHT }>> = {
-  plate: {
-    dark: { ground: { centre: 0xc9a25a, lines: 0x7d663c }, stage: { colour: 0x5d5a44, glow: 0.36, shade: 0.55 } },
-    light: { ground: { centre: 0x94733a, lines: 0xb89c68 }, stage: { colour: 0xffeccb, glow: 0.6, shade: 0.34 } },
-  },
-  bench: {
-    dark: { ground: { centre: 0x9a9dbd, lines: 0x5c5f7d }, stage: { colour: 0x6f7393, glow: 0.42, shade: 0.55 } },
-    light: { ground: { centre: 0x6c6d97, lines: 0x9a9bbd }, stage: { colour: 0xf3f1ff, glow: 0.6, shade: 0.34 } },
-  },
-};
-let floor: ViewFloor = "workshop";
 
 let current: ViewTheme = "dark";
 /** The Custom theme's secondary colour (sRGB), while one is worn: the sky and ground take their colour from it. */
@@ -132,20 +117,11 @@ export function setViewTheme(theme: ViewTheme): void {
   EDGE_COLOUR.splice(0, 3, ...p.edge);
   Object.assign(SKETCH_COLOURS, p.sketch);
   Object.assign(BUILD_AREA_COLOURS, p.buildArea);
-  // The Custom theme's floor is its own colour in every lab.
-  const own = custom || floor === "workshop" ? null : FLOORS[floor][theme];
-  Object.assign(GROUND_GRID, custom ? custom.ground : (own ?? p).ground);
-  Object.assign(STAGE_LIGHT, (own ?? p).stage);
+  Object.assign(GROUND_GRID, custom ? custom.ground : p.ground);
+  Object.assign(STAGE_LIGHT, p.stage);
   Object.assign(CUBE_COLOURS, p.cube);
   Object.assign(EXTRUDE_COLOURS, p.extrude);
   for (const l of [...listeners]) l(theme);
-}
-
-/** Stand the part on another floor (the lab on screen has changed); nothing is drawn again when it is the same one. */
-export function setViewFloor(next: ViewFloor): void {
-  if (next === floor) return;
-  floor = next;
-  if (!customSecondary) setViewTheme(current);
 }
 
 /** Call `listener` whenever the theme changes; returns the way to stop. */

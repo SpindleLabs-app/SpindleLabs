@@ -31,8 +31,8 @@ import { type FileFormat, ActionRegistry, CLIPBOARD_CHORDS, chordLabel, chordOf,
 import { ProjectGone, shellTabs, Stayed, type ShellTabs } from "./design-tabs.ts";
 import type { LiveShell } from "@fission/live";
 import { keepTyping } from "./keep-typing.ts";
-import { showAppVersion, startKeyFocus, sendBugReport, historyPanel, baseNameOf, startDesignDefaults, readGridSize, readGridSnap, readBuildTimes, bugReportEndpoint, feedbackDialog, shrinkPicture, startCounts, startPresence, countUsage, firstBodyMade, COUNTS_KEY, changeNote, fileMenu, fileSections, shellCommands, NEW_ID, type FileMenuParts, holdSkeleton, type HeldSkeleton, keepTypingVisible, PLAIN_PROJECT_KIND, PROJECT_KIND, repeatGuard, saveFile, type FileHandle, iconSvg, openElsewhere, parseWhatsNew, defaultSplit, workspaceEta, SPLIT_MIN_WIDTH_PX, splitChoices, WarmPool, fillSettings, SETTINGS_KEY, SettingsStore, startTheme, startUnits, readUnitChoice, startTemperatures, readTemperatureChoice, startMouse, readMouseChoice, startTooltips, readThemeChoice, applyCustom, readCustom, withIcon, LAB_FOR, workspaceSwitcher, homeScreen, projectNameBox, HOME_MOTION_KEY, motionChoiceOf, type MotionChoice, shortcutsDialog, whatsNewDialog, settingsDialog } from "@fission/ui";
-import { paneViewports, setViewFloor, Viewer, type ViewportView } from "@fission/viewport";
+import { showAppVersion, startKeyFocus, sendBugReport, historyPanel, baseNameOf, startDesignDefaults, readGridSize, readGridSnap, readBuildTimes, bugReportEndpoint, feedbackDialog, shrinkPicture, startCounts, startPresence, countUsage, firstBodyMade, COUNTS_KEY, changeNote, fileMenu, fileSections, shellCommands, NEW_ID, type FileMenuParts, holdSkeleton, type HeldSkeleton, keepTypingVisible, PLAIN_PROJECT_KIND, PROJECT_KIND, repeatGuard, saveFile, type FileHandle, iconSvg, openElsewhere, parseWhatsNew, defaultSplit, workspaceEta, SPLIT_MIN_WIDTH_PX, splitChoices, WarmPool, fillSettings, SETTINGS_KEY, SettingsStore, startTheme, startUnits, readUnitChoice, startTemperatures, readTemperatureChoice, startMouse, readMouseChoice, startTooltips, readThemeChoice, applyCustom, readCustom, withIcon, LAB_FOR, startLabRail, workspaceSwitcher, homeScreen, projectNameBox, HOME_MOTION_KEY, motionChoiceOf, type MotionChoice, shortcutsDialog, whatsNewDialog, settingsDialog } from "@fission/ui";
+import { paneViewports, Viewer, type ViewportView } from "@fission/viewport";
 import { bringForward, forget, listWithHeld, openAsStored, MAX_PROJECT_NAME, ProjectChangedError, rename as renameKept, keepStorage, keptEntry, localStore, OPENING_KEY, recoverUnsaved, reopenGuard, startAutosave, STORAGE_ANSWER_MS, storedCopyOf, type Autosave, type ProjectSummary, type AutosaveStatus, type OpeningChannel } from "@fission/storage";
 import { listedProjects } from "./projects.ts";
 import { startPrintLog } from "./print-log.ts";
@@ -514,6 +514,8 @@ const pool = new WarmPool<WorkspaceId, PaneId, { slots: Slots; view: MountedWork
 const pageOn = (id: string) => (id === "simulate" ? testlabShown() : id === "laser" ? laserShown() : false);
 const SLICE_SUMMARY = "Slice for printing: slice the design and save the printer's file";
 const labs = listed.map((w) => (w.id === "slice" ? { id: w.id, title: w.title, summary: SLICE_SUMMARY, placeholder: false } : { id: w.id, title: w.title, summary: w.summary, placeholder: greyedInMenu(w, pageOn) }));
+/** Says which lab is on screen down the left (lab-rail.ts); null until the rail is built, once the tabs it makes room for are. */
+let markRail: ((id: string) => void) | null = null;
 const markTab = workspaceSwitcher(
   $("workspaces"),
   labs,
@@ -545,6 +547,7 @@ function showPage(page: WorkspaceId) {
   const swap = split?.id === page ? current : null;
   pool.show("main", page);
   markTab(page);
+  markRail?.(page);
   // A page that is only its words (every workspace not built yet) is one centred page on wide screens
   // (styles/placeholder-centred.css), and at phone width its words fill the view instead of waiting in the shut
   // Properties sheet over Design's box (SL #522 item 4, styles/placeholder-page.css; the workspaces not built yet since
@@ -554,7 +557,6 @@ function showPage(page: WorkspaceId) {
   document.body.classList.toggle("placeholder-page", wordsOnly);
   document.body.classList.toggle("placeholder-centred", wordsOnly);
   document.body.dataset.activeWorkspace = page; // read by the e2e test
-  setViewFloor(page === "slice" ? "plate" : page === "simulate" ? "bench" : "workshop");
   // On a phone the panel waits behind a button, which says what is in it for the lab in use.
   $("properties-toggle").textContent = PANEL_NAMES[page] ?? "Properties";
   $("browser-toggle").textContent = page === "slice" ? "Plate" : page === "laser" ? "Parts" : page === "image" ? "Layers" : "Browser";
@@ -1558,6 +1560,10 @@ const tabs: ShellTabs | null = !DESIGN_TABS
         }
       })(),
     });
+// On a wide window the labs stand down the left with the app's own buttons, and the tabs share the top bar's row.
+markRail = startLabRail(labs, (id) => show(id as WorkspaceId), { bar: $("topbar"), menu: $("workspaces"), actions: $("topbar-actions"), tabs: tabs?.strip.element ?? null, tabsAfter: $("file-bar") });
+markRail(current);
+document.body.classList.add("tool-dock");
 markTabs = () => tabs?.strip.mark(shownStatus.state !== "saved" && !storingAgain.has(shownStatus));
 /** The home screen (U6b, only when the build has it): over the open project, which stays open under it. */
 const home = !HOME_SCREEN ? null : homeScreen(document, {

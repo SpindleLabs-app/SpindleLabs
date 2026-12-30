@@ -1,7 +1,7 @@
 // The Custom theme (Ben, 2026-11-04): the user picks three colours as hex and
 // the app derives every colour token from them.
-//   primary   the page and its panels (the deep green, or white, of the base theme)
-//   secondary the 3D view's sky and ground (@fission/viewport)
+//   primary   the page and its panels (the dark navy, or white, of the base theme)
+//   secondary the 3D view's sky and ground (the light blue; @fission/viewport)
 //   highlight what is chosen: the selected tool, focus, the main button
 // The base is the light or the dark theme, whichever the primary is closer to,
 // so every token this does not touch keeps its tested value and its contrast.
@@ -21,8 +21,8 @@ export type Base = "light" | "dark";
 /** A token map: name without the leading `--` to its value, as theme.css writes it. */
 export type Tokens = ReadonlyMap<string, string>;
 
-/** The deep green the dark theme is, a pale green sky, and its brass. */
-export const DEFAULT_CUSTOM: CustomColours = { primary: "#0b1614", secondary: "#a9c8bf", highlight: "#f2c14e" };
+/** The dark navy the dark theme is, the light blue of its sky, and its bright blue. */
+export const DEFAULT_CUSTOM: CustomColours = { primary: "#0f141c", secondary: "#b0d0f4", highlight: "#4aa8ff" };
 export const CUSTOM_NAMES = { primary: "Primary", secondary: "Secondary", highlight: "Highlight" } as const;
 
 type Rgb = [number, number, number];

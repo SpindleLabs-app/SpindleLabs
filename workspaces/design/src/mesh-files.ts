@@ -22,7 +22,7 @@ export interface Mesh {
 }
 
 /** The grey a body with no colour of its own is written in, beside bodies that have one (body-colour.ts BODY_GREY). */
-const GREY = "#d6d3ca";
+const GREY = "#9aa7b8";
 
 /**
  * The colours the meshes are written in, one per mesh, or null when none has

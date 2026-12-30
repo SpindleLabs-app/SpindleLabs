@@ -197,7 +197,7 @@ function nozzleMesh(): THREE.Object3D {
   return g;
 }
 
-/** The textured plate's look, drawn once: dark speckled gold PEI, as the real plate is, a fine 10 mm grid and a brighter line every 50 mm. */
+/** The textured plate's look, drawn once: dark speckled PEI, a fine 10 mm grid and a brighter line every 50 mm. */
 function plateTexture(): THREE.Texture | null {
   if (typeof document === "undefined") return null;
   const size = 2048;
@@ -205,20 +205,20 @@ function plateTexture(): THREE.Texture | null {
   c.width = c.height = size;
   const g = c.getContext("2d");
   if (!g) return null;
-  g.fillStyle = "#40382a";
+  g.fillStyle = "#353941";
   g.fillRect(0, 0, size, size);
   // The speckle: a fixed pattern (seeded), so every opening looks the same.
   let seed = 12345;
   const rand = () => ((seed = (seed * 1103515245 + 12345) % 2147483648) / 2147483648);
   for (let k = 0; k < 60000; k++) {
     const v = 50 + Math.floor(rand() * 14);
-    g.fillStyle = `rgb(${v + 9},${v + 1},${v - 13})`;
+    g.fillStyle = `rgb(${v},${v + 2},${v + 6})`;
     g.fillRect(rand() * size, rand() * size, 1 + rand() * 2, 1 + rand() * 2);
   }
   const step = size / (PLATE_MM / 10);
   for (let k = 0; k <= PLATE_MM / 10; k++) {
     const major = k % 5 === 0;
-    g.strokeStyle = major ? "rgba(240, 205, 130, 0.32)" : "rgba(235, 205, 150, 0.12)";
+    g.strokeStyle = major ? "rgba(180, 195, 215, 0.3)" : "rgba(160, 175, 195, 0.13)";
     g.lineWidth = major ? 3 : 2;
     g.beginPath();
     g.moveTo(k * step, 0);
@@ -237,8 +237,8 @@ function plateTexture(): THREE.Texture | null {
 function plateMesh(): THREE.Object3D {
   const g = new THREE.Group();
   const map = plateTexture();
-  const top = new THREE.MeshStandardMaterial({ color: map ? 0xffffff : 0x40382a, map, roughness: 0.85, metalness: 0.1 });
-  const edge = new THREE.MeshStandardMaterial({ color: 0x332c20, roughness: 0.6, metalness: 0.2 });
+  const top = new THREE.MeshStandardMaterial({ color: map ? 0xffffff : 0x2b2f36, map, roughness: 0.85, metalness: 0.1 });
+  const edge = new THREE.MeshStandardMaterial({ color: 0x2a2d33, roughness: 0.6, metalness: 0.2 });
   // A box's faces in order: +x, −x, +y, −y, +z (the top), −z.
   const plate = new THREE.Mesh(new THREE.BoxGeometry(PLATE_MM, PLATE_MM, 4), [edge, edge, edge, edge, top, edge]);
   plate.position.set(PLATE_MM / 2, PLATE_MM / 2, -2.01);
@@ -247,18 +247,18 @@ function plateMesh(): THREE.Object3D {
   return g;
 }
 
-/** The backdrop: a soft vertical fade from the app's green to near black, so the print stands out. */
+/** The backdrop: a soft vertical fade from slate to near black, so the print stands out. */
 function backdrop(): THREE.Texture | THREE.Color {
-  if (typeof document === "undefined") return new THREE.Color(0x1a2a25);
+  if (typeof document === "undefined") return new THREE.Color(0x1b1e23);
   const c = document.createElement("canvas");
   c.width = 4;
   c.height = 256;
   const g = c.getContext("2d");
-  if (!g) return new THREE.Color(0x1a2a25);
+  if (!g) return new THREE.Color(0x1b1e23);
   const fade = g.createLinearGradient(0, 0, 0, 256);
-  fade.addColorStop(0, "#3d5a50");
-  fade.addColorStop(0.55, "#1a2a25");
-  fade.addColorStop(1, "#0a1210");
+  fade.addColorStop(0, "#3a4150");
+  fade.addColorStop(0.55, "#1d2128");
+  fade.addColorStop(1, "#0e1013");
   g.fillStyle = fade;
   g.fillRect(0, 0, 4, 256);
   const t = new THREE.CanvasTexture(c);
@@ -270,7 +270,7 @@ function backdrop(): THREE.Texture | THREE.Color {
 export function printView(host: HTMLElement, p: Playback): PrintView {
   const renderer = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true });
   renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
-  renderer.setClearColor(0x1a2a25);
+  renderer.setClearColor(0x1b1e23);
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
   renderer.toneMappingExposure = 0.85;
   renderer.shadowMap.enabled = true;
@@ -293,11 +293,11 @@ export function printView(host: HTMLElement, p: Playback): PrintView {
   key.castShadow = true;
   key.shadow.mapSize.set(phone ? 1024 : 2048, phone ? 1024 : 2048);
   key.shadow.radius = 3;
-  const fill = new THREE.DirectionalLight(0xcfe6ff, 0.45);
+  const fill = new THREE.DirectionalLight(0xcfe0ff, 0.45);
   fill.position.set(2, 1, 1);
   const rim = new THREE.DirectionalLight(0xffffff, 0.6);
   rim.position.set(1, 2, 1.2);
-  scene.add(new THREE.HemisphereLight(0xe6f2ec, 0x3a332c, 0.9), key, key.target, fill, rim, plateMesh());
+  scene.add(new THREE.HemisphereLight(0xdfe8ff, 0x3a332c, 0.9), key, key.target, fill, rim, plateMesh());
   const { mesh, index } = plasticMesh(p);
   const partial = new THREE.Mesh(mesh.geometry, new THREE.MeshStandardMaterial({ roughness: 0.42, metalness: 0 }));
   partial.castShadow = true;

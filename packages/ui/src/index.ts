@@ -6,6 +6,7 @@ export { downstreamChip, type ChipInfo, type ChipState } from "./downstream-chip
 export { changeNote, type ChangeNoteInfo, type NoteState } from "./change-note.ts";
 export { linkBadge, type LinkBadgeState } from "./link-badge.ts";
 export { workspaceSwitcher, type SwitcherEntry, FOR as LAB_FOR } from "./switcher.ts";
+export { RAIL_MEDIA, startLabRail, type RailLab } from "./lab-rail.ts";
 export { SPLIT_MIN_WIDTH_PX, defaultSplit, splitChoices, type SplitEntry } from "./split.ts";
 export { WarmPool, type WarmHooks } from "./warm.ts";
 export { CUSTOM_KEYS, applyCustom, readCustom, THEME_CHOICES, THEME_COLOURS, THEME_SETTING, applyTheme, isThemeChoice, readThemeChoice, resolveTheme, startTheme, type Theme, type ThemeChoice } from "./theme-choice.ts";

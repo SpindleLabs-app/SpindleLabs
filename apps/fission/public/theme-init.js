@@ -21,7 +21,7 @@
   }
   var theme = custom ? custom["custom-base"] : choice === "light" || (choice === "device" && light) ? "light" : "dark";
   var root = document.documentElement;
-  var bar = theme === "light" ? "#e5ece8" : "#0b1614";
+  var bar = theme === "light" ? "#e6eaf1" : "#0f141c";
   if (custom) {
     try {
       var vars = JSON.parse(custom["custom-vars"]);
