@@ -19,6 +19,11 @@
   /* The three planes and Cancel in one row at 375 px, with a wide sans-serif too (CI's DejaVu: 236 px of buttons at 8 px padding, and 249 px of room). */
   .phone-float[data-kind="pick"]:not([hidden]) { column-gap: 4px; }
   .phone-float[data-kind="pick"] button:not(#none) { padding: 0 6px; }
+  /* The narrowest phones have no room for the four in one row: Cancel stands beside the words, so the bar is two rows, not three, and the part shows under it. */
+  @media (max-width: 374px) {
+    .phone-float[data-kind="pick"] .phone-float-words { order: -2; flex: 1 1 calc(100% - 76px); min-width: 0; padding: 8px; font-size: 13px; line-height: 1.25; min-height: 44px; display: flex; align-items: center; }
+    .phone-float[data-kind="pick"] #float-cancel { order: -1; }
+  }
   /* Finish Combine and Cancel in one row at 375 px with a wide sans-serif too (CI's DejaVu made the bar 266 px against its 263 px, so Cancel wrapped under it: #504). */
   .phone-float[data-kind="combine"] button:not(#none) { padding: 0 8px; }
   /* What is wrong (phone-float.ts floatWhy): at most three lines, so the bar never grows over the view. */

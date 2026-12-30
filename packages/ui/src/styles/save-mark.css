@@ -3,7 +3,7 @@
    and "File" ran together, and took the room of everything after them. */
 .save-mark { display: inline-flex; align-items: center; gap: 8px; }
 @media (max-width: 640px) {
-  .save-mark:not(#none):not(#no-such-id) { position: relative; display: flex; align-items: center; margin-right: 8px; font-size: 0; }
+  .save-mark:not(#none):not(#no-such-id) { position: relative; display: flex; align-items: center; gap: 0; margin-right: 8px; font-size: 0; }
   .save-mark:has(~ #save-status[data-state="saved"])::after,
   .save-mark:has(~ #save-status[data-state="saving"])::after { position: absolute; left: 20px; bottom: 50%; font-size: 12px; font-weight: 700; line-height: 1; }
   .save-mark:has(~ #save-status[data-state="saved"])::after { content: "✓"; color: var(--ok, currentColor); }

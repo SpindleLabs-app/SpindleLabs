@@ -401,6 +401,42 @@ test("the card at phone width: its one line in each tool, and on a wide screen a
   again.window.close();
 });
 
+test("the card at phone width steps aside while more is built on the part", () => {
+  const t = made(storage(), { fresh: true, search: "", pending: null }, 375);
+  t.landingGone();
+  t.path.update(sketched(false).doc, "extrude", none);
+  assert.equal(t.path.element.dataset.aside, "false", "the first part's own steps are said");
+  const doc = sketched(true).doc;
+  t.path.update(doc, "none", none);
+  assert.equal(t.path.element.dataset.aside, "false");
+  t.path.update(doc, "sketch", none);
+  assert.equal(t.path.element.dataset.aside, "true");
+  t.path.update(doc, "none", none);
+  assert.equal(t.path.element.dataset.aside, "false", "back once the tool is closed");
+  t.window.close();
+});
+
+test("the card on a wide screen: folded to one line once more is built on the part, and open again only by its head", () => {
+  const t = made();
+  t.landingGone();
+  t.path.update(sketched(false).doc, "extrude", none);
+  assert.equal(t.path.element.dataset.open, "true", "the first part's steps stay in full");
+  const doc = sketched(true).doc;
+  t.path.update(doc, "none", none);
+  assert.equal(t.path.element.dataset.open, "true", "the part made: what to do with it, in full");
+  t.path.update(doc, "plane", none);
+  assert.equal(t.path.element.dataset.open, "false", "another sketch started");
+  assert.equal(t.path.element.querySelector(".start-path-now")!.textContent, "Export it");
+  t.path.update(doc, "none", none);
+  assert.equal(t.path.element.dataset.open, "false", "it doesn't jump open over the part when the tool closes");
+  // Opened by the person, it stays open in the next tool too.
+  t.$("start-path-toggle").click();
+  assert.equal(t.path.element.dataset.open, "true");
+  t.path.update(doc, "extrude", none);
+  assert.equal(t.path.element.dataset.open, "true");
+  t.window.close();
+});
+
 test("the card: a lit button drawn again (the phone's bar over the view) is lit again within a moment", async () => {
   const t = made();
   t.landingGone();

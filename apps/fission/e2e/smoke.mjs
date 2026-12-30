@@ -1526,12 +1526,12 @@ try {
         document.body.append(probe);
         const w = probe.getBoundingClientRect().width;
         probe.remove();
-        return { content: after.content, size: after.fontSize, left: parseFloat(after.left), mark: getComputedStyle(h1, "::before").width, margin: parseFloat(getComputedStyle(h1).marginRight), w, name: h1.getBoundingClientRect().toJSON(), next: document.querySelector("#file-bar").getBoundingClientRect().toJSON(), words: getComputedStyle(document.querySelector("#save-status")).fontSize };
+        return { content: after.content, size: after.fontSize, left: parseFloat(after.left), mark: getComputedStyle(h1.querySelector("svg")).width, margin: parseFloat(getComputedStyle(h1).marginRight), w, name: h1.getBoundingClientRect().toJSON(), next: document.querySelector("#file-bar").getBoundingClientRect().toJSON(), words: getComputedStyle(document.querySelector("#save-status")).fontSize };
       });
       assert.equal(m.content, '"✓"', "the mark is drawn by the name");
       assert.equal(m.words, "0px", "the status words take no room");
       assert.equal(m.size, "12px", "big enough to see: the only sign of saving here");
-      // The name is a 22 px hexagon reaching to 88% of its box (19.36 px): the tick starts past it, and its right edge,
+      // The name is a 22 px cube reaching to 88% of its box (19.36 px): the tick starts past it, and its right edge,
       // left + w, is short of File ▾, which starts name.right + margin + the top bar's 8 px gap.
       assert.deepEqual([m.mark, m.name.width], ["22px", 22]);
       assert.ok(m.left >= 22 * 0.88, `the tick starts ${m.left} px into the mark`);
@@ -1543,7 +1543,7 @@ try {
     }
   });
 
-  await check("wide screen: File ▾, Save, Undo, Redo, the workspace button, the status, AI and Guide in one row, no Menu", async () => {
+  await check("wide screen: File ▾, Save, Undo, Redo, the workspace button, the status in one row, AI, Guide and Settings down the side, no Menu", async () => {
     const wide = await browser.newPage({ viewport: { width: 1280, height: 800 } });
     wide.on("pageerror", (e) => noteError(e.message));
     try {
@@ -1554,14 +1554,19 @@ try {
       const rect = (sel) => wide.$eval(sel, (el) => el.getBoundingClientRect().toJSON());
       assert.equal((await rect("#menu-toggle")).width, 0, "no Menu");
       const bar = await rect("#topbar");
-      assert.equal(bar.height, 44, "one row");
+      assert.equal(bar.height, 54, "one row: the 46 px card, 8 px down");
       // Again in DejaVu Sans, the wide font CI's Linux uses for system-ui: the
       // row once fitted locally and overflowed there (20b's Undo/Redo).
       await wide.addStyleTag({ content: "html, body { font-family: 'DejaVu Sans' !important; }" });
-      assert.equal((await rect("#topbar")).height, 44, "one row in DejaVu Sans");
-      for (const id of ["file-menu", "save", "undo", "redo", "workspace-menu", "save-status", "assistant-toggle", "guide-open", "settings-open"]) {
+      assert.equal((await rect("#topbar")).height, 54, "one row in DejaVu Sans");
+      for (const id of ["file-menu", "save", "undo", "redo", "workspace-menu", "save-status"]) {
         const b = await rect(`#${id}`);
         assert.ok(b.width > 0 && b.right <= 1280 && b.top >= bar.top && b.bottom <= bar.bottom, id);
+      }
+      const rail = await rect(".lab-rail");
+      for (const id of ["assistant-toggle", "guide-open", "settings-open"]) {
+        const b = await rect(`#${id}`);
+        assert.ok(b.width > 0 && b.left >= rail.left && b.right <= rail.right && b.top >= rail.top && b.bottom <= rail.bottom, id);
       }
       await wide.screenshot({ path: "e2e/design-1280.png" });
     } finally {

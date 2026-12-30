@@ -120,24 +120,26 @@ async function colours(page, points) {
   return Object.assign([empty, ...seen], { empties: at.map(([, fy]) => backdropAt(fy)) });
 }
 
-// Where the square goes, as in bodies.mjs: beside the box at 1280 px (x 50
+// Where the square goes, as in bodies.mjs: beside the box at 1600 px (x 50
 // to 60, extruded 10: 10 · 10 · 10 = 1,000 mm³); behind it at 375 px, where
 // the view is narrow and tall, extruded 30 so its top shows over the box
 // (20 · 10 · 30 = 6,000 mm³). The top faces' middles: the box's (20, 15,
 // 20); the square's (55, 5, 10) or (20, 45, 30). No corner of either is in line with the box's
 // corners or middles, so nothing is held to it (snap-holds.ts) and the ids below hold. "Drawn" is: not the
-// backdrop's colour at that height (a gradient, backdrop.mjs; it was a flat
-// grey sampled in the canvas's top left corner).
+// backdrop's colour at that height, nor the floor's (`solid`).
+// 1600 px, not 1280: the square is then in the clear between the tools and the tree.
 const LAYOUTS = {
-  1280: { corners: [[50, 0], [60, 10]], distance: 10, volume: "1,000 mm³", top: [55, 5, 10] },
+  1600: { corners: [[50, 0], [60, 10]], distance: 10, volume: "1,000 mm³", top: [55, 5, 10] },
   375: { corners: [[10, 40], [30, 50]], distance: 30, volume: "6,000 mm³", top: [20, 45, 30] },
 };
 const BOX_TOP = [20, 15, 20];
 const differs = (a, b) => a.some((x, i) => Math.abs(x - b[i]) > 12);
+/** A solid's lit face (about 180, 194, 214) and not the floor, which is at most about 30 a channel over the plain backdrop (backdrop.mjs) where it is brightest. */
+const solid = (seen, empty) => seen.some((x, i) => x - empty[i] > 90);
 async function drawn(page, layout) {
   const seen = await colours(page, [BOX_TOP, layout.top]);
   const [, box, square] = seen;
-  return { box: differs(box, seen.empties[0]), square: differs(square, seen.empties[1]) };
+  return { box: solid(box, seen.empties[0]), square: solid(square, seen.empties[1]) };
 }
 
 const press = (page, sel, tap) => (tap ? page.tap(sel) : page.click(sel));
@@ -253,7 +255,7 @@ async function check(name, fn) {
 }
 
 try {
-  for (const { width, tap } of [{ width: 1280, tap: false }, { width: 375, tap: true }]) {
+  for (const { width, tap } of [{ width: 1600, tap: false }, { width: 375, tap: true }]) {
     await check(`the timeline's item menu from the bar and the browser: suppress, the marker, delete, failed red, no body (24f4); one undo step each, pixels probed (${width} px${tap ? ", taps" : ""})`, async () => {
       const page = await fresh(width, tap);
       const layout = LAYOUTS[width];
@@ -507,7 +509,7 @@ try {
       assert.deepEqual(await redRows(page), []);
       // Framed alone, so the box's old spot may be off the canvas: only the square's top is probed.
       const [empty, squareTop] = await colours(page, [layout.top]);
-      assert.ok(differs(squareTop, empty), `the square's top ${squareTop} shows the background ${empty}`);
+      assert.ok(solid(squareTop, empty), `the square's top ${squareTop} shows the background ${empty}`);
       assert.equal(await page.textContent("#intent"), `Extrude Sketch 1 by ${layout.distance} mm`);
       assert.ok(Number(await page.evaluate(() => document.querySelector("#viewport").dataset.fits)) > fits, "the new body is framed");
       await undo();
@@ -962,8 +964,8 @@ try {
       await until(page, () => document.body.dataset.selection === "body:feature-15", null, "Body 2 selected");
       assert.deepEqual(await panel(), square);
       await browserClosed();
-      // Only the square is drawn: framed on it alone, worked by hand (half its box's diagonal: 1280 px √(10² + 10² + 10²)/2 = √300/2; 375 px √(20² + 10² + 30²)/2 = √1400/2).
-      const alone = width === 1280 ? Math.sqrt(300) / 2 : Math.sqrt(1400) / 2;
+      // Only the square is drawn: framed on it alone, worked by hand (half its box's diagonal: 1600 px √(10² + 10² + 10²)/2 = √300/2; 375 px √(20² + 10² + 30²)/2 = √1400/2).
+      const alone = width === 1600 ? Math.sqrt(300) / 2 : Math.sqrt(1400) / 2;
       assert.ok(Math.abs(Number(await page.evaluate(() => document.querySelector("#viewport").dataset.framedRadius)) - alone) < 1e-6, "framed on the square alone");
       const [empty, top] = await colours(page, [layout.top]);
       assert.ok(differs(top, empty), "the square is drawn");
@@ -1019,7 +1021,7 @@ try {
   }
 
   // 25a2: Edit feature on an earlier item, from the bar and from the browser's rows.
-  for (const { width, tap } of [{ width: 1280, tap: false }, { width: 375, tap: true }]) {
+  for (const { width, tap } of [{ width: 1600, tap: false }, { width: 375, tap: true }]) {
     await check(`Edit feature (25a2): the box's height from the bar and Extrude 1's distance from the browser, the rest rebuilt and kept; a refused size records nothing; Escape and Cancel change nothing; one undo step each, pixels probed (${width} px${tap ? ", taps" : ""})`, async () => {
       const page = await fresh(width, tap);
       const layout = LAYOUTS[width];
@@ -1130,7 +1132,7 @@ try {
       await press(page, "#feature-edit-ok", tap);
       await panelClosed();
       await undoIs(page, "Edit Extrude 1");
-      const doubled = width === 1280 ? "2,000 mm³" : "12,000 mm³"; // 10 · 10 · 20, or 20 · 10 · 60
+      const doubled = width === 1600 ? "2,000 mm³" : "12,000 mm³"; // 10 · 10 · 20, or 20 · 10 · 60
       await until(page, (v) => document.querySelector("#volume")?.textContent === v, doubled, "Extrude 1 doubled");
       assert.deepEqual(await bodyPanel(2), { volume: doubled, intent: `Extrude Sketch 1 by ${2 * layout.distance} mm` });
       assert.deepEqual(await bodyPanel(1), { volume: "42,000 mm³", intent: "Box: 40 × 30 × 35 mm" });
@@ -1177,7 +1179,7 @@ try {
   }
 
   // 25a3: Edit Sketch, a finished sketch opened again from the bar and the browser; Finish Sketch rebuilds what is built from it.
-  for (const { width, tap } of [{ width: 1280, tap: false }, { width: 375, tap: true }]) {
+  for (const { width, tap } of [{ width: 1600, tap: false }, { width: 375, tap: true }]) {
     await check(`Edit Sketch (25a3): Sketch 1 opened by a double-${tap ? "tap" : "click"} on the bar and from the browser's Sketches row; a stray line breaks it with no question and no warning while open; after Finish Sketch Extrude 1 keeps its shape with the warning and red rows; one undo step; pixels probed (${width} px${tap ? ", taps" : ""})`, async () => {
       const page = await fresh(width, tap);
       const layout = LAYOUTS[width];
@@ -1243,7 +1245,7 @@ try {
       assert.equal(await page.textContent("#volume"), layout.volume);
       await browserOpen();
       assert.deepEqual(await red(), ["feature-15", "sketch-2"]);
-      // Drawn red at every width: at 1280 px the floating rows' own colour once won over it.
+      // Drawn red at every width: at 1600 px the floating rows' own colour once won over it.
       assert.deepEqual(await page.$$eval(".tree-row.kept", (rows) => rows.map((r) => getComputedStyle(r).color)), ["rgb(255, 107, 107)", "rgb(255, 107, 107)"]);
       await browserClosed();
       assert.deepEqual(await drawn(page, layout), { box: true, square: true });
@@ -1326,9 +1328,9 @@ try {
       const added = [x1 + (x1 - x0) / 2, (y0 + y1) / 2, layout.distance];
       const probe = async () => {
         const [empty, square, more] = await colours(page, [layout.top, added]);
-        return { square: differs(square, empty), added: differs(more, empty) };
+        return { square: solid(square, empty), added: solid(more, empty) };
       };
-      if (width === 1280) assert.deepEqual(await probe(), { square: true, added: false });
+      if (width === 1600) assert.deepEqual(await probe(), { square: true, added: false });
 
       // Edit Sketch from the bar's menu; the left side drawn up from the ⊐'s bottom-left end to its top-left end closes it (4 lines, 20 × 10).
       const item = page.locator('#timeline [data-item="sketch-2"]');
@@ -1351,17 +1353,17 @@ try {
       assert.equal(await page.textContent("#volume"), layout.volume);
 
       // Finish Sketch: 20 · 10 · 10 (40 · 10 · 30 at 375 px), twice the square, no warning; the added half drawn.
-      const twice = width === 1280 ? "2,000 mm³" : "12,000 mm³";
+      const twice = width === 1600 ? "2,000 mm³" : "12,000 mm³";
       await page.evaluate(() => (window.scrollTo(0, 0), (document.getElementById("workspace").scrollTop = 0)));
       await press(page, "#finish-sketch", tap);
       await until(page, (v) => document.querySelector("#volume")?.textContent === v, twice, "Extrude 1 rebuilt to twice the square");
       await until(page, () => document.querySelector("#kept-warning").hidden, null, "no warning");
-      if (width === 1280) assert.deepEqual(await probe(), { square: true, added: true });
+      if (width === 1600) assert.deepEqual(await probe(), { square: true, added: true });
       if (shots) await page.screenshot({ path: `${shots}/edit-sketch-rebuilt-${width}.png` });
       // One Undo: the ⊐ and the kept square again, warned; one Redo: twice the square.
       await press(page, "#undo", tap);
       await until(page, (v) => document.querySelector("#volume")?.textContent === v && !document.querySelector("#kept-warning").hidden, layout.volume, "undone");
-      if (width === 1280) assert.deepEqual(await probe(), { square: true, added: false });
+      if (width === 1600) assert.deepEqual(await probe(), { square: true, added: false });
       await press(page, "#redo", tap);
       await until(page, (v) => document.querySelector("#volume")?.textContent === v && document.querySelector("#kept-warning").hidden, twice, "redone");
       if (width === 375) assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= 375), "no sideways scrolling");
@@ -1371,7 +1373,7 @@ try {
 
   // 25a4: a selected face follows its name through Edit feature on an earlier item, Undo and Redo; the highlight is
   // checked on the canvas where the face is now (selected and not, at the same point), never read from the names.
-  for (const { width, tap } of [{ width: 1280, tap: false }, { width: 375, tap: true }]) {
+  for (const { width, tap } of [{ width: 1600, tap: false }, { width: 375, tap: true }]) {
     await check(`References follow an edit (25a4): the box's top, picked, stays selected and lit at its new height through Edit feature, Undo and Redo; the front stays unlit (${width} px${tap ? ", taps" : ""})`, async () => {
       const page = await fresh(width, tap);
       await addSquare(page, tap, LAYOUTS[width]);
@@ -1459,9 +1461,9 @@ try {
   // The timeline hunt's leftovers (/mnt/project-files/bug-hunts/timeline-2026-10-19.txt): finding 2 (at 375 px a
   // pick scrolled the bar back to its start, so the picked item and its ⋯ went off the screen), finding 4 (at 375 px
   // a refused bar action wrote its reason only to the error line, far below the screen), finding 13 (the item menu
-  // stayed open on Escape once the focus had left it), and failed rows of the browser's Timeline drawn red at 1280 px
+  // stayed open on Escape once the focus had left it), and failed rows of the browser's Timeline drawn red at 1600 px
   // too (the floating rows' own colour won over the red).
-  for (const { width, tap } of [{ width: 1280, tap: false }, { width: 375, tap: true }]) {
+  for (const { width, tap } of [{ width: 1600, tap: false }, { width: 375, tap: true }]) {
     await check(`the timeline hunt's leftovers: failed rows red, the bar keeps its scroll and shows the picked item's ⋯, a refusal on screen, Escape closes the menu wherever the focus is (${width} px${tap ? ", taps" : ""})`, async () => {
       const page = await fresh(width, tap);
       // Twelve items: the starting box and eleven more boxes, the last one too thin to build (0.0001 mm wide, under the kernel's 0.001).

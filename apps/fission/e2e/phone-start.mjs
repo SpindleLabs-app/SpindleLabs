@@ -36,7 +36,7 @@ function problems({ card, view, others }) {
   return found;
 }
 
-const sizes = [[320, 568], [375, 667], [393, 852], [402, 874], [440, 956], [568, 320], [667, 375], [852, 393], [874, 402], [956, 440]];
+const sizes = [[320, 568], [375, 667], [375, 740], [393, 760], [375, 800], [375, 812], [393, 852], [402, 874], [440, 956], [568, 320], [667, 375], [852, 393], [874, 402], [956, 440]];
 for (const [width, height] of sizes) {
   const context = await browser.newContext({ viewport: { width, height }, hasTouch: true, isMobile: true });
   const page = await context.newPage();
