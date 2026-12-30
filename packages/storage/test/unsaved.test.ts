@@ -578,3 +578,17 @@ test("recoverUnsaved: says which projects an entry was put back into, and no oth
   assert.deepEqual(restored, ["p"]);
   assert.deepEqual([widthOf(await store.open("p")), widthOf(await store.open("q")), widthOf(await store.open("r"))], [30, 10, 10]);
 });
+
+test("recoverUnsaved: an entry whose own page's save landed unheard goes, and its project's steps are said to end before it", async () => {
+  // The page went with w=30: journalled at 2000, its save read at 2001 and landed after the page. Its steps never were.
+  const store = projectStore(memoryKeyValue(), []);
+  await store.save("p", part(10), new Date(1000), undefined, false, "tab");
+  await store.save("p", part(30), new Date(2001), new Date(1000), false, "tab");
+  await store.save("q", part(30), new Date(2001), undefined, false, "other");
+  const journal = fakeStorage();
+  for (const id of ["p", "q"]) journal.setItem(unsavedKey(id), journalEntry(projectToJson(part(30)), new Date(2000), false, new Date(1000), "tab"));
+  const restored: string[] = [];
+  assert.deepEqual(await recoverUnsaved(store, journal, [], undefined, (id) => restored.push(id)), []);
+  assert.deepEqual(restored, ["p"], "not q: its save was another tab's");
+  assert.equal(journal.items.size, 0);
+});

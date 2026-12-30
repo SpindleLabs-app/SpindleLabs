@@ -379,6 +379,97 @@ test("L1-8 (lost-work hunt 22 Dec): a page reloaded between a save landing and i
   assert.deepEqual((await reopen(new Date(6000), "w=99")).history.steps().map((x) => x.label), [""]);
 });
 
+test("the steps written as the page goes, then its last save heard before they are done: the word names that save (30 Dec 2026)", async () => {
+  // The page goes with w=30 unsaved: the steps' write starts over the save of 5000, then the save itself, which lands at
+  // 6000 and is heard. The steps never land, so the store holds w=30 of 6000 beside steps that end at w=20.
+  const kv = memoryKeyValue();
+  await stepsStore(kv).write("p", two, 1);
+  const word = words();
+  let own = [new Date(5000)];
+  const first = setup(cutOff(kv), { word, ownTimes: () => own });
+  first.app.project = "w=20";
+  first.history.reset();
+  first.kept.follow("p", false, new Date(5000));
+  await first.kept.settled();
+  first.kept.saved(); // nothing on its way: no word
+  assert.equal(word.map.size, 0);
+  first.edit(30);
+  first.kept.flush();
+  assert.equal(word.map.get(BEHIND_PREFIX + "p"), "5000");
+  own = [new Date(6000), new Date(5000)];
+  first.app.refused = true;
+  first.kept.saved();
+  assert.equal(word.map.get(BEHIND_PREFIX + "p"), "5000", "a refused tab moves no word");
+  first.app.refused = false;
+  first.kept.saved();
+  assert.equal(word.map.get(BEHIND_PREFIX + "p"), "6000");
+  const s = setup(kv, { word });
+  s.app.project = "w=30";
+  s.history.reset();
+  s.kept.follow("p", false, new Date(6000));
+  await s.kept.settled();
+  assert.deepEqual(s.history.steps().map((x) => x.label), ["", "Width 20", LEFT_LABEL]);
+});
+
+test("a word moved on to a later save goes too once the steps are written", async () => {
+  const word = words();
+  let own = [new Date(5000)];
+  const s = setup(memoryKeyValue(), { word, ownTimes: () => own });
+  s.kept.follow("p");
+  await s.kept.settled();
+  s.edit(20);
+  own = [new Date(6000)];
+  s.kept.saved();
+  assert.equal(word.map.get(BEHIND_PREFIX + "p"), "6000");
+  await tick();
+  assert.equal(word.map.size, 0);
+  s.kept.saved();
+  assert.equal(word.map.size, 0, "done: a save after it leaves none");
+});
+
+test("steps that didn't fit are never made to by a later change whose own steps were lost, whether from the journal or a save", async () => {
+  // Kept steps end at w=20, the project opens as w=99: afresh. Then w=50, and the page goes with its steps never written.
+  const kv = memoryKeyValue();
+  await stepsStore(kv).write("p", two, 1);
+  const word = words();
+  let own = [new Date(5000)];
+  const open = async (on, project, left, at) => {
+    const s = setup(on, { word, ownTimes: () => own });
+    s.app.project = project;
+    s.history.reset();
+    s.kept.follow("p", left, new Date(at));
+    await s.kept.settled();
+    return s;
+  };
+  const first = await open(cutOff(kv), "w=99", false, 5000);
+  first.edit(50);
+  first.kept.flush();
+  own = [new Date(6000)];
+  first.kept.saved();
+  for (const left of [false, true]) assert.deepEqual((await open(cutOff(kv), "w=50", left, 6000)).history.steps().map((x) => x.label), [""], `left ${left}`);
+  // Its own steps written at last, the mark goes, and a change after them is one step more again.
+  const third = await open(kv, "w=50", false, 6000);
+  third.edit(60);
+  third.kept.saved();
+  await tick();
+  assert.equal(word.map.size, 0);
+  assert.equal((await open(kv, "w=70", true, 6000)).history.steps().at(-1).label, LEFT_LABEL);
+});
+
+test("steps that fit again take the mark away", async () => {
+  const kv = memoryKeyValue();
+  await stepsStore(kv).write("p", two, 1);
+  const word = words();
+  for (const [project, marks] of [["w=99", 1], ["w=20", 0]]) {
+    const s = setup(kv, { word });
+    s.app.project = project;
+    s.history.reset();
+    s.kept.follow("p");
+    await s.kept.settled();
+    assert.equal(word.map.size, marks, project);
+  }
+});
+
 test("the word goes once the steps are written; one that can't be left changes nothing", async () => {
   const word = words();
   const s = setup(memoryKeyValue(), { word, ownTimes: () => [new Date(5000)] });

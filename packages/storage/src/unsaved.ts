@@ -218,6 +218,7 @@ export async function recoverUnsaved(store: ProjectStore, journal: JournalStorag
     if (entry.base !== null && holds !== undefined && entry.writer !== undefined && writers.get(id) === entry.writer) {
       if (entry.written !== null && entry.written.getTime() < holds.getTime()) {
         remove(journal, k, raw);
+        restored(id); // that save was never heard of, so its undo steps weren't written: they end before it too
         continue;
       }
       over = holds;

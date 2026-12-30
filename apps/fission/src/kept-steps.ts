@@ -61,6 +61,9 @@ export interface KeptStepsOptions {
 /** The word left for project `id` (`KeptStepsOptions.word`): the save time its steps are one change behind of. */
 export const BEHIND_PREFIX = "spindlelabs.steps-behind.";
 
+/** The word that the steps kept don't fit the project at all: until this tab's own are written, no change makes them fit. */
+const NO_FIT = "no-fit";
+
 /** The History's name for a change put back from the unsaved-changes journal, whose own name went with the page. */
 export const LEFT_LABEL = "Change before leaving";
 
@@ -83,9 +86,27 @@ export function keptSteps(history: History, steps: StepsStore, capture: () => st
     none = false;
     const own = options.ownTimes?.();
     const key = BEHIND_PREFIX + id;
-    const word = own?.[0] === undefined ? null : String(own[0].getTime());
-    if (word !== null) leaveWord(key, word);
-    void steps.write(id, history.save(), now(), own).then(() => word !== null && readWord(key) === word && leaveWord(key, null));
+    const mine = { key, word: readWord(key) === NO_FIT ? NO_FIT : own?.[0] === undefined ? null : String(own[0].getTime()) };
+    if (mine.word !== null) leaveWord(key, mine.word);
+    onItsWay = mine;
+    void steps.write(id, history.save(), now(), own).then(() => {
+      if (onItsWay === mine) onItsWay = null;
+      if (mine.word !== null && readWord(key) === mine.word) leaveWord(key, null);
+    });
+  };
+  /**
+   * The steps' last write, until the browser says it is done, and the word left for it. As the page goes the steps are
+   * written before the project's save, so when that save lands while they are still on their way, the word moves on to
+   * its time: naming the save before, it told the next visit nothing, and a page gone just then lost its undo history
+   * (30 Dec 2026).
+   */
+  let onItsWay: { key: string; word: string | null } | null = null;
+  const landed = () => {
+    if (dirty) return write();
+    const own = options.ownTimes?.()?.[0];
+    if (id === null || refused() || own === undefined || onItsWay?.key !== BEHIND_PREFIX + id || onItsWay.word === NO_FIT) return;
+    onItsWay.word = String(own.getTime());
+    leaveWord(onItsWay.key, onItsWay.word);
   };
   const readWord = (key: string): string | null => {
     try {
@@ -120,7 +141,8 @@ export function keptSteps(history: History, steps: StepsStore, capture: () => st
       api.stop();
       id = next;
       // Only for the very save it tells of: another tab's since, and the steps are not one change behind the project.
-      const behind = left || (storedAt !== null && readWord(BEHIND_PREFIX + next) === String(storedAt.getTime()));
+      const said = readWord(BEHIND_PREFIX + next);
+      const behind = said !== NO_FIT && (left || (storedAt !== null && said === String(storedAt.getTime())));
       const mine = ++generation;
       reading = steps.read(next).then((saved) => {
         if (mine !== generation) return;
@@ -153,6 +175,8 @@ export function keptSteps(history: History, steps: StepsStore, capture: () => st
             }
           }
         }
+        if (saved !== null && !loaded && history.steps().length === 1) leaveWord(BEHIND_PREFIX + next, NO_FIT);
+        else if (loaded && said === NO_FIT) leaveWord(BEHIND_PREFIX + next, null);
         ready = true;
         // Steps that couldn't go back are replaced by this history at the next save; ones put back are already kept.
         dirty = loaded ? changed : saved !== null || history.steps().length > 1;
@@ -162,7 +186,7 @@ export function keptSteps(history: History, steps: StepsStore, capture: () => st
         if ((loaded && changed) || (none && history.steps().length > 1)) write();
       });
     },
-    saved: write,
+    saved: landed,
     flush: write,
     stop() {
       write();
