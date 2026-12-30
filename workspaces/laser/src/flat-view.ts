@@ -108,6 +108,8 @@ const BAR_ROOM = 64;
 export interface FlatViewOptions {
   /** The view's size in px (tests pass their own; left out, the element is measured). */
   size?: () => Size;
+  /** What Fit frames (left out, view-box.ts `partsBox`: the parts close up on their corner of the bed). */
+  frame?: typeof partsBox;
   /** The app's cards that may lie over the view (the parts list): the fitted bed keeps clear of them. */
   cards?: () => readonly Element[];
   /**
@@ -144,6 +146,7 @@ let woods = 0;
 
 /** Makes the view. */
 export function createFlatView(doc: Document, options: FlatViewOptions = {}): FlatView {
+  const frameOf = options.frame ?? partsBox;
   const sizeOf = options.size;
   const element = doc.createElement("div");
   element.className = "laser-flat";
@@ -446,16 +449,16 @@ export function createFlatView(doc: Document, options: FlatViewOptions = {}): Fl
   const roomNow = (size: Size) => marginsClearOf(scene.bed, size, marginsFor(windowSize(size)), cardBoxes(size));
   const fit = () => {
     if (!shown) return;
-    framed = partsBox(scene.bed, scene.parts.map((p) => p.box));
+    framed = frameOf(scene.bed, scene.parts.map((p) => p.box));
     refit();
   };
   /** Fit pressed: the parts; and with them already as Fit shows them, the whole bed. */
   const fitPressed = () => {
     const { bed } = scene;
-    const close = partsBox(bed, scene.parts.map((p) => p.box));
+    const close = frameOf(bed, scene.parts.map((p) => p.box));
     const same = fitted && framed !== null && (Object.keys(close) as (keyof BedBox)[]).every((k) => close[k] === framed![k]);
     if (!same) return fit();
-    framed = partsBox(bed, []);
+    framed = frameOf(bed, []);
     refit();
   };
   /** The last Fit again, for the room there is now. */

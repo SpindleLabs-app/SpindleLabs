@@ -25,11 +25,11 @@ function page(startWide: boolean) {
 }
 const ids = (el: Element) => [...el.children].map((c) => c.id || c.className);
 
-test("the rail lists the labs that work, in order, by their short names; a press goes there; the one on screen is marked", () => {
+test("the rail lists the labs that work, in order, by their own names; a press goes there; the one on screen is marked", () => {
   const { rail, chosen, mark, asked } = page(true);
   assert.deepEqual(asked, [RAIL_MEDIA]);
   const labs = [...rail.querySelectorAll<HTMLElement>(".lab-rail-lab")];
-  assert.deepEqual(labs.map((b) => [b.textContent, b.getAttribute("aria-label")]), [["Design", "DesignLab"], ["Slice", "SliceLab"]]);
+  assert.deepEqual(labs.map((b) => [b.textContent, b.getAttribute("aria-label")]), [["DesignLab", "DesignLab"], ["SliceLab", "SliceLab"]]);
   labs[1].click();
   assert.deepEqual(chosen, ["slice"]);
   mark("slice");

@@ -141,8 +141,8 @@ try {
     });
   }
 
-  // 641 to 1279 px: no room in the top bar beside Sign in (feedback-open.css), so Settings > About has it.
-  for (const width of [761, 1060, 1279]) {
+  // 641 to 999 px: no room in the top bar beside Sign in (feedback-open.css), so Settings > About has it. From 1000 px the rail at the left has it (lab-rail.css).
+  for (const width of [761, 999]) {
     await check(`${width} px: the top bar's Feedback button is hidden and Settings > About still opens the form`, async () => {
       const { page } = await fresh(width, 800, false);
       try {
@@ -155,14 +155,15 @@ try {
       }
     });
   }
-  await check("1280 px: the top bar shows the Feedback button", async () => {
-    const { page } = await fresh(1280, 800, false);
-    try {
-      assert.equal(await page.isVisible("#feedback-open"), true);
-    } finally {
-      await page.context().close();
-    }
-  });
+  for (const width of [1000, 1060, 1280])
+    await check(`${width} px: the rail shows the Feedback button`, async () => {
+      const { page } = await fresh(width, 800, false);
+      try {
+        assert.equal(await page.isVisible(".lab-rail #feedback-open"), true);
+      } finally {
+        await page.context().close();
+      }
+    });
 
   await check("counting: one visit, the first body once, an STL export; no sign-in, no cookie; unticking in Settings stops it", async () => {
     const { page, counts, presence, events } = await fresh(1280, 800, false);

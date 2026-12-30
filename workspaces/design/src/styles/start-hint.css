@@ -19,7 +19,8 @@
 .start-hint .start-hint-shapes > p { grid-column: 1 / -1; margin: 0; font-size: 13px; font-weight: 600; color: var(--text-soft); }
 .start-hint .start-hint-shapes > button:not(#none) { display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 10px 6px 9px; font-size: 13px; font-weight: 500; background: color-mix(in srgb, var(--text) 5%, transparent); border-color: transparent; border-radius: var(--look-radius-m); transition: background-color 160ms ease, border-color 160ms ease; }
 .start-hint .start-hint-shapes > button:not(#none):hover { background: color-mix(in srgb, var(--lab-design) 14%, transparent); border-color: color-mix(in srgb, var(--lab-design) 60%, transparent); }
-.start-hint .start-hint-art { width: 88px; height: 70px; transition: transform 200ms cubic-bezier(0.2, 0.8, 0.2, 1); }
+/* --shade: how much of the light each side catches, set on it as it is drawn (shape-art.ts). */
+.start-hint .start-hint-art { --shade: 0.6; width: 88px; height: 70px; transition: transform 200ms cubic-bezier(0.2, 0.8, 0.2, 1); }
 .start-hint .start-hint-shapes > button:hover .start-hint-art { transform: translateY(-3px); }
 .start-hint .start-hint-art :is(path, circle) { fill: color-mix(in oklab, var(--start-lit) calc(var(--shade) * 100%), var(--start-dark)); stroke: var(--start-dark); stroke-width: 0.7; stroke-linejoin: round; }
 .start-hint .start-hint-art .start-hint-round { stroke: none; }
@@ -61,6 +62,22 @@
    middle over the Browser (weak-spot hunt A, F2: 667 × 375). */
 @media (min-width: 641px) and (max-height: 500px) {
   .start-hint:is(#workspace:not([data-split="on"]):has(#browser:not(:empty)) #viewport > *) { left: 264px; right: 112px; transform: translateY(-50%); max-width: none; width: auto; }
+  /* Only what fits between the bars: its title and the three ways in; the shapes are still under Insert. */
+  .start-hint:not(#none, [hidden]) { display: block; padding: 12px 14px; }
+  .start-hint :is(.start-hint-shapes, .start-hint-more) { display: none; }
+  .start-hint h2 { margin: 0 40px 8px 0; font-size: 18px; }
+  .start-hint .start-hint-actions { flex-flow: row wrap; }
+  .start-hint .start-hint-actions > button:first-child:not(#none), .start-hint .start-hint-actions > button:not(#none) { flex: 1 1 auto; flex-direction: row; align-items: center; justify-content: flex-start; gap: 8px; min-height: 44px; padding: 0 12px; font-size: 14px; }
+  .start-hint .start-hint-actions > button:first-child .icon { --icon-size: 20px; }
+}
+/* A short window: the same card, lower. */
+@media (min-width: 641px) and (min-height: 501px) and (max-height: 640px) {
+  .start-hint:not(#none) { padding: 16px 18px; }
+  .start-hint h2 { font-size: 22px; }
+  .start-hint .start-hint-more { margin-bottom: 10px; }
+  .start-hint .start-hint-shapes > button:not(#none) { padding: 5px 4px; }
+  .start-hint .start-hint-art { width: 64px; height: 44px; }
+  .start-hint .start-hint-actions > button:first-child:not(#none) { min-height: 64px; padding: 10px 12px; }
 }
 
 /* A short phone keeps the three ways in; the shapes are still under Insert. */

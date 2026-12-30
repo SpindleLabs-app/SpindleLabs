@@ -1902,7 +1902,7 @@ const CREASE_DEGREES = 30;
 const CREASE_TRIANGLES = 150_000;
 /** How opaque the body's faces and edges are while a sketch is edited, so what is drawn shows through it (SF2). On the dark
  * sheet the faces are lighter, or the body's near-black edges are lost and it reads as a smudge. */
-export const BODY_FADE = { faces: { dark: 0.55, light: 0.3 }, edges: { dark: 0.9, light: 0.35 } };
+export const BODY_FADE = { faces: { dark: 0.42, light: 0.3 }, edges: { dark: 0.9, light: 0.35 } };
 /**
  * Draw order of the opaque lines and the body (three.js draws opaque objects
  * by renderOrder). The ground grid and axes come first and write no depth,

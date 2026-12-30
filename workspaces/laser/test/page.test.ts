@@ -449,7 +449,7 @@ test("before the parts have been read the view already shows the project's own b
   mounted.unmount();
 });
 
-test("a new gap leaves the view where the person put it; a new bed size shows the whole bed again", async () => {
+test("a new gap leaves the view where the person put it; a new bed size fits the view again", async () => {
   const { ctx, element, mounted, window } = mount();
   // The view's size, which the test page has none of: 980 × 756 (view-box.test.ts's worked view).
   const flat = element.querySelector<HTMLElement>(".laser-flat")!;
@@ -461,19 +461,22 @@ test("a new gap leaves the view where the person put it; a new bed size shows th
     field.value = v;
     field.dispatchEvent(new ctx.properties.ownerDocument.defaultView!.Event("change"));
   };
-  change("width", "400"); // any bed change frames it: 1.59 px per mm
-  assert.equal(flat.dataset.scale, "1.59");
+  // Any bed change frames the parts on their corner of it (view-box.ts partsBox): they reach 96 mm across and 43 up, so 1.3 ×
+  // 96 = 124.8 mm across and 0.3 of the bed, 120 mm, up. 912 / 124.8 = 7.31 and 636 / 120 = 5.3; the smaller fits both.
+  change("width", "400");
+  assert.equal(flat.dataset.scale, "5.3");
   const wheel = new window.Event("wheel", { bubbles: true, cancelable: true });
   Object.assign(wheel, { clientX: 186, clientY: 672, deltaY: -100, deltaMode: 0 });
   flat.querySelector("svg")!.dispatchEvent(wheel as unknown as Event);
   const moved = flat.dataset.scale;
-  assert.notEqual(moved, "1.59");
+  assert.notEqual(moved, "5.3");
   change("gap", "10");
   assert.equal(flat.dataset.scale, moved, "the gap moved the parts, not the view");
   assert.deepEqual([...flat.querySelectorAll("path.laser-flat-part")].map((p) => p.getAttribute("d")), ["M10 -10L70 -10L70 -50L10 -50Z", "M80 -10L110 -10L110 -20L80 -20Z"]); // 10 mm in, 10 mm apart
   change("height", "300");
-  // 400 × 300 in the 912 × 636 room: 912 / 400 = 2.28 across, 636 / 300 = 2.12 down; the smaller fits both.
-  assert.equal(flat.dataset.scale, "2.12");
+  // They now reach 110 across and 50 up: 1.3 × 110 = 143 mm across, and up 0.3 of the 300 mm bed, 90 mm. 912 / 143 = 6.3776
+  // across, 636 / 90 = 7.07 down; the smaller fits both.
+  assert.equal(Number(flat.dataset.scale).toFixed(4), "6.3776");
   mounted.unmount();
 });
 

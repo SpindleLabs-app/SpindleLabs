@@ -8,8 +8,8 @@ const bright = (c: readonly number[]) => (c[0] + c[1] + c[2]) / 3;
 
 test("straight up is the ceiling, straight down the floor, and the wall between is evenly eased", () => {
   // No lamp reaches straight up or down: the main lamp stands at 2.2/|(1.1,-1.7,2.2)| = 2.2/2.990 = 0.736 from it, less than its 0.8 edge.
-  assert.deepEqual(studioLight([0, 0, 1]).map((v) => +v.toFixed(6)), [0.62, 0.68, 0.78]);
-  assert.deepEqual(studioLight([0, 0, -1]).map((v) => +v.toFixed(6)), [0.1, 0.14, 0.22]);
+  assert.deepEqual(studioLight([0, 0, 1]).map((v) => +v.toFixed(6)), [0.84, 0.9, 1]);
+  assert.deepEqual(studioLight([0, 0, -1]).map((v) => +v.toFixed(6)), [0.07, 0.11, 0.19]);
   // Level, to the right and slightly behind, no lamp is near: the bare wall.
   assert.deepEqual(studioLight([1, 0, 0]).map((v) => +v.toFixed(6)), [0.15, 0.19, 0.27]);
 });
@@ -19,10 +19,12 @@ test("each lamp is full in its middle, gone past its edge, and the window is the
     assert.ok(Math.abs(Math.hypot(...lamp.at) - 1) < 1e-12);
     const middle = studioLight(lamp.at);
     for (let i = 0; i < 3; i++) assert.ok(middle[i] >= lamp.colour[i], "its own light on top of the room's");
-    // Turned about the upright by more than the lamp's half width: the room is as dark as with no lamp.
+    // Tipped up or down by more than the lamp's half width: only the bare room's own light: the wall (0.15, 0.19, 0.27) eased by how far up or down it looks, t²(3 − 2t), towards the ceiling (0.84, 0.9, 1) or the floor (0.07, 0.11, 0.19).
     const off = Math.acos(lamp.edge) * 1.1;
     const side = new THREE.Vector3(...lamp.at).applyAxisAngle(new THREE.Vector3(-lamp.at[1], lamp.at[0], 0).normalize(), -off);
-    assert.ok(bright(studioLight([side.x, side.y, side.z])) < 0.9, "dark past its edge");
+    const [t, to] = [Math.abs(side.z), side.z > 0 ? [0.84, 0.9, 1] : [0.07, 0.11, 0.19]];
+    const bare = [0.15, 0.19, 0.27].map((v, i) => v + (to[i] - v) * t * t * (3 - 2 * t));
+    assert.ok(Math.abs(bright(studioLight([side.x, side.y, side.z])) - bright(bare)) < 1e-9, "dark past its edge");
   }
   assert.ok(LAMPS[1].colour[2] / LAMPS[1].colour[0] > 2 && LAMPS[0].colour[0] > LAMPS[0].colour[2], "cool window, warm lamp");
 });
