@@ -1,4 +1,4 @@
-tested commit c4256f5 on main, 2026-12-29 21:20 UTC (https://github.com/SpindleLabs-app/SpindleLabs/actions/runs/52547286374)
+tested commit 00cbe21 on main, 2026-12-30 21:24 UTC (https://github.com/SpindleLabs-app/SpindleLabs/actions/runs/52775742043)
 All files        |  97.70 |   97.70 |     1430 |        99 |         36 |        0 |        0 |
  feature.ts      | 100.00 |  100.00 |       24 |         0 |          0 |        0 |        0 |
  history.ts      |  96.34 |   96.34 |      430 |        18 |         17 |        0 |        0 |
@@ -7,98 +7,19 @@ All files        |  97.70 |   97.70 |     1430 |        99 |         36 |       
  presses.ts      | 100.00 |  100.00 |      151 |        24 |          0 |        0 |        0 |
  project.ts      |  99.05 |   99.05 |      204 |         4 |          2 |        0 |        0 |
 core: 36 survivors, all explained: true
- document.ts | 4723 mutants in 4 legs | 4541 killed | 3 timed out | 179 survived
-UNEXPLAINED survivor at workspaces/design/src/document.ts:2413: workspaces/design/src/document.ts | ArrayDeclaration | [] => ["Stryker was here"]
-UNEXPLAINED survivor at workspaces/design/src/document.ts:2456: workspaces/design/src/document.ts | ArrayDeclaration | [] => ["Stryker was here"]
-UNEXPLAINED survivor at workspaces/design/src/document.ts:2456: workspaces/design/src/document.ts | ArrayDeclaration | [] => ["Stryker was here"]
-UNEXPLAINED survivor at workspaces/design/src/document.ts:2457: workspaces/design/src/document.ts | ArrayDeclaration | [] => ["Stryker was here"]
-UNEXPLAINED survivor at workspaces/design/src/document.ts:2500: workspaces/design/src/document.ts | ArrayDeclaration | [] => ["Stryker was here"]
+ document.ts | 4723 mutants in 4 legs | 4610 killed | 3 timed out | 110 survived
 UNEXPLAINED survivor at workspaces/design/src/document.ts:2950: workspaces/design/src/document.ts | ArrayDeclaration | [] => ["Stryker was here"]
 UNEXPLAINED survivor at workspaces/design/src/document.ts:2950: workspaces/design/src/document.ts | ArrayDeclaration | [] => ["Stryker was here"]
-UNEXPLAINED survivor at workspaces/design/src/document.ts:2950: workspaces/design/src/document.ts | ArrayDeclaration | [] => ["Stryker was here"]
-UNEXPLAINED survivor at workspaces/design/src/document.ts:1482: workspaces/design/src/document.ts | ConditionalExpression | Object.hasOwn(on, "against") && on.against !== true => false
-UNEXPLAINED survivor at workspaces/design/src/document.ts:1482: workspaces/design/src/document.ts | StringLiteral | "against" => ""
-UNEXPLAINED survivor at workspaces/design/src/document.ts:1482: workspaces/design/src/document.ts | EqualityOperator | on.against !== true => on.against === true
-UNEXPLAINED survivor at workspaces/design/src/document.ts:1482: workspaces/design/src/document.ts | ConditionalExpression | on.against !== true => true
-UNEXPLAINED survivor at workspaces/design/src/document.ts:1482: workspaces/design/src/document.ts | BooleanLiteral | true => false
-UNEXPLAINED survivor at workspaces/design/src/document.ts:2368: workspaces/design/src/document.ts | BooleanLiteral | true => false
-UNEXPLAINED survivor at workspaces/design/src/document.ts:1505: workspaces/design/src/document.ts | ConditionalExpression | isCombineItem(item) || isDuplicateItem(item) => false
-UNEXPLAINED survivor at workspaces/design/src/document.ts:1505: workspaces/design/src/document.ts | LogicalOperator | isCombineItem(item) || isDuplicateItem(item) => isCombineItem(item) && isDuplicateItem(item)
-UNEXPLAINED survivor at workspaces/design/src/document.ts:1512: workspaces/design/src/document.ts | MethodExpression | faceItems(name)?.every((id) => (byId.get(id)?.at ?? -1) < byId.get(sketch)!.at) => faceItems(name)?.some(id => (byId.get(id)?.at ?? -1) < byId.get(sketch)!.at)
-UNEXPLAINED survivor at workspaces/design/src/document.ts:1512: workspaces/design/src/document.ts | OptionalChaining | faceItems(name)?.every => faceItems(name).every
-UNEXPLAINED survivor at workspaces/design/src/document.ts:1512: workspaces/design/src/document.ts | EqualityOperator | (byId.get(id)?.at ?? -1) < byId.get(sketch)!.at => (byId.get(id)?.at ?? -1) <= byId.get(sketch)!.at
-UNEXPLAINED survivor at workspaces/design/src/document.ts:1512: workspaces/design/src/document.ts | BooleanLiteral | false => true
-UNEXPLAINED survivor at workspaces/design/src/document.ts:1789: workspaces/design/src/document.ts | BooleanLiteral | false => true
-UNEXPLAINED survivor at workspaces/design/src/document.ts:1565: workspaces/design/src/document.ts | ConditionalExpression | there !== undefined => true
-UNEXPLAINED survivor at workspaces/design/src/document.ts:1575: workspaces/design/src/document.ts | ConditionalExpression | typeof n === "string" => true
-UNEXPLAINED survivor at workspaces/design/src/document.ts:1721: workspaces/design/src/document.ts | StringLiteral | "Shell" => ""
-UNEXPLAINED survivor at workspaces/design/src/document.ts:2093: workspaces/design/src/document.ts | ConditionalExpression | maker === null => false
-UNEXPLAINED survivor at workspaces/design/src/document.ts:1786: workspaces/design/src/document.ts | ConditionalExpression | Array.isArray(splits) => false
-UNEXPLAINED survivor at workspaces/design/src/document.ts:1786: workspaces/design/src/document.ts | StringLiteral | `${at} keeps` => ``
-UNEXPLAINED survivor at workspaces/design/src/document.ts:1786: workspaces/design/src/document.ts | ConditionalExpression | Array.isArray(splits) => true
-UNEXPLAINED survivor at workspaces/design/src/document.ts:1786: workspaces/design/src/document.ts | StringLiteral | "pieces" => ""
-UNEXPLAINED survivor at workspaces/design/src/document.ts:1789: workspaces/design/src/document.ts | ConditionalExpression | maker === null || !ID_SHAPE.test(maker) => false
-UNEXPLAINED survivor at workspaces/design/src/document.ts:1789: workspaces/design/src/document.ts | LogicalOperator | maker === null || !ID_SHAPE.test(maker) => maker === null && !ID_SHAPE.test(maker)
-UNEXPLAINED survivor at workspaces/design/src/document.ts:1791: workspaces/design/src/document.ts | ConditionalExpression | there === undefined => false
-UNEXPLAINED survivor at workspaces/design/src/document.ts:2299: workspaces/design/src/document.ts | ConditionalExpression | there === undefined => false
-UNEXPLAINED survivor at workspaces/design/src/document.ts:1947: workspaces/design/src/document.ts | MethodExpression | sides.every((s) => typeof s === "string" && s.startsWith("face:")) => sides.some(s => typeof s === "string" && s.startsWith("face:"))
-UNEXPLAINED survivor at workspaces/design/src/document.ts:2006: workspaces/design/src/document.ts | ConditionalExpression | Object.hasOwn(p, "way") => false
-UNEXPLAINED survivor at workspaces/design/src/document.ts:2006: workspaces/design/src/document.ts | StringLiteral | "way" => ""
-UNEXPLAINED survivor at workspaces/design/src/document.ts:2373: workspaces/design/src/document.ts | StringLiteral | "way" => ""
-UNEXPLAINED survivor at workspaces/design/src/document.ts:2006: workspaces/design/src/document.ts | BlockStatement | { const no = wayProblem(p.way); if (no !== null) throw new Error(`${at}'s line's way: ${no}`); if (readConstructRef(given.line)?.kind !== "edge") throw new Error(`${at} says which way its line runs but has no line made on an edge`); } => {}
-UNEXPLAINED survivor at workspaces/design/src/document.ts:2008: workspaces/design/src/document.ts | ConditionalExpression | no !== null => false
-UNEXPLAINED survivor at workspaces/design/src/document.ts:2008: workspaces/design/src/document.ts | StringLiteral | `${at}'s line's way: ${no}` => ``
-UNEXPLAINED survivor at workspaces/design/src/document.ts:2009: workspaces/design/src/document.ts | ConditionalExpression | readConstructRef(given.line)?.kind !== "edge" => false
-UNEXPLAINED survivor at workspaces/design/src/document.ts:2009: workspaces/design/src/document.ts | OptionalChaining | readConstructRef(given.line)?.kind => readConstructRef(given.line).kind
-UNEXPLAINED survivor at workspaces/design/src/document.ts:2009: workspaces/design/src/document.ts | StringLiteral | `${at} says which way its line runs but has no line made on an edge` => ``
-UNEXPLAINED survivor at workspaces/design/src/document.ts:2013: workspaces/design/src/document.ts | ConditionalExpression | !isRecord(base) || Object.keys(base).some((k) => k !== "body" && k !== "loose") => false
-UNEXPLAINED survivor at workspaces/design/src/document.ts:2013: workspaces/design/src/document.ts | LogicalOperator | !isRecord(base) || Object.keys(base).some((k) => k !== "body" && k !== "loose") => !isRecord(base) && Object.keys(base).some(k => k !== "body" && k !== "loose")
-UNEXPLAINED survivor at workspaces/design/src/document.ts:2013: workspaces/design/src/document.ts | MethodExpression | Object.keys(base).some((k) => k !== "body" && k !== "loose") => Object.keys(base).every(k => k !== "body" && k !== "loose")
-UNEXPLAINED survivor at workspaces/design/src/document.ts:2013: workspaces/design/src/document.ts | ArrowFunction | (k) => k !== "body" && k !== "loose" => () => undefined
-UNEXPLAINED survivor at workspaces/design/src/document.ts:2013: workspaces/design/src/document.ts | ConditionalExpression | k !== "body" && k !== "loose" => false
-UNEXPLAINED survivor at workspaces/design/src/document.ts:2263: workspaces/design/src/document.ts | ConditionalExpression | f.intent.type === "extrude" => true
-UNEXPLAINED survivor at workspaces/design/src/document.ts:2277: workspaces/design/src/document.ts | ConditionalExpression | !Array.isArray(d.sketches) => false
-UNEXPLAINED survivor at workspaces/design/src/document.ts:2277: workspaces/design/src/document.ts | ObjectLiteral | { ...d, version: 38 } => {}
-UNEXPLAINED survivor at workspaces/design/src/document.ts:2299: workspaces/design/src/document.ts | BooleanLiteral | !ID_SHAPE.test(item) => ID_SHAPE.test(item)
-UNEXPLAINED survivor at workspaces/design/src/document.ts:2340: workspaces/design/src/document.ts | MethodExpression | Object.values(d.kept).some((k) => isRecord(k) && Object.hasOwn(k, "origin")) => Object.values(d.kept).every(k => isRecord(k) && Object.hasOwn(k, "origin"))
-UNEXPLAINED survivor at workspaces/design/src/document.ts:2353: workspaces/design/src/document.ts | ConditionalExpression | !Array.isArray(d.sketches) || on.size === 0 => false
-UNEXPLAINED survivor at workspaces/design/src/document.ts:2353: workspaces/design/src/document.ts | LogicalOperator | !Array.isArray(d.sketches) || on.size === 0 => !Array.isArray(d.sketches) && on.size === 0
-UNEXPLAINED survivor at workspaces/design/src/document.ts:2353: workspaces/design/src/document.ts | ConditionalExpression | on.size === 0 => false
-UNEXPLAINED survivor at workspaces/design/src/document.ts:2354: workspaces/design/src/document.ts | LogicalOperator | isRecord(s) && on.has(s.id) && isRecord(s.face) => isRecord(s) && on.has(s.id) || isRecord(s.face)
-UNEXPLAINED survivor at workspaces/design/src/document.ts:2354: workspaces/design/src/document.ts | ConditionalExpression | isRecord(s) && on.has(s.id) => true
-UNEXPLAINED survivor at workspaces/design/src/document.ts:2354: workspaces/design/src/document.ts | LogicalOperator | isRecord(s) && on.has(s.id) => isRecord(s) || on.has(s.id)
-UNEXPLAINED survivor at workspaces/design/src/document.ts:2360: workspaces/design/src/document.ts | MethodExpression | s.projected.some((p) => isRecord(p) && Object.hasOwn(p, "corners")) => s.projected.every(p => isRecord(p) && Object.hasOwn(p, "corners"))
-UNEXPLAINED survivor at workspaces/design/src/document.ts:2364: workspaces/design/src/document.ts | StringLiteral | "the way a construction's line runs, the body a construction goes with, the faces a chamfer is measured along or the pieces of a body an item keeps" => ""
-UNEXPLAINED survivor at workspaces/design/src/document.ts:2368: workspaces/design/src/document.ts | ConditionalExpression | Array.isArray(d.sketches) && d.sketches.some((s) => isRecord(s) && Object.hasOwn(s, "drawnOn")) => false
-UNEXPLAINED survivor at workspaces/design/src/document.ts:2368: workspaces/design/src/document.ts | ArrowFunction | (s) => isRecord(s) && Object.hasOwn(s, "drawnOn") => () => undefined
-UNEXPLAINED survivor at workspaces/design/src/document.ts:2368: workspaces/design/src/document.ts | ConditionalExpression | isRecord(s) && Object.hasOwn(s, "drawnOn") => false
-UNEXPLAINED survivor at workspaces/design/src/document.ts:2368: workspaces/design/src/document.ts | StringLiteral | "drawnOn" => ""
-UNEXPLAINED survivor at workspaces/design/src/document.ts:2372: workspaces/design/src/document.ts | ConditionalExpression | (f.intent as Record<string, unknown>).type === type => true
-UNEXPLAINED survivor at workspaces/design/src/document.ts:2373: workspaces/design/src/document.ts | ConditionalExpression | has("construct", "way") || has("construct", "base") => false
-UNEXPLAINED survivor at workspaces/design/src/document.ts:2373: workspaces/design/src/document.ts | LogicalOperator | has("construct", "way") || has("construct", "base") => has("construct", "way") && has("construct", "base")
-UNEXPLAINED survivor at workspaces/design/src/document.ts:2373: workspaces/design/src/document.ts | StringLiteral | "construct" => ""
-UNEXPLAINED survivor at workspaces/design/src/document.ts:2373: workspaces/design/src/document.ts | StringLiteral | "construct" => ""
-UNEXPLAINED survivor at workspaces/design/src/document.ts:2373: workspaces/design/src/document.ts | StringLiteral | "base" => ""
-UNEXPLAINED survivor at workspaces/design/src/document.ts:2373: workspaces/design/src/document.ts | StringLiteral | "pattern" => ""
-UNEXPLAINED survivor at workspaces/design/src/document.ts:2373: workspaces/design/src/document.ts | StringLiteral | "combine" => ""
-UNEXPLAINED survivor at workspaces/design/src/document.ts:2373: workspaces/design/src/document.ts | StringLiteral | "extrude" => ""
-UNEXPLAINED survivor at workspaces/design/src/document.ts:2764: workspaces/design/src/document.ts | ConditionalExpression | v31.version === 32 => false
-UNEXPLAINED survivor at workspaces/design/src/document.ts:2847: workspaces/design/src/document.ts | MethodExpression | old.timeline.features.filter(isSketchItem) => old.timeline.features
-UNEXPLAINED survivor at workspaces/design/src/document.ts:2871: workspaces/design/src/document.ts | OptionalChaining | f.intent?.parameters => f.intent.parameters
-UNEXPLAINED survivor at workspaces/design/src/document.ts:2885: workspaces/design/src/document.ts | StringLiteral | "operation" => ""
-UNEXPLAINED survivor at workspaces/design/src/document.ts:2887: workspaces/design/src/document.ts | StringLiteral | ", " => ""
-UNEXPLAINED survivor at workspaces/design/src/document.ts:2950: workspaces/design/src/document.ts | ConditionalExpression | typeof s.piece === "string" => true
-design: 179 survivors, all explained: false
-80 problem(s): kill each survivor with a test, or explain in explained.json why no caller can tell
-All files     |  93.22 |   93.22 |     1374 |        56 |        104 |        0 |        0 |
- autosave.ts  |  90.62 |   90.62 |      562 |         8 |         59 |        0 |        0 |
+explained.json lists a mutant that no longer survives (remove it): workspaces/design/src/document.ts | ConditionalExpression | maker === null => false
+design: 110 survivors, all explained: false
+3 problem(s): kill each survivor with a test, or explain in explained.json why no caller can tell
+All files     |  93.29 |   93.29 |     1378 |        53 |        103 |        0 |        0 |
+ autosave.ts  |  90.62 |   90.62 |      565 |         5 |         59 |        0 |        0 |
  key-value.ts | 100.00 |  100.00 |       13 |         2 |          0 |        0 |        0 |
  reopen.ts    |  93.46 |   93.46 |       77 |        23 |          7 |        0 |        0 |
- store.ts     |  93.54 |   93.54 |      295 |         9 |         21 |        0 |        0 |
+ store.ts     |  93.85 |   93.85 |      296 |         9 |         20 |        0 |        0 |
  unsaved.ts   |  96.29 |   96.29 |      427 |        14 |         17 |        0 |        0 |
-UNEXPLAINED survivor at packages/storage/src/store.ts:181: packages/storage/src/store.ts | ObjectLiteral | { cause: e } => {}
-storage: 104 survivors, all explained: false
-1 problem(s): kill each survivor with a test, or explain in explained.json why no caller can tell
+storage: 103 survivors, all explained: true
 All files   |  97.75 |   97.75 |     1166 |         8 |         27 |        0 |        0 |
  auth.ts    |  97.38 |   97.38 |      662 |         7 |         18 |        0 |        0 |
  config.ts  | 100.00 |  100.00 |       99 |         0 |          0 |        0 |        0 |
@@ -120,27 +41,22 @@ model: 52 survivors, all explained: true
 All files |  98.21 |   98.21 |      273 |         2 |          5 |        0 |        0 |
  svg.ts   |  98.21 |   98.21 |      273 |         2 |          5 |        0 |        0 |
 svg: 5 survivors, all explained: true
-All files       |  96.64 |   96.64 |     1341 |         9 |         47 |        0 |        0 |
+All files       |  96.78 |   96.78 |     1343 |         9 |         45 |        0 |        0 |
  framing.ts     |  99.13 |   99.13 |      220 |         7 |          2 |        0 |        0 |
  highlight.ts   | 100.00 |  100.00 |       26 |         0 |          0 |        0 |        0 |
  image-sheet.ts | 100.00 |  100.00 |       40 |         0 |          0 |        0 |        0 |
  navigation.ts  | 100.00 |  100.00 |      131 |         0 |          0 |        0 |        0 |
- pane.ts        |  94.44 |   94.44 |      102 |         0 |          6 |        0 |        0 |
+ pane.ts        |  96.30 |   96.30 |      104 |         0 |          4 |        0 |        0 |
  picking.ts     |  96.50 |   96.50 |      330 |         1 |         12 |        0 |        0 |
  sketch-view.ts |  92.92 |   92.92 |      222 |         1 |         17 |        0 |        0 |
  views.ts       |  96.43 |   96.43 |      270 |         0 |         10 |        0 |        0 |
-UNEXPLAINED survivor at packages/viewport/src/pane.ts:56: packages/viewport/src/pane.ts | ConditionalExpression | picking === undefined => false
-UNEXPLAINED survivor at packages/viewport/src/pane.ts:67: packages/viewport/src/pane.ts | ObjectLiteral | { bodyShown: () => scene.bodyShown!() } => {}
-UNEXPLAINED survivor at packages/viewport/src/pane.ts:67: packages/viewport/src/pane.ts | ArrowFunction | () => scene.bodyShown!() => () => undefined
-UNEXPLAINED survivor at packages/viewport/src/pane.ts:151: packages/viewport/src/pane.ts | ConditionalExpression | handler => true
-viewport: 47 survivors, all explained: false
-4 problem(s): kill each survivor with a test, or explain in explained.json why no caller can tell
- features.ts    | 100.00 |  100.00 |       21 |         0 |          0 |        0 |        0 |
- hosted.ts      |  98.99 |   98.99 |      488 |         2 |          5 |        0 |        0 |
+viewport: 45 survivors, all explained: true
+ features.ts    | 100.00 |  100.00 |       20 |         1 |          0 |        0 |        0 |
+ hosted.ts      |  98.99 |   98.99 |      485 |         5 |          5 |        0 |        0 |
  http.ts        |  97.20 |   97.20 |       90 |        14 |          3 |        0 |        0 |
  keys.ts        | 100.00 |  100.00 |       51 |         0 |          0 |        0 |        0 |
  local.ts       |  97.63 |   97.63 |      288 |         0 |          7 |        0 |        0 |
- ollama.ts      |  97.70 |   97.70 |      170 |         0 |          4 |        0 |        0 |
+ ollama.ts      |  97.70 |   97.70 |      167 |         3 |          4 |        0 |        0 |
  prompt.ts      | 100.00 |  100.00 |       48 |         0 |          0 |        0 |        0 |
  providers.ts   |  98.51 |   98.51 |      199 |         0 |          3 |        0 |        0 |
  specialists.ts | 100.00 |  100.00 |       35 |         0 |          0 |        0 |        0 |
@@ -155,8 +71,8 @@ All files       |  89.36 |   89.36 |      948 |        18 |        115 |        
  overhang.ts    |  92.59 |   92.59 |      175 |         0 |         14 |        0 |        0 |
  print-check.ts |  88.68 |   88.68 |      773 |        18 |        101 |        0 |        0 |
 print: 115 survivors, all explained: true
-All files |  70.69 |   70.69 |      296 |        20 |        131 |        0 |        0 |
- solid.ts |  70.69 |   70.69 |      296 |        20 |        131 |        0 |        0 |
+All files |  70.69 |   70.69 |      294 |        22 |        131 |        0 |        0 |
+ solid.ts |  70.69 |   70.69 |      294 |        22 |        131 |        0 |        0 |
 solid: 131 survivors, all explained: true
 All files     |  96.24 |   96.24 |      918 |         4 |         36 |        0 |        0 |
  slice-run.ts |  96.24 |   96.24 |      918 |         4 |         36 |        0 |        0 |
@@ -164,20 +80,6 @@ slice: 36 survivors, all explained: true
  kernel            |  96.80 |   96.80 |     1282 |        78 |         45 |        0 |        0 |
  print             |  99.06 |   99.06 |      839 |         7 |          8 |        0 |        0 |
 kernel: 53 survivors, all explained: true
-All files   |  92.11 |   92.11 |      347 |         3 |         30 |        0 |        0 |
- suggest.ts |  92.11 |   92.11 |      347 |         3 |         30 |        0 |        0 |
-UNEXPLAINED survivor at workspaces/simulate/src/suggest.ts:136: workspaces/simulate/src/suggest.ts | EqualityOperator | then < 1 => then <= 1
-UNEXPLAINED survivor at workspaces/simulate/src/suggest.ts:136: workspaces/simulate/src/suggest.ts | EqualityOperator | then >= TARGET => then > TARGET
-UNEXPLAINED survivor at workspaces/simulate/src/suggest.ts:137: workspaces/simulate/src/suggest.ts | StringLiteral | "target" => ""
-UNEXPLAINED survivor at workspaces/simulate/src/suggest.ts:178: workspaces/simulate/src/suggest.ts | BooleanLiteral | true => false
-UNEXPLAINED survivor at workspaces/simulate/src/suggest.ts:198: workspaces/simulate/src/suggest.ts | StringLiteral | `${less.charAt(0).toUpperCase()}${less.slice(1)} for a safety factor of ${TARGET}.` => ``
-UNEXPLAINED survivor at workspaces/simulate/src/suggest.ts:198: workspaces/simulate/src/suggest.ts | MethodExpression | less.charAt(0).toUpperCase() => less.charAt(0).toLowerCase()
-UNEXPLAINED survivor at workspaces/simulate/src/suggest.ts:198: workspaces/simulate/src/suggest.ts | MethodExpression | less.charAt(0) => less
-UNEXPLAINED survivor at workspaces/simulate/src/suggest.ts:198: workspaces/simulate/src/suggest.ts | MethodExpression | less.slice(1) => less
-UNEXPLAINED survivor at workspaces/simulate/src/suggest.ts:221: workspaces/simulate/src/suggest.ts | ConditionalExpression | band === "fails" => true
-UNEXPLAINED survivor at workspaces/simulate/src/suggest.ts:228: workspaces/simulate/src/suggest.ts | StringLiteral | "testlab-suggest-gain" => ""
-UNEXPLAINED survivor at workspaces/simulate/src/suggest.ts:230: workspaces/simulate/src/suggest.ts | StringLiteral | "Details" => ""
-UNEXPLAINED survivor at workspaces/simulate/src/suggest.ts:230: workspaces/simulate/src/suggest.ts | StringLiteral | `testlab-suggest-sums testlab-suggest-sums-${s.id}` => ``
-explained.json lists a mutant that no longer survives (remove it): workspaces/simulate/src/suggest.ts | BooleanLiteral | false => true
-testlab: 30 survivors, all explained: false
-13 problem(s): kill each survivor with a test, or explain in explained.json why no caller can tell
+All files   |  95.00 |   95.00 |      358 |         3 |         19 |        0 |        0 |
+ suggest.ts |  95.00 |   95.00 |      358 |         3 |         19 |        0 |        0 |
+testlab: 19 survivors, all explained: true
