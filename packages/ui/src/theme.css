@@ -195,6 +195,18 @@
   --text-ffd0d0: #c1e7dc;
   --text-info: #b18cf5;
   /* Each lab's own colour: it says where you are, never what to press (lab-mark.ts). */
+  /* The same colours on tiles and drawings, bright in both themes, with the same dark ink on them. */
+  --tile-design: #f2c14e;
+  --tile-simulate: #b9a0ff;
+  --tile-manufacture: #7fd0e8;
+  --tile-laser: #ff8fb8;
+  --tile-slice: #ff9d5c;
+  --tile-render: #8fb8ff;
+  --tile-circuit: #7ddc8f;
+  --tile-vector: #c5dc6a;
+  --tile-image: #e79af0;
+  --tile-layout: #d9c3a0;
+  --tile-video: #ff8a7a;
   --lab-ink: #17150a;
   --lab-design: #f2c14e;
   --lab-simulate: #b9a0ff;
@@ -206,6 +218,7 @@
   --lab-vector: #c5dc6a;
   --lab-image: #e79af0;
   --lab-layout: #d9c3a0;
+  --lab-video: #ff8a7a;
   /* An icon's second tone by what the tool does (styles/icon.css). */
   --tone-make: #f2c14e;
   --tone-change: #5fc4d6;
@@ -216,8 +229,7 @@
 :root[data-theme="light"] {
   color-scheme: light;
   --look-field: #ffffff;
-  --lab-ink: #ffffff;
-  --accent: #8a5a00;
+  --accent: #966300;
   --accent-text: #7a4f00;
   --danger: #db0606;
   --fill-0b1024: #dbe6e0;
@@ -360,6 +372,7 @@
   --lab-vector: #5f7208;
   --lab-image: #9333a8;
   --lab-layout: #7a6033;
+  --lab-video: #b23a2a;
   /* An icon's second tone by what the tool does (styles/icon.css). */
   --tone-make: #d99a12;
   --tone-change: #2b93a8;
@@ -368,16 +381,17 @@
 }
 
 /* The lab a thing belongs to: the page by the workspace on screen, a mark, a menu row or a design's tab by its own. */
-:is(body[data-active-workspace="design"], [data-lab="design"], .design-tabs-tab[data-workspace="design"]) { --lab: var(--lab-design); }
-:is(body[data-active-workspace="simulate"], [data-lab="simulate"], .design-tabs-tab[data-workspace="simulate"]) { --lab: var(--lab-simulate); }
-:is(body[data-active-workspace="manufacture"], [data-lab="manufacture"], .design-tabs-tab[data-workspace="manufacture"]) { --lab: var(--lab-manufacture); }
-:is(body[data-active-workspace="laser"], [data-lab="laser"], .design-tabs-tab[data-workspace="laser"]) { --lab: var(--lab-laser); }
-:is(body[data-active-workspace="slice"], [data-lab="slice"], .design-tabs-tab[data-workspace="slice"]) { --lab: var(--lab-slice); }
-:is(body[data-active-workspace="render"], [data-lab="render"], .design-tabs-tab[data-workspace="render"]) { --lab: var(--lab-render); }
-:is(body[data-active-workspace="circuit"], [data-lab="circuit"], .design-tabs-tab[data-workspace="circuit"]) { --lab: var(--lab-circuit); }
-:is(body[data-active-workspace="vector"], [data-lab="vector"], .design-tabs-tab[data-workspace="vector"]) { --lab: var(--lab-vector); }
-:is(body[data-active-workspace="image"], [data-lab="image"], .design-tabs-tab[data-workspace="image"]) { --lab: var(--lab-image); }
-:is(body[data-active-workspace="layout"], [data-lab="layout"], .design-tabs-tab[data-workspace="layout"]) { --lab: var(--lab-layout); }
+:is(body[data-active-workspace="design"], [data-lab="design"], .design-tabs-tab[data-workspace="design"]) { --lab: var(--lab-design); --lab-tile: var(--tile-design); }
+:is(body[data-active-workspace="simulate"], [data-lab="simulate"], .design-tabs-tab[data-workspace="simulate"]) { --lab: var(--lab-simulate); --lab-tile: var(--tile-simulate); }
+:is(body[data-active-workspace="manufacture"], [data-lab="manufacture"], .design-tabs-tab[data-workspace="manufacture"]) { --lab: var(--lab-manufacture); --lab-tile: var(--tile-manufacture); }
+:is(body[data-active-workspace="laser"], [data-lab="laser"], .design-tabs-tab[data-workspace="laser"]) { --lab: var(--lab-laser); --lab-tile: var(--tile-laser); }
+:is(body[data-active-workspace="slice"], [data-lab="slice"], .design-tabs-tab[data-workspace="slice"]) { --lab: var(--lab-slice); --lab-tile: var(--tile-slice); }
+:is(body[data-active-workspace="render"], [data-lab="render"], .design-tabs-tab[data-workspace="render"]) { --lab: var(--lab-render); --lab-tile: var(--tile-render); }
+:is(body[data-active-workspace="circuit"], [data-lab="circuit"], .design-tabs-tab[data-workspace="circuit"]) { --lab: var(--lab-circuit); --lab-tile: var(--tile-circuit); }
+:is(body[data-active-workspace="vector"], [data-lab="vector"], .design-tabs-tab[data-workspace="vector"]) { --lab: var(--lab-vector); --lab-tile: var(--tile-vector); }
+:is(body[data-active-workspace="image"], [data-lab="image"], .design-tabs-tab[data-workspace="image"]) { --lab: var(--lab-image); --lab-tile: var(--tile-image); }
+:is(body[data-active-workspace="layout"], [data-lab="layout"], .design-tabs-tab[data-workspace="layout"]) { --lab: var(--lab-layout); --lab-tile: var(--tile-layout); }
+:is(body[data-active-workspace="video"], [data-lab="video"], .design-tabs-tab[data-workspace="video"]) { --lab: var(--lab-video); --lab-tile: var(--tile-video); }
 /* In each lab but DesignLab (whose colour the accent is) what is chosen, focused or on is that lab's colour, so each lab is
    its own room. The one main button stays brass in all of them: --accent-bright and --accent-deep are not touched. A
    Custom theme's highlight is the person's own choice and stays everywhere. */

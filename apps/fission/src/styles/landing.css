@@ -222,3 +222,12 @@ html.landing #landing {
 @media (prefers-reduced-motion: reduce) {
   #landing *, #landing *::after { transition: none !important; }
 }
+
+/* The light page's hero: the arm stands in a deep green room of its own, so the light theme opens as boldly as the dark. */
+@media (min-width: 901px) {
+  :root[data-theme="light"] .landing-view { inset: -20px -8px 34px -20px; border-radius: 28px; overflow: hidden; background: radial-gradient(70% 60% at 55% 66%, var(--fill-2747ff), transparent 75%), color-mix(in srgb, var(--fill-2747ff) 26%, var(--guide-sink)); }
+  :root[data-theme="light"] .landing-view::before { opacity: 0.2; }
+}
+@media (max-width: 900px) {
+  :root[data-theme="light"] .landing-view { background: radial-gradient(70% 70% at 50% 70%, var(--fill-2747ff), transparent 78%), color-mix(in srgb, var(--fill-2747ff) 26%, var(--guide-sink)); }
+}
