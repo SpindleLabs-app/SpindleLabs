@@ -218,7 +218,10 @@ await check("a change, then a reload 200 ms later: the change is kept, and so ar
   await page.addInitScript(() => {
     const put = IDBObjectStore.prototype.put;
     IDBObjectStore.prototype.put = function (value, key) {
-      if (window.__leaving && typeof key === "string" && /^steps/.test(key)) return put.call(this, value, "dropped/" + key);
+      if (window.__leaving && typeof key === "string" && /^steps/.test(key)) {
+        this.transaction.oncomplete = null; // never finished, so never said to be: a page quick enough to hear it would take the steps for kept
+        return put.call(this, value, "dropped/" + key);
+      }
       return put.call(this, value, key);
     };
     window.addEventListener("beforeunload", () => (window.__leaving = true), true);
@@ -255,7 +258,10 @@ await check("a file opened, its first change, then a reload 200 ms later: the ch
   await page.addInitScript(() => {
     const put = IDBObjectStore.prototype.put;
     IDBObjectStore.prototype.put = function (value, key) {
-      if (window.__leaving && typeof key === "string" && /^steps/.test(key)) return put.call(this, value, "dropped/" + key);
+      if (window.__leaving && typeof key === "string" && /^steps/.test(key)) {
+        this.transaction.oncomplete = null; // never finished, so never said to be: a page quick enough to hear it would take the steps for kept
+        return put.call(this, value, "dropped/" + key);
+      }
       return put.call(this, value, key);
     };
     window.addEventListener("beforeunload", () => (window.__leaving = true), true);
