@@ -229,13 +229,14 @@ export function extrudePanel(slot: HTMLElement, on: ExtrudePanelEvents): Extrude
         },
         again: () => on.toAgain?.(),
       });
-      const status = el("p", "extrude-status", "tool-note");
+      const status = el("p", "extrude-status", "tool-next");
       status.setAttribute("role", "status");
       status.hidden = true;
       const note = el("p", "extrude-what", "tool-note");
       note.hidden = true;
       const foot = toolFoot(document, "extrude", "Make the solid (Enter)", { ok: () => on.ok(field.value), cancel: () => on.cancel() });
-      foot.parts[0].append(status, note);
+      foot.parts[0].append(note);
+      foot.waiting.className = "tool-next"; // what to do now stands first, under the title: pick a shape, then pull it
       input.setAttribute("aria-describedby", foot.error.id);
       // The Operation row (Fusion's), only while Combine is shown: hidden, an extrude is always a new body, as before.
       let pictures: OperationPictures | null = null;
@@ -256,7 +257,7 @@ export function extrudePanel(slot: HTMLElement, on: ExtrudePanelEvents): Extrude
           on.operation?.(op);
           if (gone !== null) letGo(gone);
         });
-      box.replaceChildren(el("h2", "", "", "Extrude"), profileBox, hint, ...(pictures ? [pictures.element, bodies] : []), distances.row, ...ends.parts, ...foot.parts);
+      box.replaceChildren(el("h2", "", "", "Extrude"), status, foot.waiting, profileBox, hint, ...(pictures ? [pictures.element, bodies] : []), distances.row, ...ends.parts, ...foot.parts);
       closed = false;
       bodiesReady = true;
       box.dataset.closed = "false"; // read by the tests

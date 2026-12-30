@@ -56,7 +56,7 @@ export function measurePanel(slot: HTMLElement, on: MeasureEvents): MeasurePanel
   };
   const first = pickRow("first", "First");
   const second = pickRow("second", "Second");
-  const hint = el("p", "measure-hint", "tool-note");
+  const hint = el("p", "measure-hint", "tool-next");
   const table = el("dl", "measure-rows", "measure-panel-rows");
   const error = el("p", "measure-error", "bad");
   error.hidden = true;
@@ -66,7 +66,7 @@ export function measurePanel(slot: HTMLElement, on: MeasureEvents): MeasurePanel
   close.addEventListener("click", () => on.close());
   const buttons = el("div", "", "tool-buttons");
   buttons.append(close);
-  box.append(title, first.value.parentElement!, second.value.parentElement!, hint, table, error, buttons);
+  box.append(title, hint, first.value.parentElement!, second.value.parentElement!, table, error, buttons);
   let open = false;
   /** The answer last said to a screen reader: said again only when it changes. */
   let answerSaid = "";

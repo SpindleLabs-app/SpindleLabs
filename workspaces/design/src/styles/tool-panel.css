@@ -15,6 +15,10 @@
 .tool-panel .tool-picked { color: var(--look-accent-text); }
 .tool-panel .tool-picked.tool-empty, .tool-panel .tool-note, .tool-panel .tool-wait { color: var(--text-dim); }
 .tool-panel .bad { color: var(--danger); }
+/* The one thing to do next, first under the title: lit, so a tool that has just opened says where to click. */
+.tool-panel .tool-next:not(#none) { display: flex; align-items: flex-start; gap: 10px; padding: 10px 12px; font-size: 14px; line-height: 1.4; color: var(--text); background: color-mix(in srgb, var(--look-accent) 13%, transparent); border-radius: var(--look-radius-m); }
+.tool-panel .tool-next:empty:not(#none) { display: none; }
+.tool-panel .tool-next::before { content: ""; flex: none; width: 8px; height: 8px; margin-top: 6px; border-radius: 50%; background: var(--look-accent); box-shadow: 0 0 0 4px color-mix(in srgb, var(--look-accent) 25%, transparent); }
 /* A row. */
 .tool-panel .tool-row { display: grid; grid-template-columns: var(--tool-name) minmax(0, 1fr); align-items: center; gap: var(--look-space-2); min-height: 40px; margin: 0; }
 .tool-panel .tool-row:has(> .tool-unit) { grid-template-columns: var(--tool-name) minmax(0, 1fr) 24px; }

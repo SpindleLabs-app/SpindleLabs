@@ -166,7 +166,7 @@ export function sketchPanel(slot: HTMLElement, on: SketchPanelEvents): SketchPan
       buttons.append(button("Cancel", "sketch-cancel", () => on.cancel(), "tool-cancel"));
       box.replaceChildren(
         el("h2", { textContent: again === undefined ? "Create sketch" : `New face for ${again}` }),
-        el("p", { className: "tool-note", id: "sketch-prompt", textContent: again === undefined ? "Click a plane or a flat face in the view, or pick a plane here." : `Click the flat face or plane ${again} should go on, or pick a plane here.` }),
+        el("p", { className: "tool-next", id: "sketch-prompt", textContent: again === undefined ? "Click a plane or a flat face in the view, or pick a plane here." : `Click the flat face or plane ${again} should go on, or pick a plane here.` }),
         planes,
         refused,
         buttons,
@@ -188,7 +188,7 @@ export function sketchPanel(slot: HTMLElement, on: SketchPanelEvents): SketchPan
         return { d, words };
       };
       const more = details("sketch-more", "More about this tool", "sketch-help-more");
-      const line = el("p", { id: "sketch-help" });
+      const line = el("p", { id: "sketch-help", className: "tool-next" });
       help = { line, more: more.words };
       showTool(tool);
       const tick = (id: string, on: boolean, words: string, heard: (on: boolean) => void) => {

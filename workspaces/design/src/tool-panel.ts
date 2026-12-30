@@ -80,6 +80,8 @@ export interface ToolFoot {
   ok: HTMLButtonElement;
   cancel: HTMLButtonElement;
   error: HTMLElement;
+  /** The line `wait` fills, for a panel that says it first, under its title (Extrude's next step). */
+  waiting: HTMLElement;
   /** Why OK is off, in the message slot ("" for nothing); an error on show is said instead. */
   wait(words: string): void;
 }
@@ -113,6 +115,7 @@ export function toolFoot(document: Document, name: string, okTitle: string, on: 
     ok,
     cancel,
     error,
+    waiting: why,
     wait(words) {
       if (why.textContent !== words) why.textContent = words;
       why.hidden = words === "";

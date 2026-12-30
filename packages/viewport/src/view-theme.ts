@@ -19,7 +19,7 @@ export const BUILD_AREA_COLOURS = { fits: 0x6fa8ff, outside: 0xff4d4d, keptClear
 /** The ground grid's centre lines and the other lines (stage.ts fades them). */
 export const GROUND_GRID = { centre: 0x7d93bd, lines: 0x46587a };
 /** The light under the part (stage.ts): its colour, how strong it is, and how dark the part's shadow in it. */
-export const STAGE_LIGHT = { colour: 0x4a78c4, glow: 0.4, shade: 0.55 };
+export const STAGE_LIGHT = { colour: 0x4a78c4, glow: 0.46, shade: 0.8 };
 /** The view cube's faces: the face, its corner squares, its label, and the box's outline. */
 export const CUBE_COLOURS = { face: "#28313d", corner: "#323d4c", label: "#dfe5ee", outline: 0x8c9bb0 };
 

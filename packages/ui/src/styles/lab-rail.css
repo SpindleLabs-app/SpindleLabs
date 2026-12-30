@@ -2,13 +2,13 @@
    the rail shows; every other size keeps the top bar (theme.css). The bottom view bar is never touched here. */
 .lab-rail { display: none; }
 @media (min-width: 1000px) and (min-height: 501px) {
-  .lab-rail { position: fixed; z-index: 20; left: 0; top: 0; bottom: 0; width: 84px; box-sizing: border-box; display: flex; flex-direction: column; align-items: stretch; gap: 4px; padding: 56px 8px 10px; background: var(--page); overflow-y: auto; scrollbar-width: none; }
+  .lab-rail { position: fixed; z-index: 20; left: 8px; top: 8px; bottom: 8px; width: 80px; box-sizing: border-box; display: flex; flex-direction: column; align-items: stretch; gap: 4px; padding: 48px 6px 8px; background: color-mix(in srgb, var(--surface) 90%, transparent); border: 1px solid var(--look-edge); border-radius: var(--look-radius-l); box-shadow: var(--look-top-light), var(--look-shadow-1); overflow-y: auto; scrollbar-width: none; }
   .lab-rail .lab-rail-list { display: grid; gap: 4px; }
   .lab-rail .lab-rail-lab { position: relative; display: grid; justify-items: center; gap: 5px; width: 100%; padding: 8px 0 7px; font: inherit; font-size: 13px; line-height: 16px; color: var(--text-soft); background: none; border: 0; border-radius: var(--look-radius-m); cursor: pointer; }
   .lab-rail .lab-rail-lab .lab-mark { width: 38px; height: 38px; border-radius: 11px; }
   .lab-rail .lab-rail-lab:hover { color: var(--text); background: var(--fill-120-165-230-01); }
   .lab-rail .lab-rail-lab[aria-current] { color: var(--text); font-weight: 600; background: var(--look-active-fill); }
-  .lab-rail .lab-rail-lab[aria-current]::before { content: ""; position: absolute; left: -8px; top: 12px; bottom: 12px; width: 4px; border-radius: 0 4px 4px 0; background: var(--accent); }
+  .lab-rail .lab-rail-lab[aria-current]::before { content: ""; position: absolute; left: -7px; top: 12px; bottom: 12px; width: 4px; border-radius: 0 4px 4px 0; background: var(--accent); }
   .lab-rail .lab-rail-lab:not([aria-current]):not(:hover) .lab-mark { background: color-mix(in srgb, var(--lab-tile) 18%, var(--surface-raised)); color: var(--lab); }
   .lab-rail button:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
   /* Every lab, the ones still to come with them: the switcher's own button under the others. */
