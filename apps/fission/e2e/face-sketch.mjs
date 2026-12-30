@@ -255,12 +255,12 @@ try {
         await hover(page, [20, 15, 20]);
         assert.equal(await data(page, "hover"), "face 1");
         assert.equal(await data(page, "hoverPlane"), "");
-        // Pixel probe: that point of the front plane, in front of the top, shows the box, not the plane's blue. Both
-        // are blue now (the hover tints the top 40% towards the selection's (74, 168, 255): (122, 167, 213) before
-        // lighting, about (100, 174) lit in red and blue), so the red tells them apart: with the plane drawn over the
-        // top instead (tried by drawing the planes last) the pixel measured (168, 255). The line is halfway, 134.
-        const [r, , b] = await pixelAt(page, [20, 15, 20]);
-        assert.ok(r < 134, `the top, not the plane, is drawn there: rgb ${r}, ${b}`);
+        // Pixel probe: that point of the front plane, in front of the top, shows the box, not the plane's blue. The hover
+        // tints the whole top, so it is held against the top's back right corner, which no plane lies over: 6 less red
+        // (145 to 151, the light across the face); with the plane drawn over the top instead (tried by drawing the
+        // planes last) 19 less (132). The line is halfway, 12.
+        const [[r, , b], [clear]] = [await pixelAt(page, [20, 15, 20]), await pixelAt(page, [36, 26, 20])];
+        assert.ok(clear - r < 12, `the top, not the plane, is drawn there: rgb ${r}, ${b}, against ${clear} clear of the planes`);
       }
       // From the top view nothing is in front of the top.
       await press(page, '[data-view="top"]', tap);

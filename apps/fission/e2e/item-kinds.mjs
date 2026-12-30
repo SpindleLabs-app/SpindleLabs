@@ -170,7 +170,7 @@ try {
         await at(page, [80, 15, 20], tap);
         await until(page, () => [...document.querySelectorAll("body *")].some((e) => e.children.length === 0 && e.textContent.trim().startsWith("This face is on a Pattern's copy, and the copies share their names")), null, "the reason in words");
         await shot(page, `kinds-pattern-refused-${width}`);
-        await at(page, [20, 4, 20], tap); // near the front, clear of the plane buttons over a phone's view
+        await at(page, [20, 0, 8], tap); // the front, low down: clear of the plane buttons and the reason over a phone's view
         await until(page, () => document.querySelectorAll('#timeline li[data-icon="sketch"]').length === 1, null, "the sketch on the block");
       } finally {
         await page.context().close();
