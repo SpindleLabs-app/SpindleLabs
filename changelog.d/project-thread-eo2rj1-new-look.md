@@ -1,6 +1,7 @@
 none
 
 - A new look for the whole app and the front page: one 3D scene behind floating cards, the labs down the left, the Archivo typeface, pictures of projects on the home screen, and the same cards on phones.
+- On a slow computer the view is drawn with fewer pixels while it moves, and whole again once it stops; a closed split view no longer stays in memory through the light the scene is lit by.
 
 public:
 - A new look for the whole app. The 3D view fills the window and everything else floats on it: your labs down the left, the tools beside them, and the tree and sizes on the right.

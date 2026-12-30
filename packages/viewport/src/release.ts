@@ -9,7 +9,7 @@ import * as THREE from "three";
 
 /**
  * Dispatches "dispose" on everything under `roots` that `renderer` may have
- * drawn (geometries, materials, their textures) and on three.js's lookup
+ * drawn (geometries, materials, their textures, the picture a scene is lit by) and on three.js's lookup
  * texture for lit materials, which a renderer starts listening to the first
  * time it draws one, even one long since freed. Call it before
  * `renderer.dispose()`. Every renderer drops its copy and its listener; one
@@ -21,14 +21,18 @@ export function releaseShared(renderer: THREE.WebGLRenderer, roots: readonly THR
   const held = renderer.properties as unknown as { has(thing: object): boolean };
   const material = (m: THREE.Material) => {
     if (held.has(m)) shared.add(m);
-    for (const value of Object.values(m)) if ((value as THREE.Texture | null)?.isTexture && held.has(value)) shared.add(value as THREE.Texture);
+    const uniforms = Object.values((m as Partial<THREE.ShaderMaterial>).uniforms ?? {}).map((u) => u.value as unknown);
+    for (const value of [...Object.values(m), ...uniforms]) if ((value as THREE.Texture | null)?.isTexture && held.has(value)) shared.add(value as THREE.Texture);
   };
-  for (const root of roots)
+  for (const root of roots) {
+    const room = (root as Partial<THREE.Scene>).environment; // what the scene is lit by: every renderer makes its own copy (studio.ts)
+    if (room) shared.add(room);
     root.traverse((object) => {
       const { geometry, material: materials } = object as Partial<THREE.Mesh>;
       if (geometry) shared.add(geometry);
       if (materials) [materials].flat().forEach(material);
     });
+  }
   const lut = litLookup(renderer);
   if (lut) shared.add(lut);
   for (const thing of shared) thing.dispatchEvent({ type: "dispose" });
