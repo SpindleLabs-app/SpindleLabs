@@ -199,8 +199,8 @@ test("hand-worked: a Cut whose block only grazes a ball at one point takes nothi
 for (const [operation, where, why] of [
   // Joined, the ball and the block would hang together by that one point, (3, 4, 5): never a solid.
   ["join", true, /the parts only touch at a point, at \[3, 4, 5\], so the result would not be a solid/],
-  // What they share is that one point: the kernel refuses to say, in the app's words for a ball.
-  ["intersect", false, /the body it changes has a sphere face that meets the other body in a way not taken yet/],
+  // What they share is that one point, which is no solid: nothing in common.
+  ["intersect", false, /the bodies don't overlap, so they have nothing in common/],
 ] as const) test(`a curved body is refused in the same words a Combine of it gets, and stays as it was: ${operation}`, async () => {
   const sphere = partDocument("sphere", 10, 10, 10);
   const body = `body:${sphere.timeline.features[0].id}`;

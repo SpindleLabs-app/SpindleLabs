@@ -47,13 +47,13 @@ function panel(gcode: string, broken = false, warning?: string, short?: string, 
   doc.body.append(slot);
   const times: number[] = [];
   const shown: { kinds: string[]; travel: boolean }[] = [];
-  const outlined: (readonly LeftOutSupport[])[] = [];
+  const outlined: [readonly LeftOutSupport[], number | undefined][] = [];
   const looked: LeftOutSupport[] = [];
   let disposed = 0;
   const p = playback(gcode);
   const make = (_host: HTMLElement, _p: Playback): PreviewView => {
     if (broken) throw new Error("no WebGL");
-    return { setTime: (t) => times.push(t), setShown: (k, travel) => shown.push({ kinds: [...k].sort(), travel }), frame() {}, outline: (b) => outlined.push(b), lookAt: (b) => looked.push(b), resize() {}, dispose: () => void disposed++ };
+    return { setTime: (t) => times.push(t), setShown: (k, travel) => shown.push({ kinds: [...k].sort(), travel }), frame() {}, outline: (b, at) => outlined.push([b, at]), lookAt: (b) => looked.push(b), resize() {}, dispose: () => void disposed++ };
   };
   const preview = openPrintPreview(slot, p, "2 layers, 0.0 g of PLA (0.00 m of filament).", make, warning, undefined, short, leftOut);
   const $ = <T extends HTMLElement>(id: string) => doc.getElementById(id) as T;
@@ -81,7 +81,7 @@ test("supports left out: each place is outlined, and the button goes to the laye
   const low: LeftOutSupport = { min: [1, 1, 0.1], max: [2, 3, 0.2] };
   const high: LeftOutSupport = { min: [5, 1, 0.2], max: [6, 3, 0.4] };
   const t = panel(TWO_LAYERS, false, "A choice was changed while it sliced.", undefined, [low, high]);
-  assert.deepEqual(t.outlined, [[low, high]]);
+  assert.deepEqual(t.outlined, [[[low, high], undefined]]);
   assert.match(t.$("print-preview-left-out-words").textContent!, /^2 supports were left out around the white outlines/);
   assert.equal(t.$("print-preview-warning").textContent, "A choice was changed while it sliced.", "the other warning keeps its own line");
   assert.equal(t.preview.time, 2.04, "it opens on the finished print all the same");
@@ -91,12 +91,14 @@ test("supports left out: each place is outlined, and the button goes to the laye
   where.click();
   assert.equal(t.preview.playing, false, "it stops there");
   assert.ok(Math.abs(t.preview.time - 1.52) < 1e-12);
-  assert.equal(where.textContent, "Show next (2 of 2)");
+  assert.equal(where.textContent, "Show next");
+  assert.match(t.$("print-preview-left-out-words").textContent!, /^Place 1 of 2\. /);
   where.click();
   assert.ok(Math.abs(t.preview.time - 2.04) < 1e-12);
-  assert.equal(where.textContent, "Show next (1 of 2)");
+  assert.match(t.$("print-preview-left-out-words").textContent!, /^Place 2 of 2\. /);
   where.click();
   assert.deepEqual(t.looked, [low, high, low]);
+  assert.deepEqual(t.outlined.map((o) => o[1]), [undefined, 0, 1, 0], "the one shown is the one drawn thicker");
   const one = panel(TWO_LAYERS, false, undefined, undefined, [low]);
   one.$("print-preview-left-out-show").click();
   assert.equal(one.$("print-preview-left-out-show").textContent, "Show where", "one place: nothing next");
@@ -106,8 +108,9 @@ test("supports left out: each place is outlined, and the button goes to the laye
   for (const w of [t, one, none]) await w.window.happyDOM.close();
 });
 
-test("supports left out with no 3D drawing: the button still goes to the layer", async () => {
+test("supports left out with no 3D drawing: no outline is spoken of, and the button still goes to the layer", async () => {
   const t = panel(TWO_LAYERS, true, undefined, undefined, [{ min: [1, 1, 0.1], max: [2, 3, 0.2] }]);
+  assert.equal(t.$("print-preview-left-out-words").textContent, "One support was left out. The overhang above it may sag.");
   t.$("print-preview-left-out-show").click();
   assert.equal(t.$("print-preview-layer-words").textContent, "Layer 1 of 2 · 0.20 mm");
   await t.window.happyDOM.close();

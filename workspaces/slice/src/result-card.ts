@@ -127,7 +127,8 @@ export function resultCard(doc: Document, storage: Pick<Storage, "getItem"> | nu
   const extra = el("p", "", "lab-panel-says", "Heating up and levelling the plate come on top of the time.");
   details.append(summary, list, extra);
 
-  element.append(main, bar, status, button, cost, unprinted, leftOut, level, hint, details);
+  // The warnings right under the numbers, the shorter first: on a phone the sheet shows only a few lines under them.
+  element.append(main, bar, status, button, leftOut, unprinted, level, cost, hint, details);
 
   let shown: CardState | null = null;
   const showCost = () => {
@@ -192,7 +193,8 @@ export function resultCard(doc: Document, storage: Pick<Storage, "getItem"> | nu
       // A refusal that asks for supports ("Turn Supports on") gets the button that does it.
       const h = facts?.overhangMm2 !== undefined ? supportsHint(facts.overhangMm2, s.supportsOn) : null;
       const asked = s.refused !== null && !s.supportsOn && /Turn Supports on/.test(s.refused);
-      hint.hidden = h === null && !asked;
+      // A support left out has said what matters: "Supports not needed" under it would say the opposite, "recommended" what is on already.
+      hint.hidden = (h === null && !asked) || !!bare;
       hint.dataset.recommended = String(h?.recommended ?? asked);
       hintWords.textContent = h?.words ?? "";
       flipTo = asked ? "normal" : (h?.flip?.to ?? null);

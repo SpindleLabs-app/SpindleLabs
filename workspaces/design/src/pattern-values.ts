@@ -196,9 +196,6 @@ export const KERNEL_INPUT_WORDS: Record<string, string> = {
   angle: "the angle",
 };
 
-/** Why Join can't be used on these copies of a body with a sphere face yet (balls crossing each other it joins since kernel 0.33.102). */
-export const CURVED_JOIN = "Join can't join these copies of a body with a sphere face yet: their round faces meet in a way not taken yet (balls crossing each other are). Turn Join off to keep the copies as separate bodies.";
-
 /** The copies' body ids: `body:<pattern>/piece:k`, k from 1, each source's copies in turn, in the kernel's order. */
 export function copyIds(pattern: string, sources: number, copiesEach: number): string[] {
   return Array.from({ length: sources * copiesEach }, (_, k) => `body:${pattern}/piece:${k + 1}`);

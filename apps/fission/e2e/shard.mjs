@@ -119,6 +119,7 @@ export const SECONDS = {
   "later-previews.mjs": 14,
   "layout.mjs": 30,
   "leave-save.mjs": 57,
+  "left-out-supports.mjs": 25,
   "library-publish.mjs": 11,
   "live-design.mjs": 185,
   "live-pen.mjs": 46,

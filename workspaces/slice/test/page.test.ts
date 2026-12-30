@@ -210,6 +210,16 @@ test("supports left out: warned of on the card beside the rest, handed to the pr
   assert.notEqual(cardOf(doc).leftOut, null, "still said once the file is saved");
 });
 
+test("with a support left out the supports line is quiet: it would say not needed, or recommend what is on", async () => {
+  const slice = (more: object) => async () => ({ layers: 12, filamentMm: 1000, filamentG: 3, printTimeS: 600, unprintedVolume: 0, package: new Uint8Array(0), ...more });
+  const out = panelIn(slice({ leftOutSupports: [{ min: [1, 1, 1], max: [2, 2, 2] }] }));
+  await out.panel.slice();
+  assert.equal(cardOf(out.doc).supports, null);
+  const none = panelIn(slice({ leftOutSupports: [] }));
+  await none.panel.slice();
+  assert.match(cardOf(none.doc).supports!, /^Supports not needed/);
+});
+
 test("a refusal from the engine is said on the card in its own words, and the buttons work again afterwards", async () => {
   const { doc, panel } = panelIn(async () => {
     throw new Error("the part is too tall");

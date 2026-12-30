@@ -17,13 +17,15 @@ test("no list (an older engine) and an empty one say nothing", () => {
 test("one: how high the overhang over it is, from the top of its box (not the bottom), to a tenth", () => {
   // The box runs from 2.2 to 4.84 mm up, so what it should have held starts about 4.8 mm up.
   assert.equal(leftOutSupportsWords({ leftOutSupports: [box(4.84)] }), "One support was left out because there was nothing for it to stand on. The overhang above it, about 4.8 mm up, may sag. Try turning the part over, or leave more room under it.");
-  assert.match(leftOutPreviewWords(1), /^One support was left out around the white outline: /);
+  assert.equal(leftOutPreviewWords(1, true, 0), "One support was left out around the white outline. The overhang above it may sag.");
+  assert.equal(leftOutPreviewWords(1, false), "One support was left out. The overhang above it may sag.");
 });
 
 test("several: the count, and no single height", () => {
   const words = leftOutSupportsWords({ leftOutSupports: [box(4.8), box(10), box(12)] })!;
   assert.equal(words, "3 supports were left out because there was nothing for them to stand on. The overhangs above them may sag. Try turning the part over, or leave more room under them.");
-  assert.match(leftOutPreviewWords(3), /^3 supports were left out around the white outlines: /);
+  assert.equal(leftOutPreviewWords(3, true), "3 supports were left out around the white outlines. The overhangs above them may sag.");
+  assert.equal(leftOutPreviewWords(3, false, 1), "Place 2 of 3. 3 supports were left out. The overhangs above them may sag.");
 });
 
 test("hand-worked: the layer whose top is nearest a height", () => {

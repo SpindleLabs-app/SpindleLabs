@@ -18,9 +18,11 @@ export function leftOutSupportsWords(print: LeftOutFacts): string | null {
   return `${out.length} supports were left out because there was nothing for them to stand on. The overhangs above them may sag. Try turning the part over, or leave more room under them.`;
 }
 
-/** The same in the preview, where each place has an outline: short, since it lies over the picture. The outline is the box round the whole support, so the place is only "around" it. */
-export function leftOutPreviewWords(count: number): string {
-  return count === 1 ? "One support was left out around the white outline: it had nothing to stand on. The overhang above it may sag." : `${count} supports were left out around the white outlines: they had nothing to stand on. The overhangs above them may sag.`;
+/** The same in the preview, short since it lies over the picture. `outlined`: each place has its white outline (there is none without 3D drawing). `at`: which place is shown now, from 0, of several. */
+export function leftOutPreviewWords(count: number, outlined: boolean, at: number | null = null): string {
+  const place = at === null || count === 1 ? "" : `Place ${at + 1} of ${count}. `;
+  if (count === 1) return `One support was left out${outlined ? " around the white outline" : ""}. The overhang above it may sag.`;
+  return `${place}${count} supports were left out${outlined ? " around the white outlines" : ""}. The overhangs above them may sag.`;
 }
 
 /** The layer (from 0) whose top is nearest `z` mm above the bed: for a support's own top, the last layer before what it should have held. */

@@ -15,12 +15,20 @@ export interface PreviewView {
   /** Draws only the plastic of `kinds`, and the travel moves when `travel`. */
   setShown(kinds: ReadonlySet<PrintKind>, travel: boolean): void;
   frame(): void;
-  /** Outlines each box, over everything (where supports were left out). */
-  outline(boxes: readonly LeftOutSupport[]): void;
-  /** Moves the camera to one of them, from the side it already looks from. */
-  lookAt(box: LeftOutSupport): void;
+  /** Outlines each box, over everything (where supports were left out), number `current` thicker. */
+  outline(boxes: readonly LeftOutSupport[], current?: number): void;
+  /** Moves the camera to one of them, from the side it already looks from, in the middle of `free`, the part of the view (px) no card covers. */
+  lookAt(box: LeftOutSupport, free?: FreeArea): void;
   resize(): void;
   dispose(): void;
+}
+
+/** A part of the view, in CSS pixels from its top left corner. */
+export interface FreeArea {
+  left: number;
+  top: number;
+  width: number;
+  height: number;
 }
 
 /** The time-lapse speeds offered: times the clock. */
@@ -216,13 +224,14 @@ export function openPrintPreview(slot: HTMLElement, p: Playback, words: string, 
   }
   const where = el("button", "print-preview-left-out-show", "Show where");
   where.type = "button";
+  const leftOutSays = el("p", "print-preview-left-out-words");
   if (leftOut.length > 0) {
     const note = el("div", "print-preview-left-out");
-    const says = el("p", "print-preview-left-out-words", leftOutPreviewWords(leftOut.length));
-    says.setAttribute("role", "status");
-    note.append(says, where);
+    leftOutSays.setAttribute("role", "status");
+    where.setAttribute("aria-describedby", leftOutSays.id);
+    note.append(leftOutSays, where);
     bar.classList.add("print-preview-bare");
-    bar.prepend(note);
+    bar.insertBefore(note, play); // after the other warning, as it stands on screen
   }
   dialog.append(host, head, card, bar);
   slot.append(dialog);
@@ -328,19 +337,35 @@ export function openPrintPreview(slot: HTMLElement, p: Playback, words: string, 
     // Back to what opened it: `returnTo` names SliceLab's Preview button.
     (returnTo?.() ?? slot.ownerDocument.getElementById("file-menu"))?.focus();
   });
+  /** The view between the heading, the Show card (a column on the left, or a strip across a small screen) and the dock. */
+  const freeArea = (): FreeArea => {
+    const [all, top, show, dock] = [host, head, card, bar].map((e) => e.getBoundingClientRect());
+    const column = show.height > show.width;
+    const left = column ? show.right - all.left : 0;
+    const from = (column ? top.bottom : show.bottom) - all.top;
+    return { left, top: from, width: all.width - left, height: dock.top - all.top - from };
+  };
   // Each place in turn, on the layer its support would have ended at: what it should have held isn't printed over it yet.
   let next = 0;
   where.addEventListener("click", () => {
-    const box = leftOut[next];
+    const at = next;
+    const box = leftOut[at];
     next = (next + 1) % leftOut.length;
     stop();
     time = layerDone(p, layerNearest(p, box.max[2]));
     show();
-    view?.lookAt(box);
-    if (leftOut.length > 1) where.textContent = `Show next (${next + 1} of ${leftOut.length})`;
+    view?.outline(leftOut, at);
+    if (leftOut.length > 1) {
+      leftOutSays.textContent = leftOutPreviewWords(leftOut.length, view !== null, at);
+      where.textContent = "Show next";
+    }
+    view?.lookAt(box, freeArea());
   });
   window.addEventListener("resize", onResize);
-  if (leftOut.length > 0) view?.outline(leftOut);
+  if (leftOut.length > 0) {
+    leftOutSays.textContent = leftOutPreviewWords(leftOut.length, view !== null);
+    view?.outline(leftOut);
+  }
   showKinds();
   show();
 

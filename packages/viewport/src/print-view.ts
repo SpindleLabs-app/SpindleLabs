@@ -25,7 +25,7 @@ import { LineSegments2 } from "three/examples/jsm/lines/LineSegments2.js";
 import { LineSegmentsGeometry } from "three/examples/jsm/lines/LineSegmentsGeometry.js";
 import { type LeftOutSupport, momentAt, type Playback, type PrintKind } from "@fission/core";
 import { EMPTY_PLATE_MM } from "./framing.ts";
-import { fitDistance, keepAngleBasis } from "./views.ts";
+import { fitDistance } from "./views.ts";
 
 /** Each kind's colour, as slicers colour them: warm walls, cooler infill, green supports. */
 export const KIND_COLOURS: Record<PrintKind, number> = {
@@ -49,10 +49,10 @@ export interface PrintView {
   setShown(kinds: ReadonlySet<PrintKind>, travel: boolean): void;
   /** Frames the part from the front, a little above. */
   frame(): void;
-  /** Outlines each box in white, over everything, in place of those before (where supports were left out). */
-  outline(boxes: readonly LeftOutSupport[]): void;
-  /** Moves the camera to a box from the side it already looks from, with some of the part round it. */
-  lookAt(box: LeftOutSupport): void;
+  /** Outlines each box in white, over everything, in place of those before (where supports were left out); number `current` thicker. */
+  outline(boxes: readonly LeftOutSupport[], current?: number): void;
+  /** Moves the camera to a box from the side it already looks from, with some of the part round it, in the middle of `free` (px of the view; all of it when left out). */
+  lookAt(box: LeftOutSupport, free?: Rect): void;
   /** Call when the host changes size. */
   resize(): void;
   dispose(): void;
@@ -281,8 +281,29 @@ export function boxEdges(box: LeftOutSupport): number[] {
   return out;
 }
 
+type Rect = { left: number; top: number; width: number; height: number };
+
 /** The least radius (mm) `lookAt` frames: a support half a millimetre wide is seen with the part round it. */
 export const LOOK_RADIUS_MM = 12;
+
+/**
+ * How `lookAt` frames a box in `free`, a part of a `width` × `height` px view with a vertical field of view `fovDeg`: the
+ * box's centre, how far off the camera stands for the box's sphere (LOOK_RADIUS_MM at least) just to fit `free`, and how
+ * far (px) the picture is shifted so that the centre, drawn in the middle of the view, lands in the middle of `free`. A
+ * free part under 40 px either way is no place to put anything: the whole view is used.
+ */
+export function lookFraming(box: LeftOutSupport, view: { width: number; height: number }, fovDeg: number, free?: Rect): { centre: [number, number, number]; distance: number; shift: [number, number] } {
+  const f = free && free.width >= 40 && free.height >= 40 ? free : { left: 0, top: 0, ...view };
+  const size = [0, 1, 2].map((a) => box.max[a] - box.min[a]);
+  const radius = Math.max(Math.hypot(...size) / 2, LOOK_RADIUS_MM);
+  // The view is height px tall at 2·tan(fov / 2) for each mm off, so half the smaller side of `free` is this slope.
+  const slope = (Math.tan((fovDeg * Math.PI) / 360) * Math.min(f.width, f.height)) / view.height;
+  return {
+    centre: [0, 1, 2].map((a) => (box.min[a] + box.max[a]) / 2) as [number, number, number],
+    distance: radius / Math.sin(Math.atan(slope)),
+    shift: [f.left + f.width / 2 - view.width / 2, f.top + f.height / 2 - view.height / 2],
+  };
+}
 
 /** The preview's view of `p`, drawn into a new canvas in `host`. Needs WebGL; throws when the browser has none. */
 export function printView(host: HTMLElement, p: Playback): PrintView {
@@ -387,13 +408,14 @@ export function printView(host: HTMLElement, p: Playback): PrintView {
     redraw();
   });
 
-  let outlines: LineSegments2 | null = null;
+  let outlines: LineSegments2[] = [];
   const dropOutlines = () => {
-    if (!outlines) return;
-    scene.remove(outlines);
-    outlines.geometry.dispose();
-    outlines.material.dispose();
-    outlines = null;
+    for (const o of outlines) {
+      scene.remove(o);
+      o.geometry.dispose();
+      o.material.dispose();
+    }
+    outlines = [];
   };
 
   const m = new THREE.Matrix4();
@@ -451,26 +473,28 @@ export function printView(host: HTMLElement, p: Playback): PrintView {
       controls.update();
       redraw();
     },
-    outline(boxes) {
+    outline(boxes, current) {
       dropOutlines();
-      if (boxes.length > 0) {
+      const others = boxes.filter((_, i) => i !== current);
+      for (const [some, linewidth] of [[others, 2.5], [boxes.filter((_, i) => i === current), 5]] as const) {
+        if (some.length === 0) continue;
         const geometry = new LineSegmentsGeometry();
-        geometry.setPositions(boxes.flatMap(boxEdges));
-        const material = new LineMaterial({ color: 0xffffff, linewidth: 2.5, depthTest: false, depthWrite: false, transparent: true });
-        outlines = new LineSegments2(geometry, material);
-        outlines.renderOrder = 1; // after the travel lines, the other see-through thing
-        outlines.frustumCulled = false;
-        outlines.onBeforeRender = (r) => r.getSize(material.resolution);
-        scene.add(outlines);
+        geometry.setPositions(some.flatMap(boxEdges));
+        const lines = new LineSegments2(geometry, new LineMaterial({ color: 0xffffff, linewidth, depthTest: false, depthWrite: false, transparent: true }));
+        lines.renderOrder = 1; // after the travel lines, the other see-through thing
+        lines.frustumCulled = false;
+        scene.add(lines);
+        outlines.push(lines);
       }
       redraw();
     },
-    lookAt(box) {
-      const b = new THREE.Box3(new THREE.Vector3(...box.min), new THREE.Vector3(...box.max));
-      const framing = { centre: b.getCenter(new THREE.Vector3()).toArray(), radius: Math.max(b.getSize(new THREE.Vector3()).length() / 2, LOOK_RADIUS_MM) };
-      const to = keepAngleBasis(camera.position.clone().sub(controls.target).toArray(), framing, camera.fov, camera.aspect);
-      camera.position.set(...to.position);
-      controls.target.set(...to.target);
+    lookAt(box, free) {
+      const view = { width: Math.max(1, host.clientWidth), height: Math.max(1, host.clientHeight) };
+      const { centre, distance, shift } = lookFraming(box, view, camera.fov, free);
+      const to = camera.position.clone().sub(controls.target).normalize().multiplyScalar(distance);
+      controls.target.set(...centre);
+      camera.position.copy(controls.target).add(to);
+      camera.setViewOffset(view.width, view.height, -shift[0], -shift[1], view.width, view.height);
       controls.update();
       redraw();
     },
@@ -479,6 +503,7 @@ export function printView(host: HTMLElement, p: Playback): PrintView {
       const h = Math.max(1, host.clientHeight);
       renderer.setSize(w, h, false);
       camera.aspect = w / h;
+      camera.clearViewOffset(); // lookAt's shift was for the cards as they stood
       camera.updateProjectionMatrix();
       redraw();
     },

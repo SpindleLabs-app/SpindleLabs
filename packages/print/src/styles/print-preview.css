@@ -106,7 +106,13 @@
   flex: none; min-height: 40px; padding: 0 14px; border: 1px solid var(--pp-glass-edge); border-radius: 999px; background: var(--fill-white-013);
   color: var(--pp-text); font-size: 13px; font-weight: 600; white-space: nowrap; cursor: pointer; box-shadow: none;
 }
-@media (max-width: 640px), (max-height: 500px) { .print-preview #print-preview-left-out-show:not(#none) { min-height: 44px; } }
+@media (max-width: 640px), (max-height: 500px) {
+  .print-preview #print-preview-left-out-show:not(#none) { min-height: 44px; }
+  .print-preview #print-preview-left-out { margin-bottom: 2px; padding: 1px 2px 1px 8px; gap: 8px; line-height: 1.25; }
+  /* With both, the first is two lines (one on a phone held sideways) that scroll, so the picture keeps its place. */
+  .print-preview .print-preview-bare #print-preview-warning { max-height: 36px; margin-bottom: 2px; padding: 3px 8px; overflow-y: auto; overscroll-behavior-y: contain; }
+}
+@media (max-height: 500px) { .print-preview .print-preview-bare #print-preview-warning { max-height: 18px; } }
 .print-preview #print-preview-play:not(#none) {
   grid-area: play; width: 48px; height: 48px; min-width: 48px; padding: 0; border: 0; border-radius: 50%;
   background: var(--pp-accent); color: transparent; font-size: 0; cursor: pointer; position: relative;
