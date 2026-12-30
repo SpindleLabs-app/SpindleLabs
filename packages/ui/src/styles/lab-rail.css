@@ -21,6 +21,7 @@
   .lab-rail .workspace-menu .menu-button-toggle:not(#none)::before { content: ""; width: 18px; height: 18px; margin: 6px 0 5px; background: radial-gradient(circle at 50% 50%, currentColor 1.9px, transparent 2.4px) 0 0 / 6px 6px; }
   .lab-rail .workspace-menu .menu-button-toggle:not(#none):not(#no-such-id):hover { color: var(--text); background: var(--fill-120-165-230-01); }
   /* The app's own buttons at the foot. */
+  .lab-rail #topbar-actions .icon { width: 20px; height: 20px; }
   .lab-rail #topbar-actions:not(#none) { margin-top: auto; padding-top: 10px; display: grid; gap: 2px; }
   .lab-rail #topbar-actions button:not(#none):not(#no-such-id) { display: grid; justify-items: center; align-content: center; gap: 3px; width: 100%; min-height: 44px; margin: 0; padding: 5px 0; font: inherit; font-size: 13px; line-height: 15px; color: var(--text-dim); background: none; border: 0; border-radius: var(--look-radius-m); cursor: pointer; }
   .lab-rail #topbar-actions button[hidden]:not(#none):not(#no-such-id) { display: none; }

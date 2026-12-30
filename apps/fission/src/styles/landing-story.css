@@ -13,6 +13,15 @@
 .landing-step .landing-copy > p + h3 ~ p { margin-top: 18px !important; font-size: 15.5px; max-width: 46ch; }
 /* The picture runs off the card's right and bottom edges, like a window half pulled out. */
 .landing-step > img { display: block; align-self: end; width: 100%; height: calc(100% - 44px); object-fit: cover; object-position: left top; border-top-left-radius: 18px; box-shadow: -1px -1px 0 var(--look-edge), 0 0 60px color-mix(in srgb, var(--lab) 22%, transparent); }
+/* Each lab has its card its own way: a whole window, a scene filling the card with the words over its quiet side (the test
+   and the print), and the laser's bed on the left. */
+@media (min-width: 901px) {
+  .landing-step:is([data-lab="simulate"], [data-lab="slice"]) > img { position: absolute; z-index: 0; inset: 0 0 0 auto; width: 78%; height: 100%; object-position: 50% 50%; border-radius: 0; box-shadow: none; -webkit-mask-image: linear-gradient(90deg, transparent, var(--l-page) 34%); mask-image: linear-gradient(90deg, transparent, var(--l-page) 34%); }
+  .landing-step:is([data-lab="simulate"], [data-lab="slice"]) > .landing-copy { position: relative; z-index: 1; }
+  .landing-step[data-lab="laser"] { grid-template-columns: minmax(0, 1fr) minmax(0, 0.62fr); }
+  .landing-step[data-lab="laser"] > .landing-copy { order: 2; }
+  .landing-step[data-lab="laser"] > img { border-radius: 0 18px 0 0; object-position: left top; }
+}
 @media (min-width: 901px) and (min-height: 700px) {
   .landing-step { position: sticky; top: 24px; }
   .landing-step:nth-child(2) { top: 38px; }
@@ -25,8 +34,10 @@
   .landing-step { grid-template-columns: minmax(0, 1fr); min-height: 0; border-radius: 22px; }
   .landing-step .landing-copy { padding: 26px 24px 24px; }
   .landing-step-lab { margin-bottom: 18px !important; }
-  .landing-step > img { height: auto; margin-left: 24px; width: calc(100% - 24px); }
+  /* The picture first, close up on the part. */
+  .landing-step > img { order: -1; height: auto; aspect-ratio: 4 / 3; border-radius: 0; object-position: 50% 50%; }
+  .landing-step[data-lab="design"] > img { object-position: 46% 0; width: 170%; max-width: none; margin-left: -48%; aspect-ratio: 16 / 10; }
 }
 @media (max-width: 560px) {
-  .landing-story { width: calc(100% - 24px); }
+  .landing-story { width: calc(100% - 40px); }
 }

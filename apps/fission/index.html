@@ -52,7 +52,7 @@
 
       <section class="landing-hero">
         <div class="landing-intro">
-          <p class="landing-eyebrow">Free, exact CAD with the workflow built in</p>
+          <p class="landing-eyebrow">Free CAD for makers, with its own exact engine</p>
           <h1 id="landing-title">CAD that opens in a browser tab.</h1>
           <p class="landing-lede">Sketch it, pull it into 3D, go back and change any number later. Nothing to install, no account.</p>
         </div>
@@ -63,12 +63,6 @@
           <figcaption><strong>Six-axis robot arm</strong><span>91 bodies</span><span>272 steps in its timeline</span><span>Modelled in SpindleLabs</span></figcaption>
         </figure>
         <button type="button" class="landing-arm-pause" id="landing-arm-pause" data-paused="false" aria-label="Pause the robot arm's animation" title="Pause the robot arm's animation" hidden><svg viewBox="0 0 16 16" aria-hidden="true"><path class="landing-arm-pause-bars" d="M5 3.5v9M11 3.5v9" /><path class="landing-arm-play" d="M5 3.5v9l8-4.5z" /></svg></button>
-        <dl class="landing-specs" aria-label="What it is built on">
-        <div><dt>Geometry kernel</dt><dd>Our own, exact</dd></div>
-        <div><dt>Working range</dt><dd>1&nbsp;µm to 1&nbsp;km</dd></div>
-        <div><dt>Tolerance</dt><dd>10&nbsp;nm</dd></div>
-        <div><dt>Runs in</dt><dd>Your browser</dd></div>
-      </dl>
         <ol class="landing-actions" aria-label="Pick a place to start">
             <li>
               <a class="landing-action landing-action-main" href="#design" data-landing="start">
@@ -80,7 +74,7 @@
             <li>
               <a class="landing-action" href="./?demo" data-landing="tour">
                 <span class="landing-action-name">Watch a drone frame being built</span>
-                <span class="landing-action-note">Twelve steps, about two minutes, rebuilt live as you watch.</span>
+                <span class="landing-action-note">Twelve steps in about two minutes, rebuilt live.</span>
                 <svg class="landing-arrow" viewBox="0 0 16 16" aria-hidden="true"><path d="M3 8h10M9 4l4 4-4 4" /></svg>
               </a>
             </li>
@@ -112,19 +106,19 @@
           <div class="landing-copy">
             <p class="landing-step-lab"><span class="lab-mark" data-lab="simulate" aria-hidden="true"><svg class="icon" data-icon="lab-simulate" viewBox="0 0 24 24" width="26" height="26"><path class="icon-tone" fill="currentColor" d="M3 14C8 20 16 20 21 14V18C16 22 8 22 3 18Z" /><path fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" d="M3 14C8 20 16 20 21 14V18C16 22 8 22 3 18ZM12 3V12M8.5 8.5 12 12 15.5 8.5" /></svg></span><span>TestLab</span><span class="landing-depth-tag">Preview</span></p>
             <h3>See where it bends before you make it.</h3>
-            <p>TestLab tests the exact part: hold faces, load others, and read the stress, the bend and a safety factor, or temperatures. 23 materials, each number with its source, and printed plastics weaker across their layers. A mesh check says whether the answer has settled. Every result is an estimate.</p>
+            <p>Hold one face, push on another, and TestLab shows where the stress goes and how far it bends. 23 materials, with printed plastics weaker across their layers, and a mesh check. Every result is an estimate.</p>
             <a class="landing-inline" href="./?demo" data-landing="tour">See a test in the tour</a>
           </div>
-          <img class="landing-shot" src="./landing/stress-test.webp" width="1200" height="800" loading="lazy" alt="The drone frame under a load on one arm, coloured from blue where it hardly works to red where the stress is highest" />
+          <img class="landing-shot" src="./landing/stress-test.webp" width="1400" height="702" loading="lazy" alt="The drone frame under a load on one arm, coloured from blue where it hardly works to red where the stress is highest" />
         </article>
         <article class="landing-step" data-lab="laser" data-preview="">
           <div class="landing-copy">
             <p class="landing-step-lab"><span class="lab-mark" data-lab="laser" aria-hidden="true"><svg class="icon" data-icon="lab-laser" viewBox="0 0 24 24" width="26" height="26"><path class="icon-tone" fill="currentColor" d="M3 15.5H11.5V20H3ZM15 15.5H21V20H15Z" /><path fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" d="M3 15.5H11.5V20H3ZM15 15.5H21V20H15ZM4 3 13.2 14.5M13.2 11V7M16 12.5 19 9.5M9.5 14 7 12.5" /></svg></span><span>LaserLab</span><span class="landing-depth-tag">Preview</span></p>
             <h3>Its flat shapes, laid out to cut.</h3>
-            <p>LaserLab lays the design's flat shapes on the laser's bed, each set to cut, score or engrave, checks for overlaps exactly and saves SVG or DXF at true size. Edit the sketch and the part on the bed follows. In the tour, pick LaserLab to see it.</p>
+            <p>Lay the design's flat shapes on the laser's bed, set each to cut, score or engrave, and save SVG or DXF at true size. Edit the sketch and the part on the bed follows.</p>
             <a class="landing-inline" href="./?demo" data-landing="tour">Try it in the tour</a>
           </div>
-          <img class="landing-shot" src="./landing/laser-bed.webp" width="1200" height="800" loading="lazy" alt="The drone frame's flat shapes laid out in pink on the laser's measured bed, each with its name" />
+          <img class="landing-shot" src="./landing/laser-bed.webp" width="1200" height="832" loading="lazy" alt="The drone frame's flat shapes laid out in pink on the laser's measured bed, each with its name" />
         </article>
         <section class="landing-step" data-lab="slice" aria-labelledby="landing-print">
           <div class="landing-copy">
@@ -133,7 +127,7 @@
             <p>Export STL, 3MF or OBJ, or slice it right here and download the print file. The slicer is new, so check its first files in your printer's own software.</p>
             <a class="landing-inline" href="#design" data-landing="start">Start a design</a>
           </div>
-          <img class="landing-shot" src="./landing/print-preview.webp" width="1200" height="800" loading="lazy" alt="The drone frame drawn layer by layer on the print plate, with its walls and solid layers in different colours and a slider that plays the print back" />
+          <img class="landing-shot" src="./landing/print-preview.webp" width="1200" height="678" loading="lazy" alt="The drone frame drawn layer by layer on the print plate, with its walls and solid layers in different colours and a slider that plays the print back" />
         </section>
         </div>
       </section>
@@ -143,7 +137,7 @@
         <h2 id="landing-depth-title">Built for real parts.</h2>
         <div class="landing-depth-cards">
           <article class="landing-depth-card" data-lab="design">
-            <img class="landing-depth-shot" src="./landing/arm-apart.webp" width="1040" height="867" loading="lazy" alt="The robot arm taken apart in the view: its base, two long links, joint covers, wrist and gripper floating apart" />
+            <img class="landing-depth-shot" src="./landing/arm-apart.webp" width="1040" height="833" loading="lazy" alt="The robot arm taken apart in the view: its base, two long links, joint covers, wrist and gripper floating apart" />
             <span class="lab-mark" data-lab="design" aria-hidden="true"><svg class="icon" data-icon="lab-design" viewBox="0 0 24 24" width="26" height="26"><path class="icon-tone" fill="currentColor" d="M3 21V9L15 21Z" /><path fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" d="M3 21V9L15 21ZM9 3H21V15M9 3 21 15M12.5 6.5 16 3M17.5 11.5 21 8" /></svg></span>
             <h3>A real feature history</h3>
             <p>The robot arm is 91 bodies from 272 steps, all kept in the timeline. Change any of its 226 sketches, extrudes and moves and every part built from it rebuilds, patterns and joins included; a step that can't be built turns red and says why.</p>
@@ -158,12 +152,31 @@
       </section>
       <!-- What the app is built on, plainly first, then the detail (Ben, 2026-12-11): every claim checked against the kernel's own records; its link opens the guide's "How the kernel is built and tested" in place (src/guide-button.ts), which links on to the README's numbers. Styles src/styles/landing-kernel.css, words held by e2e/landing-kernel.test.mjs. -->
       <section class="landing-kernel" aria-labelledby="landing-kernel-title">
+        <div class="landing-kernel-top">
+          <div>
         <h2 id="landing-kernel-title">Its own exact geometry engine.</h2>
-        <div class="landing-kernel-cols">
-          <p>SpindleLabs doesn't borrow another program's engine. Its own, written from scratch, keeps every face and edge as exact maths, so a hole is a true circle and a volume is worked out exactly. When it can't build something properly, it stops and says why, instead of handing you a broken part.</p>
-          <p class="landing-kernel-detail">For the technical: an exact B-rep kernel in Rust, compiled to WebAssembly, so all the geometry runs on your own device. Parts from 1&nbsp;µm to 1&nbsp;km, to a 10&nbsp;nm tolerance. Over 5,000 tests: answers worked out by hand, seeded random tests against simple separate models, planted bugs the tests must catch, fuzzing, and an independent geometry checker judging its results.</p>
+            <p>SpindleLabs doesn't borrow another program's engine. Its own, written from scratch, keeps every face and edge as exact maths, so a hole is a true circle and a volume is worked out exactly. When it can't build something properly, it stops and says why, instead of handing you a broken part.</p>
+            <a class="landing-inline" href="./?guide=testing" data-guide="testing">How it's built and tested</a>
+          </div>
+          <svg class="landing-kernel-art" viewBox="0 0 640 420" role="img" aria-label="The same hole drawn two ways: as a mesh of straight edges, and as the true circle SpindleLabs keeps">
+            <path class="kernel-art-grid" d="M0 70H640M0 140H640M0 210H640M0 280H640M0 350H640M80 0V420M160 0V420M240 0V420M320 0V420M400 0V420M480 0V420M560 0V420" />
+            <path class="kernel-art-mesh" d="M320.0 60.0L245.0 80.1L190.1 135.0L170.0 210.0L190.1 285.0L245.0 339.9L320.0 360.0" />
+            <path class="kernel-art-dots" d="M320.0 60.0h.01M245.0 80.1h.01M190.1 135.0h.01M170.0 210.0h.01M190.1 285.0h.01M245.0 339.9h.01M320.0 360.0h.01" />
+            <path class="kernel-art-true" d="M320 60A150 150 0 0 1 320 360" />
+            <path class="kernel-art-split" d="M320 24V396" />
+            <path class="kernel-art-size" d="M320 210H470M320 204V216M470 204V216" />
+            <text x="395" y="198" text-anchor="middle">R 15.000 mm</text>
+            <text x="150" y="398" text-anchor="middle">A mesh: straight bits</text>
+            <text x="490" y="398" text-anchor="middle">Kept here: a true circle</text>
+          </svg>
         </div>
-        <a class="landing-inline" href="./?guide=testing" data-guide="testing">How it's built and tested</a>
+        <dl class="landing-specs" aria-label="What it is built on">
+        <div><dt>Geometry kernel</dt><dd>Our own, exact</dd></div>
+        <div><dt>Working range</dt><dd>1&nbsp;µm to 1&nbsp;km</dd></div>
+        <div><dt>Tolerance</dt><dd>10&nbsp;nm</dd></div>
+        <div><dt>Runs in</dt><dd>Your browser</dd></div>
+      </dl>
+        <p class="landing-kernel-detail">For the technical: an exact B-rep kernel in Rust, compiled to WebAssembly, so all the geometry runs on your own device. Parts from 1&nbsp;µm to 1&nbsp;km, to a 10&nbsp;nm tolerance. Over 5,000 tests: answers worked out by hand, seeded random tests against simple separate models, planted bugs the tests must catch, fuzzing, and an independent geometry checker judging its results.</p>
       </section>
 
       <section class="landing-status" aria-labelledby="landing-status-title">

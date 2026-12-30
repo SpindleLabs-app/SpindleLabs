@@ -295,7 +295,7 @@
     var yaw = (t / (gentle ? GENTLE_TURN : TURN)) * 2 * Math.PI + 0.6;
     var bob = Math.sin(t * (2 * Math.PI) / 7) * (gentle ? 14 : 30);
     var aspect = size();
-    var dist = reach / Math.sin(0.33) * (aspect < 1 ? 1.25 / aspect : 1) * 0.95;
+    var dist = reach / Math.sin(0.33) * (aspect < 1 ? 1.25 / aspect : 1) * 0.86;
     var eye = [Math.cos(yaw) * dist * 0.82, Math.sin(yaw) * dist * 0.82, aim[2] + dist * 0.42];
     var view = mul(perspective(0.66, aspect, dist * 0.2, dist * 4), lookAt(eye, aim, [0, 0, 1]));
     var move = new Float32Array(91 * 4);

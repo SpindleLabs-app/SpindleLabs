@@ -3,9 +3,10 @@
 .landing-depth { width: min(1360px, calc(100% - 48px)); margin-inline: auto; box-sizing: border-box; padding: 140px 0 0; }
 .landing-depth-cards { display: grid; grid-template-columns: minmax(0, 1.75fr) minmax(0, 1fr); gap: 20px; margin-top: 40px; }
 .landing-depth-card { position: relative; overflow: hidden; box-sizing: border-box; padding: 36px; background: radial-gradient(90% 320px at 0 0, color-mix(in srgb, var(--lab) 16%, transparent), transparent), var(--l-raise); border: 1px solid var(--look-edge); border-radius: 28px; }
-.landing-depth-card:has(> .landing-depth-shot) { display: grid; grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr); grid-template-rows: 1fr auto auto; column-gap: 36px; min-height: 480px; padding: 0 36px 36px 0; }
-.landing-depth-shot { grid-row: 1 / 4; display: block; width: 100%; height: calc(100% + 36px); object-fit: cover; object-position: 30% 100%; }
-.landing-depth-card .lab-mark { align-self: end; width: 52px; height: 52px; margin-bottom: 20px; }
+.landing-depth-card:has(> .landing-depth-shot) { display: flex; flex-direction: column; justify-content: flex-end; min-height: 500px; padding-left: 56%; }
+.landing-depth-shot { position: absolute; inset: 0 auto 0 0; width: 64%; height: 100%; object-fit: cover; object-position: 30% 100%; -webkit-mask-image: linear-gradient(90deg, var(--l-page) 74%, transparent); mask-image: linear-gradient(90deg, var(--l-page) 74%, transparent); }
+.landing-depth-card:has(> .landing-depth-shot) > :not(img) { position: relative; }
+.landing-depth-card .lab-mark { width: 52px; height: 52px; margin-bottom: 20px; }
 #landing .landing-depth-number { display: flex; flex-direction: column; gap: 6px; max-width: none; margin: 0 0 32px !important; }
 #landing .landing-depth-number + .lab-mark { display: none; }
 #landing .landing-depth-number strong { font-size: clamp(120px, 15vw, 224px); line-height: 0.8; font-weight: 780; letter-spacing: -0.06em; color: var(--lab); }
@@ -19,9 +20,9 @@
   .landing-depth-cards { grid-template-columns: minmax(0, 1fr); }
 }
 @media (max-width: 620px) {
-  .landing-depth { width: calc(100% - 24px); }
+  .landing-depth { width: calc(100% - 40px); }
   .landing-depth-card { padding: 28px 24px; border-radius: 22px; }
   .landing-depth-card:has(> .landing-depth-shot) { display: block; min-height: 0; padding: 0 24px 28px; }
-  .landing-depth-shot { width: calc(100% + 48px); height: auto; margin: 0 -24px; aspect-ratio: 5 / 4; }
+  .landing-depth-shot { position: static; width: calc(100% + 48px); max-width: none; height: auto; margin: 0 -24px; -webkit-mask-image: none; mask-image: none; aspect-ratio: 5 / 4; }
   .landing-depth-card .lab-mark { position: relative; margin: -26px 0 16px; }
 }
