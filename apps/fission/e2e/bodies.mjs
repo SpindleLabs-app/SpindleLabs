@@ -25,6 +25,11 @@ const browser = await launch();
 const errors = [];
 const shots = process.env.E2E_SHOTS;
 
+/** What Undo says it takes back, once the change is worked out (until then it says it waits). */
+const undoNames = async (page, words) => {
+  await until(page, () => !/^Undo waits/.test(document.getElementById("undo")?.getAttribute("title") ?? ""), null, "the change worked out");
+  assert.equal(await page.getAttribute("#undo", "title"), words);
+};
 const until = (page, fn, arg, what) => page.waitForFunction(fn, arg, { timeout: 5000 }).catch(async () => assert.fail(`${what}: timed out`));
 
 async function fresh(width, touch, { box = true } = {}) {
@@ -389,7 +394,7 @@ for (const { width, tap, square, distance, volume, centre, radius: want, top2 } 
     await press(page, '#browser [data-eye="body-2"]', tap);
     await until(page, () => document.querySelector('#browser [data-eye="body-2"]')?.getAttribute("aria-label") === "Show Body 2", null, "Body 2 hidden");
     assert.deepEqual(await eyes(page), [["body-1", "Hide Body 1", "false", "eye"], ["body-2", "Show Body 2", "true", "eye-off"]]);
-    assert.equal(await page.getAttribute("#undo", "title"), "Undo Hide Body 2 (Ctrl+Z)");
+    await undoNames(page, "Undo Hide Body 2 (Ctrl+Z)");
     assert.equal(await page.$eval('#browser .tree-row[data-node="body-2"]', (r) => r.tagName), "SPAN", "a hidden body's row is no button");
     const dim = await page.$eval('#browser .tree-row[data-node="body-2"]', (r) => Number(getComputedStyle(r).opacity));
     assert.ok(dim < 0.7, `the hidden row dimmed: opacity ${dim}`);
@@ -435,7 +440,7 @@ for (const { width, tap, square, distance, volume, centre, radius: want, top2 } 
     await foldBrowser(page, true, tap);
     await press(page, '#browser [data-eye="body-2"]', tap);
     await until(page, () => document.querySelector('#browser [data-eye="body-2"]')?.getAttribute("aria-label") === "Hide Body 2", null, "shown again");
-    assert.equal(await page.getAttribute("#undo", "title"), "Undo Show Body 2 (Ctrl+Z)");
+    await undoNames(page, "Undo Show Body 2 (Ctrl+Z)");
     await foldBrowser(page, false, tap);
     assert.ok(isBody(await colourAt(page, top2, view)), "drawn again");
     const [both] = await Promise.all([page.waitForEvent("download"), chooseFile(page, "file-export-stl", tap)]);
@@ -462,7 +467,7 @@ for (const { width, tap, square, distance, volume, centre, radius: want, top2 } 
     if (shots) await page.screenshot({ path: `${shots}/eyes-${width}-sketch-hidden.png` });
     await press(page, '#browser [data-eye="sketches/sketch-2"]', tap);
     await until(page, () => document.querySelector("#viewport").dataset.sketchLines === "4", null, "the sketch's four lines drawn again");
-    assert.equal(await page.getAttribute("#undo", "title"), "Undo Show Sketch 1 (Ctrl+Z)");
+    await undoNames(page, "Undo Show Sketch 1 (Ctrl+Z)");
     // The Bodies folder's eye, in its title: both bodies gone, the folder left as it was (open), each body's own eye open.
     const openBefore = await page.$eval('#browser details[data-node="bodies"]', (d) => d.open);
     await press(page, '#browser [data-eye="bodies"]', tap);

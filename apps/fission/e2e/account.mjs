@@ -619,7 +619,8 @@ try {
     assert.match(await page.locator("#account .account-founding").textContent(), /Your Pro payments stop: you keep it until the end of the time you've paid for/);
     await page.click("#account .account-founding-go");
     await page.locator("#account .account-founding", { hasText: "It takes over when your paid Pro time ends." }).waitFor({ timeout: 15000 });
-    assert.match(await page.locator("#account .account-plan").textContent(), /Pro ends on .*2027\. It won't renew\./);
+    // Stripe is told to stop Pro just after the licence is given, so its line can follow the licence's.
+    await page.locator("#account .account-plan", { hasText: /Pro ends on .*2027\. It won't renew\./ }).waitFor({ timeout: 10000 });
     assert.equal(await page.locator("#account .account-founding-go").count(), 0);
     if (shots) await page.screenshot({ path: `${shots}/founding-with-pro-1280.png` });
     assert.equal(svc.checkouts.length, 1);

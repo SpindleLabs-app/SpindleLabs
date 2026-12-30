@@ -228,6 +228,7 @@ try {
     // rather than letting the camera drift off the framing (a flaky failure
     // of the upright pick below before 17d).
     await chooseShape(page, "cylinder");
+    await page.waitForFunction(() => document.querySelector("#viewport").dataset.shape === "cylinder"); // on screen: two quick choices are no change of shape
     await chooseShape(page, "box");
     await rebuilt();
     await page.waitForFunction(() => document.querySelector("#viewport").dataset.shape === "box");
@@ -264,6 +265,7 @@ try {
     await page.keyboard.press("Escape");
     // Put the camera back where fit() left it for the checks below.
     await chooseShape(page, "cylinder");
+    await page.waitForFunction(() => document.querySelector("#viewport").dataset.shape === "cylinder"); // on screen: two quick choices are no change of shape
     await chooseShape(page, "box");
     await rebuilt();
     await page.waitForFunction(() => document.querySelector("#viewport").dataset.shape === "box");
@@ -1462,7 +1464,7 @@ try {
         assert.ok(b.left >= 0 && b.right <= 375 && b.top >= bar.top && b.bottom <= bar.bottom, `${id} whole in the bar: ${JSON.stringify(b)}`);
       }
       assert.ok((await rect("#workspace-menu")).right <= (await rect("#menu-toggle")).left, "the workspace button clear of Menu");
-      assert.equal(bar.height, 46, "one row: 44 px and the card's edges");
+      assert.equal(bar.height, 44, "one row, its buttons' own height");
       for (const id of ["save", "assistant-toggle", "guide-open", "settings-open"]) assert.equal(await visible(`#${id}`), false, `${id} folded away`);
       assert.equal(await phone.evaluate(() => document.documentElement.scrollWidth), 375, "no sideways scroll");
       // Menu shows them, inside the screen.
