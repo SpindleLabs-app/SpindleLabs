@@ -9,7 +9,7 @@
   linear-gradient(120deg, color-mix(in srgb, var(--accent) 20%, var(--l-raise)), var(--l-raise) 70%); }
 /* What it means in plain words beside the one picture that shows it, then its numbers, then the detail for those who ask. */
 .landing-kernel-top { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.05fr); gap: 64px; align-items: center; }
-.landing-kernel h2 { font-size: clamp(2rem, 1rem + 3.2vw, 3.9rem); line-height: 1.02; letter-spacing: -0.04em; font-weight: 760; text-wrap: balance; }
+.landing-kernel h2 { font-size: clamp(2rem, 1rem + 3.2vw, 3.9rem); line-height: 1.02; letter-spacing: -0.03em; font-weight: 760; text-wrap: balance; }
 #landing .landing-kernel-top p { margin-top: 24px; font-size: 18px; line-height: 1.55; color: var(--l-text); max-width: 52ch; }
 .landing-kernel-art { display: block; width: 100%; height: auto; background: color-mix(in srgb, var(--accent) 9%, var(--l-page)); border: 1px solid var(--look-edge); border-radius: 24px; }
 .landing-kernel-art path { fill: none; stroke-linecap: round; stroke-linejoin: round; }

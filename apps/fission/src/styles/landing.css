@@ -33,7 +33,7 @@ html.landing #landing {
   overscroll-behavior: contain;
   background: radial-gradient(90% 780px at 78% 0, var(--fill-1b2332), transparent 78%) no-repeat, var(--l-page);
   color: var(--l-body);
-  font: 16px/1.55 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  font: 16px/1.55 var(--look-font);
   -webkit-font-smoothing: antialiased;
   text-rendering: optimizeLegibility;
 }
@@ -65,7 +65,7 @@ html.landing #landing {
 .landing-hero { position: relative; display: grid; grid-template-columns: minmax(170px, 1fr) minmax(0, 2.2fr) minmax(170px, 1fr); grid-template-rows: auto minmax(330px, 1fr) auto; align-items: end; min-height: min(calc(100svh - 64px), 980px); padding: clamp(18px, 4.4vh, 48px) 0 20px; }
 .landing-intro { grid-column: 1 / -1; position: relative; z-index: 2; text-align: center; }
 .landing-eyebrow { font-size: 15px; font-weight: 600; line-height: 1.45; text-wrap: balance; color: var(--l-accent-link); margin-bottom: 12px !important; }
-.landing-hero h1 { font-size: clamp(2.5rem, 5.6vw, 6.1rem); line-height: 0.98; letter-spacing: -0.045em; font-weight: 780; text-wrap: balance; }
+.landing-hero h1 { font-size: clamp(2.5rem, 5.6vw, 6.1rem); line-height: 0.98; letter-spacing: -0.035em; font-weight: 780; text-wrap: balance; }
 .landing-lede { margin: 18px auto 0 !important; font-size: 19px; line-height: 1.5; text-wrap: balance; }
 
 .landing-actions { grid-column: 1 / -1; position: relative; z-index: 2; list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
@@ -123,7 +123,7 @@ html.landing #landing {
 .landing-figure figcaption strong { font-size: 16px; font-weight: 650; color: var(--l-text); }
 
 /* A section's heading, and a link in running words. */
-#landing :is(.landing-story, .landing-depth, .landing-status) > h2 { font-size: clamp(2rem, 1rem + 3.2vw, 3.9rem); line-height: 1.02; letter-spacing: -0.04em; font-weight: 760; text-wrap: balance; }
+#landing :is(.landing-story, .landing-depth, .landing-status) > h2 { font-size: clamp(2rem, 1rem + 3.2vw, 3.9rem); line-height: 1.02; letter-spacing: -0.03em; font-weight: 760; text-wrap: balance; }
 .landing-inline { display: inline-flex; align-items: center; gap: 8px; margin-top: 18px; color: var(--l-accent-link) !important; font-weight: 600; }
 .landing-inline::after { content: "→"; transition: transform 120ms ease; }
 .landing-inline:hover::after { transform: translateX(3px); }

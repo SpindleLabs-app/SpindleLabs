@@ -61,6 +61,8 @@ export class ViewCube {
     const outline = (this.outline = new THREE.LineSegments(new THREE.EdgesGeometry(new THREE.BoxGeometry(2, 2, 2)), new THREE.LineBasicMaterial({ color: CUBE_COLOURS.outline })));
     this.scene.add(outline);
     this.paint();
+    // The app's own typeface comes after the first paint: the words are drawn again in it.
+    void document.fonts?.load("700 26px Archivo").then(() => this.paint(), () => {});
 
     // A press that stays within the click slop is a click; once it moves
     // further it is a drag, and every move after that orbits by its step.
@@ -139,7 +141,7 @@ export class ViewCube {
         ctx.fillRect(dot(d, face.right) > 0 ? s - c : 0, dot(d, face.up) > 0 ? 0 : s - c, c, c);
       }
       ctx.fillStyle = CUBE_COLOURS.label;
-      ctx.font = `700 ${face.label.length > 4 ? 22 : 26}px system-ui, sans-serif`;
+      ctx.font = `700 ${face.label.length > 4 ? 22 : 26}px Archivo, system-ui, sans-serif`;
       ctx.textAlign = "center";
       ctx.textBaseline = "middle";
       ctx.fillText(face.label, s / 2, s / 2);

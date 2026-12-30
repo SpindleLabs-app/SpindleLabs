@@ -85,7 +85,7 @@ function face(plate: PrinterPlate, theme: "dark" | "light"): HTMLCanvasElement |
   ctx.stroke();
   ctx.fillStyle = c.words;
   ctx.globalAlpha = 0.85;
-  ctx.font = `600 ${9 * SCALE}px system-ui, sans-serif`;
+  ctx.font = `600 ${9 * SCALE}px Archivo, system-ui, sans-serif`;
   ctx.textBaseline = "alphabetic";
   ctx.textAlign = "right";
   ctx.fillText(plate.name, canvas.width - 10 * SCALE, canvas.height - 11 * SCALE);

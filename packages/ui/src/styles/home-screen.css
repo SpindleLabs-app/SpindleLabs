@@ -141,7 +141,7 @@
   .home-screen .home-close:not(#none) { position: absolute; z-index: 1; top: 20px; right: var(--home-side); }
   .home-screen .home-brand { gap: 16px; }
   .home-screen .home-brand svg { width: 68px; height: 68px; }
-  .home-screen .home-title { font-size: clamp(52px, 5.2vw, 84px); font-weight: 780; letter-spacing: -0.045em; line-height: 1.05; }
+  .home-screen .home-title { font-size: clamp(52px, 5.2vw, 84px); font-weight: 780; letter-spacing: -0.035em; line-height: 1.05; }
   .home-screen .home-lede { display: block; width: fit-content; font-size: 21px; line-height: 1.4; color: var(--text-soft); background: color-mix(in srgb, var(--surface) 90%, transparent); }
   .home-screen .home-actions { margin-top: 6px; gap: 12px; }
   .home-screen .home-actions .home-button:not(#none) { min-height: 58px; padding: 0 30px; font-size: 18px; }

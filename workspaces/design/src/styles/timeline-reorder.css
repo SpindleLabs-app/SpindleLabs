@@ -9,10 +9,10 @@
 .timeline-reorder .timeline-reorder-dragged { opacity: 0.45; outline: 1px dashed var(--accent); outline-offset: 1px; cursor: grabbing; }
 .timeline-reorder .timeline-reorder-line { position: absolute; top: 3px; bottom: 3px; width: 2px; border-radius: 1px; background: var(--accent); pointer-events: none; z-index: 2; }
 .timeline-reorder .timeline-reorder-line[data-state="refused"] { background: var(--danger); }
-.timeline-reorder .timeline-reorder-line[data-state="refused"]::before { content: "×"; position: absolute; top: -9px; left: -4px; color: var(--danger); font: 700 11px/1 system-ui, sans-serif; }
+.timeline-reorder .timeline-reorder-line[data-state="refused"]::before { content: "×"; position: absolute; top: -9px; left: -4px; color: var(--danger); font: 700 11px/1 var(--look-font); }
 /* Far from the bar (timeline hunt, finding 7): letting go calls the drag off; the line greyed, its words plain. */
 .timeline-reorder .timeline-reorder-line[data-state="away"] { background: var(--text-6f7680); }
-.timeline-reorder .timeline-reorder-note { position: absolute; bottom: calc(100% + 4px); max-width: min(360px, calc(100vw - 16px)); padding: 4px 8px; border: 1px solid var(--line-e0656d); border-radius: var(--look-radius-s); background: var(--fill-3a2226); color: var(--text-ffd7d9); font: 12px/1.35 system-ui, sans-serif; pointer-events: none; z-index: 5; box-sizing: border-box; }
+.timeline-reorder .timeline-reorder-note { position: absolute; bottom: calc(100% + 4px); max-width: min(360px, calc(100vw - 16px)); padding: 4px 8px; border: 1px solid var(--line-e0656d); border-radius: var(--look-radius-s); background: var(--fill-3a2226); color: var(--text-ffd7d9); font: 12px/1.35 var(--look-font); pointer-events: none; z-index: 5; box-sizing: border-box; }
 .timeline-reorder .timeline-reorder-note[hidden] { display: none; }
 .timeline-reorder .timeline-reorder-note[data-state="away"] { border-color: var(--line-strong); background: var(--surface-raised); color: var(--text-c9d1d9); }
 .timeline-reorder .timeline-bar-item { user-select: none; -webkit-user-select: none; }

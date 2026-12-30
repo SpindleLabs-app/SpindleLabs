@@ -2092,7 +2092,7 @@ export function homeBackdrop(canvas: HTMLCanvasElement, env: Env = { win: window
     } else if (!project3) {
       // No project: say this is a sample, so nobody takes it for their own design.
       ctx.globalAlpha = 0.85 * fade;
-      ctx.font = "13px ui-sans-serif, system-ui, sans-serif";
+      ctx.font = "13px Archivo, system-ui, sans-serif";
       ctx.textAlign = "center";
       ctx.textBaseline = "top";
       ctx.fillText(SAMPLE_WORDS, cx, ringFoot + 12);
@@ -2105,7 +2105,7 @@ export function homeBackdrop(canvas: HTMLCanvasElement, env: Env = { win: window
     if (doing && !STILL_WORDS[stillWhy()]) {
       ctx.fillStyle = blues[3];
       ctx.globalAlpha = 0.8 * (stage === "extrude" ? pushK : Math.min(1, built / 0.03, (1 - built) / 0.03)) * fade;
-      ctx.font = "500 12px ui-sans-serif, system-ui, sans-serif";
+      ctx.font = "500 12px Archivo, system-ui, sans-serif";
       ctx.textAlign = "center";
       ctx.textBaseline = "top";
       ctx.fillText(doing, cx, doingY);
@@ -2115,7 +2115,7 @@ export function homeBackdrop(canvas: HTMLCanvasElement, env: Env = { win: window
     const why = stillWhy();
     if (STILL_WORDS[why]) {
       ctx.globalAlpha = 0.5;
-      ctx.font = "11px ui-sans-serif, system-ui, sans-serif";
+      ctx.font = "11px Archivo, system-ui, sans-serif";
       ctx.textAlign = "center";
       ctx.textBaseline = "top";
       ctx.fillText(STILL_WORDS[why], cx, Math.min(h - 18, ringFoot + (size3 || !project3 ? 30 : 12)));

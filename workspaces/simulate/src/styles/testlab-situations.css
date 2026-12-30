@@ -17,9 +17,9 @@
 .testlab-situations .testlab-situations-about { font-size: 13px; color: var(--text-dim); white-space: normal; }
 .testlab-situations .testlab-situations-list li { padding: 0; border: 0; background: none; }
 .testlab-situations button:not(#none) { min-height: 32px; }
-/* On a wide window each is a tile, its drawing large over its name, two to a row, so the drawings are what is chosen
+/* On a wide window, and in a phone's sheet, each is a tile, its drawing large over its name, two to a row, so the drawings are what is chosen
    between; what it is about stays its tooltip and is read out. Setting it up by hand is the last tile. */
-@media (min-width: 1000px) and (min-height: 501px) {
+@media (min-width: 1000px) and (min-height: 501px), (max-width: 640px) and (min-width: 340px) {
   .testlab-situations:not(.testlab-situations-guide) { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
   .testlab-situations:not(.testlab-situations-guide) > :not(.testlab-situations-list, .testlab-situations-skip) { grid-column: 1 / -1; margin: 0; }
   .testlab-situations .testlab-situations-list { display: contents; }

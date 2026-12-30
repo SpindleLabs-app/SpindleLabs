@@ -73,3 +73,15 @@
   .tool-dock #workspace:not([data-split="on"]) > #toolbar:not(:empty) { width: 160px; padding: 6px; }
   .tool-dock #workspace:not([data-split="on"]) > :is(#browser, #properties):not(:empty):not(:has(> .placeholder)) { width: 280px; }
 }
+/* On a phone too: the scene runs behind the whole window, and the top bar, the tools and the timeline float on it as the
+   same cards. The view's own room, its sheets and its view bar stay as they were (theme.css, phone-short.css). */
+@media (max-width: 640px) and (min-height: 501px) {
+  .tool-dock { --dock-card: color-mix(in srgb, var(--surface) 92%, transparent); }
+  .tool-dock:has(.laser-flat) { --dock-card: var(--surface); }
+  .tool-dock #workspace:not(#none) { background: none; overflow: visible; }
+  .tool-dock #workspace > #viewport { --view-bleed: window; z-index: 0; overflow: visible; }
+  .tool-dock #workspace > #viewport > .laser-flat, .tool-dock #workspace > #viewport > .laser-flat > svg { overflow: visible; }
+  .tool-dock #topbar:not(#none) { z-index: 21; margin: 6px 6px 0; border: 1px solid var(--look-edge); border-radius: var(--look-radius-m); background: var(--dock-card); box-shadow: var(--look-top-light), var(--look-shadow-1); }
+  .tool-dock #workspace > :is(#toolbar, #timeline):not(:empty) { position: relative; z-index: 1; margin: 6px 6px 0; border: 1px solid var(--look-edge); border-radius: var(--look-radius-m); background: var(--dock-card); box-shadow: var(--look-top-light), var(--look-shadow-1); }
+  .tool-dock #workspace > #timeline:not(:empty) { margin: 0 6px 6px; }
+}
