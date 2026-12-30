@@ -56,9 +56,9 @@ export async function checkFrame(page, id, { controls = true } = {}) {
   assert.ok(f.sideways <= 0, say("doesn't scroll sideways"));
   if (f.window.width <= 640) {
     assert.ok(f.size === "typed-question" || (f.box.left === 0 && f.box.width === f.window.width), say("is as wide as a phone"));
-    if (f.size === "page") assert.ok(f.box.top === 0 && f.box.height === f.window.height, say("fills a phone"));
+    if (f.size === "page" || f.size === "wide") assert.ok(f.box.top === 0 && f.box.height === f.window.height, say("fills a phone"));
     if (f.size === "question") assert.ok(Math.abs(f.box.bottom - f.window.height) <= 1, say("rises from a phone's bottom edge"));
-  } else assert.equal(f.box.width, Math.min(f.size === "page" ? 560 : 420, f.window.width - 32), say("has its size's width"));
+  } else assert.equal(f.box.width, Math.min(f.size === "wide" ? 860 : f.size === "page" ? 560 : 420, f.window.width - 32), say("has its size's width"));
   if (controls) for (const c of f.small) assert.ok(c.height >= (f.touch ? 44 : 36), say(`${c.what} is ${c.height} px tall`));
   return f;
 }

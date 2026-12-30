@@ -159,7 +159,7 @@ export const MOTION_ROWS: readonly { id: MotionChoice; label: string; summary: s
 
 /** Settings' pop-up, appended to `doc`'s body (id `settings`), empty until `fillSettings` fills its body. */
 export function settingsDialog(doc: Document): DialogShell {
-  const shell = dialogShell(doc, { id: "settings", title: "Settings", className: "settings" });
+  const shell = dialogShell(doc, { id: "settings", title: "Settings", className: "settings", size: "wide" });
   shell.close.classList.add("close");
   shell.body.classList.add("settings-body");
   return shell;
@@ -278,7 +278,36 @@ export function fillSettings(body: HTMLElement, parts: SettingsParts): void {
     section.append(title, card);
     sections.push(section);
   }
-  body.replaceChildren(...sections);
+  // Their names down the left on a wide window (styles/settings.css): a press goes to one, and the one being read is lit.
+  const nav = el("nav", "settings-nav");
+  nav.setAttribute("aria-label", "Settings sections");
+  const links = sections.map((section) => {
+    const b = el("button", "settings-nav-item", section.querySelector("h3")!.textContent ?? "");
+    b.type = "button";
+    b.addEventListener("click", () => {
+      section.scrollIntoView({ block: "start" });
+      light(sections.indexOf(section));
+    });
+    return b;
+  });
+  const light = (at: number) => links.forEach((b, k) => (k === at ? b.setAttribute("aria-current", "true") : b.removeAttribute("aria-current")));
+  nav.append(...links);
+  body.onscroll = () => light(sectionAt(sections.map((x) => x.offsetTop - sections[0].offsetTop), body.scrollTop, body.scrollHeight - body.clientHeight));
+  light(0);
+  body.replaceChildren(nav, ...sections);
+}
+
+/**
+ * Which section is being read: the last whose top (`tops`, from the first's) the page has scrolled to, or the last of all at
+ * the end of the page, which a short one never reaches. Pure.
+ */
+export function sectionAt(tops: readonly number[], scrolled: number, most: number): number {
+  if (most > 0 && scrolled >= most - 1) return tops.length - 1;
+  let at = 0;
+  tops.forEach((top, k) => {
+    if (top <= scrolled + 8) at = k;
+  });
+  return at;
 }
 
 /** One row: `words` at the left, `help` small under them ("" for none), and `control` at the right. `tag` "label" makes the whole row press the control. */
