@@ -232,7 +232,7 @@ try {
     await extrudeStatus(page, "Click a closed sketch or a flat face in the view, or a sketch's row in the browser, to extrude it.");
     await page.waitForFunction(() => document.querySelector("#extrude-panel").dataset.faces?.split(" ").length === 6);
     assert.equal(await page.isDisabled("#extrude-ok"), true);
-    assert.equal(await page.textContent("#extrude-profile"), "Click a closed sketch or a flat face.");
+    assert.equal(await page.textContent("#extrude-profile"), "Nothing picked yet");
     assert.equal(await page.isVisible("#extrude-clear"), false, "nothing to clear");
     await page.click("#extrude-cancel");
     assert.equal(await page.isVisible("#extrude-panel"), false);

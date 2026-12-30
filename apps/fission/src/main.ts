@@ -32,7 +32,7 @@ import { ProjectGone, shellTabs, Stayed, type ShellTabs } from "./design-tabs.ts
 import type { LiveShell } from "@fission/live";
 import { keepTyping } from "./keep-typing.ts";
 import { showAppVersion, startKeyFocus, sendBugReport, historyPanel, baseNameOf, startDesignDefaults, readGridSize, readGridSnap, readBuildTimes, bugReportEndpoint, feedbackDialog, shrinkPicture, startCounts, startPresence, countUsage, firstBodyMade, COUNTS_KEY, changeNote, fileMenu, fileSections, shellCommands, NEW_ID, type FileMenuParts, holdSkeleton, type HeldSkeleton, keepTypingVisible, PLAIN_PROJECT_KIND, PROJECT_KIND, repeatGuard, saveFile, type FileHandle, iconSvg, openElsewhere, parseWhatsNew, defaultSplit, workspaceEta, SPLIT_MIN_WIDTH_PX, splitChoices, WarmPool, fillSettings, SETTINGS_KEY, SettingsStore, startTheme, startUnits, readUnitChoice, startTemperatures, readTemperatureChoice, startMouse, readMouseChoice, startTooltips, readThemeChoice, applyCustom, readCustom, withIcon, LAB_FOR, workspaceSwitcher, homeScreen, projectNameBox, HOME_MOTION_KEY, motionChoiceOf, type MotionChoice, shortcutsDialog, whatsNewDialog, settingsDialog } from "@fission/ui";
-import { paneViewports, Viewer, type ViewportView } from "@fission/viewport";
+import { paneViewports, setViewFloor, Viewer, type ViewportView } from "@fission/viewport";
 import { bringForward, forget, listWithHeld, openAsStored, MAX_PROJECT_NAME, ProjectChangedError, rename as renameKept, keepStorage, keptEntry, localStore, OPENING_KEY, recoverUnsaved, reopenGuard, startAutosave, STORAGE_ANSWER_MS, storedCopyOf, type Autosave, type ProjectSummary, type AutosaveStatus, type OpeningChannel } from "@fission/storage";
 import { listedProjects } from "./projects.ts";
 import { startPrintLog } from "./print-log.ts";
@@ -551,6 +551,7 @@ function showPage(page: WorkspaceId) {
   document.body.classList.toggle("placeholder-page", wordsOnly);
   document.body.classList.toggle("placeholder-centred", wordsOnly);
   document.body.dataset.activeWorkspace = page; // read by the e2e test
+  setViewFloor(page === "slice" ? "plate" : page === "simulate" ? "bench" : "workshop");
   current = page;
   tabs?.sync();
   if (swap) mountSplit(swap);

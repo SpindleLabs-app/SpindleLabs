@@ -144,7 +144,7 @@ test("Escape, Cancel and ✕ leave nothing behind; a 0 or empty box shows no pre
   await a.settle();
   assert.equal(shown(a)!.chosen, null);
   assert.equal(shown(a)!.preview, null);
-  assert.equal(a.$("#extrude-profile")!.textContent, "Click a closed sketch or a flat face.");
+  assert.equal(a.$("#extrude-profile")!.textContent, "Nothing picked yet");
   assert.equal(a.$("#extrude-status")!.textContent, PICK_PROFILE_STATUS);
   assert.equal((a.$("#extrude-ok") as HTMLButtonElement).disabled, true);
   await a.extrudePointer({ kind: "pick", profile: a.doc().sketches[0].id });

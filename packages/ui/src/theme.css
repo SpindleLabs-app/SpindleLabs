@@ -440,9 +440,10 @@ body { display: flex; flex-direction: column; }
 }
 #timeline, #split-timeline { grid-column: 1 / -1; grid-row: 3; min-width: 0; }
 #properties { grid-column: 3; grid-row: 2; width: 300px; border-left: 1px solid var(--line); }
-/* A lab's panel, a Coming-soon page or the Image panel in it is a floating card (lab-panel.css, placeholder.css, the Image workspace's image.css; found by its class name in an attribute selector so the base theme names no feature): the panel itself is then just room round the card. A lab whose view keeps clear of the cards by itself (LaserLab's bed) has its card over the view, as DesignLab's is. */
+/* A Coming-soon page in it is a floating card, and a lab's panel or the Image panel is docked: full height, flush with the edges, lit at the top in the lab's colour (lab-panel.css, placeholder.css, the Image workspace's image.css; found by its class name in an attribute selector so the base theme names no feature): the column itself is then just room round it. A lab whose view keeps clear of the cards by itself (LaserLab's bed) has its card over the view, as DesignLab's is. */
 @media (min-width: 641px) {
   #workspace:not([data-split="on"]) #properties:has(> :is([class~="placeholder"], [class~="lab-panel"], [class~="testlab-page"], .image)) { background: transparent; border-left: none; padding: 8px 8px 8px 0; overflow: visible; }
+  #workspace:not([data-split="on"]) #properties:has(> :is([class~="lab-panel"], [class~="testlab-page"], .image):not([data-over-view])) { padding: 0; }
   #workspace:not([data-split="on"]) #properties:has(> [data-over-view]) { grid-column: 2; z-index: 2; align-self: start; justify-self: end; max-height: calc(100% - 56px); }
 }
 #assistant { grid-column: 4; grid-row: 2; }

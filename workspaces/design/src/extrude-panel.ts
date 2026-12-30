@@ -104,7 +104,7 @@ export const SEVERAL_HINT_TOUCH = "Tap each shape to add it or take it away.";
 const FLIP_TITLE = "Go the other way from the sketch";
 
 /** What the profile row says while none is chosen. */
-export const PICK_PROFILE = "Click a closed sketch or a flat face.";
+export const PICK_PROFILE = "Nothing picked yet";
 
 /** Whether a typed distance can go straight into the box as Extrude opens: a mouse or trackpad (it hovers, it points finely), not a finger. */
 export function typesStraightAway(document: Document): boolean {

@@ -6,7 +6,7 @@ import * as THREE from "three";
 /** How the ground's see-through parts are mixed in: as three's "transparent", but drawn with the solid things, in their
  *  renderOrder, so the part is always drawn over them. (three draws `transparent: true` after every solid thing, and the
  *  shadow would then lie on the part.) The picture's own opacity is left at 1, or the page would show through it. */
-const UNDER = { transparent: false, blending: THREE.CustomBlending, blendSrc: THREE.SrcAlphaFactor, blendDst: THREE.OneMinusSrcAlphaFactor, blendSrcAlpha: THREE.ZeroFactor, blendDstAlpha: THREE.OneFactor } as const;
+export const UNDER = { transparent: false, blending: THREE.CustomBlending, blendSrc: THREE.SrcAlphaFactor, blendDst: THREE.OneMinusSrcAlphaFactor, blendSrcAlpha: THREE.ZeroFactor, blendDstAlpha: THREE.OneFactor } as const;
 
 /** How far the ground reaches from the origin, in mm, a line every GRID_STEP and a stronger one every GRID_MAJOR. */
 export const GRID_REACH = 300;

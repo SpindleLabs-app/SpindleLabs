@@ -61,6 +61,21 @@ const light: Palette = {
 
 export const PALETTES: Record<ViewTheme, Palette> = { dark, light };
 
+/** What the part stands on: the workshop's green floor, SliceLab's gold print plate, or TestLab's slate bench. */
+export type ViewFloor = "workshop" | "plate" | "bench";
+/** The floors other than the theme's own: their grid and the light on them, per theme (the sky stays the theme's). */
+export const FLOORS: Record<Exclude<ViewFloor, "workshop">, Record<ViewTheme, { ground: typeof GROUND_GRID; stage: typeof STAGE_LIGHT }>> = {
+  plate: {
+    dark: { ground: { centre: 0xc9a25a, lines: 0x7d663c }, stage: { colour: 0x9a7238, glow: 0.46, shade: 0.55 } },
+    light: { ground: { centre: 0x94733a, lines: 0xb89c68 }, stage: { colour: 0xffeccb, glow: 0.6, shade: 0.34 } },
+  },
+  bench: {
+    dark: { ground: { centre: 0x9a9dbd, lines: 0x5c5f7d }, stage: { colour: 0x6f7393, glow: 0.42, shade: 0.55 } },
+    light: { ground: { centre: 0x6c6d97, lines: 0x9a9bbd }, stage: { colour: 0xf3f1ff, glow: 0.6, shade: 0.34 } },
+  },
+};
+let floor: ViewFloor = "workshop";
+
 let current: ViewTheme = "dark";
 /** The Custom theme's secondary colour (sRGB), while one is worn: the sky and ground take their colour from it. */
 let customSecondary: Rgb255 | null = null;
@@ -117,11 +132,20 @@ export function setViewTheme(theme: ViewTheme): void {
   EDGE_COLOUR.splice(0, 3, ...p.edge);
   Object.assign(SKETCH_COLOURS, p.sketch);
   Object.assign(BUILD_AREA_COLOURS, p.buildArea);
-  Object.assign(GROUND_GRID, custom ? custom.ground : p.ground);
-  Object.assign(STAGE_LIGHT, p.stage);
+  // The Custom theme's floor is its own colour in every lab.
+  const own = custom || floor === "workshop" ? null : FLOORS[floor][theme];
+  Object.assign(GROUND_GRID, custom ? custom.ground : (own ?? p).ground);
+  Object.assign(STAGE_LIGHT, (own ?? p).stage);
   Object.assign(CUBE_COLOURS, p.cube);
   Object.assign(EXTRUDE_COLOURS, p.extrude);
   for (const l of [...listeners]) l(theme);
+}
+
+/** Stand the part on another floor (the lab on screen has changed); nothing is drawn again when it is the same one. */
+export function setViewFloor(next: ViewFloor): void {
+  if (next === floor) return;
+  floor = next;
+  if (!customSecondary) setViewTheme(current);
 }
 
 /** Call `listener` whenever the theme changes; returns the way to stop. */

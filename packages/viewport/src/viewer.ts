@@ -31,7 +31,7 @@ import { AIM_GRAB_PX, AIM_PX, aimNear, aimOnSphere, facesCamera, gripShare, type
 import { paintBackdrop } from "./backdrop.ts";
 import { SketchLabels, type PlacedLabel } from "./sketch-labels.ts";
 import { ViewPins } from "./view-pins.ts";
-import { groundGrid, Stage } from "./stage.ts";
+import { groundGrid, Stage, UNDER } from "./stage.ts";
 import { BUILD_AREA_COLOURS, GROUND_GRID, SKETCH_COLOURS, STAGE_LIGHT, onViewTheme } from "./view-theme.ts";
 import { EDGE_WIDTH_PX, type Rgb } from "./highlight.ts";
 import { quietFrame, samePose } from "./quiet-frames.ts";
@@ -2664,7 +2664,7 @@ export class Viewer implements SharedViewport {
     const half = Math.max(10, 0.8 * this.bodyFraming().radius);
     // See-through, but drawn with the opaque objects (before the body, PLANE_ORDER): three.js keeps a material's
     // own blending when it is not `transparent` only for CustomBlending, so the alpha is mixed by hand.
-    const behindBody = { transparent: false, blending: THREE.CustomBlending, blendSrc: THREE.SrcAlphaFactor, blendDst: THREE.OneMinusSrcAlphaFactor, depthTest: false, depthWrite: false };
+    const behindBody = { ...UNDER, depthTest: false, depthWrite: false };
     for (const p of planes) {
       const from = p.centred ? -half : 0;
       const corners: SketchXY[] = [[from, from], [from + 2 * half, from], [from + 2 * half, from + 2 * half], [from, from + 2 * half]];
@@ -2707,7 +2707,7 @@ export class Viewer implements SharedViewport {
     for (const a of this.axes.children) a.visible = shown.axes[a.userData.axis as number];
     clearGroup(this.originPlanes);
     const half = Math.max(10, 0.8 * this.bodyFraming().radius);
-    const behindBody = { transparent: false, blending: THREE.CustomBlending, blendSrc: THREE.SrcAlphaFactor, blendDst: THREE.OneMinusSrcAlphaFactor, depthTest: false, depthWrite: false };
+    const behindBody = { ...UNDER, depthTest: false, depthWrite: false };
     for (const { plane, centred } of shown.planes) {
       const lo = centred === true ? -half : 0;
       const hi = centred === true ? half : 2 * half;

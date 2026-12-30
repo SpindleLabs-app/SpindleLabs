@@ -6,6 +6,7 @@ export { CLICK_SLOP_PX, clientToNdc, HOLD_MS, faceOfTriangle, isClick, ndcToClie
 export { HOVER_MIX, SELECTED_MIX, SELECTION_COLOUR, faceMixes, segmentColours, tint } from "./highlight.ts";
 export { CUBE_CORNER, VIEW_NAMES, cubeView, fitDistance, orbitSafeOffset, planeSeenAs, viewBasis, viewDirection, type CornerView, type ViewBasis, type ViewName } from "./views.ts";
 export { CUBE_VIEW_HALF } from "./viewcube.ts";
+export { setViewFloor, type ViewFloor } from "./view-theme.ts";
 export { paneViewports, type PaneCamera } from "./pane.ts";
 export { snapDistance } from "./extrude-pick.ts";
 export { openGuide } from "./guide/guide.ts";

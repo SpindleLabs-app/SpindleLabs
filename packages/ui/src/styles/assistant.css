@@ -12,7 +12,7 @@
 .assistant button:not(#none) { min-height: 40px; padding: 0 var(--look-space-4); font-weight: 500; background: var(--look-field); border-color: var(--look-edge); }
 .assistant button:not(#none, :disabled):hover { border-color: var(--look-accent); color: var(--look-accent-text); }
 .assistant .ai-main:not(#none):not(#no-such-id) { background: var(--look-primary-fill); border-color: transparent; color: var(--look-on-accent); box-shadow: var(--look-primary-glow); font-weight: 600; }
-.assistant .ai-main:disabled:not(#none):not(#no-such-id) { opacity: 0.45; box-shadow: none; }
+.assistant .ai-main:disabled:not(#none):not(#no-such-id) { opacity: 1; background: transparent; border: 1px dashed var(--line-strong); color: var(--text-dim); font-weight: 500; box-shadow: none; }
 /* One main button at a time: while an answer waits for a yes, Ask steps back. */
 .assistant:has(.ai-result :is(.ai-preview, .ai-consent) .ai-main) #ai-ask-button:not(#none):not(#no-such-id) { background: var(--look-field); border-color: var(--look-edge); color: inherit; box-shadow: none; }
 .assistant .ai-row { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: var(--look-space-2); }
