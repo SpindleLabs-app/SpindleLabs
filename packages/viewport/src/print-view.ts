@@ -20,9 +20,12 @@
 
 import * as THREE from "three";
 import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
-import { momentAt, type Playback, type PrintKind } from "@fission/core";
+import { LineMaterial } from "three/examples/jsm/lines/LineMaterial.js";
+import { LineSegments2 } from "three/examples/jsm/lines/LineSegments2.js";
+import { LineSegmentsGeometry } from "three/examples/jsm/lines/LineSegmentsGeometry.js";
+import { type LeftOutSupport, momentAt, type Playback, type PrintKind } from "@fission/core";
 import { EMPTY_PLATE_MM } from "./framing.ts";
-import { fitDistance } from "./views.ts";
+import { fitDistance, keepAngleBasis } from "./views.ts";
 
 /** Each kind's colour, as slicers colour them: warm walls, cooler infill, green supports. */
 export const KIND_COLOURS: Record<PrintKind, number> = {
@@ -46,6 +49,10 @@ export interface PrintView {
   setShown(kinds: ReadonlySet<PrintKind>, travel: boolean): void;
   /** Frames the part from the front, a little above. */
   frame(): void;
+  /** Outlines each box in white, over everything, in place of those before (where supports were left out). */
+  outline(boxes: readonly LeftOutSupport[]): void;
+  /** Moves the camera to a box from the side it already looks from, with some of the part round it. */
+  lookAt(box: LeftOutSupport): void;
   /** Call when the host changes size. */
   resize(): void;
   dispose(): void;
@@ -266,6 +273,17 @@ function backdrop(): THREE.Texture | THREE.Color {
   return t;
 }
 
+/** A box's twelve edges as line pieces, six numbers each: from every corner to the three beside it along x, y and z, each edge once. */
+export function boxEdges(box: LeftOutSupport): number[] {
+  const at = (corner: number) => [0, 1, 2].map((a) => ((corner >> a) & 1 ? box.max[a] : box.min[a]));
+  const out: number[] = [];
+  for (let corner = 0; corner < 8; corner++) for (let a = 0; a < 3; a++) if (!((corner >> a) & 1)) out.push(...at(corner), ...at(corner | (1 << a)));
+  return out;
+}
+
+/** The least radius (mm) `lookAt` frames: a support half a millimetre wide is seen with the part round it. */
+export const LOOK_RADIUS_MM = 12;
+
 /** The preview's view of `p`, drawn into a new canvas in `host`. Needs WebGL; throws when the browser has none. */
 export function printView(host: HTMLElement, p: Playback): PrintView {
   const renderer = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true });
@@ -369,6 +387,15 @@ export function printView(host: HTMLElement, p: Playback): PrintView {
     redraw();
   });
 
+  let outlines: LineSegments2 | null = null;
+  const dropOutlines = () => {
+    if (!outlines) return;
+    scene.remove(outlines);
+    outlines.geometry.dispose();
+    outlines.material.dispose();
+    outlines = null;
+  };
+
   const m = new THREE.Matrix4();
   let time = p.seconds;
   const view: PrintView = {
@@ -424,6 +451,29 @@ export function printView(host: HTMLElement, p: Playback): PrintView {
       controls.update();
       redraw();
     },
+    outline(boxes) {
+      dropOutlines();
+      if (boxes.length > 0) {
+        const geometry = new LineSegmentsGeometry();
+        geometry.setPositions(boxes.flatMap(boxEdges));
+        const material = new LineMaterial({ color: 0xffffff, linewidth: 2.5, depthTest: false, depthWrite: false, transparent: true });
+        outlines = new LineSegments2(geometry, material);
+        outlines.renderOrder = 1; // after the travel lines, the other see-through thing
+        outlines.frustumCulled = false;
+        outlines.onBeforeRender = (r) => r.getSize(material.resolution);
+        scene.add(outlines);
+      }
+      redraw();
+    },
+    lookAt(box) {
+      const b = new THREE.Box3(new THREE.Vector3(...box.min), new THREE.Vector3(...box.max));
+      const framing = { centre: b.getCenter(new THREE.Vector3()).toArray(), radius: Math.max(b.getSize(new THREE.Vector3()).length() / 2, LOOK_RADIUS_MM) };
+      const to = keepAngleBasis(camera.position.clone().sub(controls.target).toArray(), framing, camera.fov, camera.aspect);
+      camera.position.set(...to.position);
+      controls.target.set(...to.target);
+      controls.update();
+      redraw();
+    },
     resize() {
       const w = Math.max(1, host.clientWidth);
       const h = Math.max(1, host.clientHeight);
@@ -439,6 +489,7 @@ export function printView(host: HTMLElement, p: Playback): PrintView {
       (partial.material as THREE.Material).dispose();
       mesh.dispose();
       travelGeometry.dispose();
+      dropOutlines();
       (travelLines.material as THREE.Material).dispose();
       scene.traverse((o) => {
         if (o instanceof THREE.Mesh && o !== mesh && o !== partial) {

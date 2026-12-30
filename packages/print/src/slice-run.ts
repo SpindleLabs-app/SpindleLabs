@@ -14,7 +14,7 @@ import { grams, timeWords } from "./print-cost.ts";
 export const P1S_KIND: { description: string; mime: string; extension: string } = { description: "Bambu Lab P1S print file", mime: "model/3mf", extension: ".gcode.3mf" };
 
 /** What the dialog says of any slice, plain or packed. */
-export type PrintFacts = Pick<SlicedPrint, "layers" | "filamentMm" | "filamentG" | "printTimeS" | "unprintedVolume"> & { levelNote?: string; overhangMm2?: number };
+export type PrintFacts = Pick<SlicedPrint, "layers" | "filamentMm" | "filamentG" | "printTimeS" | "unprintedVolume" | "leftOutSupports"> & { levelNote?: string; overhangMm2?: number };
 
 /**
  * The bodies' STL files back to back, one file per body, as the engine

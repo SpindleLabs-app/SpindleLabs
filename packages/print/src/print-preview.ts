@@ -6,7 +6,8 @@
 // with supports also has "All", "No supports" and "Only supports" one tap away. Hiding a kind never changes the
 // clock. Nothing is saved into the project. Styles: src/styles/print-preview.css.
 
-import { layerDone, momentAt, PRINT_KINDS, type Playback, type PrintKind } from "@fission/core";
+import { layerDone, type LeftOutSupport, momentAt, PRINT_KINDS, type Playback, type PrintKind } from "@fission/core";
+import { layerNearest, leftOutPreviewWords } from "./left-out-supports.ts";
 
 /** The 3D view the preview draws into (the viewport's printView; tests pass a stand-in). */
 export interface PreviewView {
@@ -14,6 +15,10 @@ export interface PreviewView {
   /** Draws only the plastic of `kinds`, and the travel moves when `travel`. */
   setShown(kinds: ReadonlySet<PrintKind>, travel: boolean): void;
   frame(): void;
+  /** Outlines each box, over everything (where supports were left out). */
+  outline(boxes: readonly LeftOutSupport[]): void;
+  /** Moves the camera to one of them, from the side it already looks from. */
+  lookAt(box: LeftOutSupport): void;
   resize(): void;
   dispose(): void;
 }
@@ -99,9 +104,10 @@ export interface PrintPreview {
  * showing the finished print; Play starts the time-lapse from the first
  * layer (or carries on from where the scrubber is). Close or Escape close
  * it and free the view. `short` is the time and the plastic alone ("14 min, 8.3 g"): on a phone it stands in the heading,
- * and a tap on it shows `words`.
+ * and a tap on it shows `words`. `leftOut` is where supports were left out: each is outlined, and a line of its own over
+ * the time-lapse says so, with a button that goes to the layer at the top of each in turn.
  */
-export function openPrintPreview(slot: HTMLElement, p: Playback, words: string, makeView: (host: HTMLElement, p: Playback) => PreviewView, warning?: string, returnTo?: () => HTMLElement | null, short?: string): PrintPreview {
+export function openPrintPreview(slot: HTMLElement, p: Playback, words: string, makeView: (host: HTMLElement, p: Playback) => PreviewView, warning?: string, returnTo?: () => HTMLElement | null, short?: string, leftOut: readonly LeftOutSupport[] = []): PrintPreview {
   const document = slot.ownerDocument;
   const window = document.defaultView!;
   const el = <K extends keyof HTMLElementTagNameMap>(tag: K, id: string, text = "") => {
@@ -208,6 +214,16 @@ export function openPrintPreview(slot: HTMLElement, p: Playback, words: string, 
     bar.classList.add("print-preview-noted");
     bar.prepend(note);
   }
+  const where = el("button", "print-preview-left-out-show", "Show where");
+  where.type = "button";
+  if (leftOut.length > 0) {
+    const note = el("div", "print-preview-left-out");
+    const says = el("p", "print-preview-left-out-words", leftOutPreviewWords(leftOut.length));
+    says.setAttribute("role", "status");
+    note.append(says, where);
+    bar.classList.add("print-preview-bare");
+    bar.prepend(note);
+  }
   dialog.append(host, head, card, bar);
   slot.append(dialog);
   dialog.showModal();
@@ -312,7 +328,19 @@ export function openPrintPreview(slot: HTMLElement, p: Playback, words: string, 
     // Back to what opened it: `returnTo` names SliceLab's Preview button.
     (returnTo?.() ?? slot.ownerDocument.getElementById("file-menu"))?.focus();
   });
+  // Each place in turn, on the layer its support would have ended at: what it should have held isn't printed over it yet.
+  let next = 0;
+  where.addEventListener("click", () => {
+    const box = leftOut[next];
+    next = (next + 1) % leftOut.length;
+    stop();
+    time = layerDone(p, layerNearest(p, box.max[2]));
+    show();
+    view?.lookAt(box);
+    if (leftOut.length > 1) where.textContent = `Show next (${next + 1} of ${leftOut.length})`;
+  });
   window.addEventListener("resize", onResize);
+  if (leftOut.length > 0) view?.outline(leftOut);
   showKinds();
   show();
 

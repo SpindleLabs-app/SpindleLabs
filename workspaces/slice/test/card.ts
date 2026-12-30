@@ -14,6 +14,7 @@ export function cardOf(root: ParentNode) {
     filament: part("profile"),
     cost: part("cost-words"),
     unprinted: part("unprinted"),
+    leftOut: part("left-out"),
     level: part("level"),
     supports: part("supports-hint-words"),
     offers: part("slice"),

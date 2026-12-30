@@ -4,7 +4,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { playback } from "@fission/core";
-import { beadGeometry, travelPieces } from "../src/print-view.ts";
+import { beadGeometry, boxEdges, travelPieces } from "../src/print-view.ts";
 
 const A = Math.PI * 0.875 * 0.875;
 const line = 0.8 / A;
@@ -22,6 +22,15 @@ test("hand-worked: travel pieces are the moves laying nothing that go somewhere,
   assert.deepEqual([...t.positions], [0, 0, 0, 0, 0, 0.2, 10, 0, 0.2, 10, 10, 0.2].map(Math.fround));
   // Before piece 0 none; the lift (piece 0) is done before piece 1; the hop is piece 3, done before piece 4.
   assert.deepEqual([...t.before], [0, 1, 1, 1, 2, 2]);
+});
+
+test("hand-worked: a box's outline is its 12 edges, 4 along each axis, each once", () => {
+  // A 1 × 2 × 4 box at (10, 20, 30): four edges of each length, 4 × (1 + 2 + 4) = 28 mm in all.
+  const e = boxEdges({ min: [10, 20, 30], max: [11, 22, 34] });
+  const edges = Array.from({ length: e.length / 6 }, (_, i) => e.slice(6 * i, 6 * i + 6));
+  assert.deepEqual(edges.map((p) => Math.hypot(p[3] - p[0], p[4] - p[1], p[5] - p[2])).sort(), [1, 1, 1, 1, 2, 2, 2, 2, 4, 4, 4, 4]);
+  assert.equal(new Set(edges.map(String)).size, 12);
+  for (const p of edges) for (let k = 0; k < 6; k++) assert.ok([[10, 11], [20, 22], [30, 34]][k % 3].includes(p[k]));
 });
 
 test("a file with no moves has no travel", () => {

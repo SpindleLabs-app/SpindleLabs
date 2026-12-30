@@ -280,6 +280,12 @@ export interface PrintLayer {
   paths: PrintPath[];
 }
 
+/** A support the engine left out for want of anything to stand on: the box (mm) round where it would have been, placed on the bed as the preview's paths are, z above the bed. A ring-shaped support's box takes in its middle too. */
+export interface LeftOutSupport {
+  min: [number, number, number];
+  max: [number, number, number];
+}
+
 /** A slice from the slicing engine (slice_stl): the G-code for the owner's printer's defaults (Bambu Lab P1S, 0.4 mm nozzle, PLA) and what it prints. */
 export interface SlicedPrint {
   gcode: string;
@@ -290,6 +296,8 @@ export interface SlicedPrint {
   retractions: number;
   /** mm³ of the part too thin for one wall, so not printed; the app warns when it is not 0. */
   unprintedVolume: number;
+  /** Supports left out with nothing to stand on (packages/print left-out-supports.ts). Empty: nothing known, not that all is held up. Missing from kernel 0.34.27 and older. */
+  leftOutSupports?: LeftOutSupport[];
   /** The moves' time on a P1S (s), from the engine's estimate: heating, homing and levelling not included. */
   printTimeS: number;
   preview: PrintLayer[];
@@ -334,6 +342,7 @@ export interface P1sPrintFile {
   filamentMm: number;
   filamentG: number;
   unprintedVolume: number;
+  leftOutSupports?: LeftOutSupport[];
   printTimeS: number;
 }
 

@@ -199,7 +199,7 @@ export function mountSlicePage(ctx: WorkspaceContext): MountedWorkspace {
             while (live && (underWay !== null || behind())) await (underWay ?? show(false));
           })(),
     save: (request) => saveFile(doc, request),
-    openPreview: (gcode, words, warning, short) => void openPrintPreview(ctx.toolbar, playback(gcode), words, (host, p) => printView(host, p), warning, () => doc.getElementById("slice-page-preview"), short),
+    openPreview: (gcode, words, warning, short, leftOut) => void openPrintPreview(ctx.toolbar, playback(gcode), words, (host, p) => printView(host, p), warning, () => doc.getElementById("slice-page-preview"), short, leftOut),
     // Printer fits (P13): the fit test piece's P1S print file, saved like a slice's.
     testPiece: async (choices, file, alive) => {
       const print = await testPieceFile(ctx.kernel, choices, file.plate, file.nozzle);
