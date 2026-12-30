@@ -49,8 +49,13 @@ export function quietPause(costMs: number): number {
 export function quietFrame({ quiet, now, endedAt, costMs, pokedAt, moved }: QuietFrame): boolean {
   if (!quiet || moved) return true;
   if (now - pokedAt < POKE_MS) return true;
+  return !resting(now, endedAt, costMs);
+}
+
+/** Whether the pause after the last frame (done at `endedAt`, having taken `costMs`) still runs; never on a clock gone back. */
+export function resting(now: number, endedAt: number, costMs: number): boolean {
   const since = now - endedAt;
-  return !(since >= 0 && since < quietPause(costMs));
+  return since >= 0 && since < quietPause(costMs);
 }
 
 /**

@@ -149,8 +149,9 @@
   /* Projects and examples: cards four or more to a row. */
   .home-screen .home-items { grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 16px; }
   /* Each a card: its picture the whole width, its name under it, "…" in the picture's corner. */
-  .home-screen .home-row { position: relative; align-items: stretch; border-radius: var(--look-radius-l); transition: transform 160ms ease, box-shadow 160ms ease; }
-  .home-screen .home-row:hover { transform: translateY(-2px); box-shadow: var(--look-shadow-2); }
+  .home-screen .home-row { position: relative; top: 0; align-items: stretch; border-radius: var(--look-radius-l); transition: top 160ms ease, box-shadow 160ms ease; }
+  /* Lifted by its place, not a transform: its “…” menu is placed on the window, and inside a transform it opened off the screen. */
+  .home-screen .home-row:hover { top: -2px; box-shadow: var(--look-shadow-2); }
   .home-screen .home-row .home-open:not(#none) { grid-template-columns: minmax(0, 1fr); align-content: start; gap: 2px; padding: 0 0 14px; border-radius: var(--look-radius-l); overflow: hidden; }
   .home-screen .home-row .home-row-picture { grid-row: auto; width: 100%; height: auto; aspect-ratio: 8 / 5; margin-bottom: 10px; border-radius: 0; }
   .home-screen .home-row .home-row-picture .lab-mark { width: 56px; height: 56px; }

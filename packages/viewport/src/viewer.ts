@@ -38,7 +38,8 @@ import { studioRoom } from "./studio.ts";
 import { BUILD_AREA_COLOURS, GROUND_GRID, SKETCH_COLOURS, STAGE_LIGHT, onViewTheme, viewTheme } from "./view-theme.ts";
 import { edgeSegments, EDGE_COLOUR, EDGE_WIDTH_PX, MARKED_EDGE_PX, MARKED_EDGE_RIM, SELECTION_COLOUR, type Rgb } from "./highlight.ts";
 import { LightMoves } from "./light-moves.ts";
-import { quietFrame, samePose } from "./quiet-frames.ts";
+import { quietFrame, resting, samePose } from "./quiet-frames.ts";
+import { pictureKey } from "./same-picture.ts";
 import { coverOf, coverShare, shownHeight, shownNdc, sphereWhole, viewWindow, WHOLE_SLACK, wholeScale } from "./cover.ts";
 
 // The kernel is Z-up (like most CAD); Three.js defaults to Y-up.
@@ -142,6 +143,8 @@ export class ViewportView {
   /** When this view last drew a frame (performance.now), and the camera and canvas it drew with, to see a move. */
   private drawnAt = -Infinity;
   private drawnPose: number[] = [];
+  /** What the last frame drawn showed (same-picture.ts). */
+  private drawnKey = "";
   /** The last frame drawn is not known to be done yet: the next page frame says when it was, and so how long it took. */
   private drawing = false;
   /** When the last frame drawn was done, and how long it took (quiet-frames.ts `quietPause`). */
@@ -490,6 +493,10 @@ export class ViewportView {
     this.sizeArrow();
     this.placeMoveHandles();
     this.placeAimArrows();
+    // A still view whose scene is as it was drawn isn't drawn again (same-picture.ts), but for one frame now and then.
+    const key = pictureKey(this.image ? [this.host.scene] : [this.host.scene, this.cube.scene]) + (this.image ? "" : this.cube.place());
+    if (!moved && key === this.drawnKey && resting(now, this.endedAt, this.costMs)) return;
+    this.drawnKey = key;
     this.drawnAt = now;
     this.drawnPose = pose;
     this.drawing = true;

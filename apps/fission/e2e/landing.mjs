@@ -114,7 +114,8 @@ async function startsDesign(page, tap, what) {
 /** The arm drawn live (public/landing-arm.js): its canvas in, its picture faded out under it. */
 async function armLive(page, what) {
   await page.waitForFunction(() => document.getElementById("landing-arm")?.classList.contains("landing-arm-live"), null, { timeout: 30000 }).catch(() => assert.fail(`${what}: the arm never drew`));
-  await page.waitForTimeout(800); // its fade
+  // Its fade, 600 ms where a frame comes in time.
+  await page.waitForFunction(() => getComputedStyle(document.querySelector("#landing-arm img")).opacity === "0", null, { timeout: 5000 }).catch(() => {});
   assert.equal(await page.evaluate(() => getComputedStyle(document.querySelector("#landing-arm img")).opacity), "0", `${what}: the picture gone under it`);
 }
 /** The arm's stage as a picture. */

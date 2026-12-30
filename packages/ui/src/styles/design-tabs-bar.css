@@ -17,4 +17,5 @@
    up to 360 px the bar's items sit 4 px apart, not 8. */
 @media (max-width: 360px) {
   .design-tabs-bar:not(#none) { column-gap: 4px; }
+  .design-tabs-bar #menu-toggle#menu-toggle { padding-inline: 5px; }
 }

@@ -42,6 +42,9 @@
   .phone-float .phone-float-plane:not(#none) { min-width: 44px; padding: 0 8px; }
   .phone-float .phone-float-words { flex-basis: 100%; padding: 0 4px; color: var(--text-d7dde5); font-size: 14px; }
   .phone-float .phone-float-why { color: var(--text-body); display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+  /* Only its buttons take taps: a tap on the words or the card's edge is for the part under them (Move's "Tap the bodies to move" lay over the box's own top at 740 x 360). */
+  .phone-float:not([hidden]) { pointer-events: none; }
+  .phone-float button:not(#none) { pointer-events: auto; }
   /* With the AI panel open beside the view the card keeps its place under the view cube, so the bar may run up to the cube. */
   .phone-float:is(#workspace:has(> #assistant:not([hidden])) .phone-float):not([hidden]) { max-width: calc(100% - 120px); }
 }
