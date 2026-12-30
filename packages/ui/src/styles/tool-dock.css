@@ -7,10 +7,13 @@
 @media (min-width: 1000px) and (min-height: 501px) {
   .tool-dock #workspace:not([data-split="on"]) { --dock-gap: 10px; --dock-card: color-mix(in srgb, var(--surface) 90%, transparent); gap: var(--dock-gap); padding: 0 var(--dock-gap) var(--dock-gap); background: none; isolation: isolate; grid-template-columns: auto minmax(0, 1fr) auto; grid-template-rows: auto minmax(0, 1fr) auto; }
   .tool-dock #workspace:not([data-split="on"]) > #viewport { grid-column: 2; grid-row: 1 / 3; }
-  .tool-dock #workspace:not([data-split="on"]) > #viewport:not(:has(> .laser-flat)) { --view-bleed: window; --view-foot: 50px; z-index: 0; overflow: visible; margin-bottom: var(--view-foot); }
+  .tool-dock #workspace:not([data-split="on"]) > #viewport { --view-bleed: window; --view-foot: 50px; z-index: 0; overflow: visible; margin-bottom: var(--view-foot); }
   /* The view bar stands where it always has; what is framed ends above it, so no part ever hides behind it. */
-  .tool-dock #workspace:not([data-split="on"]) > #viewport:not(:has(> .laser-flat)) > .view-controls:not(#none) { bottom: calc(8px - var(--view-foot)); }
-  .tool-dock #workspace:not([data-split="on"]) > #viewport:has(> .laser-flat) { border-radius: var(--look-radius-l); overflow: clip; box-shadow: 0 0 0 1px var(--look-edge); }
+  .tool-dock #workspace:not([data-split="on"]) > #viewport .view-controls:not(#none) { bottom: calc(8px - var(--view-foot)); }
+  /* Over a bright sheet the cards are solid, or the sheet would show through as a stain. */
+  .tool-dock #workspace:not([data-split="on"]):has(> #viewport > .laser-flat) { --dock-card: var(--surface); }
+  /* A flat bed (LaserLab) runs on under the cards as the 3D scene does. */
+  .tool-dock #workspace:not([data-split="on"]) > #viewport > .laser-flat, .tool-dock #workspace:not([data-split="on"]) > #viewport > .laser-flat > svg { overflow: visible; }
   .tool-dock #workspace:not([data-split="on"]) > :is(#toolbar, #browser, #properties, #assistant, #timeline) { z-index: 1; }
   .tool-dock #workspace:not([data-split="on"]) > #toolbar:not(:empty) { grid-column: 1; grid-row: 1 / 3; align-self: start; max-height: 100%; width: 184px; box-sizing: border-box; display: flex; flex-flow: column nowrap; align-items: stretch; gap: 0; padding: 10px; overflow: hidden auto; scrollbar-width: thin; scrollbar-color: var(--line-4a515c) transparent; background: var(--dock-card); border: 1px solid var(--look-edge); border-radius: var(--look-radius-l); box-shadow: var(--look-top-light), var(--look-shadow-1); }
   /* A group: its name, then its tools two to a row. */

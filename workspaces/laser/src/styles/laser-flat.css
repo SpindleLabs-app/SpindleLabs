@@ -13,6 +13,11 @@
 /* The bed: a sheet, lighter than the page behind it, with a firm edge. Lines keep their width at every zoom. */
 .laser-flat .laser-flat-bed { fill: var(--ply); stroke: var(--ply-line); stroke-width: 1.5px; vector-effect: non-scaling-stroke; }
 .laser-flat .laser-flat-grid { fill: none; stroke: var(--line-white-018); stroke-width: 1px; vector-effect: non-scaling-stroke; }
+.laser-flat .laser-flat-wood { pointer-events: none; }
+.laser-flat .laser-flat-wood-face { fill: var(--ply); }
+.laser-flat .laser-flat-wood-band { fill: var(--ply-line); opacity: 0.1; }
+.laser-flat :is(.laser-flat-wood-line, .laser-flat-wood-ring) { fill: none; stroke: var(--ply-line); }
+.laser-flat .laser-flat-wood-knot { fill: var(--ply-burn); }
 /* A part: its outline in the accent colour, tinted inside (holes stay clear: even-odd). */
 .laser-flat .laser-flat-part { fill: color-mix(in srgb, var(--ply-cut) 14%, transparent); fill-rule: evenodd; stroke: var(--ply-cut); stroke-width: 1.5px; stroke-linejoin: round; vector-effect: non-scaling-stroke; }
 /* Layers (L1c): cut as above; score a thin line with nothing inside (it marks, it doesn't free a part); engrave the area
@@ -27,6 +32,8 @@
 .laser-flat .laser-flat-marks .laser-flat-bed-name { font-weight: 600; fill: var(--text-body); }
 .laser-flat .laser-flat-marks .laser-flat-mark { font-size: 12px; }
 .laser-flat .laser-flat-marks .laser-flat-part-name { fill: var(--ply-ink); stroke: var(--ply); stroke-width: 5px; font-weight: 600; }
+/* Words written over the sheet, its side being out of sight: the sheet's own ink. */
+.laser-flat .laser-flat-marks .laser-flat-on-bed:not(#none) { fill: var(--ply-ink); stroke: var(--ply); }
 /* The key's little squares are cut from the same sheet, so its colours read as they do on it. */
 .laser-flat .laser-flat-marks .laser-flat-note { font-size: 14px; fill: var(--ply-ink); stroke: var(--ply); }
 

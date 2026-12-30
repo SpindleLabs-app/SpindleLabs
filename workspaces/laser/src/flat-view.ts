@@ -36,7 +36,8 @@
 import { OP_LOOK, OPS, type LaserOp } from "./ops.ts";
 import { listMm, mmWords, type Bed, type OutlineBox } from "./sheet.ts";
 import { snapMm } from "./place.ts";
-import { boxesMeet, fitBox, fitView, marginsClearOf, marginsFor, marksBetween, markStep, nameFits, NAME_HEIGHT, nameSpot, panBy, PHONE_WIDTH, toBed, toScreen, wheelZoom, wordsWidth, ZOOM_STEP, zoomAt, type Card, type ScreenPoint, type Size, type View } from "./view-box.ts";
+import { boxesMeet, fitBox, marginsClearOf, marginsFor, marksBetween, markStep, nameFits, NAME_HEIGHT, nameSpot, panBy, partsBox, PHONE_WIDTH, toBed, toScreen, wheelZoom, wordsWidth, ZOOM_STEP, zoomAt, type BedBox, type Card, type ScreenPoint, type Size, type View } from "./view-box.ts";
+import { woodPattern } from "./wood.ts";
 
 /** A part as the view draws it: its path data in bed mm with y flipped (as the SVG file's), and its box on the bed (y up). */
 export interface FlatPart {
@@ -91,7 +92,7 @@ const ICONS: Record<string, string> = {
 const BUTTONS: readonly [string, string, string][] = [
   ["zoom-out", "Zoom out", "Zoom out: see more of the bed (scroll the wheel towards you any time)"],
   ["zoom-in", "Zoom in", "Zoom in: look closer (scroll the wheel away from you, or pinch, any time)"],
-  ["fit", "Fit", "Fit: show the whole bed"],
+  ["fit", "Fit", "Fit: show your parts close up; press it again for the whole bed"],
 ];
 
 /** The size used before the page has laid the view out (and in tests without a layout). */
@@ -138,6 +139,9 @@ const keyWidth = (op: LaserOp) => KEY_SWATCH + 7 + wordsWidth(OP_LOOK[op].name);
 /** About how wide a letter of the bed's name is, px: it is bold. */
 const BOLD_LETTER = 7.6;
 
+/** How many views were made, so each one's wood has its own name in the page. */
+let woods = 0;
+
 /** Makes the view. */
 export function createFlatView(doc: Document, options: FlatViewOptions = {}): FlatView {
   const sizeOf = options.size;
@@ -151,6 +155,11 @@ export function createFlatView(doc: Document, options: FlatViewOptions = {}): Fl
   world.setAttribute("class", "laser-flat-world");
   const bedRect = world.appendChild(doc.createElementNS(SVG, "rect"));
   bedRect.setAttribute("class", "laser-flat-bed");
+  const woodId = `laser-flat-wood-${++woods}`;
+  svg.insertBefore(doc.createElementNS(SVG, "defs"), world).append(woodPattern(doc, woodId));
+  const wood = world.appendChild(doc.createElementNS(SVG, "rect"));
+  wood.setAttribute("class", "laser-flat-wood");
+  wood.setAttribute("fill", `url(#${woodId})`);
   const grid = world.appendChild(doc.createElementNS(SVG, "path"));
   grid.setAttribute("class", "laser-flat-grid");
   const partsGroup = world.appendChild(doc.createElementNS(SVG, "g"));
@@ -175,7 +184,7 @@ export function createFlatView(doc: Document, options: FlatViewOptions = {}): Fl
     b.dataset.view = id;
     b.innerHTML = `<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICONS[id]}</svg>`;
     b.addEventListener("click", () => {
-      if (id === "fit") return fit();
+      if (id === "fit") return fitPressed();
       const size = measure();
       move(zoomAt(view, scene.bed, size, { x: size.width / 2, y: size.height / 2 }, id === "zoom-in" ? ZOOM_STEP : 1 / ZOOM_STEP));
     });
@@ -243,6 +252,8 @@ export function createFlatView(doc: Document, options: FlatViewOptions = {}): Fl
   let view: View = { cx: 0, cy: 0, scale: 1 };
   /** The view is as Fit left it: a change of the view's size fits again, where a view the person moved stays put. */
   let fitted = true;
+  /** What the last Fit framed: a view that changes size frames the same again, so a part dragged or added never moves it. */
+  let framed: BedBox | null = null;
   let host: HTMLElement | null = null;
   let hostLabel: string | null = null;
   let watch: ResizeObserver | null = null;
@@ -294,11 +305,13 @@ export function createFlatView(doc: Document, options: FlatViewOptions = {}): Fl
     // The numbers sit just outside the bed's bottom and left sides; when those sides are out of sight they stay at the view's edge.
     const below = Math.max(14, Math.min(origin.y + 15, size.height - BAR_ROOM));
     const left = Math.max(30, origin.x - 6);
-    for (const x of xs) out.push(text("laser-flat-mark", mmWords(x), { x: toScreen(view, size, x, 0).x, y: below }, "middle"));
-    for (const y of ys) if (y !== 0) out.push(text("laser-flat-mark", mmWords(y), { x: left, y: toScreen(view, size, 0, y).y + 4 }, "end"));
+    // Written over the sheet itself (its side is out of sight), words take the sheet's own ink.
+    const over = (x: number, y: number) => (x > origin.x && y > corner.y && y < origin.y ? " laser-flat-on-bed" : "");
+    for (const x of xs) out.push(text(`laser-flat-mark${over(origin.x + 1, below)}`, mmWords(x), { x: toScreen(view, size, x, 0).x, y: below }, "middle"));
+    for (const y of ys) if (y !== 0) out.push(text(`laser-flat-mark${over(left, corner.y + 1)}`, mmWords(y), { x: left, y: toScreen(view, size, 0, y).y + 4 }, "end"));
     const bedName = `Bed ${mmWords(bed.width)} × ${mmWords(bed.height)} mm`;
     const named = { x: Math.max(8, corner.x), y: Math.max(16, corner.y - 8) };
-    out.push(text("laser-flat-bed-name", bedName, named));
+    out.push(text(`laser-flat-bed-name${over(named.x + 1, named.y)}`, bedName, named));
     // The key to the layers on the bed (L1c), above the bed's top-right corner, right to left: only the layers in use. By a
     // bed too narrow for the name and the key side by side it goes on past the corner, or up onto a line of its own.
     const inUse = OPS.filter((op) => scene.parts.some((p) => (p.op ?? "cut") === op));
@@ -310,7 +323,7 @@ export function createFlatView(doc: Document, options: FlatViewOptions = {}): Fl
       let x = fits ? beside : Math.min(size.width - 8, named.x + wide);
       const y = fits ? named.y : named.y - 18;
       for (const op of [...inUse].reverse()) {
-        const name = text(`laser-flat-key laser-flat-key-${op}`, OP_LOOK[op].name, { x, y }, "end");
+        const name = text(`laser-flat-key laser-flat-key-${op}${over(x, y)}`, OP_LOOK[op].name, { x, y }, "end");
         x -= keyWidth(op);
         const swatch = doc.createElementNS(SVG, "rect");
         swatch.setAttribute("class", `laser-flat-swatch laser-flat-part-${op}`);
@@ -363,10 +376,12 @@ export function createFlatView(doc: Document, options: FlatViewOptions = {}): Fl
   /** Draws the scene's part: the bed and the parts, in mm (the camera places them). */
   const drawScene = () => {
     const { bed, parts } = scene;
-    bedRect.setAttribute("x", "0");
-    bedRect.setAttribute("y", String(-bed.height));
-    bedRect.setAttribute("width", String(bed.width));
-    bedRect.setAttribute("height", String(bed.height));
+    for (const rect of [bedRect, wood]) {
+      rect.setAttribute("x", "0");
+      rect.setAttribute("y", String(-bed.height));
+      rect.setAttribute("width", String(bed.width));
+      rect.setAttribute("height", String(bed.height));
+    }
     partsGroup.replaceChildren(
       ...parts.map((p) => {
         const path = doc.createElementNS(SVG, "path");
@@ -424,8 +439,25 @@ export function createFlatView(doc: Document, options: FlatViewOptions = {}): Fl
   };
   const roomNow = (size: Size) => marginsClearOf(scene.bed, size, marginsFor(windowSize(size)), cardBoxes(size));
   const fit = () => {
+    if (!shown) return;
+    framed = partsBox(scene.bed, scene.parts.map((p) => p.box));
+    refit();
+  };
+  /** Fit pressed: the parts; and with them already as Fit shows them, the whole bed. */
+  const fitPressed = () => {
+    const { bed } = scene;
+    const close = partsBox(bed, scene.parts.map((p) => p.box));
+    const same = fitted && framed !== null && (Object.keys(close) as (keyof BedBox)[]).every((k) => close[k] === framed![k]);
+    if (!same) return fit();
+    framed = partsBox(bed, []);
+    refit();
+  };
+  /** The last Fit again, for the room there is now. */
+  const refit = () => {
+    if (!shown) return;
+    if (!framed) return fit();
     const size = measure();
-    view = fitView(scene.bed, size, roomNow(size));
+    view = fitBox(framed, size, roomNow(size));
     fitted = true;
     draw();
   };
@@ -607,11 +639,11 @@ export function createFlatView(doc: Document, options: FlatViewOptions = {}): Fl
       }
       if (typeof ResizeObserver === "function") {
         // The view's own size, and the cards': a list that grows, or a sheet that opens or closes over a fitted bed, fits it again.
-        watch = new ResizeObserver(() => (fitted ? fit() : draw()));
+        watch = new ResizeObserver(() => (fitted ? refit() : draw()));
         watch.observe(element);
         for (const card of options.cards?.() ?? []) watch.observe(card);
       }
-      if (fitted) fit();
+      if (fitted) refit();
       else draw();
     },
     detach,
@@ -621,12 +653,15 @@ export function createFlatView(doc: Document, options: FlatViewOptions = {}): Fl
       // parts); if the scene moved or dropped it, the drag is over.
       const held = press?.moved && press.drags ? press.part : null;
       const same = held !== null && scene.parts.find((p) => p.id === held)?.d === next.parts.find((p) => p.id === held)?.d;
+      const before = scene.parts.length;
       scene = next;
       shown = true;
       if (held !== null && !same) endPress();
       drawScene();
       if (held !== null && same && press) partPath(held)?.setAttribute("transform", `translate(${press.by[0]} ${-press.by[1]})`);
-      if (frame || fitted) return fit(); // a view the person has not moved keeps the whole bed in sight, clear of the parts list as it grows
+      // A view the person has not moved follows the parts in, or a new bed; a part they moved never moves the view under it.
+      if (frame || (fitted && (resized || next.parts.length !== before))) return fit();
+      if (fitted) return refit();
       if (resized) view = zoomAt(view, scene.bed, measure(), { x: 0, y: 0 }, 1); // the same view, kept within the new bed's limits
       draw();
     },

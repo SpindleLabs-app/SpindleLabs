@@ -222,6 +222,35 @@ export function fitBox(box: { minX: number; minY: number; maxX: number; maxY: nu
   return { cx: v.cx + box.minX, cy: v.cy + box.minY, scale: v.scale };
 }
 
+/** A rectangle of the bed's plane, mm. */
+export interface BedBox {
+  minX: number;
+  minY: number;
+  maxX: number;
+  maxY: number;
+}
+/** The least of the bed's sides Fit shows, however small the parts are: enough to see where on the bed they lie. */
+export const LEAST_BED_SHARE = 0.3;
+/** The room Fit leaves past the parts, as a share of how far they reach. */
+export const PAST_PARTS = 0.3;
+
+/**
+ * What Fit frames: from the bed's lower-left corner, where parts are laid from, out past the furthest part, so small
+ * parts are seen close up and not as specks on a big sheet; the whole bed when they take most of it, when one lies
+ * past its lower or left side, or with none on it. Each side is worked out on its own, never past the bed's far side
+ * (a part hanging over that is framed whole).
+ */
+export function partsBox(bed: Bed, parts: readonly BedBox[]): BedBox {
+  const far = (length: number, ends: number[]) => Math.max(...ends, Math.min(length, Math.max(LEAST_BED_SHARE * length, (1 + PAST_PARTS) * Math.max(...ends))));
+  if (parts.length === 0) return { minX: 0, minY: 0, maxX: bed.width, maxY: bed.height };
+  return {
+    minX: Math.min(0, ...parts.map((p) => p.minX)),
+    minY: Math.min(0, ...parts.map((p) => p.minY)),
+    maxX: far(bed.width, parts.map((p) => p.maxX)),
+    maxY: far(bed.height, parts.map((p) => p.maxY)),
+  };
+}
+
 /** How tall a part's name is taken to be, px, and how far it is kept from its part when it doesn't fit inside. */
 export const NAME_HEIGHT = 14;
 export const NAME_GAP = 5;
