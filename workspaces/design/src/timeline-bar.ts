@@ -775,7 +775,12 @@ export function showTimelineBar(slot: HTMLElement, doc: DesignDocument, wiring: 
     const name = document.createElement("span");
     name.className = "timeline-bar-name";
     name.textContent = words;
-    press.append(name);
+    // On a wide window the item's name alone shows beside its picture (the words above are what is read out).
+    const shown = document.createElement("span");
+    shown.className = "timeline-bar-short";
+    shown.setAttribute("aria-hidden", "true");
+    shown.textContent = itemName(doc.timeline.features.find((f) => f.id === item.id)!);
+    press.append(name, shown);
     li.append(press);
     list.append(li);
   });

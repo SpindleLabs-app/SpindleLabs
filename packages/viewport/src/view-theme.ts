@@ -49,7 +49,7 @@ const dark: Palette = {
 // and sketch colours darkened until they read on it (3 : 1 or more against the
 // sky's middle, light.test.ts), the same body grey and edge.
 const light: Palette = {
-  backdrop: { top: [246, 247, 241], bottom: [205, 219, 211] },
+  backdrop: { top: [234, 244, 255], bottom: [176, 208, 244] },
   edge: [0x28 / 255, 0x2b / 255, 0x31 / 255],
   sketch: { picked: 0xb45309, hover: 0x3b9ae8, line: 0x0b6fcf, finished: 0x5d6978, projected: 0x8e3fd1, projectedFinished: 0x7a52a8, lost: 0xd32f2f, preview: 0xb05c00, snap: 0x0a7f3a, constraint: 0x0f766e, construction: 0xb4531f, point: 0x1b2330, grid: 0x6b7a8f, axisX: 0xd0372d, axisY: 0x2f8a3a, plane: 0x0b6fcf, planeOff: 0x5d6978 },
   buildArea: { fits: 0x2f6fd0, outside: 0xd32f2f, keptClear: 0x667283 },

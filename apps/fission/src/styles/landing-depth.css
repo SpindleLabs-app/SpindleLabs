@@ -1,7 +1,7 @@
 /* The landing page's "More than a list of tools" cards (index.html, Ben 2026-12-12: show the real depth): four cards, two
    by two on a wide screen and one above another on a phone, each with its lab's own mark and colour (packages/ui
    lab-mark.css); a preview's small tag. */
-.landing-depth { width: min(1160px, calc(100% - 48px)); margin-inline: auto; box-sizing: border-box; padding: 120px 0 0; }
+.landing-depth { width: min(1360px, calc(100% - 48px)); margin-inline: auto; box-sizing: border-box; padding: 120px 0 0; }
 .landing-depth-cards { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; margin-top: 32px; }
 .landing-depth-card { overflow: hidden; padding: 0 28px 28px; background: radial-gradient(90% 200px at 0 0, color-mix(in srgb, var(--lab) 15%, transparent), transparent), var(--l-raise); border: 1px solid var(--look-edge); border-radius: var(--look-radius-l); }
 .landing-depth-shot { display: block; width: calc(100% + 56px); max-width: none; height: auto; margin: 0 -28px; border-bottom: 1px solid var(--look-edge); }

@@ -1,0 +1,32 @@
+/* The landing page's story (index.html .landing-story): one part through four labs, each a wide card with its words and a
+   large picture. On a window tall enough a card stays while the next slides up over it, the tops of the earlier ones
+   still showing, like sheets on a bench; plain CSS, nothing to load and nothing moving on its own. */
+.landing-story { width: min(1360px, calc(100% - 48px)); margin-inline: auto; box-sizing: border-box; padding: 112px 0 0; }
+.landing-story > h2 > span { display: block; color: var(--l-muted); }
+.landing-steps { margin-top: 40px; }
+.landing-step { position: relative; display: grid; grid-template-columns: minmax(0, 0.62fr) minmax(0, 1fr); min-height: min(600px, 74vh); overflow: hidden; box-sizing: border-box; background: linear-gradient(115deg, color-mix(in srgb, var(--lab) 20%, var(--l-raise)), var(--l-raise) 46%); border: 1px solid var(--look-edge); border-radius: 28px; box-shadow: var(--look-shadow-2); }
+.landing-step + .landing-step { margin-top: 24px; }
+.landing-step .landing-copy { display: flex; flex-direction: column; align-items: flex-start; justify-content: center; padding: 40px 44px; }
+.landing-step-lab { display: flex; align-items: center; gap: 12px; margin-bottom: 26px !important; font-size: 17px; font-weight: 650; color: var(--l-text); }
+.landing-step-lab .lab-mark { width: 52px; height: 52px; }
+#landing .landing-step h3 { font-size: clamp(1.7rem, 1rem + 1.9vw, 2.65rem); line-height: 1.05; letter-spacing: -0.035em; font-weight: 740; text-wrap: balance; }
+.landing-step .landing-copy > p + h3 ~ p { margin-top: 18px !important; font-size: 15.5px; max-width: 46ch; }
+/* The picture runs off the card's right and bottom edges, like a window half pulled out. */
+.landing-step > img { display: block; align-self: end; width: 100%; height: calc(100% - 44px); object-fit: cover; object-position: left top; border-top-left-radius: 18px; box-shadow: -1px -1px 0 var(--look-edge), 0 0 60px color-mix(in srgb, var(--lab) 22%, transparent); }
+@media (min-width: 901px) and (min-height: 700px) {
+  .landing-step { position: sticky; top: 24px; }
+  .landing-step:nth-child(2) { top: 38px; }
+  .landing-step:nth-child(3) { top: 52px; }
+  .landing-step:nth-child(4) { top: 66px; }
+}
+@media (max-width: 900px) {
+  .landing-story { padding-top: 72px; }
+  .landing-steps { margin-top: 28px; }
+  .landing-step { grid-template-columns: minmax(0, 1fr); min-height: 0; border-radius: 22px; }
+  .landing-step .landing-copy { padding: 26px 24px 24px; }
+  .landing-step-lab { margin-bottom: 18px !important; }
+  .landing-step > img { height: auto; margin-left: 24px; width: calc(100% - 24px); }
+}
+@media (max-width: 560px) {
+  .landing-story { width: calc(100% - 24px); }
+}

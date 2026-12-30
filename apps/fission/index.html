@@ -32,6 +32,7 @@
     <link rel="stylesheet" href="/src/styles/landing-kernel.css" />
     <link rel="stylesheet" href="/src/styles/landing-opening.css" />
     <link rel="stylesheet" href="/src/styles/landing-github.css" />
+    <link rel="stylesheet" href="/src/styles/landing-story.css" />
     <link rel="stylesheet" href="/src/styles/landing-depth.css" />
   </head>
   <body class="phone-short phone-sheet tiny-window">
@@ -54,7 +55,21 @@
           <p class="landing-eyebrow">Free, exact CAD with the workflow built in</p>
           <h1 id="landing-title">CAD that opens in a browser tab.</h1>
           <p class="landing-lede">Sketch it, pull it into 3D, go back and change any number later. Nothing to install, no account.</p>
-          <ol class="landing-actions" aria-label="Pick a place to start">
+        </div>
+        <figure class="landing-figure">
+          <div class="landing-view" id="landing-arm" data-mesh="./landing/arm.bin">
+            <img src="./landing/robot-arm.webp" srcset="./landing/robot-arm-600.webp 600w, ./landing/robot-arm.webp 1000w" sizes="(max-width: 900px) 92vw, 640px" width="1000" height="950" alt="A six-axis robot arm modelled in SpindleLabs: a bolted round base, two long arm links with round joint covers, and a two-finger gripper" fetchpriority="high" />
+          </div>
+          <figcaption><strong>Six-axis robot arm</strong><span>91 bodies</span><span>272 steps in its timeline</span><span>Modelled in SpindleLabs</span></figcaption>
+        </figure>
+        <button type="button" class="landing-arm-pause" id="landing-arm-pause" data-paused="false" aria-label="Pause the robot arm's animation" title="Pause the robot arm's animation" hidden><svg viewBox="0 0 16 16" aria-hidden="true"><path class="landing-arm-pause-bars" d="M5 3.5v9M11 3.5v9" /><path class="landing-arm-play" d="M5 3.5v9l8-4.5z" /></svg></button>
+        <dl class="landing-specs" aria-label="What it is built on">
+        <div><dt>Geometry kernel</dt><dd>Our own, exact</dd></div>
+        <div><dt>Working range</dt><dd>1&nbsp;µm to 1&nbsp;km</dd></div>
+        <div><dt>Tolerance</dt><dd>10&nbsp;nm</dd></div>
+        <div><dt>Runs in</dt><dd>Your browser</dd></div>
+      </dl>
+        <ol class="landing-actions" aria-label="Pick a place to start">
             <li>
               <a class="landing-action landing-action-main" href="#design" data-landing="start">
                 <span class="landing-action-name">Start a blank design</span>
@@ -77,65 +92,61 @@
               </a>
             </li>
           </ol>
-          <p class="landing-works">Runs on school laptops, Chromebooks and phones.</p>
-        </div>
-        <figure class="landing-figure">
-          <div class="landing-view" id="landing-arm" data-mesh="./landing/arm.bin">
-            <img src="./landing/robot-arm.webp" srcset="./landing/robot-arm-600.webp 600w, ./landing/robot-arm.webp 1000w" sizes="(max-width: 900px) 92vw, 640px" width="1000" height="950" alt="A six-axis robot arm modelled in SpindleLabs: a bolted round base, two long arm links with round joint covers, and a two-finger gripper" fetchpriority="high" />
+        <p class="landing-works">Runs on school laptops, Chromebooks and phones.</p>
+      </section>
+
+      <!-- One part through four labs: each card holds the page while the next slides over it (styles/landing-story.css). The two previews are tagged; their words are held by e2e/landing-depth.test.mjs. -->
+      <section class="landing-story" aria-labelledby="landing-story-title">
+        <h2 id="landing-story-title">Draw it once. <span>Test it, cut it, print it.</span></h2>
+        <div class="landing-steps">
+        <section class="landing-step" data-lab="design" aria-labelledby="landing-steps">
+          <div class="landing-copy">
+            <p class="landing-step-lab"><span class="lab-mark" data-lab="design" aria-hidden="true"><svg class="icon" data-icon="lab-design" viewBox="0 0 24 24" width="26" height="26"><path class="icon-tone" fill="currentColor" d="M3 21V9L15 21Z" /><path fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" d="M3 21V9L15 21ZM9 3H21V15M9 3 21 15M12.5 6.5 16 3M17.5 11.5 21 8" /></svg></span><span>DesignLab</span></p>
+            <h3 id="landing-steps">Go back and change a step.</h3>
+            <p>Each sketch and extrude is kept in a timeline. Change the arm count of this drone frame from 4 to 6 and every hole, pocket and pad rebuilds to match.</p>
+            <a class="landing-inline" href="./?demo" data-landing="tour">Watch it rebuild</a>
           </div>
-          <figcaption><span>Six-axis robot arm</span><span>91 bodies</span><span>Modelled in SpindleLabs</span></figcaption>
-        </figure>
-        <button type="button" class="landing-arm-pause" id="landing-arm-pause" data-paused="false" aria-label="Pause the robot arm's animation" title="Pause the robot arm's animation" hidden><svg viewBox="0 0 16 16" aria-hidden="true"><path class="landing-arm-pause-bars" d="M5 3.5v9M11 3.5v9" /><path class="landing-arm-play" d="M5 3.5v9l8-4.5z" /></svg></button>
-      </section>
-
-      <dl class="landing-specs" aria-label="What it is built on">
-        <div><dt>Geometry kernel</dt><dd>Our own, exact</dd></div>
-        <div><dt>Working range</dt><dd>1&nbsp;µm to 1&nbsp;km</dd></div>
-        <div><dt>Tolerance</dt><dd>10&nbsp;nm</dd></div>
-        <div><dt>Runs in</dt><dd>Your browser</dd></div>
-      </dl>
-
-      <section class="landing-row" aria-labelledby="landing-steps">
-        <div class="landing-copy">
-          <h2 id="landing-steps">Go back and change a step.</h2>
-          <p>Each sketch and extrude is kept in a timeline. Change the arm count of this drone frame from 4 to 6 and every hole, pocket and pad rebuilds to match.</p>
-          <a class="landing-inline" href="./?demo" data-landing="tour">Watch it rebuild</a>
+          <img class="landing-shot" src="./landing/drone-six-arms.webp" width="1160" height="753" loading="lazy" alt="SpindleLabs editing a drone frame's pattern: the count set to 6, the frame rebuilt with six arms, the timeline of steps along the bottom" />
+        </section>
+        <article class="landing-step" data-lab="simulate" data-preview="">
+          <div class="landing-copy">
+            <p class="landing-step-lab"><span class="lab-mark" data-lab="simulate" aria-hidden="true"><svg class="icon" data-icon="lab-simulate" viewBox="0 0 24 24" width="26" height="26"><path class="icon-tone" fill="currentColor" d="M3 14C8 20 16 20 21 14V18C16 22 8 22 3 18Z" /><path fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" d="M3 14C8 20 16 20 21 14V18C16 22 8 22 3 18ZM12 3V12M8.5 8.5 12 12 15.5 8.5" /></svg></span><span>TestLab</span><span class="landing-depth-tag">Preview</span></p>
+            <h3>See where it bends before you make it.</h3>
+            <p>TestLab tests the exact part: hold faces, load others, and read the stress, the bend and a safety factor, or temperatures. 23 materials, each number with its source, and printed plastics weaker across their layers. A mesh check says whether the answer has settled. Every result is an estimate.</p>
+            <a class="landing-inline" href="./?demo" data-landing="tour">See a test in the tour</a>
+          </div>
+          <img class="landing-shot" src="./landing/stress-test.webp" width="1040" height="520" loading="lazy" alt="The drone frame under a load on one arm, coloured from blue where it hardly works to red where the stress is highest" />
+        </article>
+        <article class="landing-step" data-lab="laser" data-preview="">
+          <div class="landing-copy">
+            <p class="landing-step-lab"><span class="lab-mark" data-lab="laser" aria-hidden="true"><svg class="icon" data-icon="lab-laser" viewBox="0 0 24 24" width="26" height="26"><path class="icon-tone" fill="currentColor" d="M3 15.5H11.5V20H3ZM15 15.5H21V20H15Z" /><path fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" d="M3 15.5H11.5V20H3ZM15 15.5H21V20H15ZM4 3 13.2 14.5M13.2 11V7M16 12.5 19 9.5M9.5 14 7 12.5" /></svg></span><span>LaserLab</span><span class="landing-depth-tag">Preview</span></p>
+            <h3>Its flat shapes, laid out to cut.</h3>
+            <p>LaserLab lays the design's flat shapes on the laser's bed, each set to cut, score or engrave, checks for overlaps exactly and saves SVG or DXF at true size. Edit the sketch and the part on the bed follows. In the tour, pick LaserLab in the bar at the top.</p>
+            <a class="landing-inline" href="./?demo" data-landing="tour">Try it in the tour</a>
+          </div>
+          <img class="landing-shot" src="./landing/laser-bed.webp" width="1040" height="520" loading="lazy" alt="The drone frame's flat shapes laid out in pink on the laser's measured bed, each with its name" />
+        </article>
+        <section class="landing-step" data-lab="slice" aria-labelledby="landing-print">
+          <div class="landing-copy">
+            <p class="landing-step-lab"><span class="lab-mark" data-lab="slice" aria-hidden="true"><svg class="icon" data-icon="lab-slice" viewBox="0 0 24 24" width="26" height="26"><path class="icon-tone" fill="currentColor" d="M3 17H21V21H3ZM7 9H17V13H7Z" /><path fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" d="M3 17H21V21H3ZM5 13H19V17H5ZM7 9H17V13H7ZM9 5H15V9H9Z" /></svg></span><span>SliceLab</span></p>
+            <h3 id="landing-print">From sketch to print file in one tab.</h3>
+            <p>Export STL, 3MF or OBJ, or slice it right here and download the print file. The slicer is new, so check its first files in your printer's own software.</p>
+            <a class="landing-inline" href="#design" data-landing="start">Start a design</a>
+          </div>
+          <img class="landing-shot" src="./landing/print-preview.webp" width="1160" height="705" loading="lazy" alt="The drone frame drawn layer by layer on the print plate, with its walls and solid layers in different colours and a slider that plays the print back" />
+        </section>
         </div>
-        <img class="landing-shot" src="./landing/drone-six-arms.webp" width="1160" height="753" loading="lazy" alt="SpindleLabs editing a drone frame's pattern: the count set to 6, the frame rebuilt with six arms, the timeline of steps along the bottom" />
       </section>
 
-      <section class="landing-row landing-row-flip" aria-labelledby="landing-print">
-        <div class="landing-copy">
-          <h2 id="landing-print">From sketch to print file in one tab.</h2>
-          <p>Export STL, 3MF or OBJ, or slice it right here and download the print file. The slicer is new, so check its first files in your printer's own software.</p>
-          <a class="landing-inline" href="#design" data-landing="start">Start a design</a>
-        </div>
-        <img class="landing-shot" src="./landing/print-preview.webp" width="1160" height="705" loading="lazy" alt="The drone frame drawn layer by layer on the print plate, with its walls and solid layers in different colours and a slider that plays the print back" />
-      </section>
-
-      <!-- How deep it goes (Ben, 2026-12-12: the page undersold it): four short cards, each claim checked in the code, the previews tagged Preview; each with a picture from the app, the last with its number. Styles src/styles/landing-depth.css, words held by e2e/landing-depth.test.mjs. -->
+      <!-- How deep it goes (Ben, 2026-12-12: the page undersold it): the robot arm's own history, and how the engine measured; each claim checked in the code by e2e/landing-depth.test.mjs. -->
       <section class="landing-depth" aria-labelledby="landing-depth-title">
-        <h2 id="landing-depth-title">More than a list of tools.</h2>
+        <h2 id="landing-depth-title">Built for real parts.</h2>
         <div class="landing-depth-cards">
           <article class="landing-depth-card" data-lab="design">
             <img class="landing-depth-shot" src="./landing/arm-apart.webp" width="1040" height="520" loading="lazy" alt="The robot arm taken apart in the view: its base, two long links, joint covers, wrist and gripper floating apart" />
             <span class="lab-mark" data-lab="design" aria-hidden="true"><svg class="icon" data-icon="lab-design" viewBox="0 0 24 24" width="26" height="26"><path class="icon-tone" fill="currentColor" d="M3 21V9L15 21Z" /><path fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" d="M3 21V9L15 21ZM9 3H21V15M9 3 21 15M12.5 6.5 16 3M17.5 11.5 21 8" /></svg></span>
             <h3>A real feature history</h3>
             <p>The robot arm is 91 bodies from 272 steps, all kept in the timeline. Change any of its 226 sketches, extrudes and moves and every part built from it rebuilds, patterns and joins included; a step that can't be built turns red and says why.</p>
-          </article>
-          <article class="landing-depth-card" data-lab="simulate" data-preview="">
-            <img class="landing-depth-shot" src="./landing/stress-test.webp" width="1040" height="520" loading="lazy" alt="The drone frame under a load on one arm, coloured from blue where it hardly works to red where the stress is highest" />
-            <span class="lab-mark" data-lab="simulate" aria-hidden="true"><svg class="icon" data-icon="lab-simulate" viewBox="0 0 24 24" width="26" height="26"><path class="icon-tone" fill="currentColor" d="M3 14C8 20 16 20 21 14V18C16 22 8 22 3 18Z" /><path fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" d="M3 14C8 20 16 20 21 14V18C16 22 8 22 3 18ZM12 3V12M8.5 8.5 12 12 15.5 8.5" /></svg></span>
-            <h3>Strength and heat tests <span class="landing-depth-tag">Preview</span></h3>
-            <p>TestLab tests the exact part: hold faces, load others, and read the stress, the bend and a safety factor, or temperatures. 23 materials, each number with its source, and printed plastics weaker across their layers. A mesh check says whether the answer has settled. Every result is an estimate.</p>
-            <a class="landing-inline" href="./?demo" data-landing="tour">See a test in the tour</a>
-          </article>
-          <article class="landing-depth-card" data-lab="laser" data-preview="">
-            <img class="landing-depth-shot" src="./landing/laser-bed.webp" width="1040" height="520" loading="lazy" alt="The drone frame's flat shapes laid out in pink on the laser's measured bed, each with its name" />
-            <span class="lab-mark" data-lab="laser" aria-hidden="true"><svg class="icon" data-icon="lab-laser" viewBox="0 0 24 24" width="26" height="26"><path class="icon-tone" fill="currentColor" d="M3 15.5H11.5V20H3ZM15 15.5H21V20H15Z" /><path fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" d="M3 15.5H11.5V20H3ZM15 15.5H21V20H15ZM4 3 13.2 14.5M13.2 11V7M16 12.5 19 9.5M9.5 14 7 12.5" /></svg></span>
-            <h3>Laser cutting <span class="landing-depth-tag">Preview</span></h3>
-            <p>LaserLab lays the design's flat shapes on the laser's bed, each set to cut, score or engrave, checks for overlaps exactly and saves SVG or DXF at true size. Edit the sketch and the part on the bed follows. In the tour, pick LaserLab in the bar at the top.</p>
-            <a class="landing-inline" href="./?demo" data-landing="tour">Try it in the tour</a>
           </article>
           <article class="landing-depth-card" data-lab="manufacture">
             <p class="landing-depth-number"><strong>0</strong> <span>wrong parts in 800,000 tries</span></p>

@@ -15,9 +15,10 @@
   /* Every lab, the ones still to come with them: the switcher's own button under the others. */
   .lab-rail #workspaces:not(#none) { flex: none; display: block; }
   .lab-rail .workspace-menu:not(#none) { display: block; }
-  .lab-rail .workspace-menu .menu-button-toggle:not(#none):not(#no-such-id) { display: grid; justify-items: center; width: 100%; max-width: none; min-height: 40px; padding: 0; font-size: 0; text-align: center; color: var(--text-dim); background: none; border: 0; border-radius: var(--look-radius-m); box-shadow: none; }
+  .lab-rail .workspace-menu .menu-button-toggle:not(#none):not(#no-such-id) { display: grid; justify-items: center; width: 100%; max-width: none; min-height: 52px; padding: 0 0 6px; font-size: 0; text-align: center; color: var(--text-dim); background: none; border: 0; border-radius: var(--look-radius-m); box-shadow: none; }
   .lab-rail .workspace-menu .menu-button-toggle:not(#none):not(#no-such-id) > * { display: none; }
-  .lab-rail .workspace-menu .menu-button-toggle:not(#none)::after { content: "All labs"; font-size: 13px; font-weight: 400; line-height: 40px; }
+  .lab-rail .workspace-menu .menu-button-toggle:not(#none)::after { content: "All labs"; font-size: 13px; font-weight: 400; line-height: 16px; }
+  .lab-rail .workspace-menu .menu-button-toggle:not(#none)::before { content: ""; width: 18px; height: 18px; margin: 6px 0 5px; background: radial-gradient(circle at 50% 50%, currentColor 1.9px, transparent 2.4px) 0 0 / 6px 6px; }
   .lab-rail .workspace-menu .menu-button-toggle:not(#none):not(#no-such-id):hover { color: var(--text); background: var(--fill-120-165-230-01); }
   /* The app's own buttons at the foot. */
   .lab-rail #topbar-actions:not(#none) { margin-top: auto; padding-top: 10px; display: grid; gap: 2px; }

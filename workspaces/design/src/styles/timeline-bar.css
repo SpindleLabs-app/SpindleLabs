@@ -11,6 +11,7 @@
 .timeline-bar .timeline-bar-item[data-suppressed="true"] { color: var(--text-dim); }
 .timeline-bar .timeline-bar-item[data-suppressed="true"]::after { content: ""; position: absolute; left: 2px; right: 2px; top: 50%; border-top: 1.5px solid var(--danger); transform: rotate(-35deg); }
 .timeline-bar .timeline-bar-marker { flex-shrink: 0; width: 4px; height: 24px; margin: 0 3px; border-radius: 2px; background: var(--accent); }
+.timeline-bar .timeline-bar-short { display: none; }
 .timeline-bar .timeline-bar-name { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 /* Step 24f3: a failed item red; an item focused or picked outlined; the
    picked item's ⋯ after the last one, which opens its menu (a phone's way to it).
@@ -78,5 +79,5 @@
   .timeline-bar:is(.lab-rail-on #workspace:not([data-split="on"]) .timeline-bar) .timeline-bar-press { padding: 0 8px; }
   .timeline-bar:is(.lab-rail-on #workspace:not([data-split="on"]) .timeline-bar) .timeline-bar-marker { height: 32px; }
   .timeline-bar:is(.lab-rail-on #workspace:not([data-split="on"]) .timeline-bar):not(:has(> :nth-child(32))) .timeline-bar-press { gap: 7px; }
-  .timeline-bar:is(.lab-rail-on #workspace:not([data-split="on"]) .timeline-bar):not(:has(> :nth-child(32))) .timeline-bar-name { position: static; width: auto; max-width: 130px; height: auto; clip-path: none; text-overflow: ellipsis; font-size: 13px; color: var(--text-body); }
+  .timeline-bar:is(.lab-rail-on #workspace:not([data-split="on"]) .timeline-bar):not(:has(> :nth-child(32))) .timeline-bar-short { display: block; max-width: 130px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 13px; color: var(--text-body); }
 }
