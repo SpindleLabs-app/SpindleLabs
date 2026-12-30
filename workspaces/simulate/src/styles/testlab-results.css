@@ -5,12 +5,12 @@
 .testlab-results[data-stale="true"] .testlab-results-card { border-style: dashed; }
 .testlab-results h3 { margin: 0 0 var(--look-space-2); font-size: 14px; }
 /* The card: the verdict and the set-up, read at a glance and screenshot as it is. Its edge takes the band's colour. */
-.testlab-results .testlab-results-card { padding: var(--look-space-3); border: 1px solid var(--look-edge); border-left-width: 4px; border-radius: var(--look-radius-s); }
-.testlab-results .testlab-results-card[data-band="safe"] { border-left-color: var(--ok); }
-.testlab-results .testlab-results-card[data-band="close"] { border-left-color: var(--warn); }
-.testlab-results .testlab-results-card[data-band="fails"] { border-left-color: var(--danger); }
+.testlab-results .testlab-results-card { --band: var(--look-edge); padding: 16px; border: 1px solid color-mix(in srgb, var(--band) 45%, var(--look-edge)); border-radius: var(--look-radius-m); background: linear-gradient(color-mix(in srgb, var(--band) 16%, transparent), transparent 120px), var(--look-field); }
+.testlab-results .testlab-results-card[data-band="safe"] { --band: var(--ok); }
+.testlab-results .testlab-results-card[data-band="close"] { --band: var(--warn); }
+.testlab-results .testlab-results-card[data-band="fails"] { --band: var(--danger); }
 .testlab-results .testlab-results-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--look-space-2); }
-.testlab-results .testlab-results-verdict { font-size: 20px; line-height: 1.2; }
+.testlab-results .testlab-results-verdict { font-size: 30px; line-height: 1.1; letter-spacing: -0.02em; }
 .testlab-results .testlab-results-verdict[data-band="safe"] { color: var(--ok); }
 .testlab-results .testlab-results-verdict[data-band="close"] { color: var(--warn); }
 .testlab-results .testlab-results-verdict[data-band="fails"] { color: var(--danger); }

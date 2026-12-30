@@ -146,7 +146,10 @@ export function mountImage(ctx: WorkspaceContext, decode = browserDecode): Mount
   startButton.id = "image-start-open";
   startButton.textContent = "Choose a picture";
   startButton.addEventListener("click", () => input.click());
-  start.append(...(mark ? [mark] : []), startTitle, startWords, startButton);
+  // With the panels away, what went wrong with a file is said here too.
+  const startError = page.createElement("p");
+  startError.className = "image-start-error";
+  start.append(...(mark ? [mark] : []), startTitle, startWords, startButton, startError);
   const greet = () => ctx.viewport.element?.prepend(start);
   greet();
 
@@ -246,7 +249,7 @@ export function mountImage(ctx: WorkspaceContext, decode = browserDecode): Mount
       $<HTMLInputElement>("image-brightness").value = $<HTMLInputElement>("image-brightness-number").value = String(b.percent);
       $("image-brightness").setAttribute("aria-valuetext", b.label); // read out as "+20 %"
     }
-    $("image-error").textContent = message ?? "";
+    $("image-error").textContent = startError.textContent = message ?? "";
   }
 
   open.addEventListener("click", () => input.click());

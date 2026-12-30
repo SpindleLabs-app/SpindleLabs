@@ -537,6 +537,9 @@ const assistant = createAssistant(
 function show(page: WorkspaceId) {
   mountingDone(() => showPage(page));
 }
+/** What a lab's panel holds, in a phone's words for the button that opens it; the others say Properties. */
+const PANEL_NAMES: Partial<Record<WorkspaceId, string>> = { slice: "Print settings", laser: "Laser settings", simulate: "Test set-up", image: "Picture" };
+
 function showPage(page: WorkspaceId) {
   // Choosing the workspace that is in the second pane swaps the two panes.
   const swap = split?.id === page ? current : null;
@@ -552,6 +555,8 @@ function showPage(page: WorkspaceId) {
   document.body.classList.toggle("placeholder-centred", wordsOnly);
   document.body.dataset.activeWorkspace = page; // read by the e2e test
   setViewFloor(page === "slice" ? "plate" : page === "simulate" ? "bench" : "workshop");
+  // On a phone the panel waits behind a button, which says what is in it for the lab in use.
+  $("properties-toggle").textContent = PANEL_NAMES[page] ?? "Properties";
   current = page;
   tabs?.sync();
   if (swap) mountSplit(swap);

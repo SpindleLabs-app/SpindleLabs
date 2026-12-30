@@ -1,9 +1,18 @@
 /* TestLab H5f: "What is it for?" over an empty study (situation-panel.ts `situationChooser`) and the guide, one step at a
    time (`guideSection`). Tokens only; ":not(#none)" lifts a rule over the base layout's "#workspace button". */
 .testlab-situations { margin: var(--look-space-2, 10px) 0; }
-.testlab-situations h3 { margin: 0 0 4px; }
-.testlab-situations .testlab-situations-list { list-style: none; margin: var(--look-space-1, 6px) 0; padding: 0; display: grid; gap: var(--look-space-1, 6px); }
-.testlab-situations .testlab-situations-pick:not(#none) { width: 100%; min-height: 40px; display: flex; flex-direction: column; align-items: flex-start; gap: 2px; text-align: left; padding: 8px 12px; margin: 0; }
+.testlab-situations h3:not(#none) { margin: 14px 0 4px; font-size: 16px; }
+.testlab-situations .testlab-situations-list { list-style: none; margin: var(--look-space-1, 6px) 0; padding: 0; display: grid; gap: 10px; }
+.testlab-situations .testlab-situations-pick:not(#none) { width: 100%; min-height: 72px; display: grid; grid-template-columns: 64px minmax(0, 1fr); align-items: center; gap: 14px; text-align: left; padding: 10px 14px; margin: 0; border-radius: var(--look-radius-m); }
+.testlab-situations .testlab-situations-words { display: grid; gap: 2px; min-width: 0; }
+/* The drawing (situation-art.ts): the part in the lab's colour, the load in brass, what holds it hatched. */
+.testlab-situations .testlab-situations-art { display: grid; }
+.testlab-situations .testlab-situations-art path { fill: none; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.testlab-situations .testlab-situations-art .art-wall { stroke: var(--text-dim); stroke-width: 1.5; }
+.testlab-situations .testlab-situations-art .art-part { stroke: var(--lab, var(--text-body)); fill: color-mix(in srgb, var(--lab-tile, var(--accent)) 38%, transparent); }
+.testlab-situations .testlab-situations-art .art-extra { stroke: var(--text-soft); fill: color-mix(in srgb, var(--text-soft) 16%, transparent); }
+.testlab-situations .testlab-situations-art .art-load { stroke: var(--tone-make); stroke-width: 3; }
+.testlab-situations .testlab-situations-art .art-heat { stroke: var(--danger); stroke-width: 2.5; }
 .testlab-situations .testlab-situations-name { font-weight: 600; font-size: 14px; }
 .testlab-situations .testlab-situations-about { font-size: 13px; color: var(--text-dim); white-space: normal; }
 .testlab-situations .testlab-situations-list li { padding: 0; border: 0; background: none; }

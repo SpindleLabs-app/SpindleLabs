@@ -27,7 +27,7 @@
 /* The one main button of a panel, and the row it shares. */
 .lab-panel .lab-panel-main:not(#none):not(:disabled) { background: var(--look-primary-fill); border-color: transparent; color: var(--look-on-accent); box-shadow: var(--look-primary-glow); }
 .lab-panel .lab-panel-main:not(#none) { min-height: var(--look-target-touch); font-weight: 600; }
-.lab-panel .lab-panel-main:not(#none):disabled { opacity: 1; background: transparent; border: 1px dashed var(--line-strong); color: var(--text-dim); font-weight: 500; }
+.lab-panel .lab-panel-main:not(#none):disabled { opacity: 1; background: color-mix(in srgb, var(--text-dim) 14%, transparent); border: 1px solid transparent; color: var(--text-soft); font-weight: 500; }
 .lab-panel .lab-panel-buttons { display: flex; flex-wrap: wrap; gap: var(--look-space-2); }
 .lab-panel .lab-panel-buttons > button { flex: 1 1 auto; }
 /* What the panel is for, kept in sight at its bottom while the choices above scroll under it. */

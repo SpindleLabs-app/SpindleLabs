@@ -453,6 +453,8 @@ body { display: flex; flex-direction: column; }
   #workspace:not([data-split="on"]) #browser:has(> .browser-fold:not([open])) { padding: 4px 8px; }
 }
 #timeline, #split-timeline { grid-column: 1 / -1; grid-row: 3; min-width: 0; }
+/* ImageLab with no picture open: a list of no layers waits, out of the way of the card that opens one (image-start.css). */
+@media (min-width: 641px) { #workspace:not([data-split="on"]) #browser:has(> #layers-empty), #workspace:not([data-split="on"]):has(#layers-empty) #properties { display: none; } }
 #properties { grid-column: 3; grid-row: 2; width: 300px; border-left: 1px solid var(--line); }
 /* A Coming-soon page in it is a floating card, and a lab's panel or the Image panel is docked: full height, flush with the edges, lit at the top in the lab's colour (lab-panel.css, placeholder.css, the Image workspace's image.css; found by its class name in an attribute selector so the base theme names no feature): the column itself is then just room round it. A lab whose view keeps clear of the cards by itself (LaserLab's bed) has its card over the view, as DesignLab's is. */
 @media (min-width: 641px) {
@@ -509,7 +511,7 @@ input:is([type="checkbox"], [type="radio"]):not(#none):disabled { opacity: 0.55;
 #workspace button:where(:disabled, [aria-disabled="true"]) { opacity: 0.45; cursor: default; }
 .tool-group { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; }
 .tool-group:not([hidden]) ~ .tool-group { border-left: 1px solid var(--line); padding-left: 10px; margin-left: 4px; }
-.tool-group-name { font-size: 11px; text-transform: uppercase; letter-spacing: 0.06em; color: var(--text-dim); margin-right: 4px; }
+.tool-group-name { font-size: 13px; color: var(--text-dim); margin-right: 4px; }
 #toolbar button[aria-pressed="true"], #split-toolbar button[aria-pressed="true"], #workspace #split-toggle[aria-pressed="true"] { background: var(--look-active-fill); border-color: var(--look-accent); box-shadow: var(--look-glow); }
 .tree { list-style: none; margin: 0; padding: 0; }
 .tree .tree { padding-left: 14px; }

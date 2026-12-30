@@ -8,3 +8,8 @@
 .image-start #image-start-open:not(#none) { min-height: var(--look-target-touch); padding: 0 22px; font-size: 15px; font-weight: 600; color: var(--look-on-accent); background: var(--look-primary-fill); border-color: transparent; border-radius: var(--look-radius-m); box-shadow: var(--look-primary-glow); }
 .image-start:not([hidden]) ~ .view-controls { display: none; }
 @media (max-width: 640px) { .image-start { padding: 28px 20px; } }
+.image-start .image-start-error:not(#none) { margin: 4px 0 0; color: var(--danger); overflow-wrap: anywhere; }
+.image-start .image-start-error:empty { display: none; }
+@media (min-width: 641px) {
+  .image-start:is(#workspace:not([data-split="on"]) .image-start) { width: 560px; padding: 64px 40px; }
+}

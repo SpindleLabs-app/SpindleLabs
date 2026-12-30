@@ -106,7 +106,7 @@
   .guide .guide-options :is(button, a):not(#none) { display: flex; align-items: center; min-height: 48px; margin: 0; padding: 0 12px; font-size: 15px; text-align: left; text-decoration: none; color: inherit; background: none; border: 0; border-radius: var(--look-radius-s); box-shadow: none; }
   .guide .guide-options :is(button, a):not(#none):hover { background: var(--fill-white-016); }
   .guide .guide-labels span { font-size: 13px; padding: 4px 8px; }
-  .guide .guide-hint { top: 64px; bottom: auto; font-size: 13px; }
+  .guide .guide-hint { bottom: 78px; font-size: 13px; }
 }
 /* A small phone (375 × 667): the longest cards in a wide font (CI's DejaVu) ran up to 17 px under the foot. */
 @media (max-width: 759px) and (max-height: 700px) {

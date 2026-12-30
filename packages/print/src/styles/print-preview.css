@@ -124,7 +124,7 @@
 
 /* Both sliders as slim rounded tracks with a white knob. */
 .print-preview input[type="range"]:not(#none) { -webkit-appearance: none; appearance: none; width: 100%; min-width: 0; height: 40px; margin: 0; padding: 0; border: 0; box-shadow: none; background: transparent; cursor: pointer; }
-.print-preview input[type="range"]::-webkit-slider-runnable-track { height: 6px; border-radius: 3px; background: var(--fill-white-016); }
+.print-preview input[type="range"]::-webkit-slider-runnable-track { height: 6px; border-radius: 3px; background: linear-gradient(90deg, var(--pp-accent) var(--pp-done, 0%), var(--fill-white-016) var(--pp-done, 0%)); }
 .print-preview input[type="range"]::-moz-range-track { height: 6px; border-radius: 3px; background: var(--fill-white-016); }
 .print-preview input[type="range"]::-moz-range-progress { height: 6px; border-radius: 3px; background: var(--pp-accent); }
 .print-preview input[type="range"]::-webkit-slider-thumb {
