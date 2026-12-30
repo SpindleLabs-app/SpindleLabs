@@ -18,7 +18,7 @@ export const THEME_CHOICES: readonly { id: ThemeChoice; label: string }[] = [
 ];
 export const THEME_SETTING = "theme";
 /** The browser's `theme-color` (the bar around the page on a phone): the page colour of each theme. */
-export const THEME_COLOURS: Record<Theme, string> = { dark: "#0f141c", light: "#e6eaf1" };
+export const THEME_COLOURS: Record<Theme, string> = { dark: "#0b1614", light: "#e5ece8" };
 
 export const isThemeChoice = (v: unknown): v is ThemeChoice => v === "device" || v === "light" || v === "dark" || v === "custom";
 

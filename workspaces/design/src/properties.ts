@@ -181,7 +181,7 @@ const HTML = `<div class="properties-panel">
   <details id="panel-details" hidden>
     <summary>Details</summary>
     <dl id="feature-info">
-      <dt>Made from</dt><dd id="intent">…</dd>
+      <dt id="intent-term">Made from</dt><dd id="intent">…</dd>
       <dt id="provenance-term">Comes from</dt><dd id="provenance">…</dd>
       <dt>Made of</dt><dd id="topology">…</dd>
       <dt>Full volume</dt><dd id="volume-full">…</dd>
@@ -194,6 +194,11 @@ const HTML = `<div class="properties-panel">
     <h2>Downstream</h2>
     <div id="downstream-chips" role="group" aria-label="What other workspaces make from this design"></div>
   </section>`;
+
+/** What the body's own step is called in Details: "Made from", or "Body starts from" where the sizes above are another step's. */
+export function intentTerm(shown: Feature | null, sizes: Feature | null): string {
+  return shown !== null && sizes !== null && shown.id !== sizes.id ? "Body starts from" : "Made from";
+}
 
 /** "6 faces, 12 edges, 8 corners". */
 export function madeOfWords(faces: number, edges: number, corners: number): string {
@@ -406,6 +411,9 @@ export function propertiesPanel(slot: HTMLElement): PropertiesPanel {
     $("panel-details").hidden = none || !aboutFeature;
   };
   const drawIntent = () => {
+    // The boxes can be a later step's sizes than the one the body began with (Extrude 3, 9 mm, joined to a body begun by
+    // "Extrude Sketch 1 by 31 mm"): said as where the body starts, or the two lengths look like one step's and disagree.
+    $("intent-term").textContent = intentTerm(shownFeature, sizesFeature);
     $("intent").textContent = shownFeature === null ? NO_BODY_FEATURE : summaryInUnit(shownFeature.intent.summary, currentUnit(doc));
   };
   const drawBody = () => {

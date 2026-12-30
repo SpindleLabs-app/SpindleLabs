@@ -30,6 +30,7 @@ export const renderWorkspace: WorkspacePlugin = {
   commands: [],
   mount(ctx) {
     showPlaceholder(ctx.properties, {
+      lab: "render",
       eta: workspaceEta("render"),
       title: "RenderLab",
       summary: "Realistic images of your design, straight from the DesignLab timeline.",

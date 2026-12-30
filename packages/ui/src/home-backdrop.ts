@@ -862,17 +862,23 @@ export interface Placement {
  * under the words when it fits there. The picture reaches ABOVE radii over its middle (the top face pulled out with its
  * handle) and BELOW radii under it (the turntable's front), then the size label's LABEL_PX: (ABOVE + BELOW) radii and
  * LABEL_PX in all, with 16 px kept above and below. It is never smaller than MIN_SCALE of the window's short side (it then
- * stands at the window's foot, partly under the words) nor larger than MAX_SCALE. Pure.
+ * stands at the window's foot, partly under the words) nor larger than MAX_SCALE. In a window BESIDE_W wide and BESIDE_H
+ * tall the words are a column at its left (home-screen.css, the same two numbers), so the shape has the right-hand side to
+ * itself: BESIDE_AT of the way across, as large as the height lets it be. Pure.
  */
 export function placeShape(w: number, h: number, top: number, extent: Reach = { above: ABOVE, below: BELOW }): Placement {
   const short = Math.min(w, h);
-  const free = h - Math.max(0, top);
+  const beside = w >= BESIDE_W && h >= BESIDE_H;
+  const free = h - (beside ? 0 : Math.max(0, top));
   const reach = extent.above + extent.below;
   const scale = Math.max(MIN_SCALE * short, Math.min(MAX_SCALE * short, (free - LABEL_PX - 32) / reach));
   const block = reach * scale + LABEL_PX;
   const blockTop = free - 32 >= block ? h - free + 16 + (free - 32 - block) / 2 : h - block - 16;
-  return { cx: w / 2, cy: blockTop + extent.above * scale, scale };
+  return { cx: beside ? w * BESIDE_AT : w / 2, cy: blockTop + extent.above * scale, scale };
 }
+export const BESIDE_W = 1100;
+export const BESIDE_H = 560;
+export const BESIDE_AT = 0.72;
 export const MIN_SCALE = 0.24;
 export const MAX_SCALE = 0.4;
 /** The reach for a shape nobody measured: the neutral cube's, rounded up. */
@@ -1571,7 +1577,7 @@ export function homeBackdrop(canvas: HTMLCanvasElement, env: Env = { win: window
   const waits = env.waits ?? false;
   let shown = !waits;
 
-  const colour = () => win.getComputedStyle(doc.documentElement).getPropertyValue("--look-accent").trim() || "#4da3ff";
+  const colour = () => win.getComputedStyle(doc.documentElement).getPropertyValue("--tone-change").trim() || "#4da3ff";
 
   function size() {
     const rect = canvas.getBoundingClientRect();

@@ -57,6 +57,7 @@ export const simulateWorkspace: WorkspacePlugin = {
   mount(ctx) {
     if (testlabShown()) return mountTestLabPage(ctx);
     showPlaceholder(ctx.properties, {
+      lab: "simulate",
       eta: workspaceEta("simulate"),
       title: "TestLab",
       summary: SUMMARY,

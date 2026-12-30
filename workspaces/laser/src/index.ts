@@ -36,6 +36,7 @@ export const laserWorkspace: WorkspacePlugin = {
   mount(ctx) {
     if (laserShown()) return mountLaserPage(ctx);
     showPlaceholder(ctx.properties, {
+      lab: "laser",
       eta: workspaceEta("laser"),
       title: "LaserLab",
       summary: SUMMARY,

@@ -43,6 +43,7 @@ export const circuitWorkspace: WorkspacePlugin = {
   commands: [],
   mount(ctx) {
     showPlaceholder(ctx.properties, {
+      lab: "circuit",
       eta: workspaceEta("circuit"),
       title: "PCBLab",
       summary,

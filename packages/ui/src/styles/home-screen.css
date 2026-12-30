@@ -5,7 +5,8 @@
 .home-screen > * { width: min(720px, 100%); box-sizing: border-box; }
 .home-screen .home-head { display: flex; align-items: center; justify-content: space-between; gap: var(--look-space-3); min-height: 44px; }
 /* The words straight on the picture have a plate of their own (the browser check reads the worst pixel behind them). */
-.home-screen .home-title { margin: 0 0 0 -8px; padding: 0 8px; font-size: 28px; line-height: 1.3; background: color-mix(in srgb, var(--surface) 94%, transparent); border-radius: var(--look-radius-s); }
+.home-screen .home-brand { display: flex; align-items: center; gap: 12px; }
+.home-screen .home-title { margin: 0 0 0 -8px; padding: 0 8px; font-size: 40px; font-weight: 750; letter-spacing: -0.03em; line-height: 1.2; background: color-mix(in srgb, var(--surface) 94%, transparent); border-radius: var(--look-radius-s); }
 .home-screen .home-close:not(#none) { flex: 0 1 auto; min-width: 0; max-width: 60%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .home-screen .home-card { display: flex; align-items: center; justify-content: space-between; gap: var(--look-space-3); padding: var(--look-space-4); background: var(--surface-raised); border: 1px solid var(--look-accent); border-radius: var(--look-radius-l); }
 .home-screen .home-card[hidden] { display: none; }
@@ -28,11 +29,12 @@
 .home-screen .home-row { display: flex; align-items: center; background: var(--surface-raised); border: 1px solid var(--look-edge); border-radius: var(--look-radius-m); }
 .home-screen .home-row[data-open="true"] { border-color: var(--look-accent); }
 /* The row is one button (it opens the project), with "…" at its right. */
-.home-screen .home-row .home-open:not(#none) { flex: 1; min-width: 0; min-height: 60px; display: grid; align-content: center; gap: var(--look-space-1); padding: var(--look-space-2) var(--look-space-4); text-align: left; background: none; border: 0; border-radius: var(--look-radius-m); box-shadow: none; }
+.home-screen .home-row .home-open:not(#none) { flex: 1; min-width: 0; min-height: 60px; display: grid; grid-template-columns: auto minmax(0, 1fr); align-content: center; gap: var(--look-space-1) 14px; padding: 10px 14px; text-align: left; background: none; border: 0; border-radius: var(--look-radius-m); box-shadow: none; }
+.home-screen .home-open > .lab-mark { grid-row: 1 / span 2; align-self: center; width: 42px; height: 42px; }
 .home-screen .home-row-name { font-weight: 600; overflow-wrap: anywhere; }
 .home-screen .home-row-about { display: flex; flex-wrap: wrap; align-items: center; gap: var(--look-space-1) var(--look-space-2); }
 .home-screen .home-row-when { font-size: 13px; color: var(--text-dim); }
-.home-screen .home-chip { font-size: 13px; line-height: 1.4; padding: 0 8px; color: var(--text-dim); border: 1px solid var(--look-edge); border-radius: var(--look-radius-s); }
+.home-screen .home-chip { font-size: 13px; line-height: 1.4; padding: 0 8px; color: var(--text-soft); background: color-mix(in srgb, var(--lab, var(--text-dim)) 14%, transparent); border: 1px solid color-mix(in srgb, var(--lab, var(--text-dim)) 40%, transparent); border-radius: var(--look-radius-s); }
 .home-screen .home-row .home-more:not(#none) { margin-right: var(--look-space-2); background: none; border-color: transparent; }
 .home-screen .home-row .menu-button-menu { min-width: 160px; }
 .home-screen .home-row .menu-button-item:not(#none) { min-height: 40px; }
@@ -50,12 +52,14 @@
 .home-screen .home-primary:not(#none) { border-color: var(--look-accent); }
 /* The one main button: New project. */
 .home-screen .home-main:not(#none), .home-screen .home-main:not(#none):hover { font-weight: 600; color: var(--look-on-accent); background: var(--look-primary-fill); border-color: transparent; box-shadow: var(--look-primary-glow); }
+.home-screen .home-actions .home-button:not(#none) { min-height: 48px; padding: 0 22px; font-size: 16px; border-radius: var(--look-radius-m); }
 .home-screen .home-main:not(#none):hover { filter: brightness(1.08); }
 .home-screen .home-button[hidden]:not(#none) { display: none; }
 .home-screen .home-link:not(#none) { background: none; border-color: transparent; padding: 0; text-decoration: underline; }
 .home-screen .home-delete-sure:not(#none) { border-color: var(--danger); color: var(--danger); }
 .home-screen[aria-busy="true"] .home-row { opacity: 0.6; pointer-events: none; }
 @media (max-width: 640px) {
+  .home-screen .home-title { font-size: 30px; }
   .home-screen { padding: var(--look-space-3); }
   .home-screen .home-card { flex-direction: column; align-items: stretch; }
 }
@@ -106,4 +110,13 @@
 /* 16 px to type in on a touch screen: smaller text makes iOS Safari zoom the page in on a tap. */
 @media (pointer: coarse), (max-width: 640px) {
   .home-screen .home-search, .home-screen .home-filter, .home-screen .home-rename-box { font-size: 16px; }
+}
+/* A wide window: the words are a column at the left and the turning part has the right to itself (home-backdrop.ts
+   placeShape, the same two numbers). */
+@media (min-width: 1100px) and (min-height: 560px) {
+  .home-screen { --home-side: max(56px, calc((100vw - 1320px) / 2)); justify-items: start; gap: var(--look-space-4); padding: 11vh 0 48px var(--home-side); }
+  .home-screen > :not(.home-backdrop, .home-scrim, .home-status) { width: min(540px, 42vw); }
+  .home-screen .home-status:not(:empty) { margin-left: 0; max-width: min(540px, 42vw); }
+  .home-screen .home-head { flex-wrap: wrap; margin-bottom: 8px; }
+  .home-screen > .home-scrim { background: linear-gradient(90deg, color-mix(in srgb, var(--surface) 80%, transparent) 30%, transparent 60%); }
 }

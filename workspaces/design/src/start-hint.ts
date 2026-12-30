@@ -7,10 +7,13 @@
 // the rule, a pure function tested by hand; `startHint` the card.
 // Styles: src/styles/start-hint.css.
 
+import { withIcon, type IconName } from "@fission/ui";
+
 import type { DesignDocument } from "./document.ts";
 import { isFresh } from "./start-fresh.ts";
 
 export const START_HINT_WORDS = "Start your design";
+export const START_HINT_MORE = "Draw a flat shape, pull it into a solid, then print it or cut it.";
 export const START_HINT_TITLE = "A new design is empty: sketch an outline and extrude it, add a ready-made shape, or open a project you saved.";
 
 /** Whether the hint shows: an empty design (`isFresh`), not being sketched on, and not closed. */
@@ -49,6 +52,9 @@ export function startHint(host: HTMLElement, actions: StartHintActions, memory: 
   const words = doc.createElement("h2");
   words.id = "start-hint-words";
   words.textContent = START_HINT_WORDS;
+  const more = doc.createElement("p");
+  more.className = "start-hint-more";
+  more.textContent = START_HINT_MORE;
   const close = doc.createElement("button");
   close.type = "button";
   close.id = "start-hint-close";
@@ -58,19 +64,19 @@ export function startHint(host: HTMLElement, actions: StartHintActions, memory: 
   close.title = "Close this hint";
   const row = doc.createElement("div");
   row.className = "start-hint-actions";
-  const button = (id: string, label: string, title: string, run: () => void) => {
+  const button = (id: string, icon: IconName, label: string, title: string, run: () => void) => {
     const b = doc.createElement("button");
     b.type = "button";
     b.id = id;
     b.textContent = label;
     b.title = title;
     b.addEventListener("click", run);
-    row.append(b);
+    row.append(withIcon(b, icon, 28));
   };
-  button("start-hint-sketch", "Create sketch", "Draw an outline on a plane, then Extrude it into a solid.", actions.sketch);
-  button("start-hint-insert", "Insert a preset", "Add a ready-made shape (a box, a cylinder, a bracket…) as a new body.", actions.insert);
-  if (actions.open) button("start-hint-open", "Open a project", "Open a project you saved as a file.", actions.open);
-  el.append(words, close, row);
+  button("start-hint-sketch", "sketch", "Create sketch", "Draw an outline on a plane, then Extrude it into a solid.", actions.sketch);
+  button("start-hint-insert", "box", "Insert a preset", "Add a ready-made shape (a box, a cylinder, a bracket…) as a new body.", actions.insert);
+  if (actions.open) button("start-hint-open", "open", "Open a project", "Open a project you saved as a file.", actions.open);
+  el.append(words, more, close, row);
   host.append(el);
 
   let last: { doc: DesignDocument | undefined; sketching: boolean } = { doc: undefined, sketching: false };

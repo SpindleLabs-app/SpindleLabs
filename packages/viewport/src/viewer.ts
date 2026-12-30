@@ -31,7 +31,8 @@ import { AIM_GRAB_PX, AIM_PX, aimNear, aimOnSphere, facesCamera, gripShare, type
 import { paintBackdrop } from "./backdrop.ts";
 import { SketchLabels, type PlacedLabel } from "./sketch-labels.ts";
 import { ViewPins } from "./view-pins.ts";
-import { BUILD_AREA_COLOURS, GROUND_GRID, SKETCH_COLOURS, onViewTheme } from "./view-theme.ts";
+import { groundGrid, Stage } from "./stage.ts";
+import { BUILD_AREA_COLOURS, GROUND_GRID, SKETCH_COLOURS, STAGE_LIGHT, onViewTheme } from "./view-theme.ts";
 import { EDGE_WIDTH_PX, type Rgb } from "./highlight.ts";
 import { quietFrame, samePose } from "./quiet-frames.ts";
 import { coverOf, coverShare, shownHeight, shownNdc, sphereWhole, viewWindow, WHOLE_SLACK, wholeScale } from "./cover.ts";
@@ -1938,7 +1939,8 @@ export class Viewer implements SharedViewport {
   private overlays = new Map<string, AnalysisOverlay>();
   private host: ViewHost;
   /** The ground grid and the model's axes, hidden while a sketch with its own grid and axes is edited. */
-  private grid!: THREE.GridHelper;
+  private grid!: ReturnType<typeof groundGrid>;
+  private stage = new Stage(GROUND_ORDER);
   /** What was last shown, so a theme change draws it again in the new colours. */
   private lastSketches: readonly SketchDrawing[] | null = null;
   private lastPlanes: { planes: readonly OriginPlane[]; faces: readonly number[] } | null = null;
@@ -2000,7 +2002,6 @@ export class Viewer implements SharedViewport {
 
   constructor(container: HTMLElement) {
     this.element = container;
-    // Blue-grey lines on the blue backdrop (UX2): the middle pair stronger.
     const grid = (this.grid = this.makeGrid());
     // The model's axes, three.js's own, one helper per axis (each drawing only its own two points) so an eye can hide one.
     for (let k = 0; k < 3; k++) {
@@ -2015,11 +2016,13 @@ export class Viewer implements SharedViewport {
     }
     onViewTheme(() => this.refreshTheme()); // lives as long as the viewer
     this.element.dataset.origin = "x y z"; // read by the e2e test
-    const key = new THREE.DirectionalLight(0xffffff, 2.2);
-    key.position.set(1, -2, 3);
-    const fill = new THREE.DirectionalLight(0xffffff, 0.6);
-    fill.position.set(-2, 1, -1);
-    this.scene.add(grid, this.axes, this.originPlanes, this.buildArea, new THREE.AmbientLight(0xffffff, 0.5), key, fill, this.body, this.sketches, this.sketchGridGroup, this.planes, this.extrude.group, this.moveLayer.group, this.aimLayer.group, this.placesLayer.group, this.cornerDot);
+    // Lit like a part on a workshop bench: a warm lamp up and to the right of the front, a cool window behind it to the
+    // left, and light off the floor, so no two sides of a box are the same shade.
+    const key = new THREE.DirectionalLight(0xfff1dc, 2.3);
+    key.position.set(1.2, -1.6, 3);
+    const fill = new THREE.DirectionalLight(0xbfe0ff, 0.9);
+    fill.position.set(-2.4, 0.6, 0.6);
+    this.scene.add(this.stage.group, grid, this.axes, this.originPlanes, this.buildArea, new THREE.HemisphereLight(0xeaf4ff, 0x6f7f78, 0.75), key, fill, this.body, this.sketches, this.sketchGridGroup, this.planes, this.extrude.group, this.moveLayer.group, this.aimLayer.group, this.placesLayer.group, this.cornerDot);
 
     this.cornerDot.visible = false; // until a corner is under the pointer
     this.scene.add(this.savedShapes.group); // empty until an opened package's saved shapes are shown (showSavedShapes)
@@ -2085,13 +2088,11 @@ export class Viewer implements SharedViewport {
     this.paint();
   }
 
-  /** The ground grid in the theme's colours: three.js's helper laid on the XY plane, drawn first and writing no depth like the axes. */
-  private makeGrid(): THREE.GridHelper {
-    // Blue-grey lines on the blue backdrop (UX2): the middle pair stronger.
-    const grid = new THREE.GridHelper(200, 20, GROUND_GRID.centre, GROUND_GRID.lines);
-    grid.rotation.x = Math.PI / 2; // lay the grid on the XY plane
+  /** The ground grid in the theme's colours (stage.ts), drawn first and writing no depth like the axes. */
+  private makeGrid() {
+    const grid = groundGrid(GROUND_GRID.centre, GROUND_GRID.lines);
     grid.renderOrder = GROUND_ORDER;
-    (grid.material as THREE.Material).depthWrite = false;
+    this.stage.colour(STAGE_LIGHT.colour, STAGE_LIGHT.glow, STAGE_LIGHT.shade);
     grid.visible = this.grid ? this.grid.visible : true;
     return grid;
   }
@@ -2196,6 +2197,7 @@ export class Viewer implements SharedViewport {
       }
     });
     this.body.clear();
+    this.stage.show(null);
     this.mesh = null;
     this.faces = null;
     this.faceMesh = null;
@@ -2252,6 +2254,7 @@ export class Viewer implements SharedViewport {
     geometry.setAttribute("normal", new THREE.Float32BufferAttribute(mesh.normals, 3));
     geometry.setIndex(mesh.indices);
     this.mesh = mesh;
+    this.stage.show(mesh);
     this.faces = geometry;
     const material = new THREE.MeshStandardMaterial({
       vertexColors: true,
@@ -2465,7 +2468,7 @@ export class Viewer implements SharedViewport {
       }
       if (d.editing.snap) segments(d.editing.snap.marks, SKETCH_COLOURS.snap, 7);
     }
-    this.grid.visible = this.axes.visible = this.originPlanes.visible = this.buildArea.visible = this.editedPlane === null;
+    this.grid.visible = this.stage.group.visible = this.axes.visible = this.originPlanes.visible = this.buildArea.visible = this.editedPlane === null;
     this.gridCamera = this.gridKey = ""; // drawn again on the next frame, for this sketch
     if (!this.gridFor) this.drawGrid(null);
     this.fadeBody();

@@ -7,6 +7,8 @@
 // will do). Each item carries data-workspace. Styles: src/styles/workspace-menu.css (and
 // the menu's own, menu-button.css).
 
+import { iconSvg } from "./icons.ts";
+import { labIcon } from "./lab-mark.ts";
 import { etaLabel, workspaceEta } from "./eta.ts";
 import { menuButton, type MenuButton, type MenuItem } from "./menu-button.ts";
 
@@ -53,14 +55,17 @@ export function workspaceSwitcher(bar: HTMLElement, entries: SwitcherEntry[], ch
   const menu = menuButton(doc, {
     id: "workspace-menu",
     label: switcherLabel(entries, shown, other),
+    icon: labIcon(shown) ?? undefined,
+    iconSize: 18,
     title: "Go to another workspace",
     sections: () => {
       const item = (e: SwitcherEntry): MenuItem => ({
         id: `workspace-${e.id}`,
         label: e.title,
+        icon: labIcon(e.id) ?? undefined,
         detail: FOR[e.id],
         title: e.placeholder ? `${e.summary} (expected ${workspaceEta(e.id)})` : e.summary,
-        data: { workspace: e.id, ...(e.placeholder ? { soon: "" } : {}) },
+        data: { workspace: e.id, lab: e.id, ...(e.placeholder ? { soon: "" } : {}) },
         note: e.placeholder ? comingNote(e.id) : undefined,
         current: e.id === shown,
         run: () => choose(e.id),
@@ -78,6 +83,11 @@ export function workspaceSwitcher(bar: HTMLElement, entries: SwitcherEntry[], ch
     shown = id;
     menu.setLabel(switcherLabel(entries, id, other));
     menu.button.dataset.active = id; // read by the e2e tests
+    menu.button.dataset.lab = id; // its colour
+    const icon = labIcon(id);
+    const now = menu.button.querySelector(":scope > .icon");
+    if (icon) now?.replaceWith(iconSvg(doc, icon, 18));
+    now?.toggleAttribute("hidden", icon === null);
   };
   mark(shown);
   return Object.assign(mark, { menu });

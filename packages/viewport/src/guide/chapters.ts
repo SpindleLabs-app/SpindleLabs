@@ -82,7 +82,7 @@ export const CHAPTERS: Chapter[] = [
       { term: "project", meaning: "Everything you made, in every part of the app, kept together in one .spindle file." },
     ],
     scene: "hero",
-    tint: "#2747ff",
+    tint: "#0f7a63",
   },
   {
     id: "parametric",
@@ -98,7 +98,7 @@ export const CHAPTERS: Chapter[] = [
       { term: "parametric", meaning: "Built from a recipe of steps and numbers, so changing a number rebuilds the shape." },
     ],
     scene: "parametric",
-    tint: "#3a3df0",
+    tint: "#0b6b57",
   },
   {
     id: "sketch",
@@ -119,7 +119,7 @@ export const CHAPTERS: Chapter[] = [
       { term: "kernel", meaning: "The maths engine inside SpindleLabs that builds, checks and measures every shape." },
     ],
     scene: "sketch",
-    tint: "#1f5fe0",
+    tint: "#0f766e",
   },
   {
     id: "extrude",
@@ -132,7 +132,7 @@ export const CHAPTERS: Chapter[] = [
     ],
     terms: [{ term: "extrude", meaning: "Push a profile straight out of its plane by a distance to make a solid.", match: /\bextrud(e|es|ed|ing)\b/i }],
     scene: "extrude",
-    tint: "#2a6bd6",
+    tint: "#11807a",
   },
   {
     id: "timeline",
@@ -150,7 +150,7 @@ export const CHAPTERS: Chapter[] = [
       { term: "topological naming", meaning: "Giving each side and edge of a part a name that survives a rebuild, so later steps still find what they were attached to." },
     ],
     scene: "timeline",
-    tint: "#5236e0",
+    tint: "#0e7490",
   },
   {
     id: "history",
@@ -163,7 +163,7 @@ export const CHAPTERS: Chapter[] = [
     ],
     terms: [],
     scene: "history",
-    tint: "#4b3fd0",
+    tint: "#0c6a86",
   },
   {
     id: "constraints",
@@ -181,7 +181,7 @@ export const CHAPTERS: Chapter[] = [
       { term: "solver", meaning: "The maths that moves sketch points until every constraint holds at once." },
     ],
     scene: "constraints",
-    tint: "#6a2fd8",
+    tint: "#1b6f5f",
   },
   {
     id: "journey",
@@ -195,7 +195,7 @@ export const CHAPTERS: Chapter[] = [
     ],
     terms: [{ term: "geometry", meaning: "The exact shape of each piece: this side is flat, that edge is a perfect circle of radius 5 mm." }],
     scene: "stack-journey",
-    tint: "#1d4fd8",
+    tint: "#0f766e",
   },
   {
     id: "rust",
@@ -247,7 +247,7 @@ export const CHAPTERS: Chapter[] = [
       { term: "vertex", meaning: "A point where edges end. Plural: vertices.", match: /\b(vertex|vertices)\b/i },
     ],
     scene: "brep",
-    tint: "#1b4dff",
+    tint: "#0b6b57",
   },
   {
     id: "coedges",
@@ -264,7 +264,7 @@ export const CHAPTERS: Chapter[] = [
       { term: "coedge", meaning: "One use of an edge by a face, with a direction; each edge has exactly two." },
     ],
     scene: "coedges",
-    tint: "#0f6fb8",
+    tint: "#0e7490",
   },
   {
     id: "curves",
@@ -413,7 +413,7 @@ export const CHAPTERS: Chapter[] = [
       { term: "mutation testing", meaning: "Breaking the code on purpose to check that some test fails." },
     ],
     scene: "testing",
-    tint: "#0369a1",
+    tint: "#0c6a86",
   },
   {
     id: "workspaces",
@@ -426,7 +426,7 @@ export const CHAPTERS: Chapter[] = [
     ],
     terms: [{ term: "workspace", meaning: "One area of the app for one kind of work, like DesignLab or SliceLab; all share the same project." }],
     scene: "workspaces",
-    tint: "#4338ca",
+    tint: "#11695c",
   },
   {
     id: "testlab",
@@ -461,7 +461,7 @@ export const CHAPTERS: Chapter[] = [
     ],
     terms: [{ term: "preview", meaning: "A see-through picture of what a change would do, before anything changes." }],
     scene: "assistant",
-    tint: "#7c3aed",
+    tint: "#1b6f5f",
   },
   {
     id: "words",
@@ -471,7 +471,7 @@ export const CHAPTERS: Chapter[] = [
     text: ["Every special word from the guide, in one place."],
     terms: [],
     scene: "hero",
-    tint: "#2747ff",
+    tint: "#0f7a63",
   },
 ];
 

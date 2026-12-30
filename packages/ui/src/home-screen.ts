@@ -6,7 +6,9 @@
 // Styles: src/styles/home-screen.css.
 import { savedWhen } from "./project-list.ts";
 import { homeBackdrop, motionChoiceOf, type MotionChoice, type Surface } from "./home-backdrop.ts";
+import { brandMark } from "./brand-mark.ts";
 import { iconSvg, type IconName } from "./icons.ts";
+import { labMark } from "./lab-mark.ts";
 import { focusQuietly } from "./key-focus.ts";
 import { menuButton } from "./menu-button.ts";
 
@@ -252,7 +254,9 @@ export function homeScreen(doc: Document, parts: HomeParts): HomeScreen {
     keep();
   }
   const head = el("div", { className: "home-head" });
-  head.append(title, close);
+  const brand = el("div", { className: "home-brand" });
+  brand.append(brandMark(doc, 52), title);
+  head.append(brand, close);
   root.append(backdropCanvas, scrim, head, card, actions, find, status, items, links);
   doc.body.append(root);
 
@@ -289,7 +293,11 @@ export function homeScreen(doc: Document, parts: HomeParts): HomeScreen {
   /** When it was used, and the workspaces with work in it, on one line. */
   const about = (r: HomeRow, when: string) => {
     const s = el("span", { className: "home-row-about" });
-    s.append(el("span", { className: "home-row-when", textContent: when }), ...r.works.map((w) => el("span", { className: "home-chip", textContent: parts.workspaceTitle(w) })));
+    s.append(el("span", { className: "home-row-when", textContent: when }), ...r.works.map((w) => {
+      const chip = el("span", { className: "home-chip", textContent: parts.workspaceTitle(w) });
+      chip.dataset.lab = w; // its colour
+      return chip;
+    }));
     return s;
   };
 
@@ -371,7 +379,8 @@ export function homeScreen(doc: Document, parts: HomeParts): HomeScreen {
     // The whole row opens it: its name, when and what is in it are the button.
     const open = small("", () => void act(() => (r.open ? Promise.resolve() : parts.open(r.id, r.problem ? null : modifiedOf(r.id))), true), "home-open");
     open.title = r.open ? `Carry on with “${r.name}”` : r.problem ? "Open this project" : `Open “${r.name}”`;
-    open.append(el("span", { className: "home-row-name", textContent: r.name }), about(r, r.open ? `${r.when} · open now` : r.when));
+    const mark = labMark(doc, r.works.find((w) => w !== "design") ?? "design", 22) ?? "";
+    open.append(mark, el("span", { className: "home-row-name", textContent: r.name }), about(r, r.open ? `${r.when} · open now` : r.when));
     li.append(open);
     if (r.open || r.problem) return li; // the open project is renamed and kept by the app itself; one unreadable can't be renamed
     const more = menuButton(doc, {

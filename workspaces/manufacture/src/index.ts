@@ -29,6 +29,7 @@ export const manufactureWorkspace: WorkspacePlugin = {
   commands: [],
   mount(ctx) {
     showPlaceholder(ctx.properties, {
+      lab: "manufacture",
       eta: workspaceEta("manufacture"),
       title: "CNCLab",
       summary: "CNC toolpaths from the design: setups, stock, tools, strategies, simulation and G-code.",

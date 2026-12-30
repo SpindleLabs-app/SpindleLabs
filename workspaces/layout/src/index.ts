@@ -48,6 +48,7 @@ export const layoutWorkspace: WorkspacePlugin = {
   commands: [],
   mount(ctx) {
     showPlaceholder(ctx.properties, {
+      lab: "layout",
       eta: workspaceEta("layout"),
       title: "LayoutLab",
       summary,

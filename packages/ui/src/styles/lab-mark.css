@@ -1,0 +1,2 @@
+/* A lab's mark (lab-mark.ts): its picture on a tile tinted with its colour (theme.css --lab). */
+.lab-mark { display: inline-grid; place-items: center; flex: none; width: 2.1em; height: 2.1em; color: var(--text); background: color-mix(in srgb, var(--lab) 20%, var(--surface)); border: 1px solid color-mix(in srgb, var(--lab) 45%, transparent); border-radius: var(--look-radius-m); }

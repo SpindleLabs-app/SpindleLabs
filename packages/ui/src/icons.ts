@@ -2,8 +2,8 @@
 // weight but drawn here, never copied. Each is a few paths on one 24 × 24
 // grid, kept 2 units in from the edge: lines drawn 1.75 wide in the text
 // colour (`currentColor`), and the second tone a fill of the same colour at
-// a third of its strength, so an icon follows the theme (dark, and light
-// mode from U1) with no colour of its own. `iconSvg` makes the <svg> the
+// a third of its strength, so an icon follows the theme with no colour of its
+// own; the page gives the second tone a colour by what the tool does (styles/icon.css). `iconSvg` makes the <svg> the
 // toolbars and menus show; `ICON_NAMES` is every icon, which the tests
 // walk. Sizes: 16, 20 (the toolbar) and 24 px. Paths use absolute
 // commands only (M L H V A C S Z), which the tests read back to check every
@@ -23,6 +23,18 @@ const tone = (d: string): IconPart => ({ d, tone: true });
 const CUBE = [tone("M12 3.5 20 7.5 12 11.5 4 7.5Z"), line("M12 3.5 20 7.5V16.5L12 20.5 4 16.5V7.5ZM4 7.5 12 11.5 20 7.5M12 11.5V20.5")];
 
 export const ICONS = {
+  // The labs (lab-mark.ts), each what it makes or works with: a drawn corner, a lit ball, a beam under a load, an end mill,
+  // a beam cutting a sheet, a nozzle over layers, a chip, a curve and its handles, a picture and a page.
+  "lab-design": [tone("M3 21V9L15 21Z"), line("M3 21V9L15 21ZM9 3H21V15M9 3 21 15M12.5 6.5 16 3M17.5 11.5 21 8")],
+  "lab-render": [tone("M4 14A7 7 0 0 0 18 14A9 5 0 0 1 4 14Z"), line("M4 14A7 7 0 1 1 18 14A7 7 0 1 1 4 14ZM19 3V7M17 5H21M8 11.5A3.5 3.5 0 0 1 10.5 9.5")],
+  "lab-simulate": [tone("M3 14C8 20 16 20 21 14V18C16 22 8 22 3 18Z"), line("M3 14C8 20 16 20 21 14V18C16 22 8 22 3 18ZM12 3V12M8.5 8.5 12 12 15.5 8.5")],
+  "lab-manufacture": [tone("M8 3H16V9H8Z"), line("M8 3H16V9H8ZM9 9V18L12 21 15 18V9M9 13 15 10M9 17 15 14")],
+  "lab-laser": [tone("M3 15H21V19H3Z"), line("M9 3H15V6L12 9 9 6ZM12 9V15M3 15H21V19H3ZM7 11.5 8.5 13M17 11.5 15.5 13")],
+  "lab-slice": [tone("M4 14H20V21H4Z"), line("M8 3H16V6L13 9.5H11L8 6ZM4 14H20V21H4ZM4 17.5H20M12 9.5V14")],
+  "lab-circuit": [tone("M7 7H17V17H7Z"), line("M7 7H17V17H7ZM10 7V3M14 7V3M10 21V17M14 21V17M7 10H3M7 14H3M21 10H17M21 14H17")],
+  "lab-vector": [tone("M2.5 18A2 2 0 1 0 6.5 18A2 2 0 1 0 2.5 18ZM17.5 18A2 2 0 1 0 21.5 18A2 2 0 1 0 17.5 18Z"), line("M4.5 16C5 9 8 6 12 6C16 6 19 9 19.5 16M5 6H19M10 4H14V8H10Z")],
+  "lab-image": [tone("M3 17 8.5 11 12.5 15 15.5 12.5 21 17V20H3Z"), line("M3 4H21V20H3ZM3 17 8.5 11 12.5 15 15.5 12.5 21 17M14 8.5A1.5 1.5 0 1 0 17 8.5A1.5 1.5 0 1 0 14 8.5Z")],
+  "lab-layout": [tone("M5 3H19V9H5Z"), line("M5 3H19V21H5ZM5 9H19M8 13H11.5V18H8ZM14.5 13H16M14.5 15.5H16M14.5 18H16")],
   // Creating and changing the part.
   sketch: [tone("M4 20V15L15 4 20 9 9 20Z"), line("M4 20V15L15 4 20 9 9 20ZM12.5 6.5 17.5 11.5M4 20H20")],
   extrude: [tone("M4 15 12 19 20 15 12 11Z"), line("M4 15 12 19 20 15 12 11ZM12 15V3M8.5 6.5 12 3 15.5 6.5")],
@@ -197,6 +209,7 @@ export function iconSvg(doc: Document, name: IconName, size = 20): SVGSVGElement
     const path = doc.createElementNS(NS, "path");
     path.setAttribute("d", part.d);
     if (part.tone) {
+      path.setAttribute("class", "icon-tone"); // its colour by what the tool does: styles/icon.css
       path.setAttribute("fill", "currentColor");
       path.setAttribute("fill-opacity", String(ICON_TONE));
       path.setAttribute("stroke", "none");

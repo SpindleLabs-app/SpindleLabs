@@ -38,6 +38,7 @@ export const vectorWorkspace: WorkspacePlugin = {
   commands: [],
   mount(ctx) {
     showPlaceholder(ctx.properties, {
+      lab: "vector",
       eta: workspaceEta("vector"),
       title: "VectorLab",
       summary,
