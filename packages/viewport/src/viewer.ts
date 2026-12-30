@@ -37,6 +37,7 @@ import { groundGrid, Stage, UNDER } from "./stage.ts";
 import { studioRoom } from "./studio.ts";
 import { BUILD_AREA_COLOURS, GROUND_GRID, SKETCH_COLOURS, STAGE_LIGHT, onViewTheme, viewTheme } from "./view-theme.ts";
 import { edgeSegments, EDGE_COLOUR, EDGE_WIDTH_PX, MARKED_EDGE_PX, MARKED_EDGE_RIM, SELECTION_COLOUR, type Rgb } from "./highlight.ts";
+import { LightMoves, STILL_MS } from "./light-moves.ts";
 import { quietFrame, samePose } from "./quiet-frames.ts";
 import { coverOf, coverShare, shownHeight, shownNdc, sphereWhole, viewWindow, WHOLE_SLACK, wholeScale } from "./cover.ts";
 
@@ -400,6 +401,8 @@ export class ViewportView {
       this.element.addEventListener(type, () => void (this.pokedAt = performance.now()), { capture: true, passive: true, signal: this.listening.signal });
     }
 
+    this.element.addEventListener("pointermove", (e) => void (e.buttons !== 0 && (this.draggedAt = performance.now())), { capture: true, passive: true, signal: this.listening.signal });
+
     this.resizer = new ResizeObserver(() => this.resize());
     this.resizer.observe(container);
     this.resize();
@@ -417,6 +420,7 @@ export class ViewportView {
     probe.width = probe.height = PATTERN_SIDE;
     const c = probe.getContext("2d");
     if (c && !canvasReads(c)) return Promise.reject(new Error(CANVAS_BLOCKED));
+    this.setShare(1);
     this.controls.update();
     this.host.frame(this);
     paintBackdrop(this.renderer);
@@ -433,6 +437,7 @@ export class ViewportView {
     const c = small.getContext("2d");
     const view = this.element.getBoundingClientRect();
     if (!c || !canvasReads(c) || !(view.width > 0 && view.height > 0)) return null;
+    this.setShare(1);
     this.host.frame(this);
     paintBackdrop(this.renderer);
     this.renderer.render(this.host.scene, this.camera);
@@ -450,7 +455,7 @@ export class ViewportView {
   private draw = () => {
     // App hunt A6-7: the page's pixel ratio changed (the window moved to a sharper screen, zoom) with the view's size the
     // same, so no resize ran and the canvas stayed blurry until a reload. One number compared a frame; resize sets it.
-    if (window.devicePixelRatio !== this.renderer.getPixelRatio()) this.resize();
+    if (window.devicePixelRatio !== this.pageRatio) this.resize();
     const gliding = this.glide !== null;
     this.stepGlide();
     this.controls.update();
@@ -460,8 +465,12 @@ export class ViewportView {
     // held behind a frame. The labels, pins and arrows over the view are placed only with a frame drawn, so they stay
     // with the picture, and a left-out frame costs the page next to nothing (16 Dec 2026, slow-PC bench: placing them
     // every page frame of a long robot-arm Join kept an old computer's page busier than drawing the frames had).
-    const pose = this.pose();
     const now = performance.now();
+    const camera = this.pose();
+    const turned = gliding || !samePose(camera.slice(0, -2), this.drawnPose.slice(0, -2)); // the canvas's size aside
+    // On a slow computer a moving view is drawn with fewer pixels (light-moves.ts), and whole again once it stops.
+    this.setShare(this.lightMoves.frame(now, turned || now - this.draggedAt < STILL_MS, this.pageRatio));
+    const pose = this.pose();
     if (this.drawing) {
       // This page frame comes once the last one drawn is done (its drawing kept the page until then).
       this.drawing = false;
@@ -484,6 +493,20 @@ export class ViewportView {
     this.renderer.render(this.host.scene, this.camera);
     if (!this.image) this.cube.render(this.renderer, this.camera);
   };
+
+  private lightMoves = new LightMoves();
+  /** When something was last dragged on this view with a button or finger down. */
+  private draggedAt = -Infinity;
+  /** The page's pixel ratio the canvas was sized by, and the share of its pixels drawn now (under 1 only while a slow view moves). */
+  private pageRatio = window.devicePixelRatio;
+  private share = 1;
+
+  private setShare(share: number) {
+    if (share === this.share) return;
+    this.share = share;
+    this.renderer.setPixelRatio(this.pageRatio * share); // clears the canvas: always followed by a frame
+    this.element.dataset.pixels = share.toFixed(2); // read by the e2e test
+  }
 
   /** The camera's place, turn and lens, and the canvas's size: what a frame is drawn with besides the scene. */
   private pose(): number[] {
@@ -1811,7 +1834,8 @@ export class ViewportView {
 
   private resize() {
     // A6-7: the canvas's pixels follow the page's ratio now (a sharper screen, zoom); set before setSize, which sizes by it.
-    if (this.renderer.getPixelRatio() !== window.devicePixelRatio) this.renderer.setPixelRatio(window.devicePixelRatio);
+    this.pageRatio = window.devicePixelRatio;
+    if (this.renderer.getPixelRatio() !== this.pageRatio * this.share) this.renderer.setPixelRatio(this.pageRatio * this.share);
     const { clientWidth: w, clientHeight: h } = this.element;
     if (w === 0 || h === 0) return;
     const box = this.element.getBoundingClientRect();
