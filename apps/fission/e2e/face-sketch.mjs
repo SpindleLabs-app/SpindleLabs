@@ -71,7 +71,7 @@ const pageState = (page) =>
     .catch((e) => `(no state: ${e.message})`);
 const until = (page, fn, arg, what) => page.waitForFunction(fn, arg, { timeout: 8000 }).catch(async () => assert.fail(`${what}: timed out; ${await pageState(page)}`));
 const camera = (page) => page.evaluate(() => window.fissionTest.camera());
-const canvasBox = (page) => page.locator("#viewport canvas").boundingBox();
+const canvasBox = (page) => page.locator("#viewport").boundingBox();
 const press = (page, sel, tap) => (tap ? page.tap(sel) : page.click(sel));
 
 // The pinhole camera, worked here apart from the app (navigation.mjs's sums): forward = unit(target − position),
@@ -129,7 +129,7 @@ async function hover(page, p) {
 
 /** The WebGL canvas's own pixels (it keeps its drawing buffer). */
 async function canvasImage(page) {
-  const u = await page.evaluate(() => document.querySelector("#viewport canvas").toDataURL("image/png"));
+  const u = await page.evaluate(() => window.viewPicture().toDataURL("image/png"));
   return decodePng(Buffer.from(u.slice(u.indexOf(",") + 1), "base64"));
 }
 /** The canvas pixel under the world point `p`, [r, g, b] (canvas pixels are CSS pixels at device scale 1). */
@@ -255,12 +255,12 @@ try {
         await hover(page, [20, 15, 20]);
         assert.equal(await data(page, "hover"), "face 1");
         assert.equal(await data(page, "hoverPlane"), "");
-        // Pixel probe: that point of the front plane, in front of the top, shows the box, not the plane's blue. Both
-        // are blue now (the hover tints the top 40% towards the selection's (74, 168, 255): (122, 167, 213) before
-        // lighting, about (100, 174) lit in red and blue), so the red tells them apart: with the plane drawn over the
-        // top instead (tried by drawing the planes last) the pixel measured (168, 255). The line is halfway, 134.
-        const [r, , b] = await pixelAt(page, [20, 15, 20]);
-        assert.ok(r < 134, `the top, not the plane, is drawn there: rgb ${r}, ${b}`);
+        // Pixel probe: that point of the front plane, in front of the top, shows the box, not the plane's blue. The hover
+        // tints the whole top, so it is held against the top's back right corner, which no plane lies over: 6 less red
+        // (145 to 151, the light across the face); with the plane drawn over the top instead (tried by drawing the
+        // planes last) 19 less (132). The line is halfway, 12.
+        const [[r, , b], [clear]] = [await pixelAt(page, [20, 15, 20]), await pixelAt(page, [36, 26, 20])];
+        assert.ok(clear - r < 12, `the top, not the plane, is drawn there: rgb ${r}, ${b}, against ${clear} clear of the planes`);
       }
       // From the top view nothing is in front of the top.
       await press(page, '[data-view="top"]', tap);

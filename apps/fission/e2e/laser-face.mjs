@@ -29,7 +29,7 @@ async function check(name, fn) {
 }
 const until = (page, fn, arg, what, timeout = 15000) => page.waitForFunction(fn, arg, { timeout }).catch(() => assert.fail(`${what}: timed out`));
 const camera = (page) => page.evaluate(() => window.fissionTest.camera());
-const canvasBox = (page) => page.locator("#viewport canvas").boundingBox();
+const canvasBox = (page) => page.locator("#viewport").boundingBox();
 
 // The pinhole camera, worked here apart from the app: forward = unit(target − position), right = unit(forward × up),
 // the screen's up = right × forward; a 45° vertical field of view.

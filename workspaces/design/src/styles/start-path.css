@@ -80,6 +80,7 @@
   .start-path:not(#none) { top: auto; bottom: var(--start-path-bottom); left: 8px; right: 64px; width: auto; min-width: 0; max-height: calc(100% - var(--start-path-bottom) - 64px); overflow-y: auto; margin: 0; padding: 4px 4px 12px; }
   /* An open sheet has the place it stands in. */
   .start-path:is(body:has(#properties-toggle[aria-expanded="true"]) .start-path):not(#none) { display: none; }
+  .start-path[data-aside="true"]:not(#none) { display: none; }
   .start-path[data-open="false"]:not(#none) { padding: 2px 4px; border-radius: var(--look-radius-m); }
   .start-path .start-path-head:not(#none) { min-height: 44px; padding-right: 48px; }
   .start-path .start-path-close:not(#none) { width: 44px; height: 44px; top: 2px; right: 2px; }
@@ -91,7 +92,7 @@
   /* A softer glow on a phone (Ben 2026-12-11: the full one was too much on a small screen). */
   .start-path .start-path-actions > button.start-path-main:not(#none) { box-shadow: 0 1px 0 var(--shade-white-025) inset, 0 2px 6px var(--shade-74-168-255-016); }
   /* Name, button and ✕ stand in a row, so none can lie over another whatever the font: short of room, the name wraps, then the button. */
-  .start-path:where([data-open="false"][data-quick="true"]:not([hidden])):not(#none) { display: flex; align-items: center; gap: 4px; }
+  .start-path:where([data-open="false"][data-quick="true"]:not([hidden], [data-aside="true"])):not(#none) { display: flex; align-items: center; gap: 4px; }
   .start-path[data-open="false"][data-quick="true"] .start-path-head:not(#none) { flex: 1 1 0; width: auto; min-width: min-content; padding-right: 0; }
   .start-path[data-open="false"][data-quick="true"] .start-path-kicker { min-width: min-content; line-height: 1.2; }
   .start-path[data-open="false"][data-quick="true"] .start-path-close:not(#none) { position: static; flex: none; }

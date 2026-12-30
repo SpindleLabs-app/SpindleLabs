@@ -102,20 +102,29 @@ await check("picking a plane swaps the modelling buttons for the sketch's toolba
     await sketching(page, true);
     for (const sel of ["#create-sketch", "#insert", "[data-op=export_stl]", "#command-search-button"]) assert.equal(await visible(page, sel), false, `${sel} hidden while sketching`);
     for (const sel of ["#sketch-create", "#extrude", "#finish-sketch", ...TOOLS.map((t) => `#sketch-tool-${t}`)]) assert.equal(await visible(page, sel), true, `${sel} shown while sketching`);
-    // Order along the bar: the tools, Extrude, Finish Sketch last and flush right (Draw ▾ is the shapes' name, under them).
-    const xs = [];
-    for (const sel of [...TOOLS.map((t) => `#sketch-tool-${t}`), "#extrude", "#finish-sketch"]) xs.push((await rect(page, sel)).left);
-    assert.deepEqual([...xs].sort((a, b) => a - b), xs, `left to right: ${xs.map(Math.round)}`);
+    // Reading order, two to a row down the column: the tools, Extrude, Finish Sketch last along the column's foot (Draw ▾ is the shapes' name, over them).
+    const order = [];
+    for (const sel of [...TOOLS.map((t) => `#sketch-tool-${t}`), "#extrude", "#finish-sketch"]) order.push([sel, await rect(page, sel)]);
+    const read = [...order].sort(([, p], [, q]) => (Math.abs(p.top - q.top) > 4 ? p.top - q.top : p.left - q.left));
+    assert.deepEqual(read.map(([sel]) => sel), order.map(([sel]) => sel), "in reading order");
     const first = await rect(page, `#sketch-tool-${TOOLS[0]}`);
-    const last = await rect(page, "#sketch-tool-arc");
     const name = await rect(page, "#sketch-create");
-    assert.ok(name.top >= first.bottom - 1, `Draw ▾ under the tools: its top ${name.top}, the tools' bottom ${first.bottom}`);
-    assert.ok(name.left >= first.left && name.right <= last.right, `Draw ▾ within its own shapes' span: ${name.left}-${name.right}, the tools ${first.left}-${last.right}`);
+    assert.ok(name.bottom <= first.top + 1 && Math.abs(name.left - first.left) <= 2, `Draw ▾ over its shapes, level with them: ${JSON.stringify(name)}`);
     const bar = await rect(page, "#toolbar");
     const finish = await rect(page, "#finish-sketch");
-    // The toolbar's padding is 12 px each side.
-    assert.ok(Math.abs(bar.right - 12 - finish.right) <= 1, `Finish Sketch flush right: ends at ${finish.right}, the bar at ${bar.right}`);
-    assert.ok(finish.left - (await rect(page, "#extrude")).right > 120, "Snap and clear air before Finish Sketch, so it stands apart");
+    // The column's padding is 10 px and its border 1 px, each side: Finish Sketch is as wide as the column, a finger tall.
+    assert.ok(Math.abs(bar.right - 11 - finish.right) <= 1 && Math.abs(finish.left - bar.left - 11) <= 1, `Finish Sketch across the column: ${finish.left}-${finish.right}, the column ${bar.left}-${bar.right}`);
+    assert.ok(finish.bottom <= bar.bottom && bar.bottom - finish.bottom <= 12 && finish.bottom - finish.top >= 44, `at its foot: ends at ${finish.bottom}, the column at ${bar.bottom}`);
+    // On a window too short for every tool the column scrolls, and Finish Sketch stays in sight at its foot (it went under the column's edge).
+    await page.setViewportSize({ width: 1280, height: 600 });
+    await page.waitForTimeout(300);
+    const shortBar = await rect(page, "#toolbar");
+    const shortFinish = await rect(page, "#finish-sketch");
+    assert.ok(await page.$eval("#toolbar", (b) => b.scrollHeight > b.clientHeight), "600 px high: the column scrolls");
+    assert.ok(shortBar.bottom <= 600 && shortFinish.bottom <= shortBar.bottom && shortBar.bottom - shortFinish.bottom <= 12, `600 px high, still at its foot: ends at ${shortFinish.bottom}, the column at ${shortBar.bottom}`);
+    await page.setViewportSize({ width: 1280, height: 800 });
+    await page.waitForTimeout(300);
+    assert.ok(finish.top - (await rect(page, "#extrude")).bottom > 40, "Snapping between, so Finish Sketch stands apart");
     // Every button's word in sight under its picture.
     for (const [t, word] of [["line", "Line"], ["arc", "Arc"], ["dimension", "Dimension"], ["horizontal", "Level"], ["vertical", "Upright"], ["coincident", "Join points"], ["fix", "Lock"]]) {
       const [text, w, icon] = await page.$eval(`#sketch-tool-${t}`, (b) => [b.querySelector(".tool-word").textContent, b.querySelector(".tool-word").getBoundingClientRect().toJSON(), b.querySelector("svg").getBoundingClientRect().toJSON()]);

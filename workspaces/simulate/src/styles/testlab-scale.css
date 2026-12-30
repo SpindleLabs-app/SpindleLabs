@@ -1,6 +1,6 @@
 /* TestLab's key by the coloured part (view-scale.ts): the scale, what red means, the dots and how to read a spot, in the
    view's lower left above its button bar. Tokens only. It takes no presses: a drag or a tap on it reaches the part. */
-.testlab-scale { position: absolute; left: 12px; bottom: 68px; box-sizing: border-box; width: 272px; max-width: calc(100% - 24px); margin: 0; padding: 10px 12px; pointer-events: none; font-size: 13px; line-height: 1.4; color: var(--text-body); background: var(--look-float); border: 1px solid var(--look-edge); border-radius: var(--look-radius-m); box-shadow: var(--look-top-light), var(--look-shadow-1); }
+.testlab-scale { position: absolute; left: 12px; bottom: calc(68px - var(--view-foot, 0px)); box-sizing: border-box; width: 272px; max-width: calc(100% - 24px); margin: 0; padding: 10px 12px; pointer-events: none; font-size: 13px; line-height: 1.4; color: var(--text-body); background: var(--look-float); border: 1px solid var(--look-edge); border-radius: var(--look-radius-m); box-shadow: var(--look-top-light), var(--look-shadow-1); }
 .testlab-scale .testlab-scale-row { display: flex; align-items: center; gap: var(--look-space-1); font-weight: 600; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .testlab-scale .testlab-scale-bar { flex: 1; min-width: 40px; height: 10px; border-radius: 5px; border: 1px solid var(--look-edge); }
 .testlab-scale .testlab-scale-means { margin: 6px 0 0; }

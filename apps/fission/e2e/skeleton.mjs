@@ -116,7 +116,9 @@ for (const [width, height, touch] of [[1280, 800, false], [393, 852, true]]) {
         const s = r("app-skeleton"), w = r("workspace"), t = r("topbar");
         return { s: [s.left, s.top, s.right, s.bottom], w: [w.left, w.top, w.right, w.bottom], topBottom: t.bottom };
       });
-      assert.deepEqual(box.s.map(Math.round), box.w.map(Math.round), "the skeleton covers the whole workspace");
+      // All of it but the scene's edge round the cards, 10 px on a wide window, where nothing will come.
+      const edge = box.s.map((v, i) => Math.round((i < 2 ? 1 : -1) * (v - box.w[i])));
+      assert.ok(edge.every((d) => d >= 0 && d <= 10), `the skeleton covers the whole workspace, up to the scene's edge round it: ${edge}`);
       assert.ok(box.s[1] >= box.topBottom - 1, "and leaves the top bar alone");
       const bones = await page.$$eval("#app-skeleton .skeleton-bone", (els) => els.filter((e) => e.getBoundingClientRect().width > 0).map((e) => getComputedStyle(e).animationName));
       assert.ok(bones.length >= (width > 640 ? 18 : 12), `${bones.length} shapes shown`);

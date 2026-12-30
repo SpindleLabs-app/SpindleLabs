@@ -14,6 +14,7 @@ import { BodyCache, builtPieceFaces, rebuildTimeline } from "../src/rebuild.ts";
 import { joinBodies, shownBodies, type Scene } from "../src/scene.ts";
 import { bodyReference } from "../src/references.ts";
 import { panelFocus, panelPart } from "../src/selection.ts";
+import { intentTerm } from "../src/properties.ts";
 
 const kernel = nodeKernel();
 
@@ -86,4 +87,17 @@ test("control: the Parameters still edit the part with nothing selected", async 
   const t = twoBoxes();
   const { doc, scene } = await drawn(insertCombine(t.doc, `body:${t.b1}`, [`body:${t.b2}`], "join").doc);
   assert.equal(panelPart([], scene, doc)?.id, t.b2);
+});
+
+test("Ben's picture, 30 Dec 2026: the box says one step's size and Details another's, so Details says it is where the body starts", async () => {
+  const t = twoBoxes();
+  const { doc, scene } = await drawn(insertCombine(t.doc, `body:${t.b1}`, [`body:${t.b2}`], "join").doc);
+  // Nothing picked: the boxes are Box 2's (the last shape), the body is the one Box 1 began.
+  const [shown, sizes] = [panelFocus([], scene, doc)!.feature, panelPart([], scene, doc)!];
+  assert.deepEqual([shown.id, sizes.id], [t.b1, t.b2]);
+  assert.equal(intentTerm(shown, sizes), "Body starts from");
+  // One step for both, or no boxes shown: the plain words.
+  assert.equal(intentTerm(shown, shown), "Made from");
+  assert.equal(intentTerm(shown, null), "Made from");
+  assert.equal(intentTerm(null, null), "Made from");
 });

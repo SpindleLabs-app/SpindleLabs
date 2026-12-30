@@ -1,0 +1,13 @@
+/* An icon's second tone (icons.ts) in a colour that says what the tool does, the same in the toolbar, its menus, the search
+   and the browser: blue makes something, teal changes it, violet looks at it, green keeps or sends it, red takes it away.
+   The lines stay the words' colour, so an icon never depends on its tone to be read. Anything not named keeps the plain
+   grey tone. On a filled main button the tone is the button's own words' colour again. */
+.icon { --icon-tone: currentColor; --icon-tone-strength: 0.35; }
+.icon .icon-tone { fill: var(--icon-tone); fill-opacity: var(--icon-tone-strength); }
+.icon:is([data-icon="sketch"], [data-icon="extrude"], [data-icon="insert"], [data-icon="line"], [data-icon="rectangle"], [data-icon="circle"], [data-icon="arc"], [data-icon="centre-arc"], [data-icon="tangent-arc"], [data-icon="centre-rectangle"], [data-icon="three-rectangle"], [data-icon="three-circle"], [data-icon="polygon"], [data-icon="outside-polygon"], [data-icon="centre-slot"], [data-icon="overall-slot"], [data-icon="point"], [data-icon="project"], [data-icon="box"], [data-icon="cylinder"], [data-icon="sphere"], [data-icon="l-bracket"], [data-icon="plate"], [data-icon="slot"], [data-icon="star"], [data-icon="new"]) { --icon-tone: var(--tone-make); --icon-tone-strength: 0.95; }
+.icon:is([data-icon="modify"], [data-icon="move"], [data-icon="rotate"], [data-icon="combine"], [data-icon="chamfer"], [data-icon="shell"], [data-icon="pattern"], [data-icon="duplicate"], [data-icon="scale"], [data-icon="mirror"], [data-icon="plane"], [data-icon="select"], [data-icon="snap"], [data-icon="horizontal"], [data-icon="vertical"], [data-icon="coincident"], [data-icon="lock"], [data-icon="dimension"]) { --icon-tone: var(--tone-change); --icon-tone-strength: 0.85; }
+.icon:is([data-icon="inspect"], [data-icon="search"], [data-icon="print-check"], [data-icon="measure"], [data-icon="explode"], [data-icon="ai"], [data-icon="guide"]) { --icon-tone: var(--tone-look); --icon-tone-strength: 0.85; }
+.icon:is([data-icon="export"], [data-icon="save"], [data-icon="save-as"], [data-icon="open"], [data-icon="cloud"], [data-icon="mesh"], [data-icon="package"], [data-icon="picture"], [data-icon="layers"]) { --icon-tone: var(--tone-keep); --icon-tone-strength: 0.8; }
+.icon[data-icon="delete"] { --icon-tone: var(--danger); --icon-tone-strength: 0.75; }
+.icon[data-icon^="lab-"]:not(.lab-mark *, .menu-button-menu *, .placeholder-art, .placeholder-art *) { --icon-tone: var(--lab, currentColor); --icon-tone-strength: 1; }
+.icon:is([aria-disabled="true"] *, :disabled *) { --icon-tone: currentColor; --icon-tone-strength: 0.35; }

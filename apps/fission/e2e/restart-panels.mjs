@@ -91,7 +91,7 @@ try {
       await openPanel(page, "properties", false);
       await gridSnapOn(page);
       await closePanels(page, false);
-      const box = await page.locator("#viewport canvas").boundingBox();
+      const box = await page.locator("#viewport").boundingBox();
       for (const [x, y] of [[0, 0], [40, 0], [40, 30], [0, 30], [0, 0]]) {
         const p = screenPoint(box, [x, y, 0], TOP);
         await page.mouse.click(p.x, p.y);
@@ -114,7 +114,7 @@ try {
       await page.click("#move");
       await page.waitForSelector("#move-panel:not([hidden])");
       await closePanels(page, false);
-      const box = await page.locator("#viewport canvas").boundingBox();
+      const box = await page.locator("#viewport").boundingBox();
       const s = screenPoint(box, [20, 15, 20], HOME); // the box's top, as Move picks a body
       await page.mouse.click(s.x, s.y);
       await until(page, () => document.body.dataset.selection === "body:feature-1", null, "the box picked");
@@ -157,7 +157,7 @@ try {
       await openPanel(page, "properties", false);
       await gridSnapOn(page);
       await closePanels(page, false);
-      const box = await page.locator("#viewport canvas").boundingBox();
+      const box = await page.locator("#viewport").boundingBox();
       for (const [x, y] of [[0, 0], [40, 0], [40, 30], [0, 30], [0, 0]]) {
         const p = screenPoint(box, [x, y, 0], TOP);
         await page.mouse.click(p.x, p.y);
@@ -193,7 +193,7 @@ try {
       await openPanel(page, "properties", false);
       await gridSnapOn(page);
       await closePanels(page, false);
-      const box = await page.locator("#viewport canvas").boundingBox();
+      const box = await page.locator("#viewport").boundingBox();
       const a = screenPoint(box, [0, 0, 0], TOP);
       await page.mouse.click(a.x, a.y);
       const b = screenPoint(box, [40, 0, 0], TOP);

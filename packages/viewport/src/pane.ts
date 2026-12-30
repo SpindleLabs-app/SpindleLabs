@@ -3,7 +3,7 @@
 // overlays) go to the viewer, so every view draws the same thing; camera
 // methods (fit, setView, fitSelection, lookAt), an image (showImage, clearImage)
 // and a picture of the view (picture) go to that pane's view only.
-import type { AimArrow, AimPointer, AnalysisOverlay, DisplayMesh, ExtrudePointer, ExtrudeShow, Framing, PickWants, ImageRep, MoveHandlesShow, MovePointer, OriginPlane, OriginShown, Plane, SharedViewport, SketchDrawing, SketchPointer, SketchXY, ViewName, ViewPin, ViewportHighlight, ViewportPick } from "@fission/core";
+import type { AimArrow, AimPointer, AnalysisOverlay, DisplayMesh, ExtrudePointer, ExtrudeShow, Framing, PickWants, ImageRep, MoveHandlesShow, MovePointer, OriginPlane, OriginShown, PrinterPlate, Plane, SharedViewport, SketchDrawing, SketchPointer, SketchXY, ViewName, ViewPin, ViewportHighlight, ViewportPick } from "@fission/core";
 
 /** What a pane needs of its view: the element it fills and its camera. */
 export interface PaneCamera {
@@ -93,6 +93,7 @@ export function paneViewports(scene: SharedViewport): (view: PaneCamera) => Shar
       clearImage: () => view.clearImage(),
       setOverlay: (overlay: AnalysisOverlay) => scene.setOverlay(overlay),
       clearOverlay: (id: string) => scene.clearOverlay(id),
+      showPlate: (plate: PrinterPlate | null) => scene.showPlate?.(plate),
       showSelection: (highlight: ViewportHighlight) => scene.showSelection(highlight),
       showSketches: (drawings: readonly SketchDrawing[]) => scene.showSketches(drawings),
       showPlanes: (planes: readonly OriginPlane[], faces?: readonly number[]) => scene.showPlanes(planes, faces),

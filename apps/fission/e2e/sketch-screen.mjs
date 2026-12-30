@@ -48,7 +48,7 @@ export function screenPoint(box, [px, py, pz], view, fitted = box) {
  * cube, a panel), so a test never clicks it by accident.
  */
 export async function clickPlane(page, [x, y], view = TOP, tap = false, fitted = undefined) {
-  const box = await page.locator("#viewport canvas").boundingBox();
+  const box = await page.locator("#viewport").boundingBox();
   const p = screenPoint(box, [x, y, 0], view, fitted ?? box);
   const on = await page.evaluate(([px, py]) => {
     const e = document.elementFromPoint(px, py);

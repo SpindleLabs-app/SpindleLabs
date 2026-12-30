@@ -42,7 +42,7 @@ const points = async (page, want) => until(page, (w) => document.querySelector("
 const status = (page, re, what) => until(page, (r) => new RegExp(r).test(document.querySelector("#sketch-status")?.textContent ?? ""), re.source, what);
 const rect = (page, sel) => page.$eval(sel, (el) => el.getBoundingClientRect().toJSON());
 async function hover(page, [x, y]) {
-  const box = await page.locator("#viewport canvas").boundingBox();
+  const box = await page.locator("#viewport").boundingBox();
   const p = screenPoint(box, [x, y, 0], TOP);
   await page.mouse.move(p.x, p.y);
 }
@@ -190,11 +190,11 @@ await check("a polygon refused as drawn already keeps its typed boxes, and Escap
     await page.keyboard.press("Escape");
     await page.keyboard.press("Escape");
     await until(page, () => !document.querySelector("#typed-sides") || document.querySelector("#typed-sides").closest("[hidden]") !== null || document.querySelector("#typed-sides").offsetParent === null, null, "the centre dropped, the boxes gone");
-    await clickPlane(page, [-20, 10]);
+    await clickPlane(page, [20, -14]);
     await until(page, () => !!document.querySelector("#typed-sides"), null, "the boxes for the next polygon");
-    await hover(page, [-10, 10]);
+    await hover(page, [30, -14]);
     await until(page, () => document.querySelector("#typed-sides").placeholder === "8", null, "8 sides shown for the next polygon");
-    await clickPlane(page, [-10, 10]);
+    await clickPlane(page, [30, -14]);
     await status(page, /^16 lines/, "a second octagon");
   } finally {
     await page.context().close();

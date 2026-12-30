@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { ease, glidePose, GLIDE_MS, lookPose, lookSize, reducedMotion } from "../src/glide.ts";
+import { ease, glidePose, glideStep, GLIDE_MS, lookPose, lookSize, reducedMotion } from "../src/glide.ts";
 
 const close = (a: readonly number[], b: readonly number[], eps = 1e-9) => assert.ok(a.every((x, i) => Math.abs(x - b[i]) <= eps), `${a} is not ${b}`);
 
@@ -9,6 +9,17 @@ const to = { position: [10, 10, 40], target: [10, 10, 0], up: [0, 1, 0] };
 
 test("a glide is about half a second (the app's animation rule)", () => {
   assert.equal(GLIDE_MS, 500);
+});
+
+test("a slow computer's glide is still seen on its way: no frame takes more than 100 ms of it", () => {
+  // Frames 400 ms apart. By the clock the second is past the end (800 > 500): one frame part way, then a jump.
+  // At 100 ms a frame: 100, 200, 300, 400, 500, so four part way and there on the fifth.
+  let done = 0;
+  const seen: number[] = [];
+  while (done < GLIDE_MS) seen.push((done += glideStep(400)));
+  assert.deepEqual(seen, [100, 200, 300, 400, 500]);
+  // A quick computer's frames keep to the clock; a clock put back stands still.
+  assert.deepEqual([glideStep(16), glideStep(90), glideStep(100), glideStep(110), glideStep(-5)], [16, 90, 100, 100, 0]);
 });
 
 test("ease starts and ends still: 0 at 0, 1/2 at 1/2, 1 at 1, and clamps outside", () => {

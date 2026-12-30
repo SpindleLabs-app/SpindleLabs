@@ -259,6 +259,8 @@ export function createAssistant(el: HTMLElement, host: AssistantHost, status: HT
     <p id="ai-ask-note" class="ai-note"></p>
     <div id="ai-result" class="ai-result" aria-live="polite"></div>
     <section class="ai-settings" aria-label="How it runs">
+      <div class="ai-lead" data-when="off"><p class="ai-lead-words">Say what you want. See it before it's added.</p>
+        <ul><li>A cylinder 40 mm across, 10 mm tall</li><li>Make it 60 mm tall</li></ul></div>
       <p id="ai-status-detail"></p>
       <label data-when="off">Choose how it runs <select id="ai-provider" class="dark-select">
         <option value="">Choose one…</option>

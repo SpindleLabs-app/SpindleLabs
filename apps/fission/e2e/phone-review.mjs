@@ -112,10 +112,10 @@ try {
     await page.context().close();
   });
 
-  await check("1280 px: as before, the gear an icon alone and no fade", async () => {
+  await check("1280 px: Settings by its word in the rail, 13 px or more and whole, and no fade", async () => {
     const page = await fresh(1280, 800, false);
-    const word = await page.locator("#settings-open .tool-word").boundingBox();
-    assert.ok(!word || word.width <= 1, "the gear's word kept out of sight");
+    const word = await page.$eval("#settings-open", (b) => { const r = b.getBoundingClientRect(); const range = document.createRange(); range.selectNodeContents([...b.querySelectorAll("*"), b].find((e) => [...e.childNodes].some((n) => n.nodeType === 3 && n.textContent.trim() === "Settings"))); const w = range.getBoundingClientRect(); return { inside: w.width > 20 && w.left >= r.left && w.right <= r.right, size: parseFloat(getComputedStyle(b).fontSize) }; });
+    assert.deepEqual([word.inside, word.size >= 13], [true, true], JSON.stringify(word));
     assert.deepEqual(await fade(page), { more: "", masked: false });
     await page.context().close();
   });

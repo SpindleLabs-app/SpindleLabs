@@ -91,7 +91,7 @@ page.on("console", (m) => {
 const pixel = (fx, fy) =>
   page.evaluate(
     ([fx, fy]) => {
-      const src = document.querySelector("#viewport canvas");
+      const src = window.viewPicture();
       const c = document.createElement("canvas");
       c.width = src.width;
       c.height = src.height;
@@ -106,7 +106,7 @@ const near = (got, want, what) => assert.ok(got.every((c, i) => Math.abs(c - wan
 /** The sheet's extent on screen in canvas pixels: the first and last non-background pixels along the middle row and column. */
 const sheetOnScreen = () =>
   page.evaluate(() => {
-    const src = document.querySelector("#viewport canvas");
+    const src = window.viewPicture();
     const c = document.createElement("canvas");
     c.width = src.width;
     c.height = src.height;
@@ -131,7 +131,7 @@ const sheetOnScreen = () =>
  */
 const sheetOnScreenGrey = () =>
   page.evaluate(() => {
-    const src = document.querySelector("#viewport canvas");
+    const src = window.viewPicture();
     const c = document.createElement("canvas");
     c.width = src.width;
     c.height = src.height;
@@ -173,7 +173,9 @@ try {
   await check("Image opens empty: an Open button, no layers, and the Design body hidden", async () => {
     assert.equal(await page.textContent("#image-open"), "Open…");
     assert.equal(await page.textContent("#layers-empty"), "No image open");
-    assert.equal(await page.isVisible("#image-empty"), true);
+    // The prompt is one card over the view with its own button; the bare toolbar, layers and size cards wait for a picture.
+    assert.equal(await page.isVisible(".image-start"), true);
+    assert.deepEqual([await page.isVisible("#image-open"), await page.isVisible("#layers-empty")], [false, false]);
     // Image's own empty 2D view: no body, grid or view cube from Design.
     await settle();
     assert.ok(designCentre.some((c, i) => Math.abs(c - BACKGROUND[i]) > 20), `the body's centre ${designCentre} should differ from the background`);
@@ -181,7 +183,8 @@ try {
     assert.equal(await page.isVisible(".view-cube"), false);
     assert.equal(await page.$eval("#viewport", (el) => el.dataset.image ?? null), "none");
     assert.equal(await page.$eval("#viewport", (el) => el.classList.contains("image-empty")), true, "the empty view carries the prompt's class");
-    assert.equal(await page.$eval("#viewport", (el) => getComputedStyle(el, "::after").content), '"Open a PNG or JPEG to start"');
+    assert.equal(await page.$eval("#viewport", (el) => getComputedStyle(el, "::after").content), "none", "said once, by the card");
+    assert.equal(await page.textContent(".image-start h2"), "Open a picture");
     await page.screenshot({ path: "e2e/image-empty.png" });
   });
 
@@ -222,7 +225,7 @@ try {
   });
 
   await check("dragging pans instead of orbiting, and the wheel zooms", async () => {
-    const box = await page.locator("#viewport canvas").boundingBox();
+    const box = await page.locator("#viewport").boundingBox();
     const at = (fx, fy) => [box.x + box.width * fx, box.y + box.height * fy];
     const before = await sheetOnScreen();
     // Drag right by a fifth of the canvas: the sheet moves right, so the pixel
@@ -391,7 +394,7 @@ try {
     const p = await browser.newPage(options);
     p.on("pageerror", (e) => errors.push(e.message));
     await p.goto(url + "#image");
-    await p.waitForSelector("#image-open");
+    await p.waitForSelector("#image-open", { state: "attached" }); // shown once a picture is open: with none, the card over the view has the button
     await p.setInputFiles("#image-file", { name: "plate.png", mimeType: "image/png", buffer: plate });
     await p.waitForFunction(() => document.querySelector("#image-mm")?.textContent === "20 × 10 mm");
     await p.waitForTimeout(400);
@@ -461,7 +464,7 @@ try {
       const at = (fx, fy) =>
         p.evaluate(
           ([fx, fy]) => {
-            const src = document.querySelector("#viewport canvas");
+            const src = window.viewPicture();
             const c = document.createElement("canvas");
             c.width = src.width;
             c.height = src.height;

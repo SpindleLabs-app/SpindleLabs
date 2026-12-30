@@ -138,7 +138,7 @@ function golden(name, img) {
 
 /** The WebGL canvas's own pixels (it keeps its drawing buffer), without the buttons and view cube over it. */
 async function canvasImage(page) {
-  const url = await page.evaluate(() => document.querySelector("#viewport canvas").toDataURL("image/png"));
+  const url = await page.evaluate(() => window.viewPicture().toDataURL("image/png"));
   return decodePng(Buffer.from(url.slice(url.indexOf(",") + 1), "base64"));
 }
 
@@ -168,9 +168,10 @@ try {
   page.on("console", (m) => m.type() === "error" && errors.push(m.text()));
   await page.goto(url + "#design");
   await startWithBox(page); // a new project starts empty (U0c): the 40 × 30 × 20 box, inserted
-  // The canvas's size comes from the bars above it, whose height follows the fonts installed (CI's are
-  // a pixel shorter): pin them, so the canvas is 1280 × 678 everywhere (980 × 678 before U0b floated the properties, 760 × 710 before SF3d) and the golden images line up.
-  await page.addStyleTag({ content: "#topbar, #toolbar { height: 45px !important; min-height: 0 !important; overflow: hidden; }" });
+  // The view's size comes from the cards round it (the picture runs on under them, and is cut to the view here): the top
+  // bar's height is pinned, so the view is 668 × 627 everywhere (1280 × 678 before the tools and the tree became cards
+  // beside it) and the golden images line up.
+  await page.addStyleTag({ content: "#topbar { height: 45px !important; min-height: 0 !important; overflow: hidden; }" });
   await page.click("#create-sketch");
   await pickPlane(page, "XY", false);
   await page.waitForFunction(() => document.querySelector("#viewport").dataset.sketching === "true");
@@ -199,7 +200,7 @@ try {
   await segments(70);
   await page.mouse.move(0, 0);
   await page.waitForFunction(() => document.querySelector("#viewport").dataset.sketchPreview === "");
-  const box = await page.locator("#viewport canvas").boundingBox();
+  const box = await page.locator("#viewport").boundingBox();
   // Two frames, so the last drawing is on screen.
   await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
   const editing = await canvasImage(page);

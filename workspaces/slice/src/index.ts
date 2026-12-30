@@ -28,6 +28,7 @@ export const sliceWorkspace: WorkspacePlugin = {
   commands: [],
   mount(ctx) {
     showPlaceholder(ctx.properties, {
+      lab: "slice",
       eta: workspaceEta("slice"),
       title: "SliceLab",
       summary: "A 3D printing slicer for any printer, fed directly by the design.",

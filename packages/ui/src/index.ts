@@ -5,7 +5,8 @@ export { showPlaceholder, type PlaceholderInfo } from "./placeholder.ts";
 export { downstreamChip, type ChipInfo, type ChipState } from "./downstream-chip.ts";
 export { changeNote, type ChangeNoteInfo, type NoteState } from "./change-note.ts";
 export { linkBadge, type LinkBadgeState } from "./link-badge.ts";
-export { workspaceSwitcher, type SwitcherEntry } from "./switcher.ts";
+export { workspaceSwitcher, type SwitcherEntry, FOR as LAB_FOR } from "./switcher.ts";
+export { RAIL_MEDIA, startLabRail, type RailLab } from "./lab-rail.ts";
 export { SPLIT_MIN_WIDTH_PX, defaultSplit, splitChoices, type SplitEntry } from "./split.ts";
 export { WarmPool, type WarmHooks } from "./warm.ts";
 export { CUSTOM_KEYS, applyCustom, readCustom, THEME_CHOICES, THEME_COLOURS, THEME_SETTING, applyTheme, isThemeChoice, readThemeChoice, resolveTheme, startTheme, type Theme, type ThemeChoice } from "./theme-choice.ts";
@@ -16,6 +17,8 @@ export { BUG_REPORT_EMPTY, BUG_REPORT_ORIGINS, BUG_REPORT_SERVICE, bugReportEndp
 export { shortcutList, shortcutsDialog, type ShortcutGroup, type ShortcutsDialog } from "./shortcut-list.ts";
 export { menuButton, menuPlace, MENU_GAP, type MenuButton, type MenuItem, type MenuSection } from "./menu-button.ts";
 export { nameToKeep, projectNameBox, type ProjectNameBox, type ProjectNameParts } from "./project-name.ts";
+export { brandMark } from "./brand-mark.ts";
+export { labIcon, labMark } from "./lab-mark.ts";
 export { ICONS, ICON_NAMES, iconSvg, withIcon, type IconName, type IconPart } from "./icons.ts";
 export { toolGroup, TOOL_ICON_SIZE, type ToolGroup, type ToolGroupOptions } from "./tool-group.ts";
 export { fileMenu, fileSections, MORE_ID, noExport, noNew, EXPORT_STL_ID, NEW_ID, type FileMenuEntry, type FileMenuParts } from "./file-menu.ts";

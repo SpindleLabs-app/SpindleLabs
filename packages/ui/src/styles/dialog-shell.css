@@ -1,5 +1,6 @@
 /* The one frame every pop-up shares (dialog-shell.ts): head, scrolling body, foot. Only the frame, its buttons and the plain words are styled here; what a pop-up holds is styled in its feature's own file. Solid in both themes, on a page dimmed the same way. ":not(#none)" lifts a rule over the base layout's button rules. */
 .dialog-shell { width: min(560px, calc(100vw - 32px)); max-width: none; max-height: calc(100vh - 64px); max-height: calc(100dvh - 64px); padding: 0; overflow: hidden; flex-direction: column; background: var(--surface); color: var(--text-body); font-size: 14px; line-height: 1.45; border: 1px solid var(--look-edge); border-radius: var(--look-radius-l); box-shadow: var(--look-top-light), var(--look-shadow-2); }
+.dialog-shell[data-size="wide"] { width: min(860px, calc(100vw - 32px)); height: min(700px, calc(100vh - 64px)); height: min(700px, calc(100dvh - 64px)); }
 .dialog-shell[open] { display: flex; }
 .dialog-shell::backdrop { background: var(--shade-black-05); }
 .dialog-shell:is([data-size="question"], [data-size="typed-question"]) { width: min(420px, calc(100vw - 32px)); }
@@ -31,7 +32,7 @@
 }
 @media (max-width: 640px) {
   /* A page fills the screen, its foot at the bottom edge. */
-  .dialog-shell[data-size="page"] { width: 100vw; height: 100vh; max-height: 100vh; height: 100dvh; max-height: 100dvh; margin: 0; border-width: 0; border-radius: 0; }
+  .dialog-shell:is([data-size="page"], [data-size="wide"]) { width: 100vw; height: 100vh; max-height: 100vh; height: 100dvh; max-height: 100dvh; margin: 0; border-width: 0; border-radius: 0; }
   /* A question rises from the bottom edge, as wide as the screen. */
   .dialog-shell[data-size="question"] { width: 100vw; max-height: 85vh; max-height: 85dvh; margin: auto 0 0; border-width: 1px 0 0; border-radius: var(--look-radius-l) var(--look-radius-l) 0 0; }
   .dialog-shell[data-size="typed-question"] { margin-top: 8vh; }

@@ -46,7 +46,7 @@ async function settle(page) {
   }
   throw new Error(`the camera never settled: ${JSON.stringify(last)} then ${JSON.stringify(await camera(page))}`);
 }
-const canvasBox = (page) => page.locator("#viewport canvas").boundingBox();
+const canvasBox = (page) => page.locator("#viewport").boundingBox();
 
 // The pinhole camera, worked here: forward = unit(target − position), right
 // = unit(forward × up), the screen's up = right × forward; a 45° fov.

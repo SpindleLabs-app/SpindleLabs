@@ -2,11 +2,11 @@
 // plus the repository's own dependencies held to the list: this file is the
 // CI licence check. Run by `npm test`.
 import assert from "node:assert/strict";
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, test } from "node:test";
-import { ALLOWED, ALLOWED_DEV_ONLY, ALLOWED_FOR_TOOLS, chooseLicences, cratesAll, cratesInBuild, cratesShipped, EMBEDDED, licencesPlugin, noticesFile, noticeTexts, npmAll, npmShipped, packageDir, parseLicence, refused, unlistedHolders } from "../licences.mjs";
+import { ALLOWED, ALLOWED_DEV_ONLY, ALLOWED_FOR_TOOLS, chooseLicences, cratesAll, cratesInBuild, cratesShipped, EMBEDDED, FONTS, licencesPlugin, noticesFile, noticeTexts, npmAll, npmShipped, packageDir, parseLicence, refused, unlistedHolders } from "../licences.mjs";
 import { rng } from "./monkey-core.mjs";
 
 const scratch = mkdtempSync(join(tmpdir(), "licences-"));
@@ -220,6 +220,10 @@ test("this repository: the notices name what ships and leave out the tools", () 
   const text = noticesFile({ npm, crates });
   for (const p of [...npm, ...crates]) assert.ok(text.includes(`\n${p.name} ${p.version}: `), p.name);
   for (const e of EMBEDDED) assert.ok(text.includes(`\n${e.name}, inside ${e.inside}: ${e.licence}`), e.name);
+  // Every font file in the repository is Archivo's, and its licence goes with it whole.
+  assert.deepEqual(readdirSync(new URL("../../../packages/ui/src/fonts/", import.meta.url)).filter((f) => !f.startsWith("archivo-")), ["OFL.txt"]);
+  assert.deepEqual(FONTS.map((f) => f.name), ["Archivo"]);
+  for (const line of ["Archivo: OFL-1.1", "Copyright 2020 The Archivo Project Authors", "SIL OPEN FONT LICENSE Version 1.1", "OTHER DEALINGS IN THE FONT SOFTWARE."]) assert.ok(text.includes(line), line);
   // The Apache licence's long text is printed once for web-llm, and once
   // more inside libm's LICENSE.txt (its contributors' Apache grant is part
   // of that one file); none of the 20-odd crates offering "MIT OR

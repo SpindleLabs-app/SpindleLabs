@@ -187,7 +187,7 @@ export interface FeedbackHooks {
 }
 
 const NOTE = "Your message goes privately to the SpindleLabs team, with the app and kernel versions, your browser, screen size and the lab you're in. Your design isn't sent. No account needed.";
-const NOTE_GITHUB = "Feedback can't be sent privately from this page. Open on GitHub makes a public issue with your words (it needs a free GitHub account); your reply address and picture are left out.";
+const NOTE_GITHUB = "This opens a public GitHub issue with your words. It needs a free GitHub account.";
 
 /** What each kind asks for in its box. */
 const EXAMPLE: Record<FeedbackKind, string> = {
@@ -261,6 +261,7 @@ export function feedbackDialog(doc: Document, hooks: FeedbackHooks): { show(kind
   note.id = "feedback-note";
   const { status, progress, say } = messageStatus(doc, "feedback", "Sending");
   const fields = el("div", "bug-report-part");
+  emailField.hidden = tick.hidden = hooks.endpoint === ""; // a public issue takes neither: not asked for
   fields.append(field, emailField, tick, preview, note, progress, status);
   const cancel = dialogButton(doc, "Cancel", "plain", "feedback-cancel");
   const github = dialogButton(doc, "Open on GitHub", "plain", "feedback-github");

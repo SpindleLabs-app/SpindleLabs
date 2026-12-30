@@ -3,7 +3,7 @@
 // never by running the code.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { CARD_GAPS, FIT_MARGINS, fitBox, fitView, KEEP_IN_SIGHT, keepInSight, LEAST_ROOM, marginsClearOf, marginsFor, marksBetween, markStep, MAX_SCALE, minScale, NAME_GAP, NAME_HEIGHT, nameFits, nameSpot, panBy, toBed, toScreen, wheelZoom, zoomAt, type View } from "../src/view-box.ts";
+import { CARD_GAPS, FIT_MARGINS, fitBox, fitView, KEEP_IN_SIGHT, keepInSight, LEAST_ROOM, marginsClearOf, marginsFor, marksBetween, markStep, NAME_CLEAR, partsBox, MAX_SCALE, minScale, NAME_GAP, NAME_HEIGHT, nameFits, nameSpot, panBy, sideCrosses, toBed, toScreen, wheelZoom, zoomAt, type View } from "../src/view-box.ts";
 
 const near = (got: number, want: number, what: string, eps = 1e-9) => assert.ok(Math.abs(got - want) <= eps, `${what}: got ${got}, want ${want}`);
 const BED = { width: 400, height: 400 };
@@ -159,6 +159,30 @@ test("hand-worked: the wheel zooms at the 3D view's rate, away from you is close
   assert.equal(wheelZoom(0, 0, false), 1);
 });
 
+test("a name is kept off a part's own sides: an L's inner corner, worked by hand", () => {
+  // An L 40 wide and 30 tall with 12 thick arms, drawn one px per mm with y down: its inner corner is at (12, 18), and
+  // the sides from it run up to (12, 0) and right to (40, 18). The middle of its box is (20, 15).
+  const L = "M0 0L12 0L12 18L40 18L40 30L0 30Z";
+  const same = (x: number, y: number) => ({ x, y });
+  const box = (left: number, top: number, right: number, bottom: number) => ({ left, top, right, bottom });
+  assert.equal(sideCrosses(L, same, box(5, 10, 35, 20)), true, "across both sides at the corner");
+  assert.equal(sideCrosses(L, same, box(13, 2, 39, 17)), false, "in the empty quarter: no side runs through it");
+  assert.equal(sideCrosses(L, same, box(2, 20, 38, 28)), false, "inside the foot, wholly on the part");
+  // The upright side is at x = 12: a box ending just before it, on it, and just past it.
+  assert.equal(sideCrosses(L, same, box(2, 5, 11.9, 10)), false);
+  assert.equal(sideCrosses(L, same, box(2, 5, 12, 10)), false, "touching is not across");
+  assert.equal(sideCrosses(L, same, box(2, 5, 12.1, 10)), true);
+  // The last side is the one Z draws, from (0, 30) back to (0, 0).
+  assert.equal(sideCrosses(L, same, box(-2, 5, 2, 10)), true);
+  assert.equal(sideCrosses("M0 0L12 0L12 18L40 18L40 30L0 30", same, box(-2, 5, 2, 10)), false, "left open, there is no such side");
+  // Seen through the view: twice the size, the same box no longer reaches the corner's sides.
+  assert.equal(sideCrosses(L, (x, y) => ({ x: 2 * x, y: 2 * y }), box(2, 5, 23, 35)), false);
+  // A sloping side, from (0, 0) to (10, 10): a box above it and one it runs through. An arc's end moves on without a side of its own.
+  assert.equal(sideCrosses("M0 0L10 10", same, box(6, 0, 10, 4)), false);
+  assert.equal(sideCrosses("M0 0L10 10", same, box(4, 0, 10, 6)), true);
+  assert.equal(sideCrosses("M0 5A5 5 0 0 1 10 5", same, box(2, 2, 8, 8)), false);
+});
+
 test("a part's name is drawn only where it fits: tested just inside and just outside the width and the height it needs", () => {
   // "Sketch 1" is 8 characters: 8 × 6.8 = 54.4 px, plus 8 px of room, 62.4 px; and 18 px of height.
   assert.equal(nameFits("Sketch 1", 62.4 * 1.1, 40), true);
@@ -237,8 +261,13 @@ test("hand-worked: a name too big for its part goes above it, else along a side 
   const part = { left: 100, top: 200, right: 120, bottom: 220 };
   const spot = (left: number, top: number) => ({ left, top, right: left + 27.2, bottom: top + 14 });
   assert.deepEqual(nameSpot("Part", part, size, [], []), spot(96.4, 181));
-  // A taller part right beside it on the left, to x = 98: the name starts at the part's own left side instead.
-  const left = { left: 40, top: 150, right: 98, bottom: 220 };
+  // A taller part beside it on the left, to x = 90: over the middle the name would be 6.4 px from it, nearer than the 9 px kept
+  // from any part but its own, so it starts at the part's own left side instead, 10 px from it.
+  assert.equal(NAME_CLEAR, 9);
+  const left = { left: 40, top: 150, right: 90, bottom: 220 };
+  // That 9 px, at 0.9 and 1.1 times: a part ending 8.1 px left of the name in the middle moves it, one ending 9.9 px left does not.
+  assert.deepEqual(nameSpot("Part", part, size, [{ ...left, right: 96.4 - 8.1 }], []), spot(100, 181));
+  assert.deepEqual(nameSpot("Part", part, size, [{ ...left, right: 96.4 - 9.9 }], []), spot(96.4, 181));
   assert.deepEqual(nameSpot("Part", part, size, [left], []), spot(100, 181));
   // One on the right too, from x = 122: neither of those is clear, nor along the right side (92.8 is on the left one): it
   // goes beside the part, unless that is taken as well: the right one is there, so nowhere…
@@ -253,6 +282,12 @@ test("hand-worked: a name too big for its part goes above it, else along a side 
   assert.deepEqual(nameSpot("Part", { ...part, bottom: 206 }, size, [], [spot(96.4, 181)]), spot(125, 192));
   // At the view's top edge there is no room above (10 − 19 is off it): beside it.
   assert.deepEqual(nameSpot("Part", { left: 100, top: 10, right: 120, bottom: 30 }, size, [], []), spot(125, 13));
+  // The bed from x = 98 (numbers left of it): the name about the part's middle would start at 96.4, so it starts at the part's side.
+  assert.deepEqual(nameSpot("Part", part, size, [], [], false, 98), spot(100, 181));
+  // The bed to x = 125 as well: from 100 it would end at 127.2, so it ends at the part's right, 120 − 27.2 = 92.8… which is
+  // left of 98: nowhere, not even for the part picked.
+  assert.equal(nameSpot("Part", part, size, [], [], true, 98, 125), null);
+  assert.deepEqual(nameSpot("Part", part, size, [], [], false, 90, 122), spot(92.8, 181));
 });
 
 test("at phone width the bed's name sits below the app's Browser and Properties buttons", () => {
@@ -264,4 +299,17 @@ test("at phone width the bed's name sits below the app's Browser and Properties 
   const view = fitView(BED, size, marginsFor(size));
   near(view.scale, 0.7675, "scale");
   near(toScreen(view, size, 0, 400).y, 228.5, "top edge");
+});
+
+test("hand-worked: Fit frames small parts close up, and the whole bed once they reach most of the way along a side", () => {
+  const bed = { width: 400, height: 300 };
+  // 1.3 × 100 = 130 mm across; 1.3 × 50 = 65 up, under the least share, 0.3 × 300 = 90.
+  assert.deepEqual(partsBox(bed, [{ minX: 3, minY: 3, maxX: 100, maxY: 50 }]), { minX: 0, minY: 0, maxX: 130, maxY: 90 });
+  // The side is needed whole from 400 ÷ 1.3 = 307.7 mm: at 307 it is 399.1, close up still; at 308 the bed is shown whole.
+  const close = partsBox(bed, [{ minX: 3, minY: 3, maxX: 307, maxY: 50 }]);
+  assert.ok(Math.abs(close.maxX - 399.1) < 1e-9 && close.maxY === 90, JSON.stringify(close));
+  const whole = { minX: 0, minY: 0, maxX: 400, maxY: 300 };
+  assert.deepEqual(partsBox(bed, [{ minX: 3, minY: 3, maxX: 308, maxY: 50 }]), whole);
+  assert.deepEqual(partsBox(bed, [{ minX: 3, minY: 3, maxX: 50, maxY: 250 }]), whole, "up the other side too");
+  assert.deepEqual(partsBox(bed, []), whole);
 });

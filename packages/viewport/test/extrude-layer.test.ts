@@ -7,7 +7,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import type { OfferedProfile, Plane } from "@fission/core";
-import { ExtrudeLayer, TIE_REL } from "../src/extrude-layer.ts";
+import { EXTRUDE_COLOURS as COLOURS, ExtrudeLayer, FILL_OPACITY, PREVIEW_OPACITY, RED_PREVIEW_OPACITY, TIE_REL } from "../src/extrude-layer.ts";
 import { outlineArea } from "../src/extrude-pick.ts";
 
 const XY: Plane = { origin: [0, 0, 0], xAxis: [1, 0, 0], normal: [0, 0, 1] };
@@ -83,4 +83,25 @@ test("the preview's colour (live previews batch 3): blue, red for a Cut, amber f
   assert.equal(colourNow(), new THREE.Color(EXTRUDE_COLOURS.intersect).getHex());
   layer.show({ profiles: [], chosen: null, preview: tri, arrow: null, cut: true });
   assert.equal(colourNow(), new THREE.Color(EXTRUDE_COLOURS.refused).getHex());
+});
+
+test("a region that can't be extruded is drawn red and stronger than the ones that can, and a red preview stronger than a blue one", async () => {
+  const THREE = await import("three");
+  const layer = new ExtrudeLayer();
+  const tri = { positions: [0, 0, 0, 1, 0, 0, 0, 1, 0], normals: [0, 0, 1, 0, 0, 1, 0, 0, 1], indices: [0, 1, 2], triangle_faces: [0], edge_lines: [0, 0, 0, 1, 0, 0], edge_line_edges: [0] };
+  const seen = () => {
+    const out: [number, number][] = [];
+    layer.group.traverse((o) => {
+      if (o instanceof THREE.Mesh && (o.material instanceof THREE.MeshBasicMaterial || o.material instanceof THREE.MeshStandardMaterial) && o.material.opacity < 1) out.push([o.material.color.getHex(), o.material.opacity]);
+    });
+    return out;
+  };
+  layer.show({ profiles: [circle, { ...rectangle, refused: "too thin" }], chosen: null, preview: null, arrow: null });
+  const [blue, red] = [COLOURS.fill, COLOURS.refused];
+  assert.deepEqual(seen().sort((a, b) => a[1] - b[1]), [[blue, FILL_OPACITY.offered], [red, FILL_OPACITY.refused]]);
+  assert.ok(FILL_OPACITY.refused > FILL_OPACITY.offered && RED_PREVIEW_OPACITY > PREVIEW_OPACITY);
+  layer.show({ profiles: [], chosen: null, preview: tri, arrow: null, cut: true });
+  assert.deepEqual(seen(), [[red, RED_PREVIEW_OPACITY]]);
+  layer.show({ profiles: [], chosen: null, preview: tri, arrow: null });
+  assert.deepEqual(seen(), [[COLOURS.preview, PREVIEW_OPACITY]]);
 });

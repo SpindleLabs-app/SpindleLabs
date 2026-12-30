@@ -46,7 +46,7 @@ const data = (page, key) => page.evaluate((k) => document.querySelector("#viewpo
 const until = (page, fn, arg, what) => page.waitForFunction(fn, arg, { timeout: 8000 }).catch(async () => assert.fail(`${what}: timed out`));
 const shown = (page, key, want) => until(page, ([k, w]) => document.querySelector("#viewport").dataset[k] === w, [key, want], `${key} "${want}"`).catch(async (e) => assert.fail(`${e.message} (shown: "${await data(page, key)}")`));
 const camera = (page) => page.evaluate(() => window.fissionTest.camera());
-const canvasBox = (page) => page.locator("#viewport canvas").boundingBox();
+const canvasBox = (page) => page.locator("#viewport").boundingBox();
 const press = (page, sel, tap) => (tap ? page.tap(sel) : page.click(sel));
 const frames = (page) => page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
 
@@ -88,7 +88,7 @@ async function hover(page, p) {
 }
 /** The WebGL canvas's own pixels (it keeps its drawing buffer). */
 async function canvasImage(page) {
-  const u = await page.evaluate(() => document.querySelector("#viewport canvas").toDataURL("image/png"));
+  const u = await page.evaluate(() => window.viewPicture().toDataURL("image/png"));
   return decodePng(Buffer.from(u.slice(u.indexOf(",") + 1), "base64"));
 }
 /**

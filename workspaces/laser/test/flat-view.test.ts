@@ -11,6 +11,9 @@ const SIZE = { width: 980, height: 756 };
 const RECT = { id: "s1", label: "Sketch 1", d: "M3 -3L43 -3L43 -33L3 -33Z", box: { minX: 3, minY: 3, maxX: 43, maxY: 33 } };
 const SCENE: FlatScene = { bed: { width: 400, height: 400 }, parts: [RECT] };
 
+/** Fit on the whole bed, the scale the sums here were worked at; what the app's Fit frames, the parts first, has its own tests below and in view-box.test.ts. */
+const WHOLE_BED: NonNullable<FlatViewOptions["frame"]> = (bed) => ({ minX: 0, minY: 0, maxX: bed.width, maxY: bed.height });
+
 function setUp(size = SIZE, windowWidth = size.width, options: FlatViewOptions = {}) {
   // The app's window: as wide as the view unless a test says the view is only part of it.
   const window = new Window({ innerWidth: windowWidth, innerHeight: size.height });
@@ -18,7 +21,7 @@ function setUp(size = SIZE, windowWidth = size.width, options: FlatViewOptions =
   const host = doc.body.appendChild(doc.createElement("div"));
   host.setAttribute("aria-label", "3D view");
   host.innerHTML = `<canvas></canvas><div class="view-cube"></div><div class="view-controls" id="view-controls"></div>`;
-  const view = createFlatView(doc, { size: () => size, ...options });
+  const view = createFlatView(doc, { size: () => size, frame: WHOLE_BED, ...options });
   const svg = view.element.querySelector("svg")!;
   /** An event on `target` (a part's outline, a button), heard by the view as it bubbles up. */
   const fireOn = (target: Element, type: string, init: Record<string, unknown>) => {
@@ -81,6 +84,21 @@ test("hand-worked: the bed and the part are drawn in mm, the sheet's matrix puts
   assert.deepEqual([name.getAttribute("x"), name.getAttribute("y"), name.getAttribute("text-anchor")], ["222.6", "647.4", "middle"]);
 });
 
+test("hand-worked: left to itself, Fit shows the parts close up on their corner of the bed, and the whole bed with none on it", () => {
+  const { host, view, matrix, texts } = setUp(SIZE, SIZE.width, { frame: undefined });
+  view.attach(host);
+  view.show(SCENE, true);
+  // The part reaches 43 mm across and 33 up; 0.3 of the 400 mm bed is 120 mm, more than either and its 30% past, so 120 ×
+  // 120 mm is framed: 400/120 as close as the whole bed's 1.59, 5.3 px per mm, its lower-left corner where the bed's was, (186, 672).
+  const [scale, x, y] = matrix();
+  near(scale, 5.3, "scale");
+  near(x, 186, "origin x");
+  near(y, 672, "origin y");
+  assert.deepEqual(texts("laser-flat-part-name"), ["Sketch 1"]);
+  view.show({ bed: SCENE.bed, parts: [] }, true);
+  near(matrix()[0], 1.59, "nothing on it: the whole bed");
+});
+
 test("hand-worked: the ruler marks every 50 mm at the fitted zoom, numbered below and to the left of the bed", () => {
   const { host, view, texts } = setUp();
   view.attach(host);
@@ -104,10 +122,12 @@ test("a part too small on screen for its name has it above; an empty bed says so
   near(phone.matrix()[0], 0.7675, "a phone's fitted scale"); // the part is 30.7 px wide: under the 62.4 its name needs
   assert.deepEqual(phone.texts("laser-flat-part-name"), ["Sketch 1"]);
   // The bed's lower-left corner is at (48, 535.5): the room, 92 to 672, has its middle at 382, and the bed is 307 px tall.
-  // The part's top is at 535.5 − 33 × 0.7675 = 510.17, its middle at 48 + 23 × 0.7675 = 65.65 across: the name's box, 14 px
-  // tall, ends 5 px above it, so its middle is at 498.17 and its baseline 4 px lower.
+  // The part's top is at 535.5 − 33 × 0.7675 = 510.17, its middle at 48 + 23 × 0.7675 = 65.65 across. The name is
+  // 8 letters × 6.8 = 54.4 px: about that middle it would start at 38.45, off the bed and over its numbers, so it starts at
+  // the part's own left, 48 + 3 × 0.7675 = 50.30, and its middle is at 50.30 + 27.2 = 77.5. Its box, 14 px
+  // tall, ends 5 px above the part, so its middle is at 498.17 and its baseline 4 px lower.
   const name = phone.view.element.querySelector("text.laser-flat-part-name")!;
-  assert.deepEqual([name.getAttribute("x"), name.getAttribute("y"), name.getAttribute("class")], ["65.7", "502.2", "laser-flat-part-name laser-flat-part-name-by"]);
+  assert.deepEqual([name.getAttribute("x"), name.getAttribute("y"), name.getAttribute("class")], ["77.5", "502.2", "laser-flat-part-name laser-flat-part-name-by"]);
   assert.equal(phone.view.element.querySelectorAll("path.laser-flat-part").length, 1); // still drawn
   phone.view.show({ bed: SCENE.bed, parts: [], note: ["No parts on the bed", "Tick one in the parts list"] }, false);
   assert.deepEqual(phone.texts("laser-flat-note"), ["No parts on the bed", "Tick one in the parts list"]);
@@ -343,7 +363,7 @@ test("the fitted bed keeps clear of the parts list lying over the view", () => {
   // The view's own box is at the page's (0, 44); the card at (8, 52) to (248, 152): (8, 8) to (248, 108) in the view.
   const box = (left: number, top: number, right: number, bottom: number) => () => ({ left, top, right, bottom, width: right - left, height: bottom - top, x: left, y: top }) as DOMRect;
   card.getBoundingClientRect = box(8, 52, 248, 152);
-  const view = createFlatView(doc, { size: () => SIZE, cards: () => [card] });
+  const view = createFlatView(doc, { size: () => SIZE, frame: WHOLE_BED, cards: () => [card] });
   view.element.getBoundingClientRect = box(0, 44, 980, 800);
   view.attach(host);
   view.show(SCENE, true);

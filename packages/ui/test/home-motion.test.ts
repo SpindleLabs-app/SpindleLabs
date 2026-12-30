@@ -263,7 +263,7 @@ test("Settings > Appearance: Home screen background, Auto, Full, Gentle or Still
   assert.deepEqual(picked, ["full"]);
   assert.equal(radio("full").getAttribute("aria-checked"), "true");
   assert.equal(radio("system").getAttribute("aria-checked"), "false");
-  assert.match(summary()!, /even when this computer is set to show less motion/);
+  assert.match(summary()!, /even when this device is set to show less motion/);
   // Without the parts (the home screen not built), no row is drawn: nothing pretends.
   fillSettings(dialog, { version: "", onShortcuts: () => {} });
   assert.equal(dialog.querySelector("[data-motion]"), null);

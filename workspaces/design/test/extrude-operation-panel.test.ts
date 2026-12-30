@@ -273,7 +273,7 @@ test("OK is off at 0 mm or an empty box and says why beside it, with a mouse and
   assert.equal(heard.at(-1), "ok");
 });
 
-test("the panel's order: what it is made from, what it does, how far, how it ends, then the message and OK, the same for Edit feature", async () => {
+test("the panel's order: what to do now, what it is made from, what it does, how far, how it ends, then the message and OK, the same for Edit feature", async () => {
   const { doc, panel, $ } = setup();
   panel.show("Sketch 1", "5", true);
   const place = (ids: string[], within: string) => {
@@ -282,7 +282,7 @@ test("the panel's order: what it is made from, what it does, how far, how it end
     assert.ok(at.every((i) => i >= 0), `${ids} ${at}`);
     assert.deepEqual(at, [...at].sort((a, b) => a - b), ids.join(" "));
   };
-  place(["extrude-profile", "extrude-operation", "extrude-bodies", "extrude-distance", "extrude-flip", "extrude-ends", "extrude-error", "extrude-wait", "extrude-ok", "extrude-cancel"], "extrude-panel");
+  place(["extrude-wait", "extrude-profile", "extrude-operation", "extrude-bodies", "extrude-distance", "extrude-flip", "extrude-ends", "extrude-error", "extrude-ok", "extrude-cancel"], "extrude-panel");
   const { featureEditPanel } = await import("../src/feature-edit-panel.ts");
   const slot = doc.createElement("div");
   doc.body.append(slot);

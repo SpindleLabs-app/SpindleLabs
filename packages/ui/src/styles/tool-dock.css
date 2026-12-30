@@ -1,0 +1,121 @@
+/* Where things stand in a lab on a wide window (`lab-rail-on` on <body>, lab-rail.ts; `tool-dock` too): one scene fills the
+   window and everything else floats on it. The tools stand in their own card at the left, each its picture over its word;
+   the tree and what is picked are cards down the right; what was done runs along the foot. A card is only as big as what
+   is in it. The view itself keeps the room between them (`--view-bleed`, packages/viewport bleed.ts: only its picture
+   runs on under the cards), so nothing lies over the part but its own view controls. Split view keeps its two panes' own
+   rows (split-view.css). */
+@media (min-width: 1000px) and (min-height: 501px) {
+  .tool-dock { overflow-x: clip; }
+  .tool-dock #workspace:not([data-split="on"]) { --dock-gap: 10px; --dock-card: color-mix(in srgb, var(--surface) 90%, transparent); gap: var(--dock-gap); padding: 0 var(--dock-gap) var(--dock-gap); background: none; isolation: isolate; grid-template-columns: auto minmax(0, 1fr) auto; grid-template-rows: auto minmax(0, 1fr) auto; }
+  .tool-dock #workspace:not([data-split="on"]) > #viewport { grid-column: 2; grid-row: 1 / 3; }
+  .tool-dock #workspace:not([data-split="on"]) > #viewport { --view-bleed: window; --view-foot: 50px; z-index: 0; overflow: visible; margin-bottom: var(--view-foot); }
+  /* The view bar stands where it always has; what is framed ends above it, so no part ever hides behind it. */
+  .tool-dock #workspace:not([data-split="on"]) > #viewport .view-controls:not(#none) { bottom: calc(8px - var(--view-foot)); }
+  /* Over a bright sheet the cards are solid, or the sheet would show through as a stain. */
+  .tool-dock #workspace:not([data-split="on"]):has(> #viewport > .laser-flat) { --dock-card: var(--surface); }
+  /* A flat bed (LaserLab) runs on under the cards as the 3D scene does. */
+  .tool-dock #workspace:not([data-split="on"]) > #viewport > .laser-flat, .tool-dock #workspace:not([data-split="on"]) > #viewport > .laser-flat > svg { overflow: visible; }
+  .tool-dock #workspace:not([data-split="on"]) > :is(#toolbar, #browser, #properties, #assistant, #timeline) { z-index: 1; }
+  /* A tool's list opens over the other cards. */
+  .tool-dock #workspace:not([data-split="on"]) > #toolbar:has(.menu-button-menu:not([hidden])):not(#none) { z-index: 41; }
+  .tool-dock #workspace:not([data-split="on"]) > #toolbar:not(:empty) { grid-column: 1; grid-row: 1 / 3; align-self: start; max-height: 100%; --dock-pad: 10px; width: 184px; box-sizing: border-box; display: flex; flex-flow: column nowrap; align-items: stretch; gap: 0; padding: var(--dock-pad); overflow: hidden auto; scrollbar-width: thin; scrollbar-color: var(--line-4a515c) transparent; background: var(--dock-card); border: 1px solid var(--look-edge); border-radius: var(--look-radius-l); box-shadow: var(--look-top-light), var(--look-shadow-1); }
+  /* A group: its name, then its tools two to a row. */
+  .tool-dock #workspace:not([data-split="on"]) > #toolbar > .tool-group:not([hidden]) { flex: none; display: flex; flex-flow: column nowrap; align-items: stretch; align-self: auto; justify-content: flex-start; gap: 2px; margin: 0; padding: 8px 0; border: 0; }
+  .tool-dock #workspace:not([data-split="on"]) > #toolbar > .tool-group:not([hidden]) ~ .tool-group:not([hidden]) { border-top: 1px solid var(--line); }
+  .tool-dock #workspace:not([data-split="on"]) > #toolbar .toolbar-group-name:not(#no-such-id) { order: -1; display: flex; min-height: 24px; font-size: 13px; font-weight: 600; color: var(--text-dim); }
+  .tool-dock #workspace:not([data-split="on"]) > #toolbar .toolbar-group-name .menu-button-toggle:not(#no-such-id) { padding: 0 4px; font-weight: 600; }
+  .tool-dock #workspace:not([data-split="on"]) > #toolbar .toolbar-group-single .toolbar-group-name:not(#no-such-id) { display: none; }
+  .tool-dock #workspace:not([data-split="on"]) > #toolbar .toolbar-group-row { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: stretch; gap: 4px; }
+  .tool-dock #workspace:not([data-split="on"]) > #toolbar .toolbar-group-tool:not(#no-such-id) { display: flex; flex-direction: column; align-items: center; justify-content: flex-start; gap: 5px; width: 100%; min-width: 0; height: auto; min-height: 58px; padding: 8px 2px 6px; border-radius: var(--look-radius-m); color: var(--text-body); }
+  .tool-dock #workspace:not([data-split="on"]) > #toolbar .toolbar-group-tool > .icon { width: 24px; height: 24px; }
+  .tool-dock #workspace:not([data-split="on"]) > #toolbar .toolbar-group-tool .tool-word { position: static; width: auto; height: auto; overflow: visible; clip-path: none; font-size: 13px; line-height: 15px; text-align: center; white-space: normal; overflow-wrap: break-word; }
+  .tool-dock #workspace:not([data-split="on"]) > #toolbar .toolbar-group-single .toolbar-group-row { grid-template-columns: minmax(0, 1fr); }
+  .tool-dock #workspace:not([data-split="on"]) > #toolbar :is(.toolbar-group-single .toolbar-group-tool, .toolbar-group-solo .menu-button-toggle):not(#no-such-id):not(#nor-this) { flex-direction: row; justify-content: flex-start; gap: 10px; width: 100%; min-height: 40px; padding: 4px 10px; text-align: left; font-size: 13px; }
+  .tool-dock #workspace:not([data-split="on"]) > #toolbar :is(.toolbar-group-single .toolbar-group-tool, .toolbar-group-solo .menu-button-toggle):not(#no-such-id) > .icon { flex: none; width: 22px; height: 22px; margin: 0; }
+  .tool-dock #workspace:not([data-split="on"]) > #toolbar .toolbar-group-solo .menu-button { display: block; }
+  /* Search, the way to anything by its name, looks like the box it opens. */
+  .tool-dock #workspace:not([data-split="on"]) > #toolbar > .command-search-button:not([hidden]) { position: static; padding: 0 0 8px; }
+  .tool-dock #workspace:not([data-split="on"]) > #toolbar #command-search-button#command-search-button:not(#none) { min-height: 38px; background: var(--look-field); border: 1px solid var(--look-edge); border-radius: var(--look-radius-pill); color: var(--text-dim); }
+  /* A sketch's tools: Snapping and Finish Sketch stay in sight at the foot, however short the window. */
+  .tool-dock #workspace:not([data-split="on"]) > #toolbar > .sketchbar-snap:not([hidden]) { position: sticky; bottom: 52px; z-index: 2; margin: auto 0 0; padding: 8px 0 0; background: var(--surface); }
+  .tool-dock #workspace:not([data-split="on"]) > #toolbar #sketch-snap#sketch-snap:not(#none) { flex-direction: row; justify-content: center; gap: 8px; min-height: 38px; }
+  .tool-dock #workspace:not([data-split="on"]) > #toolbar > .sketchbar-finish:not([hidden]) { position: sticky; bottom: calc(-1 * var(--dock-pad)); z-index: 2; margin: 0 0 calc(-1 * var(--dock-pad)); padding: 8px 0 var(--dock-pad); background: var(--surface); border-top: 0; }
+  .tool-dock #workspace:not([data-split="on"]) > #toolbar #finish-sketch#finish-sketch:not(#none) { width: 100%; min-height: 44px; justify-content: center; padding: 0 8px; border-radius: var(--look-radius-m); }
+  /* A lab with no tools of its own gives their column to the view. */
+  .tool-dock #workspace:not([data-split="on"]):not(:has(> #toolbar:not(:empty))) > #viewport { grid-column: 1 / 3; }
+  .tool-dock #workspace:not([data-split="on"]):has(#layers-empty) > #toolbar { display: none; }
+  .tool-dock #workspace:not([data-split="on"]):has(#layers-empty) > #viewport { grid-column: 1 / -1; }
+  /* Split stands under the view cube, clear of the view bar however narrow the view gets. */
+  .tool-dock #workspace:not([data-split="on"]) > #viewport > #split-toggle#split-toggle { top: 108px; right: 27px; bottom: auto; padding: 5px 12px; }
+  /* A lab still to come has no cube: Split stands in the corner over its card, and the room round the card is the view's. */
+  .tool-dock #workspace:not([data-split="on"]):has(> #properties > .placeholder) > #viewport > #split-toggle#split-toggle { top: 6px; right: 14px; }
+  .tool-dock #workspace:not([data-split="on"]) > #properties:has(> .placeholder) { pointer-events: none; }
+  .tool-dock #workspace:not([data-split="on"]) > #properties > .placeholder { pointer-events: auto; }
+  /* A sketch has the most tools: smaller steps between them, so all are in sight. */
+  .tool-dock #workspace:not([data-split="on"]):has(#finish-sketch) > #toolbar > .tool-group:not([hidden], .sketchbar-snap, .sketchbar-finish) { padding: 5px 0; }
+  .tool-dock #workspace:not([data-split="on"]):has(#finish-sketch) > #toolbar .toolbar-group-row { gap: 0 4px; }
+  .tool-dock #workspace:not([data-split="on"]):has(#finish-sketch) > #toolbar .toolbar-group-tool:not(#no-such-id) { min-height: 46px; padding: 3px 2px 1px; gap: 2px; }
+  /* The assistant is a card like the others; beside it the tools stand one to a row, so the part keeps its room. */
+  .tool-dock #workspace:not([data-split="on"]) > #assistant:not([hidden]) { grid-row: 1 / -1; box-sizing: border-box; width: 300px; background: var(--dock-card); border: 1px solid var(--look-edge); border-radius: var(--look-radius-l); box-shadow: var(--look-top-light), var(--look-shadow-1); }
+  .tool-dock #workspace:not([data-split="on"]):has(> #assistant:not([hidden])) > #timeline:not(:empty) { grid-column: 1 / 4; }
+  .tool-dock #workspace:not([data-split="on"]):has(> #assistant:not([hidden])) > #toolbar:not(:empty) { width: 124px; padding: 6px; --dock-pad: 6px; }
+  .tool-dock #workspace:not([data-split="on"]):has(> #assistant:not([hidden])) > #toolbar .toolbar-group-row { grid-template-columns: minmax(0, 1fr); }
+  .tool-dock #workspace:not([data-split="on"]):has(> #assistant:not([hidden])) > #toolbar :is(.toolbar-group-single .toolbar-group-tool, .toolbar-group-solo .menu-button-toggle):not(#no-such-id):not(#nor-this) { gap: 6px; padding: 4px; }
+  .tool-dock #workspace:not([data-split="on"]):has(> #assistant:not([hidden])) > :is(#browser, #properties):not(:empty):not(:has(> .placeholder)) { width: 272px; }
+  /* The right column: the tree over what is picked. */
+  .tool-dock #workspace:not([data-split="on"]) > #browser:not(:empty) { grid-column: 3; grid-row: 1; align-self: start; justify-self: stretch; width: 300px; max-height: 44vh; margin: 0; padding: 8px 10px; background: var(--dock-card); border: 1px solid var(--look-edge); border-radius: var(--look-radius-l); box-shadow: var(--look-top-light), var(--look-shadow-1); }
+  .tool-dock #workspace:not([data-split="on"]) > #properties:not(:empty):not(:has(> .placeholder)) { grid-column: 3; grid-row: 2; align-self: start; justify-self: stretch; width: 300px; max-height: 100%; box-sizing: border-box; margin: 0; overflow-x: clip; background: var(--dock-card); border: 1px solid var(--look-edge); border-radius: var(--look-radius-l); box-shadow: var(--look-top-light), var(--look-shadow-1); scrollbar-width: thin; scrollbar-color: var(--line-4a515c) transparent; }
+  /* A tool open in a short window: the tree gives way (and scrolls), so the tool's boxes and its OK are all in sight. */
+  .tool-dock #workspace:not([data-split="on"]):has(> #properties .tool-panel:not([hidden])) > #browser:not(:empty) { max-height: clamp(108px, 100vh - 500px, 44vh); }
+  /* More below the card's foot fades out rather than being cut through; at the end there is only the card's own padding under the fade. */
+  .tool-dock #workspace:not([data-split="on"]) > #properties:not(:empty):not([data-folded]):not(:has(> :is(.placeholder, .lab-panel, .testlab-page, .image), .tool-panel:not([hidden]) .tool-buttons))::after { content: ""; position: sticky; bottom: -16px; display: block; flex: none; height: 28px; margin: 0 -4px -16px; pointer-events: none; background: linear-gradient(transparent, var(--surface)); }
+  /* With no tree over it, it starts at the top like every other card. */
+  .tool-dock #workspace:not([data-split="on"]):not(:has(> #browser:not(:empty))) > #properties:not(:empty):not(:has(> .placeholder)):not(#none) { grid-row: 1 / 3; }
+  /* A lab's own panel fills the card: no card inside the card. */
+  .tool-dock #workspace:not([data-split="on"]) > #properties:has(> :is(.lab-panel, .testlab-page, .image)):not(#none) { padding: 0; }
+  .tool-dock #workspace:not([data-split="on"]) > #properties > :is(.lab-panel, .testlab-page):not(#none):not(#no-such-id) { box-sizing: border-box; min-height: 100%; max-height: none; margin: 0; border: 0; border-radius: inherit; box-shadow: none; background-color: transparent; }
+  .tool-dock #workspace:not([data-split="on"]) > #properties:not(:empty) { --tool-surface: var(--surface); }
+  /* With nothing to show under it the tree has the whole column; the panel folded away is one row at its foot. */
+  .tool-dock #workspace:not([data-split="on"]):is(:has(> #properties:empty), :has(> #properties[data-folded]), :not(:has(> #properties))) > #browser:not(:empty) { max-height: calc(100vh - 220px); }
+  .tool-dock #workspace:not([data-split="on"]) > #properties[data-folded]:not(:empty) { align-self: start; margin: 0; padding: 0; background: none; border-color: transparent; box-shadow: none; }
+  .tool-dock #workspace:not([data-split="on"]) > #properties[data-folded] > button:not(#none):not(#no-such-id) { display: flex; align-items: center; justify-content: space-between; margin: 0; width: 100%; min-height: 40px; padding: 0 14px; font-size: 14px; color: var(--text); border-radius: var(--look-radius-l); }
+  .tool-dock #workspace:not([data-split="on"]) > #properties[data-folded][data-problem] > button:not(#none):not(#no-such-id) { color: var(--warn); }
+  /* What was done, step by step, along the foot: each step's picture and its name. A long story keeps the pictures alone. */
+  .tool-dock #workspace:not([data-split="on"]) > #timeline:not(:empty) { grid-column: 1 / -1; justify-self: start; max-width: 100%; border: 1px solid var(--look-edge); border-radius: var(--look-radius-l); overflow: clip; background: var(--dock-card); box-shadow: var(--look-top-light), var(--look-shadow-1); }
+}
+@media (min-width: 1000px) and (min-height: 501px) and (max-width: 1239px) {
+  .tool-dock #workspace:not([data-split="on"]) > #toolbar:not(:empty) { width: 172px; padding: 6px; --dock-pad: 6px; }
+  .tool-dock #workspace:not([data-split="on"]) > :is(#browser, #properties):not(:empty):not(:has(> .placeholder)) { width: 280px; }
+}
+/* A tablet's fingers: the tools with their word beside them are as tall as the others. */
+@media (min-width: 1000px) and (min-height: 501px) and (max-width: 1199px) and (pointer: coarse) {
+  .tool-dock #workspace:not([data-split="on"]) > #toolbar :is(#command-search-button, #sketch-snap, .toolbar-group-tool, .menu-button-toggle):not(#none):not(#no-such-id):not(#nor-this) { min-height: 44px; }
+}
+/* On a phone too: the scene runs behind the whole window, and the top bar, the tools and the timeline float on it as the
+   same cards. The view's own room, its sheets and its view bar stay as they were (theme.css, phone-short.css). */
+@media (max-width: 640px) and (min-height: 501px) {
+  .tool-dock { --dock-card: color-mix(in srgb, var(--surface) 92%, transparent); }
+  .tool-dock:has(.laser-flat) { --dock-card: var(--surface); }
+  .tool-dock #workspace:not(#none) { background: none; overflow: visible; }
+  .tool-dock #workspace > #viewport { --view-bleed: window; z-index: 0; overflow: visible; }
+  .tool-dock #workspace > #viewport > .laser-flat, .tool-dock #workspace > #viewport > .laser-flat > svg { overflow: visible; }
+  /* Their edge is drawn inside them, so each row is as tall as its buttons: 44 px, and the timeline 40. */
+  .tool-dock #topbar:not(#none) { z-index: 21; margin: 6px 6px 0; border: 0; border-radius: var(--look-radius-m); background: var(--dock-card); box-shadow: inset 0 0 0 1px var(--look-edge), var(--look-shadow-1); }
+  .tool-dock #workspace > :is(#toolbar, #timeline):not(:empty) { position: relative; z-index: 1; margin: 6px 6px 0; border: 0; border-radius: var(--look-radius-m); background: var(--dock-card); box-shadow: inset 0 0 0 1px var(--look-edge), var(--look-shadow-1); }
+  .tool-dock #workspace > #timeline:not(:empty) { margin: 0 6px 6px; }
+  .tool-dock #workspace > #timeline > *:not(#none):not(#no-such-id) { background: none; box-shadow: none; }
+  .tool-dock #workspace > #toolbar > .command-search-button:not(#none) { border-radius: var(--look-radius-m) 0 0 var(--look-radius-m); background: var(--surface); }
+  .tool-dock #topbar :is(#file-menu, #workspace-menu, #menu-toggle):not(#none) { min-height: 44px; }
+  .tool-dock #topbar .menu-button > .menu-button-toggle[aria-expanded="true"]:not(#none):not(#no-such-id) { border-radius: var(--look-radius-s); border-bottom-color: transparent; }
+  /* A tool's list, a sheet along the foot, opens over the timeline and any sheet already up. */
+  .tool-dock #workspace > #toolbar:has(.menu-button-menu:not([hidden])):not(#none) { z-index: 41; }
+}
+/* Narrower than any phone: what stands in the view is cut at its edges, so the page never scrolls sideways. */
+@media (max-width: 260px) {
+  .tool-dock #workspace#workspace { overflow: hidden; }
+  .tool-dock #workspace#workspace > #viewport { --view-bleed: none; overflow: hidden; }
+}
+/* A lab whose one job is a file to save has that job behind its panel's button on a phone: lit as the main button it leads to. */
+@media (max-width: 640px) {
+  .tool-dock:is([data-active-workspace="slice"], [data-active-workspace="laser"]) #properties-toggle#properties-toggle:not([aria-expanded="true"]) { color: var(--on-accent); background: var(--look-primary-fill); border-color: transparent; }
+}

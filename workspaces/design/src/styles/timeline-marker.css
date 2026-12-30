@@ -28,3 +28,8 @@
 @media (max-width: 640px) and (min-height: 501px) {
   .timeline-marker .timeline-marker-buttons { height: 40px; border-top: 0; box-shadow: inset 0 1px 0 var(--line); } /* the line inside, as the bar's */
 }
+/* On a wide window the row is a card of its own (tool-dock.css): the buttons stand in the middle of its height, unlined. */
+@media (min-width: 1000px) and (min-height: 501px) {
+  .timeline-marker:is(.lab-rail-on #workspace:not([data-split="on"]) .timeline-marker) .timeline-marker-buttons { height: 46px; border: 0; background: none; }
+  .timeline-marker:is(.lab-rail-on #workspace:not([data-split="on"]) .timeline-marker) .timeline-marker-button:not(#none) { width: 28px; height: 28px; }
+}

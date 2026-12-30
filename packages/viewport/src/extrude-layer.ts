@@ -19,10 +19,12 @@ type Vec3 = [number, number, number];
 export const EXTRUDE_COLOURS = { fill: 0x6cc4ff, refused: 0xff6b6b, preview: 0x4aa3ff, intersect: 0xf2b134, arrow: 0x4aa3ff, arrowHot: 0xffb454 };
 /** The preview's colour: red for a Cut (what is taken away), amber for an Intersect (only the overlap kept), else blue. */
 export const previewColour = (show: Pick<ExtrudeShow, "cut" | "intersect"> | null | undefined) => (show?.cut ? EXTRUDE_COLOURS.refused : show?.intersect ? EXTRUDE_COLOURS.intersect : EXTRUDE_COLOURS.preview);
-/** How see-through an outline's fill is: offered, under the pointer, chosen; a flat face offered (UX1c) is not drawn until the pointer is on it, since the body shows it already. */
-export const FILL_OPACITY = { offered: 0.16, faceOffered: 0, hover: 0.36, chosen: 0.5 };
+/** How see-through an outline's fill is: offered, offered but red (one that can't be made, stronger so it reads as red over the blue floor), under the pointer, chosen; a flat face offered (UX1c) is not drawn until the pointer is on it, since the body shows it already. */
+export const FILL_OPACITY = { offered: 0.16, refused: 0.32, faceOffered: 0, hover: 0.36, chosen: 0.5 };
 /** How see-through the preview's faces are (its edges are drawn solid). */
 export const PREVIEW_OPACITY = 0.45;
+/** Red (a cut, or a shape that can't be made) is drawn stronger: over the blue floor a fainter red reads as purple. */
+export const RED_PREVIEW_OPACITY = 0.6;
 /** Two outlines under the pointer within this share of the distance (at least 1 mm's) are as near: the smaller is picked (profileAt). */
 export const TIE_REL = 1e-9;
 
@@ -114,7 +116,7 @@ export class ExtrudeLayer {
     geometry.setAttribute("position", new THREE.Float32BufferAttribute(mesh.positions, 3));
     geometry.setAttribute("normal", new THREE.Float32BufferAttribute(mesh.normals, 3));
     geometry.setIndex(mesh.indices);
-    const faces = new THREE.Mesh(geometry, new THREE.MeshStandardMaterial({ color: colour, transparent: true, opacity: PREVIEW_OPACITY, depthWrite: false, metalness: 0.1, roughness: 0.6 }));
+    const faces = new THREE.Mesh(geometry, new THREE.MeshStandardMaterial({ color: colour, transparent: true, opacity: colour === EXTRUDE_COLOURS.refused ? RED_PREVIEW_OPACITY : PREVIEW_OPACITY, depthWrite: false, metalness: 0.1, roughness: 0.6 }));
     faces.renderOrder = PREVIEW_ORDER;
     const edges = new LineSegmentsGeometry();
     edges.setPositions(mesh.edge_lines);
@@ -146,7 +148,7 @@ export class ExtrudeLayer {
   private paint() {
     for (const [id, mesh] of this.fillMeshes) {
       const chosen = id === this.shown?.chosen || (this.shown?.alsoChosen?.includes(id) ?? false);
-      (mesh.material as THREE.MeshBasicMaterial).opacity = chosen ? FILL_OPACITY.chosen : id === this.hover ? FILL_OPACITY.hover : this.faces.has(id) ? FILL_OPACITY.faceOffered : FILL_OPACITY.offered;
+      (mesh.material as THREE.MeshBasicMaterial).opacity = chosen ? FILL_OPACITY.chosen : id === this.hover ? FILL_OPACITY.hover : this.faces.has(id) ? FILL_OPACITY.faceOffered : this.refusal(id) !== null ? FILL_OPACITY.refused : FILL_OPACITY.offered;
     }
     this.arrowMaterial.color.setHex(this.arrowHot ? EXTRUDE_COLOURS.arrowHot : EXTRUDE_COLOURS.arrow);
   }

@@ -16,6 +16,18 @@ export interface GlidePose {
 /** How long a glide takes, in ms. */
 export const GLIDE_MS = 500;
 
+/** The most of a glide's time one frame takes, in ms. */
+export const GLIDE_STEP_MS = 100;
+
+/**
+ * How far a glide goes on in a frame `ms` after the last one. A computer that stalls for a moment, or draws a few frames a
+ * second, would otherwise see the glide's time run out between two frames and the camera jump: it takes a little longer
+ * there and is always seen on its way (half a second in five frames or more).
+ */
+export function glideStep(ms: number): number {
+  return Math.min(GLIDE_STEP_MS, Math.max(0, ms));
+}
+
 /** Smoothstep, 3t² − 2t³: still at both ends; t clamped to 0…1. */
 export function ease(t: number): number {
   const s = Math.min(1, Math.max(0, t));

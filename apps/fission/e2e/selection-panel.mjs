@@ -59,7 +59,7 @@ const row = (page, node) => page.evaluate((n) => document.querySelector(`#browse
 /** Where a world point is on screen for the camera now (45° field of view). */
 async function onScreen(page, p) {
   const { position, target, up } = await page.evaluate(() => window.fissionTest.camera());
-  const box = await page.locator("#viewport canvas").first().boundingBox();
+  const box = await page.locator("#viewport").boundingBox();
   const sub = (a, b) => a.map((x, i) => x - b[i]);
   const dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
   const cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];

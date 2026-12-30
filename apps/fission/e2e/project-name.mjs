@@ -46,16 +46,15 @@ const bar = (page) =>
 
 const nameValue = (page) => page.inputValue("#project-name");
 
-await check("1280 × 800 with a mouse: the name in the bar's middle, renamed in place, undone and redone, kept after a reload", async () => {
+await check("1280 × 800 with a mouse: the name in the bar beside File and Undo, renamed in place, undone and redone, kept after a reload", async () => {
   const { page, context } = await opened(1280, 800);
   const box = await page.locator("#project-name").boundingBox();
   assert.ok(box && box.width > 100, `the name is shown (${JSON.stringify(box)})`);
   assert.equal(await nameValue(page), "Untitled");
   assert.equal(await page.getAttribute("#project-name", "aria-label"), "Project name");
-  // Near the middle: its centre within 128 px (10% of the width) of the bar's 640 (the groups either side differ in
-  // width, and more so in the wider fonts of CI's Linux), and clear of the workspace button and the save status.
-  const centre = box.x + box.width / 2;
-  assert.ok(Math.abs(centre - 640) <= 128, `its centre ${centre} near 640`);
+  // Beside what it names: it starts within 48 px of Redo, the last of File's buttons, and is clear of it and of the save status.
+  const redo = await page.locator("#redo").boundingBox();
+  assert.ok(box.x >= redo.x + redo.width && box.x - (redo.x + redo.width) <= 48, `starts at ${box.x}, Redo ends at ${redo.x + redo.width}`);
   const sides = await page.evaluate(() => [document.getElementById("workspaces").getBoundingClientRect().right, (() => { let e = document.getElementById("project-name").nextElementSibling; while (e && !(e.getBoundingClientRect().width > 0) && getComputedStyle(e).display !== "contents") e = e.nextElementSibling; const first = e && getComputedStyle(e).display === "contents" ? [...e.children].find((c) => c.getBoundingClientRect().width > 0) : e; return first.getBoundingClientRect().left; })()]);
   assert.ok(box.x >= sides[0] && box.x + box.width <= sides[1] + 1, `between the workspace button and what follows (${JSON.stringify(sides)})`);
   const b = await bar(page);
@@ -122,7 +121,14 @@ await check("1280 px: a name typed with no Enter is saved by Ctrl+S and kept by 
   await context.close();
 });
 
-for (const [width, height, phone] of [[1100, 700, false], [899, 700, false], [375, 667, true]]) {
+await check("1100 px: the labs stand down the side, so there is room for the name: shown, whole, clear of the save status", async () => {
+  const { page, context } = await opened(1100, 700);
+  const [name, saved] = [await page.locator("#project-name").boundingBox(), await page.locator("#save-status").boundingBox()];
+  assert.ok(name && name.width > 100 && name.x + name.width <= saved.x, JSON.stringify([name, saved]));
+  await context.close();
+});
+
+for (const [width, height, phone] of [[899, 700, false], [375, 667, true]]) {
   await check(`${width} px${phone ? " with taps" : ""}: no room to spare, so no name in the bar`, async () => {
     const { page, context } = await opened(width, height, phone);
     assert.equal(await page.locator("#project-name").isVisible(), false, "the name is left out");

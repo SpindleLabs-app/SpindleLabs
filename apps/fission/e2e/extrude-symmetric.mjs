@@ -97,7 +97,7 @@ const undoTitle = (page) => page.evaluate(() => document.getElementById("undo").
 /** Where a model point is on screen in the main view: the camera as the viewport keeps it, 45° high, the canvas's aspect. */
 async function screen(page, p) {
   const cam = await page.evaluate(() => window.fissionTest.camera());
-  const box = await page.locator("#viewport canvas").boundingBox();
+  const box = await page.locator("#viewport").boundingBox();
   const sub = (a, b) => a.map((x, i) => x - b[i]);
   const dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
   const cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
@@ -125,7 +125,13 @@ async function hoverAt(page, p, want) {
 async function arrow(page) {
   // The panel's preview volume is set before the viewer next draws the arrow, so wait for it rather than read at once.
   await until(page, () => (document.querySelector("#viewport").dataset.arrow ?? "") !== "", null, "the arrow drawn");
-  const said = await view(page, "arrow");
+  // And where it stays: the first frame can draw it before the preview has settled its length.
+  let said = await view(page, "arrow");
+  for (let still = 0; still < 3; await page.waitForTimeout(100)) {
+    const now = await view(page, "arrow");
+    still = now === said ? still + 1 : 0;
+    said = now;
+  }
   assert.ok(said, "the arrow is drawn");
   const [foot, tip] = said.split(" ").map((xy) => xy.split(",").map(Number));
   return { foot, tip };
@@ -135,7 +141,7 @@ async function arrow(page) {
 async function pixel(page, { x, y }) {
   await page.waitForTimeout(300);
   return page.evaluate(({ x, y }) => {
-    const src = document.querySelector("#viewport canvas");
+    const src = window.viewPicture();
     const r = src.getBoundingClientRect();
     const dpr = src.width / r.width;
     const c = document.createElement("canvas");

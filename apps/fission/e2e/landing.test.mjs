@@ -158,13 +158,13 @@ test("its words: no prices, no other products, nothing unreleased outside Being 
   assert.match(words(PREVIEW_LIST), /TestLab/);
   assert.match(words(PREVIEW_LIST), /LaserLab/);
   // The break: a strength claim in an untagged card is caught.
-  assert.match(outsidePreview(PAGE.replace("<h3>A real feature history</h3>", "<h3>A real feature history, strength tested</h3>")), /strength tested/);
+  assert.match(outsidePreview(PAGE.replace("Built for real parts.</h2>", "Built for real parts, strength tested.</h2>")), /strength tested/);
   assert.doesNotMatch(all, /open[- ](source|core)/i, "the code is source-available, not open source; licence words belong in the README");
 });
 
 test("its pictures are the app's own screenshots, each with words for a screen reader and a size, and small", () => {
   const imgs = [...PAGE.matchAll(/<img ([^>]+)>/g)].map((m) => m[1]);
-  assert.equal(imgs.length, 3);
+  assert.equal(imgs.length, 8, "the arm, the frame before and after, tested, three print layers, the arm apart");
   for (const img of imgs) {
     assert.match(img, /alt="[^"]{30,}"/, "alt words");
     assert.match(img, /width="\d+" height="\d+"/, "a size, so nothing jumps as it loads");
@@ -224,8 +224,11 @@ test("the robot arm's mesh: arm.bin as scripts/landing-arm.mjs writes it, small 
     tris += buf.readUInt16LE(26 + 4 * i);
   }
   const cornerBytes = Math.ceil((corners * 6) / 4) * 4;
-  assert.equal(buf.length, 24 + 4 * bodies + cornerBytes + tris * 6, "its length is what its counts say");
+  assert.equal(buf.length, 24 + 4 * bodies + cornerBytes + tris * 6 + 3 * bodies, "its length is what its counts say");
   assert.ok(buf.length < 400_000, `${buf.length} bytes`);
+  // Last, each body's own colour: the design's first body is its near-black base plate, and most of the rest its orange #f28c28.
+  const colours = Array.from({ length: bodies }, (_, i) => buf.toString("hex", buf.length - 3 * (bodies - i), buf.length - 3 * (bodies - i) + 3));
+  assert.ok(colours.filter((c) => c === "f28c28").length >= 10, colours.join(" "));
   // Every triangle names corners of its own body.
   let at = 24 + 4 * bodies + cornerBytes;
   for (let i = 0; i < bodies; i++) {

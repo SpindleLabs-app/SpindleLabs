@@ -44,7 +44,7 @@ const previewCount = (page, n, what) => until(page, (w) => (document.querySelect
 const rect = (page, sel) => page.$eval(sel, (el) => el.getBoundingClientRect().toJSON());
 /** Moves the mouse over a point of the ground plane, seen from the top. */
 async function hover(page, [x, y]) {
-  const box = await page.locator("#viewport canvas").boundingBox();
+  const box = await page.locator("#viewport").boundingBox();
   const p = screenPoint(box, [x, y, 0], TOP);
   await page.mouse.move(p.x, p.y);
 }

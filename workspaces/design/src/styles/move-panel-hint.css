@@ -9,3 +9,7 @@
 @media (max-width: 640px), (max-height: 500px) {
   .move-panel-hint:is(#viewport:has(#float-why) .move-panel-hint) { display: none; }
 }
+/* On a wide window the tool's own panel says it at its top, in the lit line: once is enough (with no tool open, as after a Combine, the line is all there is). While Snap picks, both do: the eye is on the part. */
+@media (min-width: 1000px) and (min-height: 501px) {
+  .move-panel-hint:is(#workspace:has(> #properties .tool-panel:not([hidden])) #viewport:not([data-move-snap="from"], [data-move-snap="to"]) .move-panel-hint) { display: none; }
+}

@@ -95,3 +95,5 @@
 }
 /* While the tour runs the Browser panel is put away (it sat under the card); it is back as the tour ends. */
 .demo-tour-on #browser { visibility: hidden; }
+/* With the tree in its own column (tool-dock.css) nothing of the card lies over it. */
+@media (min-width: 1000px) and (min-height: 501px) { .demo-tour-on.tool-dock #workspace:not([data-split="on"]) #browser { visibility: visible; } }

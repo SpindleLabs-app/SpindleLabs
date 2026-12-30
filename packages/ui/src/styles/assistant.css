@@ -12,7 +12,7 @@
 .assistant button:not(#none) { min-height: 40px; padding: 0 var(--look-space-4); font-weight: 500; background: var(--look-field); border-color: var(--look-edge); }
 .assistant button:not(#none, :disabled):hover { border-color: var(--look-accent); color: var(--look-accent-text); }
 .assistant .ai-main:not(#none):not(#no-such-id) { background: var(--look-primary-fill); border-color: transparent; color: var(--look-on-accent); box-shadow: var(--look-primary-glow); font-weight: 600; }
-.assistant .ai-main:disabled:not(#none):not(#no-such-id) { opacity: 0.45; box-shadow: none; }
+.assistant .ai-main:disabled:not(#none):not(#no-such-id) { opacity: 1; background: color-mix(in srgb, var(--text-dim) 14%, transparent); border: 1px solid transparent; color: var(--text-soft); font-weight: 500; box-shadow: none; }
 /* One main button at a time: while an answer waits for a yes, Ask steps back. */
 .assistant:has(.ai-result :is(.ai-preview, .ai-consent) .ai-main) #ai-ask-button:not(#none):not(#no-such-id) { background: var(--look-field); border-color: var(--look-edge); color: inherit; box-shadow: none; }
 .assistant .ai-row { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: var(--look-space-2); }
@@ -83,3 +83,8 @@
   .assistant:is(.phone-sheet #assistant):not(#none) { padding-top: 0; border-left: none; }
   .assistant .ai-head { padding-top: 22px; border-radius: 20px 20px 0 0; }
 }
+/* What it is for, said first while it is off: two things a person could ask. */
+.assistant .ai-lead { padding: 16px; border: 1px solid var(--look-edge); border-radius: var(--look-radius-m); background: linear-gradient(color-mix(in srgb, var(--accent) 12%, transparent), transparent), var(--look-field); }
+.assistant .ai-lead .ai-lead-words { font-size: 17px; font-weight: 650; line-height: 1.3; letter-spacing: -0.01em; text-wrap: balance; }
+.assistant .ai-lead ul { list-style: none; margin: 12px 0 0; padding: 0; display: grid; gap: 6px; }
+.assistant .ai-lead li { padding: 8px 12px; border-radius: 12px 12px 12px 3px; background: color-mix(in srgb, var(--text-dim) 12%, transparent); font-size: 14px; color: var(--text-soft); }

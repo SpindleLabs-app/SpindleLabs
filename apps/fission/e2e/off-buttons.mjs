@@ -16,7 +16,7 @@ const shots = process.env.E2E_SHOTS;
 const looks = (page, scope) =>
   page.evaluate((s) => [...document.querySelectorAll(`${s} button`)].filter((b) => b.getClientRects().length > 0 && !b.matches(".menu-button-item")).map((b) => {
     const c = getComputedStyle(b);
-    return { words: b.textContent.trim() || b.title, off: b.disabled || b.getAttribute("aria-disabled") === "true", opacity: Number(c.opacity), cursor: c.cursor };
+    return { words: b.textContent.trim() || b.title, off: b.disabled || b.getAttribute("aria-disabled") === "true", opacity: Number(c.opacity), cursor: c.cursor, flat: c.backgroundImage === "none" && c.boxShadow === "none" && /(rgba?|color)\(.*[,/] ?0?\.[01]\d*\)$|^rgba\(0, 0, 0, 0\)$/.test(c.backgroundColor) };
   }), scope);
 
 /** LaserLab with its one part taken off the bed: Save stays in sight, off, and looks it. */
@@ -37,7 +37,7 @@ async function laserPartOff(scheme) {
   const laser = await looks(page, "#properties");
   assert.equal(laser.find((b) => b.words === "Save cut file")?.off, true, "Save is off with every part taken off the bed");
   for (const b of laser) {
-    if (b.off) assert.deepEqual([b.opacity < 0.6, b.cursor], [true, "default"], `${b.words}: off, so faded with a plain pointer (${JSON.stringify(b)})`);
+    if (b.off) assert.deepEqual([b.opacity < 0.6 || b.flat, b.cursor], [true, "default"], `${b.words}: off, so faded (or a main button gone flat, its fill and glow gone) with a plain pointer (${JSON.stringify(b)})`);
     else assert.equal(b.opacity, 1, `${b.words}: on, so at full strength`);
   }
   const fill = () => page.$eval("[data-save=svg]", (b) => getComputedStyle(b).backgroundColor);

@@ -51,6 +51,8 @@ const items = (page) => page.$$eval("#timeline li[data-item]", (lis) => lis.map(
 const red = async (page) => (await items(page)).filter((i) => i.failed).map((i) => i.id);
 const open = async (page) => {
   await page.setInputFiles("#open-file", { name: "phone.spindle", mimeType: "application/octet-stream", buffer: project });
+  // The file is read first (on a busy machine past any fixed wait), then its items stand on the timeline and the rebuild begins.
+  await page.waitForFunction((n) => document.querySelectorAll("#timeline li[data-item]").length === n, ALL.length, { timeout: 15000 });
   await page.waitForTimeout(300);
   await rebuilt(page);
 };

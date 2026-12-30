@@ -1,7 +1,7 @@
 // The one frame every pop-up shares (Ben, 2026-12-26: they had six widths, four corners and four looks of main button).
 // A head with the title and Close, one scrolling body, and a foot only when there is something to do. Two sizes: a
 // "question" (420 px; on a phone it rises from the bottom edge, by the thumb) and a "page" (560 px; on a phone it fills
-// the screen). A question with a box to type in sits near the top instead, clear of a phone's keyboard.
+// the screen), or "wide" (860 px, else as a page), for one with its sections listed at its left. A question with a box to type in sits near the top instead, clear of a phone's keyboard.
 // It also owns how a pop-up closes: Close, Escape, and a press on the dimmed page (backdrop.ts). Keys pressed in it stay
 // in it, so no tool runs behind it. What goes in it, and its styles, are its feature's own.
 // Styles: src/styles/dialog-shell.css.
@@ -9,7 +9,7 @@ import { closeOnBackdrop } from "./backdrop.ts";
 import { arrowKeys, focusQuietly } from "./key-focus.ts";
 
 /** How big a pop-up is, and where a phone puts it. */
-export type DialogSize = "question" | "typed-question" | "page";
+export type DialogSize = "question" | "typed-question" | "page" | "wide";
 
 export interface DialogShellParts {
   /** The dialog's id; its title's is `<id>-title` and its Close's `<id>-close`. */

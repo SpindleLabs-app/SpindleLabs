@@ -15,6 +15,10 @@
 .tool-panel .tool-picked { color: var(--look-accent-text); }
 .tool-panel .tool-picked.tool-empty, .tool-panel .tool-note, .tool-panel .tool-wait { color: var(--text-dim); }
 .tool-panel .bad { color: var(--danger); }
+/* The one thing to do next, first under the title: lit, so a tool that has just opened says where to click. */
+.tool-panel .tool-next:not(#none) { display: flex; align-items: flex-start; gap: 10px; padding: 10px 12px; font-size: 14px; line-height: 1.4; color: var(--text); background: color-mix(in srgb, var(--look-accent) 13%, transparent); border-radius: var(--look-radius-m); }
+.tool-panel .tool-next:empty:not(#none) { display: none; }
+.tool-panel .tool-next::before { content: ""; flex: none; width: 8px; height: 8px; margin-top: 6px; border-radius: 50%; background: var(--look-accent); box-shadow: 0 0 0 4px color-mix(in srgb, var(--look-accent) 25%, transparent); }
 /* A row. */
 .tool-panel .tool-row { display: grid; grid-template-columns: var(--tool-name) minmax(0, 1fr); align-items: center; gap: var(--look-space-2); min-height: 40px; margin: 0; }
 .tool-panel .tool-row:has(> .tool-unit) { grid-template-columns: var(--tool-name) minmax(0, 1fr) 24px; }
@@ -52,7 +56,7 @@
 .tool-panel .tool-buttons button:not(#none) { flex: 1 1 0; min-height: 40px; }
 .tool-panel .tool-ok:not(#none) { background: var(--look-primary-fill); border-color: transparent; color: var(--look-on-accent); font-weight: 600; box-shadow: var(--look-primary-glow); }
 .tool-panel .tool-ok:not(#none):hover:not(:disabled) { background: var(--look-primary-fill); filter: brightness(1.08); }
-.tool-panel .tool-ok:not(#none):disabled { background: var(--look-field); border-color: var(--line-strong); color: var(--text-dim); box-shadow: none; opacity: 1; cursor: not-allowed; }
+.tool-panel .tool-ok:not(#none):disabled { background: color-mix(in srgb, var(--text-dim) 14%, transparent); border: 1px solid transparent; font-weight: 500; color: var(--text-soft); box-shadow: none; opacity: 1; cursor: not-allowed; }
 @media (max-width: 700px), ((pointer: coarse) and (max-width: 1199px)) {
   .tool-panel :is(.tool-row, .tool-tick) { min-height: var(--look-target-touch); }
   .tool-panel button:not(#none), .tool-panel .tool-buttons button:not(#none), .tool-panel :is(.tool-row, .tool-boxes) input:not([type="checkbox"], [type="radio"], [type="range"]), .tool-panel .tool-row select { min-height: var(--look-target-touch); }

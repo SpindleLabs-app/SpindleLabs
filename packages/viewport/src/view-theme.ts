@@ -16,8 +16,10 @@ export type ViewTheme = "dark" | "light";
 export const SKETCH_COLOURS = { picked: 0xffe14d, hover: 0xb8e4ff, line: 0x6cc4ff, finished: 0x8b95a3, projected: 0xc77dff, projectedFinished: 0x9d6fc4, lost: 0xff6b6b, preview: 0xffb454, snap: 0x4dff88, constraint: 0x5eead4, construction: 0xe08a4f, point: 0xffffff, grid: 0xaab4c3, axisX: 0xe5534b, axisY: 0x57ab5a, plane: 0x6cc4ff, planeOff: 0x8b95a3 };
 /** The build area's colours: a quiet blue when the bodies fit, red when they go outside, grey for the floor kept clear. */
 export const BUILD_AREA_COLOURS = { fits: 0x6fa8ff, outside: 0xff4d4d, keptClear: 0x9aa3b2 };
-/** The ground grid's centre lines and the other lines (three.js GridHelper colours). */
-export const GROUND_GRID = { centre: 0x46536a, lines: 0x2a3242 };
+/** The ground grid's centre lines and the other lines (stage.ts fades them). */
+export const GROUND_GRID = { centre: 0x7d93bd, lines: 0x46587a };
+/** The light under the part (stage.ts): its colour, how strong it is, and how dark the part's shadow in it. */
+export const STAGE_LIGHT = { colour: 0x4a78c4, glow: 0.46, shade: 0.8 };
 /** The view cube's faces: the face, its corner squares, its label, and the box's outline. */
 export const CUBE_COLOURS = { face: "#28313d", corner: "#323d4c", label: "#dfe5ee", outline: 0x8c9bb0 };
 
@@ -27,6 +29,7 @@ interface Palette {
   sketch: typeof SKETCH_COLOURS;
   buildArea: typeof BUILD_AREA_COLOURS;
   ground: typeof GROUND_GRID;
+  stage: typeof STAGE_LIGHT;
   cube: typeof CUBE_COLOURS;
   extrude: typeof EXTRUDE_COLOURS;
 }
@@ -37,6 +40,7 @@ const dark: Palette = {
   sketch: { ...SKETCH_COLOURS },
   buildArea: { ...BUILD_AREA_COLOURS },
   ground: { ...GROUND_GRID },
+  stage: { ...STAGE_LIGHT },
   cube: { ...CUBE_COLOURS },
   extrude: { ...EXTRUDE_COLOURS },
 };
@@ -49,7 +53,8 @@ const light: Palette = {
   edge: [0x28 / 255, 0x2b / 255, 0x31 / 255],
   sketch: { picked: 0xb45309, hover: 0x3b9ae8, line: 0x0b6fcf, finished: 0x5d6978, projected: 0x8e3fd1, projectedFinished: 0x7a52a8, lost: 0xd32f2f, preview: 0xb05c00, snap: 0x0a7f3a, constraint: 0x0f766e, construction: 0xb4531f, point: 0x1b2330, grid: 0x6b7a8f, axisX: 0xd0372d, axisY: 0x2f8a3a, plane: 0x0b6fcf, planeOff: 0x5d6978 },
   buildArea: { fits: 0x2f6fd0, outside: 0xd32f2f, keptClear: 0x667283 },
-  ground: { centre: 0x7d9cc4, lines: 0xa9c0de },
+  ground: { centre: 0x5f7fae, lines: 0x8ba6cc },
+  stage: { colour: 0xffffff, glow: 0.55, shade: 0.34 },
   cube: { face: "#e9eef6", corner: "#d6deea", label: "#1d2735", outline: 0x5c6b80 },
   extrude: { fill: 0x2f8fe0, refused: 0xd32f2f, preview: 0x1f7ad6, intersect: 0xb07400, arrow: 0x1f7ad6, arrowHot: 0xe08a00 },
 };
@@ -113,6 +118,7 @@ export function setViewTheme(theme: ViewTheme): void {
   Object.assign(SKETCH_COLOURS, p.sketch);
   Object.assign(BUILD_AREA_COLOURS, p.buildArea);
   Object.assign(GROUND_GRID, custom ? custom.ground : p.ground);
+  Object.assign(STAGE_LIGHT, p.stage);
   Object.assign(CUBE_COLOURS, p.cube);
   Object.assign(EXTRUDE_COLOURS, p.extrude);
   for (const l of [...listeners]) l(theme);

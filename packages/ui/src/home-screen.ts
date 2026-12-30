@@ -6,7 +6,9 @@
 // Styles: src/styles/home-screen.css.
 import { savedWhen } from "./project-list.ts";
 import { homeBackdrop, motionChoiceOf, type MotionChoice, type Surface } from "./home-backdrop.ts";
+import { brandMark } from "./brand-mark.ts";
 import { iconSvg, type IconName } from "./icons.ts";
+import { labMark } from "./lab-mark.ts";
 import { focusQuietly } from "./key-focus.ts";
 import { menuButton } from "./menu-button.ts";
 
@@ -114,12 +116,30 @@ export interface HomeParts {
    */
   motion?: { read(): unknown; keep(choice: MotionChoice): void };
   now?: () => Date;
+  /** Finished designs to open and take apart, each a picture with its name. Left out: none. */
+  examples?: readonly HomeExample[];
+  /** The labs that work today, as tiles; `openLab` goes to one with the project that is open. Left out: none. */
+  labs?: readonly { id: string; title: string; detail?: string }[];
+  openLab?(id: string): void;
+  /** A small picture of a kept project (a data URL), or null for none. Left out: each row has its lab's mark. */
+  picture?(id: string): Promise<string | null>;
+}
+
+export interface HomeExample {
+  id: string;
+  name: string;
+  note: string;
+  picture: string;
+  open(): Promise<void> | void;
 }
 
 /** The longest the picture waits for the open project before it shows the simple parts (the design follows when it comes). */
 export const SHAPE_WAIT_MS = 4000;
 
 /** The fold icon's names (for screen readers and its tooltip): folding the screen away, and bringing it back. */
+/** The one word under each of the small icons, where the rail has room for it (home-screen.css). */
+const ICON_WORDS: Partial<Record<IconName, string>> = { guide: "Guide", pause: "Pause", play: "Play", fold: "Hide", unfold: "Show" };
+
 export const FOLD_WORDS = { fold: "Fold the screen away to watch the background", unfold: "Bring the screen back" } as const;
 
 export interface HomeScreen {
@@ -165,6 +185,7 @@ export function homeScreen(doc: Document, parts: HomeParts): HomeScreen {
   const links = el("div", { className: "home-links" });
   /** Shows icon `icon` alone on `b`, `name` its name for screen readers and its tooltip. */
   const setIcon = (b: HTMLButtonElement, icon: IconName, name: string) => {
+    b.dataset.word = ICON_WORDS[icon] ?? "";
     if (b.dataset.icon === icon && b.getAttribute("aria-label") === name) return;
     b.replaceChildren(iconSvg(doc, icon, 20));
     b.dataset.icon = icon;
@@ -205,7 +226,7 @@ export function homeScreen(doc: Document, parts: HomeParts): HomeScreen {
   let folded = false;
   // It waits (draws nothing) until the list is painted and the design is here, then fades in already in place. Folded, the
   // whole window is its room, so the design glides to the middle.
-  const backdrop = homeBackdrop(backdropCanvas, { win, doc, room: () => (folded ? 0 : links.getBoundingClientRect().bottom), waits: true, changed: () => paintMotion() });
+  const backdrop = homeBackdrop(backdropCanvas, { win, doc, room: () => (folded ? 0 : links.getBoundingClientRect().bottom), waits: true, first: 1, changed: () => paintMotion() });
   function setFolded(next: boolean) {
     if (next === folded) return;
     folded = next;
@@ -252,8 +273,37 @@ export function homeScreen(doc: Document, parts: HomeParts): HomeScreen {
     keep();
   }
   const head = el("div", { className: "home-head" });
-  head.append(title, close);
-  root.append(backdropCanvas, scrim, head, card, actions, find, status, items, links);
+  const brand = el("div", { className: "home-brand" });
+  brand.append(brandMark(doc, 52), title);
+  head.append(brand, close);
+  // On a wide window (home-screen.css): what to do now over the picture's left side, everything to open in rows under both.
+  const top = el("div", { className: "home-top" });
+  top.append(head, el("p", { className: "home-lede", textContent: "Draw it, test it, cut it, print it." }), card, actions, status);
+  const more = el("div", { className: "home-start" });
+  if (parts.examples?.length) {
+    const row = el("div", { className: "home-examples" });
+    for (const x of parts.examples) {
+      const b = button(`home-example-${x.id}`, "", () => void act(() => x.open(), true), "home-example");
+      const words = el("span", { className: "home-example-words" });
+      words.append(el("span", { className: "home-example-name", textContent: x.name }), el("span", { className: "home-example-note", textContent: x.note }));
+      b.append(el("img", { src: x.picture, alt: "", loading: "lazy", decoding: "async" }), words);
+      row.append(b);
+    }
+    more.append(el("h2", { className: "home-heading", textContent: "Take one apart" }), row); // to look inside, not a template
+  }
+  if (parts.labs?.length && parts.openLab) {
+    const row = el("div", { className: "home-labs" });
+    row.setAttribute("role", "group");
+    row.setAttribute("aria-label", "Labs");
+    for (const lab of parts.labs) {
+      const b = button(`home-lab-${lab.id}`, "", () => (hide(), parts.openLab!(lab.id)), "home-lab");
+      b.title = lab.detail ?? "";
+      b.append(labMark(doc, lab.id, 24) ?? "", el("span", { textContent: lab.title }));
+      row.append(b);
+    }
+    more.append(el("h2", { className: "home-heading home-heading-labs", textContent: "Go straight to a lab" }), row);
+  }
+  root.append(backdropCanvas, scrim, top, find, items, more, links);
   doc.body.append(root);
 
   let rows: HomeRow[] = [];
@@ -289,7 +339,11 @@ export function homeScreen(doc: Document, parts: HomeParts): HomeScreen {
   /** When it was used, and the workspaces with work in it, on one line. */
   const about = (r: HomeRow, when: string) => {
     const s = el("span", { className: "home-row-about" });
-    s.append(el("span", { className: "home-row-when", textContent: when }), ...r.works.map((w) => el("span", { className: "home-chip", textContent: parts.workspaceTitle(w) })));
+    s.append(el("span", { className: "home-row-when", textContent: when }), ...r.works.map((w) => {
+      const chip = el("span", { className: "home-chip", textContent: parts.workspaceTitle(w) });
+      chip.dataset.lab = w; // its colour
+      return chip;
+    }));
     return s;
   };
 
@@ -371,7 +425,14 @@ export function homeScreen(doc: Document, parts: HomeParts): HomeScreen {
     // The whole row opens it: its name, when and what is in it are the button.
     const open = small("", () => void act(() => (r.open ? Promise.resolve() : parts.open(r.id, r.problem ? null : modifiedOf(r.id))), true), "home-open");
     open.title = r.open ? `Carry on with “${r.name}”` : r.problem ? "Open this project" : `Open “${r.name}”`;
-    open.append(el("span", { className: "home-row-name", textContent: r.name }), about(r, r.open ? `${r.when} · open now` : r.when));
+    const mark = labMark(doc, r.works.find((w) => w !== "design") ?? "design", 22) ?? "";
+    const picture = el("span", { className: "home-row-picture" });
+    picture.setAttribute("aria-hidden", "true");
+    picture.append(mark);
+    void parts.picture?.(r.id).then((src) => {
+      if (src !== null) picture.replaceChildren(el("img", { src, alt: "", draggable: false }));
+    }, () => {}); // no picture: the mark stays
+    open.append(picture, el("span", { className: "home-row-name", textContent: r.name }), about(r, r.open ? `${r.when} · open now` : r.when));
     li.append(open);
     if (r.open || r.problem) return li; // the open project is renamed and kept by the app itself; one unreadable can't be renamed
     const more = menuButton(doc, {

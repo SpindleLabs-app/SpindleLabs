@@ -1,4 +1,5 @@
-// The home page's "More than a list of tools" cards (Ben, 2026-12-12: the public pages undersold the app) are claims,
+// The home page's deeper claims (Ben, 2026-12-12: the public pages undersold the app) sit where each is shown: the robot
+// arm's history on its own picture, TestLab and LaserLab in the drone frame's story, the measured run beside the engine,
 // so each figure is checked against what it describes: the robot arm's bodies and steps against the example's own
 // project file, the material count against the material library, the previews against their switches, and the
 // reliability figures against the README's measured run. Each rule returns its problems; the real page has none,
@@ -16,11 +17,23 @@ const README = read("README.md");
 const ARM = read("workspaces/design/src/samples/robot-arm.spindle");
 
 const words = (html) => html.replace(/<!--[\s\S]*?-->/g, " ").replace(/<[^>]+>/g, " ").replace(/&nbsp;/g, " ").replace(/\s+/g, " ").trim();
-const section = (html) => {
-  const at = html.indexOf('<section class="landing-depth"');
-  return at < 0 ? "" : html.slice(at, html.indexOf("</section>", at));
+const landing = (html) => html.slice(html.indexOf('<div id="landing"'), html.indexOf('<header id="topbar">'));
+/** One section of the landing page, nested sections and all: up to the next one at its own depth. */
+const between = (html, from, to) => {
+  const at = html.indexOf(from);
+  const end = html.indexOf(to, at);
+  return at < 0 || end < 0 ? "" : html.slice(at, end);
 };
-const cards = (html) => [...section(html).matchAll(/<article [^>]*>[\s\S]*?<\/article>/g)].map((m) => m[0]);
+const articles = (html) => [...html.matchAll(/<article [^>]*>[\s\S]*?<\/article>/g)].map((m) => m[0]);
+/** The four claims in the order they are checked: the arm's history, TestLab, LaserLab, the measured run. Each is looked
+ * for only in the section it belongs to, so one that moves or doubles up is a missing or extra card, not a pass. */
+const cards = (html) => {
+  const page = landing(html);
+  const story = between(page, '<section class="landing-story"', '<section class="landing-depth"');
+  const depth = between(page, '<section class="landing-depth"', '<section class="landing-kernel"');
+  const kernel = between(page, '<section class="landing-kernel"', '<section class="landing-status"');
+  return [...articles(depth), ...articles(story), ...articles(kernel)];
+};
 
 /** The robot arm's bodies and timeline steps, counted from its project file. */
 export function armCounts(projectText) {
@@ -88,10 +101,15 @@ test("the real cards: every claim backed", () => {
   assert.deepEqual(depthProblems(HTML, README, ARM), []);
 });
 
-test("its styles are linked and its section is on the landing page, before the kernel's", () => {
+test("its styles are linked and its section is on the landing page, after the story and before the kernel's", () => {
   assert.match(HTML.slice(0, HTML.indexOf("<body")), /landing-depth\.css/);
   const at = HTML.indexOf('<section class="landing-depth"');
-  assert.ok(at > HTML.indexOf('<div id="landing"') && at < HTML.indexOf('<section class="landing-kernel"'));
+  assert.ok(at > HTML.indexOf('<section class="landing-story"') && HTML.indexOf('<section class="landing-story"') > HTML.indexOf('<div id="landing"') && at < HTML.indexOf('<section class="landing-kernel"'));
+});
+
+test("a claim gone or doubled is a wrong number of cards", () => {
+  assert.deepEqual(depthProblems(HTML.replace('<article class="landing-measured"', '<div class="landing-measured"'), README, ARM), ["3 cards, not 4"]);
+  assert.deepEqual(depthProblems(HTML.replace("<!-- How deep it goes", '<article class="x">Another claim</article><!-- How deep it goes'), README, ARM), ["5 cards, not 4"]);
 });
 
 test("deliberate breaks: each rule finds the fault it is for", () => {
@@ -103,7 +121,7 @@ test("deliberate breaks: each rule finds the fault it is for", () => {
   assert.match(depthProblems(swap(HTML, "91 bodies from 272 steps", "95 bodies from 272 steps"), README, ARM).join(), /95 bodies/);
   assert.match(depthProblems(swap(HTML, "any of its 226 sketches", "any of its 272 sketches"), README, ARM).join(), /says 272 steps can be changed, its file has 226/);
   assert.match(depthProblems(swap(HTML, "23 materials", "40 materials"), README, ARM).join(), /says 40 materials/);
-  assert.match(depthProblems(swap(HTML, 'tests <span class="landing-depth-tag">Preview</span>', "tests"), README, ARM).join(), /TestLab card not tagged/);
+  assert.match(depthProblems(swap(HTML, '<span>TestLab</span><span class="landing-depth-tag">Preview</span>', "<span>TestLab</span>"), README, ARM).join(), /TestLab card not tagged/);
   assert.match(depthProblems(HTML, README, ARM, (f) => (f.includes("laser/src/flag") ? null : read(f))).join(), /LaserLab is no longer behind/);
   assert.match(depthProblems(swap(HTML, "The 1% it refused", "The 2% it refused"), README, ARM).join(), /refused share 2% isn't the README's/);
   assert.match(depthProblems(swap(HTML, "In 800,000 random", "In 80,000 random"), README, ARM).join(), /run size differs/);

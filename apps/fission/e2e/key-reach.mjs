@@ -81,7 +81,7 @@ async function sketching(page) {
   await pickPlane(page, "XY", false);
   await until(page, () => document.querySelector("#viewport").dataset.sketching === "true", null, "the sketch");
   await closePanels(page, false);
-  const box = await page.locator("#viewport canvas").boundingBox();
+  const box = await page.locator("#viewport").boundingBox();
   return async (x, y) => {
     const p = screenPoint(box, [x, y, 0], EMPTY_TOP);
     await page.mouse.click(p.x, p.y);
@@ -250,7 +250,7 @@ await check("Ctrl+C and Ctrl+V copy the body picked in the view after Move's OK"
   await until(page, () => document.getElementById("move-panel").hidden, null, "Move's OK");
   await settle(page, 800);
   await page.keyboard.press("Escape");
-  const v = await page.locator("#viewport canvas").boundingBox();
+  const v = await page.locator("#viewport").boundingBox();
   await page.mouse.click(v.x + v.width / 2, v.y + v.height / 2);
   await settle(page);
   if (!(await page.locator(`${row(1)}[aria-current="true"]`).count())) await page.click(row(1));
@@ -314,7 +314,7 @@ for (const [what, width, height, touch] of [["a phone", 375, 700, true], ["a wid
     await settle(page, 800);
     await (touch ? page.tap("#create-sketch") : page.click("#create-sketch"));
     await page.waitForTimeout(500);
-    const v = await page.locator("#viewport canvas").boundingBox();
+    const v = await page.locator("#viewport").boundingBox();
     // The sphere stands clear of the three planes at the middle of its upper half.
     const tries = [[0.5, 0.35], [0.5, 0.4], [0.55, 0.42], [0.45, 0.42], [0.5, 0.5]];
     let said = "";

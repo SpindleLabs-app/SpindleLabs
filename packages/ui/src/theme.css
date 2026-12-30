@@ -19,6 +19,8 @@
    - Spacing on a 4 px grid; targets at least 36 px with a mouse, 44 px to
      tap (Apple's 44 pt, Material's 48 dp). */
 :root, [data-scene="dark"] {
+  --look-font: "Archivo", system-ui, sans-serif;
+  --look-wide: 112%;
   --look-radius-s: 8px;
   --look-radius-m: 12px;
   --look-radius-l: 16px;
@@ -32,7 +34,6 @@
   --view-cover: 0px; /* how much of a view its phone sheet covers; the viewer sets it on the view (cover.ts) */
   --look-float: var(--shade-21-27-38-096);
   --look-float-raised: var(--shade-29-37-51-098);
-  --look-field: var(--page);
   --look-edge: var(--line-120-165-230-016);
   --look-top-light: inset 0 1px 0 var(--shade-white-006);
   --look-shadow-1: 0 1px 2px var(--shade-black-04), 0 4px 14px var(--shade-black-032);
@@ -47,6 +48,7 @@
 }
 /* The colour tokens (U1a, 2026-11-04): every colour the app paints with is named here and nowhere else (a source test refuses a raw colour in any other CSS file). These are the DARK values, unchanged; the light theme (U1b) overrides them. Names say the role: text, fill (backgrounds), line (borders and outlines), shade (shadows and veils), accent/danger/warn/ok; a name ending in a hex number is a one-off shade of that role (misc: used in a gradient or a shorthand). */
 :root, [data-scene="dark"] {
+  --look-field: var(--page); /* a box to type or choose in */
   color-scheme: dark;
   --accent: #4aa8ff;
   --accent-bright: #62b6ff;
@@ -54,7 +56,7 @@
   --accent-text: #8cc8ff;
   --danger: #ff6b6b;
   --fill-0b1024: #0b1024;
-  --guide-sink: #0b1024; /* the navy the guide's sky is sunk toward, in both themes: its words are white */
+  --guide-sink: #0b1420; /* the deep navy the guide's sky is sunk toward, in both themes: its words are white */
   --fill-101216: #101216;
   --fill-120-165-230-01: rgba(120, 165, 230, 0.1);
   --fill-121824: #121824;
@@ -194,10 +196,48 @@
   --line-d05a5a: #d05a5a;
   --text-ffd0d0: #ffd0d0;
   --text-info: #b18cf5;
+  /* Each lab's own colour: it says where you are, never what to press (lab-mark.ts). */
+  /* The same colours on tiles and drawings, bright in both themes, with the same dark ink on them. */
+  --tile-design: #62b6ff;
+  --tile-simulate: #b9a0ff;
+  --tile-manufacture: #7fd0e8;
+  --tile-laser: #ff8fb8;
+  --tile-slice: #ff9d5c;
+  --tile-render: #8fb8ff;
+  --tile-circuit: #7ddc8f;
+  --tile-vector: #c5dc6a;
+  --tile-image: #e79af0;
+  --tile-layout: #d9c3a0;
+  --tile-video: #ff8a7a;
+  --lab-ink: #17150a;
+  /* LaserLab's sheet of plywood and what the beam does to it, the same in both themes. */
+  --ply: #e3c79a;
+  --ply-line: #b8965f;
+  --ply-ink: #2b1f0e;
+  --ply-cut: #c01525;
+  --ply-score: #1f4fa8;
+  --ply-burn: #6b4a26;
+  --lab-design: #62b6ff;
+  --lab-simulate: #b9a0ff;
+  --lab-manufacture: #7fd0e8;
+  --lab-laser: #ff8fb8;
+  --lab-slice: #ff9d5c;
+  --lab-render: #8fb8ff;
+  --lab-circuit: #7ddc8f;
+  --lab-vector: #c5dc6a;
+  --lab-image: #e79af0;
+  --lab-layout: #d9c3a0;
+  --lab-video: #ff8a7a;
+  /* An icon's second tone by what the tool does (styles/icon.css). */
+  --tone-make: #4aa8ff;
+  --tone-change: #5fd8d0;
+  --tone-look: #a99bf5;
+  --tone-keep: #79d3a2;
 }
 /* The light theme (U1b): the same names with light values (picked by data-theme="light" on the root, which the page sets before it first paints: Settings, Theme). Text on a text-coloured fill stays at least 4.5 : 1 and icons and lines 3 : 1 (packages/ui/test/light.test.ts works the pairs out). The bright blue fill and its dark words, and white words on a coloured fill, are the same in both themes. */
 :root[data-theme="light"] {
   color-scheme: light;
+  --look-field: #ffffff;
   --accent: #0063bf;
   --accent-text: #035aa8;
   --danger: #db0606;
@@ -330,10 +370,51 @@
   --line-d05a5a: #7d2424;
   --text-ffd0d0: #d90606;
   --text-info: #6a32c9;
+  /* Each lab's own colour: it says where you are, never what to press (lab-mark.ts). */
+  --lab-design: #0063bf;
+  --lab-simulate: #6a45c9;
+  --lab-manufacture: #0f6f8a;
+  --lab-laser: #b42a63;
+  --lab-slice: #a8500f;
+  --lab-render: #2f5fc0;
+  --lab-circuit: #1f7a36;
+  --lab-vector: #5f7208;
+  --lab-image: #9333a8;
+  --lab-layout: #7a6033;
+  --lab-video: #b23a2a;
+  /* An icon's second tone by what the tool does (styles/icon.css). */
+  --tone-make: #1f7fe0;
+  --tone-change: #1c9a96;
+  --tone-look: #7a63d6;
+  --tone-keep: #2f9a68;
 }
+
 /* end of the colour tokens */
-html, body { margin: 0; height: 100%; background: var(--page); color: var(--text-body); font: 14px system-ui, sans-serif; }
+
+/* The lab a thing belongs to: the page by the workspace on screen, a mark, a menu row or a design's tab by its own. */
+:is(body[data-active-workspace="design"], [data-lab="design"], [data-workspace="design"]) { --lab: var(--lab-design); --lab-tile: var(--tile-design); }
+:is(body[data-active-workspace="simulate"], [data-lab="simulate"], [data-workspace="simulate"]) { --lab: var(--lab-simulate); --lab-tile: var(--tile-simulate); }
+:is(body[data-active-workspace="manufacture"], [data-lab="manufacture"], [data-workspace="manufacture"]) { --lab: var(--lab-manufacture); --lab-tile: var(--tile-manufacture); }
+:is(body[data-active-workspace="laser"], [data-lab="laser"], [data-workspace="laser"]) { --lab: var(--lab-laser); --lab-tile: var(--tile-laser); }
+:is(body[data-active-workspace="slice"], [data-lab="slice"], [data-workspace="slice"]) { --lab: var(--lab-slice); --lab-tile: var(--tile-slice); }
+:is(body[data-active-workspace="render"], [data-lab="render"], [data-workspace="render"]) { --lab: var(--lab-render); --lab-tile: var(--tile-render); }
+:is(body[data-active-workspace="circuit"], [data-lab="circuit"], [data-workspace="circuit"]) { --lab: var(--lab-circuit); --lab-tile: var(--tile-circuit); }
+:is(body[data-active-workspace="vector"], [data-lab="vector"], [data-workspace="vector"]) { --lab: var(--lab-vector); --lab-tile: var(--tile-vector); }
+:is(body[data-active-workspace="image"], [data-lab="image"], [data-workspace="image"]) { --lab: var(--lab-image); --lab-tile: var(--tile-image); }
+:is(body[data-active-workspace="layout"], [data-lab="layout"], [data-workspace="layout"]) { --lab: var(--lab-layout); --lab-tile: var(--tile-layout); }
+:is(body[data-active-workspace="video"], [data-lab="video"], [data-workspace="video"]) { --lab: var(--lab-video); --lab-tile: var(--tile-video); }
+/* The app's own typeface, so the words look the same on every computer: Archivo (Omnibus-Type, SIL Open Font License,
+   fonts/OFL.txt), one file for every weight and width. The other letters' files load only on a page that uses them. */
+@font-face { font-family: "Archivo"; font-style: normal; font-weight: 100 900; font-stretch: 62% 125%; font-display: swap; src: url("./fonts/archivo-latin-ext.woff2") format("woff2"); unicode-range: U+D, U+20, U+A0, U+100-130, U+132-151, U+154-17F, U+18F, U+192, U+19D, U+1A0-1A1, U+1AF-1B0, U+1C4-1DC, U+1E6-1E7, U+1EA-1EB, U+1FA-21B, U+22A-22D, U+230-233, U+237, U+259, U+272, U+2B9-2BA, U+2BC, U+2C7, U+2C9, U+2DD, U+300-301, U+303-304, U+308-309, U+323, U+1E24-1E25, U+1E62-1E63, U+1E6C-1E6D, U+1E80-1E85, U+1E9E, U+1EF2-1EF9, U+2020, U+20A1, U+20A3-20A4, U+20A6-20A7, U+20A9, U+20AB, U+20AD, U+20B1-20B2, U+20B5, U+20B9-20BA, U+20BC-20BD, U+2113; }
+@font-face { font-family: "Archivo"; font-style: normal; font-weight: 100 900; font-stretch: 62% 125%; font-display: swap; src: url("./fonts/archivo-extra.woff2") format("woff2"); unicode-range: U+2D8-2D9, U+2DB, U+307, U+30B-30C, U+30F, U+311-313, U+324, U+326-328, U+32E, U+331, U+335-338, U+394, U+3A9, U+3BC, U+3C0, U+2010-2011, U+2015, U+2017, U+2021, U+2030, U+203E, U+2052, U+2070, U+2074-2079, U+207F-2089, U+2099, U+2105, U+2116-2117, U+2126, U+212E, U+2190, U+2192, U+2194-2195, U+21A8, U+2202, U+2205-2206, U+220F, U+2211, U+2219-221A, U+221E-221F, U+2229, U+222B, U+2248, U+2260-2261, U+2264-2265, U+2302, U+2310, U+2320-2321, U+25CA, U+27E8-27E9, U+E0FF, U+EFFD, U+F000, U+FB01-FB02; }
+@font-face { font-family: "Archivo"; font-style: normal; font-weight: 100 900; font-stretch: 62% 125%; font-display: swap; src: url("./fonts/archivo-latin.woff2") format("woff2"); unicode-range: U+D, U+20-7E, U+A0-FF, U+131, U+152-153, U+1D5-1D8, U+1DB-1DC, U+1FA-1FB, U+22A-22D, U+2BC, U+2C6, U+2DA, U+2DC, U+300-304, U+308-30A, U+323, U+1EA0-1EA1, U+1EA4-1EAD, U+1EB8-1EB9, U+1EBE-1EC7, U+1ECC-1ECD, U+1ED0-1ED9, U+2009, U+2013-2014, U+2018-201A, U+201C-201E, U+2022, U+2026, U+2032-2033, U+2039-203A, U+2044, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF; }
+html, body { margin: 0; height: 100%; background: var(--page); color: var(--text-body); font: 14px var(--look-font); }
+/* Names of places and things stand a little wider than what is said about them. */
+h1, h2, h3 { font-stretch: var(--look-wide); }
 body { display: flex; flex-direction: column; }
+/* Nothing scrolls sideways: the 3D picture runs out under the cards to the window's edges (viewport bleed.ts), and for a moment
+   while the page settles it is still the size of the view's last place. */
+html { overflow-x: clip; }
 /* Hint words in an empty box: the dim token, not the browser's own grey (4.0 : 1 dark, 3.8 : 1 light on the page). */
 ::placeholder { color: var(--text-dim); opacity: 1; }
 
@@ -361,7 +442,7 @@ body { display: flex; flex-direction: column; }
    placed explicitly so an empty slot (hidden) leaves the others where they are. */
 #workspace { flex: 1; display: grid; grid-template-columns: auto minmax(0, 1fr) auto auto; grid-template-rows: auto minmax(0, 1fr) auto; min-height: 0; }
 #toolbar { grid-column: 1 / -1; grid-row: 1; }
-#toolbar, #split-toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; padding: 6px 12px; background: linear-gradient(180deg, var(--surface), var(--fill-121824)); border-bottom: 1px solid var(--look-edge); box-shadow: inset 0 1px 0 var(--shade-white-003); }
+#toolbar, #split-toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; padding: 6px 12px; background: var(--fill-121824); border-bottom: 1px solid var(--look-edge); box-shadow: inset 0 1px 0 var(--shade-white-003); }
 #browser { grid-column: 1; grid-row: 2; width: 220px; border-right: 1px solid var(--line); }
 #viewport { grid-column: 2; grid-row: 2; }
 /* The floating browser: in the viewport's own cell, over it (later in the
@@ -379,10 +460,13 @@ body { display: flex; flex-direction: column; }
   #workspace:not([data-split="on"]) #browser:has(> .browser-fold:not([open])) { padding: 4px 8px; }
 }
 #timeline, #split-timeline { grid-column: 1 / -1; grid-row: 3; min-width: 0; }
+/* ImageLab with no picture open: a list of no layers waits, out of the way of the card that opens one (image-start.css). */
+@media (min-width: 641px) { #workspace:not([data-split="on"]) #browser:has(> #layers-empty), #workspace:not([data-split="on"]):has(#layers-empty) #properties { display: none; } }
 #properties { grid-column: 3; grid-row: 2; width: 300px; border-left: 1px solid var(--line); }
-/* A lab's panel, a Coming-soon page or the Image panel in it is a floating card (lab-panel.css, placeholder.css, the Image workspace's image.css; found by its class name in an attribute selector so the base theme names no feature): the panel itself is then just room round the card. A lab whose view keeps clear of the cards by itself (LaserLab's bed) has its card over the view, as DesignLab's is. */
+/* A Coming-soon page in it is a floating card, and a lab's panel or the Image panel is docked: full height, flush with the edges, lit at the top in the lab's colour (lab-panel.css, placeholder.css, the Image workspace's image.css; found by its class name in an attribute selector so the base theme names no feature): the column itself is then just room round it. A lab whose view keeps clear of the cards by itself (LaserLab's bed) has its card over the view, as DesignLab's is. */
 @media (min-width: 641px) {
   #workspace:not([data-split="on"]) #properties:has(> :is([class~="placeholder"], [class~="lab-panel"], [class~="testlab-page"], .image)) { background: transparent; border-left: none; padding: 8px 8px 8px 0; overflow: visible; }
+  #workspace:not([data-split="on"]) #properties:has(> :is([class~="lab-panel"], [class~="testlab-page"], .image):not([data-over-view])) { padding: 0; }
   #workspace:not([data-split="on"]) #properties:has(> [data-over-view]) { grid-column: 2; z-index: 2; align-self: start; justify-self: end; max-height: calc(100% - 56px); }
 }
 #assistant { grid-column: 4; grid-row: 2; }
@@ -392,7 +476,7 @@ body { display: flex; flex-direction: column; }
 #toolbar:empty, #browser:empty, #properties:empty, #timeline:empty, #split-toolbar:empty, #split-browser:empty, #split-properties:empty, #split-timeline:empty { display: none; }
 #workspace aside h2 { font-size: 13px; font-weight: 600; margin: 8px 0 0; color: var(--text-body); }
 label { display: flex; align-items: center; gap: 8px; }
-label input, label select { flex: 1; min-width: 0; padding: 6px 8px; background: var(--page); border: 1px solid var(--line); color: inherit; border-radius: var(--look-radius-s); font-family: inherit; font-variant-numeric: tabular-nums; } /* the app's own font, figures of equal width so numbers line up (UI review 2026-12-10: monospace boxes looked like code) */
+label input, label select { flex: 1; min-width: 0; padding: 6px 8px; background: var(--look-field); border: 1px solid var(--line); color: inherit; border-radius: var(--look-radius-s); font-family: inherit; font-variant-numeric: tabular-nums; } /* the app's own font, figures of equal width so numbers line up (UI review 2026-12-10: monospace boxes looked like code) */
 label input:not([type="checkbox"], [type="radio"]), label select { width: 0; } /* sized by flex alone: in the body font a box's own 20-letter width no longer pushes a narrow card wider (Image's at 1280 px) */
 label input:is([type="checkbox"], [type="radio"]) { flex: none; } /* a tick box keeps its own size: with flex: 1 and min-width: 0 it shrank to 0 px beside words that wrap (LaserLab parts list, website bug hunt 2026-12-11) and grew to the middle of a short row (Settings snap) */
 /* Every drop-down list, tick box and radio button in every lab looks the same, from here: left to themselves they are the
@@ -434,7 +518,7 @@ input:is([type="checkbox"], [type="radio"]):not(#none):disabled { opacity: 0.55;
 #workspace button:where(:disabled, [aria-disabled="true"]) { opacity: 0.45; cursor: default; }
 .tool-group { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; }
 .tool-group:not([hidden]) ~ .tool-group { border-left: 1px solid var(--line); padding-left: 10px; margin-left: 4px; }
-.tool-group-name { font-size: 11px; text-transform: uppercase; letter-spacing: 0.06em; color: var(--text-dim); margin-right: 4px; }
+.tool-group-name { font-size: 13px; color: var(--text-dim); margin-right: 4px; }
 #toolbar button[aria-pressed="true"], #split-toolbar button[aria-pressed="true"], #workspace #split-toggle[aria-pressed="true"] { background: var(--look-active-fill); border-color: var(--look-accent); box-shadow: var(--look-glow); }
 .tree { list-style: none; margin: 0; padding: 0; }
 .tree .tree { padding-left: 14px; }

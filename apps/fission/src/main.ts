@@ -31,9 +31,9 @@ import { type FileFormat, ActionRegistry, CLIPBOARD_CHORDS, chordLabel, chordOf,
 import { ProjectGone, shellTabs, Stayed, type ShellTabs } from "./design-tabs.ts";
 import type { LiveShell } from "@fission/live";
 import { keepTyping } from "./keep-typing.ts";
-import { showAppVersion, startKeyFocus, sendBugReport, historyPanel, baseNameOf, startDesignDefaults, readGridSize, readGridSnap, readBuildTimes, bugReportEndpoint, feedbackDialog, shrinkPicture, startCounts, startPresence, countUsage, firstBodyMade, COUNTS_KEY, changeNote, fileMenu, fileSections, shellCommands, NEW_ID, type FileMenuParts, holdSkeleton, type HeldSkeleton, keepTypingVisible, PLAIN_PROJECT_KIND, PROJECT_KIND, repeatGuard, saveFile, type FileHandle, iconSvg, openElsewhere, parseWhatsNew, defaultSplit, workspaceEta, SPLIT_MIN_WIDTH_PX, splitChoices, WarmPool, fillSettings, SETTINGS_KEY, SettingsStore, startTheme, startUnits, readUnitChoice, startTemperatures, readTemperatureChoice, startMouse, readMouseChoice, startTooltips, readThemeChoice, applyCustom, readCustom, withIcon, workspaceSwitcher, homeScreen, projectNameBox, HOME_MOTION_KEY, motionChoiceOf, type MotionChoice, shortcutsDialog, whatsNewDialog, settingsDialog } from "@fission/ui";
+import { showAppVersion, startKeyFocus, sendBugReport, historyPanel, baseNameOf, startDesignDefaults, readGridSize, readGridSnap, readBuildTimes, bugReportEndpoint, feedbackDialog, shrinkPicture, startCounts, startPresence, countUsage, firstBodyMade, COUNTS_KEY, changeNote, fileMenu, fileSections, shellCommands, NEW_ID, type FileMenuParts, holdSkeleton, type HeldSkeleton, keepTypingVisible, PLAIN_PROJECT_KIND, PROJECT_KIND, repeatGuard, saveFile, type FileHandle, iconSvg, openElsewhere, parseWhatsNew, defaultSplit, workspaceEta, SPLIT_MIN_WIDTH_PX, splitChoices, WarmPool, fillSettings, SETTINGS_KEY, SettingsStore, startTheme, startUnits, readUnitChoice, startTemperatures, readTemperatureChoice, startMouse, readMouseChoice, startTooltips, readThemeChoice, applyCustom, readCustom, withIcon, LAB_FOR, startLabRail, workspaceSwitcher, homeScreen, projectNameBox, HOME_MOTION_KEY, motionChoiceOf, type MotionChoice, shortcutsDialog, whatsNewDialog, settingsDialog } from "@fission/ui";
 import { paneViewports, Viewer, type ViewportView } from "@fission/viewport";
-import { bringForward, forget, listWithHeld, openAsStored, MAX_PROJECT_NAME, ProjectChangedError, rename as renameKept, keepStorage, keptEntry, localStore, OPENING_KEY, recoverUnsaved, reopenGuard, startAutosave, STORAGE_ANSWER_MS, storedCopyOf, type Autosave, type ProjectSummary, type AutosaveStatus, type OpeningChannel } from "@fission/storage";
+import { bringForward, forget, indexedDbKeyValue, projectPictures, listWithHeld, openAsStored, MAX_PROJECT_NAME, ProjectChangedError, rename as renameKept, keepStorage, keptEntry, localStore, OPENING_KEY, recoverUnsaved, reopenGuard, startAutosave, STORAGE_ANSWER_MS, storedCopyOf, type Autosave, type ProjectSummary, type AutosaveStatus, type OpeningChannel } from "@fission/storage";
 import { listedProjects } from "./projects.ts";
 import { startPrintLog } from "./print-log.ts";
 import { versionList, versionTime, type VersionPlace } from "@fission/ui";
@@ -513,9 +513,12 @@ const pool = new WarmPool<WorkspaceId, PaneId, { slots: Slots; view: MountedWork
 // A placeholder whose page its switch turns on (?testlab, ?laser, both in ?all) is listed as working.
 const pageOn = (id: string) => (id === "simulate" ? testlabShown() : id === "laser" ? laserShown() : false);
 const SLICE_SUMMARY = "Slice for printing: slice the design and save the printer's file";
+const labs = listed.map((w) => (w.id === "slice" ? { id: w.id, title: w.title, summary: SLICE_SUMMARY, placeholder: false } : { id: w.id, title: w.title, summary: w.summary, placeholder: greyedInMenu(w, pageOn) }));
+/** Says which lab is on screen down the left (lab-rail.ts); null until the rail is built, once the tabs it makes room for are. */
+let markRail: ((id: string) => void) | null = null;
 const markTab = workspaceSwitcher(
   $("workspaces"),
-  listed.map((w) => (w.id === "slice" ? { id: w.id, title: w.title, summary: SLICE_SUMMARY, placeholder: false } : { id: w.id, title: w.title, summary: w.summary, placeholder: greyedInMenu(w, pageOn) })),
+  labs,
   (id) => show(id as WorkspaceId),
   Object.fromEntries(workspaces.map((w) => [w.id, w.title])),
 );
@@ -536,11 +539,15 @@ const assistant = createAssistant(
 function show(page: WorkspaceId) {
   mountingDone(() => showPage(page));
 }
+/** What a lab's panel holds, in a phone's words for the button that opens it; the others say Properties. */
+const PANEL_NAMES: Partial<Record<WorkspaceId, string>> = { slice: "Print settings", laser: "Laser settings", simulate: "Test set-up", image: "Picture" };
+
 function showPage(page: WorkspaceId) {
   // Choosing the workspace that is in the second pane swaps the two panes.
   const swap = split?.id === page ? current : null;
   pool.show("main", page);
   markTab(page);
+  markRail?.(page);
   // A page that is only its words (every workspace not built yet) is one centred page on wide screens
   // (styles/placeholder-centred.css), and at phone width its words fill the view instead of waiting in the shut
   // Properties sheet over Design's box (SL #522 item 4, styles/placeholder-page.css; the workspaces not built yet since
@@ -550,6 +557,9 @@ function showPage(page: WorkspaceId) {
   document.body.classList.toggle("placeholder-page", wordsOnly);
   document.body.classList.toggle("placeholder-centred", wordsOnly);
   document.body.dataset.activeWorkspace = page; // read by the e2e test
+  // On a phone the panel waits behind a button, which says what is in it for the lab in use.
+  $("properties-toggle").textContent = PANEL_NAMES[page] ?? "Properties";
+  $("browser-toggle").textContent = page === "slice" ? "Plate" : page === "laser" ? "Parts" : page === "image" ? "Layers" : "Browser";
   current = page;
   tabs?.sync();
   if (swap) mountSplit(swap);
@@ -861,7 +871,7 @@ const leaving = () => {
 // on saying "Saved"). Known stale before its next edit, it also writes no undo steps over the other tab's (item 4).
 const backInView = () => void autosave?.check();
 document.addEventListener("visibilitychange", () => {
-  if (document.visibilityState === "hidden") leaving();
+  if (document.visibilityState === "hidden") (leaving(), takePicture());
   else backInView();
 });
 window.addEventListener("focus", backInView);
@@ -916,8 +926,19 @@ let canKeep = true;
 let lastWrites: Promise<void> = Promise.resolve();
 /** The project last finished wouldn't open again with its last change, so that change is not in it (`leftWords`). */
 let leftUnopenable = false;
+/** The home screen's small pictures of the kept projects: this browser's only, in a database of their own. */
+const pictures = projectPictures(indexedDbKeyValue("spindlelabs-pictures"));
+let pictureKept: Promise<void> = Promise.resolve();
+/** Keeps a picture of the open project as DesignLab shows it now, when it is kept and has a body on show. */
+function takePicture(): void {
+  const id = keptId();
+  if (!HOME_SCREEN || id === null || current !== "design" || viewer.outline() === null) return;
+  const url = viewer.thumbnail(480, 300);
+  if (url !== null) pictureKept = pictures.keep(id, url);
+}
 /** Finishes the open project's autosave (`Autosave.finish`), noting its last saves in `lastWrites`. */
 function finishAutosave(): string | null {
+  takePicture(); // while it is still on screen
   leftUnopenable = false;
   if (autosave === null) return null;
   const done = autosave;
@@ -1550,16 +1571,27 @@ const tabs: ShellTabs | null = !DESIGN_TABS
         }
       })(),
     });
+// On a wide window the labs stand down the left with the app's own buttons, and the tabs share the top bar's row.
+markRail = startLabRail(labs, (id) => show(id as WorkspaceId), { bar: $("topbar"), menu: $("workspaces"), actions: $("topbar-actions"), tabs: tabs?.strip.element ?? null, tabsAfter: $("file-bar") });
+markRail(current);
+document.body.classList.add("tool-dock");
 markTabs = () => tabs?.strip.mark(shownStatus.state !== "saved" && !storingAgain.has(shownStatus));
 /** The home screen (U6b, only when the build has it): over the open project, which stays open under it. */
 const home = !HOME_SCREEN ? null : homeScreen(document, {
-  list: () => listWithHeld(store, local), // with a project only the journal holds (storage full, #643 item 3)
+  list: async () => {
+    takePicture();
+    const listed = await listWithHeld(store, local); // with a project only the journal holds (storage full, #643 item 3)
+    void pictures.keepOnly(listed.map((p) => p.id));
+    return listed;
+  },
+  picture: async (id) => (await pictureKept, pictures.of(id)),
   openId: keptId,
   openName: () => (keptId() !== null || ctx.history.canUndo() ? ctx.project.name || "Untitled" : null),
   open: openStored,
   remove: async (id) => {
     if (id === keptId()) throw new Error("the open project can't be deleted here");
     await forget(store, local, id);
+    void pictures.forget(id);
     tabs?.forget(id); // its tab goes too (tabs hunt B3)
   },
   // Not the open project (its name is the open one's to change; the screen offers no Rename for it).
@@ -1572,6 +1604,12 @@ const home = !HOME_SCREEN ? null : homeScreen(document, {
   chooseFile: () => $("open-file").click(),
   showGuide: () => $("guide-open").click(),
   workspaceTitle,
+  examples: [
+    { id: "arm", name: "Six-axis robot arm", note: "91 bodies, every step kept", picture: "./landing/arm-card.webp", open: async () => openRobotArmProject(await loadRobotArm()) },
+    { id: "drone", name: "Drone frame", note: "Watch it being built", picture: "./landing/drone-four.webp", open: () => location.assign("./?demo") },
+  ],
+  labs: labs.filter((l) => !l.placeholder).map((l) => ({ id: l.id, title: l.title, detail: LAB_FOR[l.id] })),
+  openLab: (id) => show(id as WorkspaceId),
   outline: () => viewer.outline(),
   surface: () => viewer.surface(),
   shown: () => shownOnScreen(), // the picture waits for the reopened project's body, so it never jumps to it
@@ -2192,7 +2230,7 @@ const nameBox = projectNameBox(document, {
     ),
   maxLength: MAX_PROJECT_NAME,
 });
-if (!tabs) $("workspaces").after(nameBox.element); // with the tabs on, the tab names the project and is renamed in place
+if (!tabs) $("save-status").before(nameBox.element); // with the tabs on, the tab names the project and is renamed in place
 ctx.history.onChange(nameBox.refresh);
 // History: every step kept, to go back (or forward) to any of them at once. Waits for an OK the kernel still checks
 // like Undo and Redo do, so it goes back from the finished step.
@@ -2476,13 +2514,15 @@ startOffline();
 
 // The landing page's robot arm pick (landing.ts; public/landing-init.js has the page): opened as its own project, as
 // Open does with a file, once the app has started; the page stays up until the arm is drawn.
+/** Opens the robot arm as a project of its own, settling once it is drawn (the landing page's pick, and the home screen's). */
+async function openRobotArmProject(text: string) {
+  await started;
+  await presses.replacing(() => openProject(text, ROBOT_ARM_FILE));
+  if (location.hash !== "#design") location.hash = "#design";
+  await shownOnScreen();
+}
 finishLandingPicks({
   load: loadRobotArm,
-  open: async (text) => {
-    await started;
-    await presses.replacing(() => openProject(text, ROBOT_ARM_FILE));
-    if (location.hash !== "#design") location.hash = "#design";
-    await shownOnScreen();
-  },
+  open: openRobotArmProject,
   failed: (why) => fileStatus(`The robot arm couldn't be opened (${why}).`),
 });

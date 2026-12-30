@@ -76,6 +76,12 @@ const barProblems = async (page) => {
         continue;
       }
       const boxes = [...svg.querySelectorAll("path")].map((p) => p.getBBox());
+      // In the wide side bar an entry is its words alone: then the words must be there to read.
+      if (!svg.checkVisibility() && b.closest("#topbar-actions")) {
+        const w = b.querySelector(".tool-word").getBoundingClientRect();
+        if (w.width < 10 || parseFloat(getComputedStyle(b).fontSize) < 13) out.push(`${who}: neither an icon nor words to read`);
+        continue;
+      }
       if (boxes.length === 0) out.push(`${who}: an icon with nothing drawn`);
       const [x0, y0] = [Math.min(...boxes.map((r) => r.x)), Math.min(...boxes.map((r) => r.y))];
       const [x1, y1] = [Math.max(...boxes.map((r) => r.x + r.width)), Math.max(...boxes.map((r) => r.y + r.height))];
@@ -119,11 +125,25 @@ async function check(name, fn) {
 }
 
 try {
-  await check("1280 px: one 44 px row: the name, File ▾, Save, Undo, Redo, the tabs, then the status, AI, Guide and Settings small at the right; icons on the grid", async () => {
+  await check("1280 px: one 54 px row: the app's mark, File ▾, Save, Undo, Redo, then the status at the right; the labs, Assistant, Guide and Settings down the left; icons on the grid", async () => {
     const page = await fresh(1280, false);
     try {
-      assert.deepEqual(await barOrder(page), ["#topbar h1", "#file-menu", "#save", "#undo", "#redo", "#workspace-menu", "#save-status", "#assistant-toggle", "#guide-open", "#settings-open"]);
-      assert.equal((await rect(page, "#topbar")).height, 44, "one row");
+      assert.deepEqual(await barOrder(page), ["#topbar h1", "#file-menu", "#save", "#undo", "#redo", "#save-status"]);
+      assert.equal((await rect(page, "#topbar")).height, 54, "one row");
+      // The rest runs down the left side, top to bottom, inside the window and none over another.
+      const RAIL = ["#workspace-menu", "#assistant-toggle", "#guide-open", "#feedback-open", "#account-open", "#settings-open"];
+      const rail = async (sels = RAIL) => {
+        const out = [];
+        let below = 0;
+        for (const sel of sels) {
+          const b = await rect(page, sel);
+          if (!(b.left >= 8 && b.right <= 88 && b.width >= 60 && b.height >= 34)) out.push(`${sel}: not in the side bar`);
+          if (b.top < below || b.bottom > 792) out.push(`${sel}: over another or off the foot`);
+          below = b.bottom;
+        }
+        return out;
+      };
+      assert.deepEqual(await rail(), []);
       assert.equal((await rect(page, "#menu-toggle")).width, 0, "no Menu");
       assert.deepEqual(await barProblems(page), []);
       assert.equal(await page.textContent("#file-menu"), "File ▾");
@@ -141,17 +161,19 @@ try {
       assert.deepEqual(await bbox("#redo"), [4, 5, 16, 16]);
       // Save, Undo and Redo at 20 px; the right end's icons 16 px before 13 px words.
       for (const id of ["save", "undo", "redo"]) assert.deepEqual(await page.$eval(`#${id} svg.icon`, (s) => [s.getBoundingClientRect().width, s.getBoundingClientRect().height]), [20, 20], id);
-      for (const id of ["assistant-toggle", "guide-open"]) {
+      // Each with its picture over its words; a window under 750 px tall keeps the words.
+      for (const id of ["assistant-toggle", "guide-open", "settings-open"]) {
         const m = await page.$eval(`#${id}`, (b) => [b.querySelector("svg.icon").getBoundingClientRect().width, getComputedStyle(b).fontSize, b.querySelector(".tool-word").getBoundingClientRect().width > 10]);
-        assert.deepEqual(m, [16, "13px", true], id);
+        assert.deepEqual(m, [20, "13px", true], id);
       }
       assert.equal((await page.textContent("#assistant-toggle")).trim(), "Assistant", "said by name, with nothing after it while it is off");
       assert.equal(await page.textContent("#ai-status"), "");
       assert.equal(await page.getAttribute("#save", "title"), "Save the whole project as a .spindle file (Ctrl+S)");
       // Again in DejaVu Sans, the wide font CI's Linux uses for system-ui.
       await page.addStyleTag({ content: "html, body { font-family: 'DejaVu Sans' !important; }" });
-      assert.equal((await rect(page, "#topbar")).height, 44, "one row in DejaVu Sans");
-      if (shots) await page.screenshot({ path: `${shots}/app-bar-1280.png`, clip: { x: 0, y: 0, width: 1280, height: 44 } });
+      assert.equal((await rect(page, "#topbar")).height, 54, "one row in DejaVu Sans");
+      assert.deepEqual(await rail(), [], "nor the side bar");
+      if (shots) await page.screenshot({ path: `${shots}/app-bar-1280.png`, clip: { x: 0, y: 0, width: 1280, height: 54 } });
       // Deliberate breaks: each is caught, by name.
       await page.evaluate(() => document.querySelector("#undo svg.icon").remove());
       assert.deepEqual(await barProblems(page), ["undo: no icon"]);
@@ -315,7 +337,7 @@ try {
   }
 
   for (const [width, tap] of [[1280, false], [375, true]]) {
-    // With every workspace listed (?all-workspaces, src/listed-workspaces.ts): the ones that work first, in one column, the rest behind Coming later: eleven in all, as the menu must still hold; the public app's two are in e2e/workspace-list.mjs.
+    // With every workspace listed (?all-workspaces, src/listed-workspaces.ts): the ones that work first, one under the other (two to a row on a wide window), the rest behind Coming later: eleven in all, as the menu must still hold; the public app's two are in e2e/workspace-list.mjs.
     await check(`${width} px${tap ? ", taps" : ""}: DESIGN ▾ names the page on screen; choosing an item shows that workspace, marks it and renames the button; Escape and a press outside close it`, async () => {
       const page = await fresh(width, tap, "?all-workspaces");
       try {
@@ -334,8 +356,10 @@ try {
         for (const r of items) {
           assert.ok(r.left >= 0 && r.right <= width && r.bottom <= (width > 640 ? 800 : 667), `on screen: ${JSON.stringify(r)}`);
           assert.ok(r.height >= (tap ? 48 : 40), `tall enough to press: ${r.height}`);
-          assert.equal(r.left, items[0].left, "one column");
         }
+        // Lined up: one column on a phone, two on a wide window; and none over another.
+        assert.equal(new Set(items.map((r) => Math.round(r.left))).size, tap ? 1 : 2, "the columns");
+        if (!tap) for (const [i, a] of items.entries()) for (const b of items.slice(i + 1)) assert.ok(a.right <= b.left + 0.5 || b.right <= a.left + 0.5 || a.bottom <= b.top + 0.5 || b.bottom <= a.top + 0.5, `${JSON.stringify(a)} over ${JSON.stringify(b)}`);
         assert.equal(await page.$eval("#workspace-menu-menu", (m) => m.scrollWidth > m.clientWidth), false, "no sideways scroll");
         if (shots) await page.screenshot({ path: `${shots}/workspace-menu-${width}.png` });
         await press(page, '#workspace-menu-menu [data-workspace="image"]', tap);

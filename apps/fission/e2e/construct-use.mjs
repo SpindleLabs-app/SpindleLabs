@@ -5,7 +5,7 @@
 // hand: the sketch faces +x). Then the box picked and Modify > Mirror > Plane 1 makes Mirror 1: the box
 // mirrored in x = -30 (x -> -60 - x) is x -100..-60, so the STL of everything is x -100..40, y 0..30, z 0..20. The
 // Construction folder lists Plane 1 with an eye; shutting it hides the plane from the view and from Create sketch, as
-// one undo step. 1280 px with a mouse, 375 px with taps. Screenshots go to E2E_SHOTS when set.
+// one undo step. 1600 px with a mouse, 375 px with taps. Screenshots go to E2E_SHOTS when set.
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { bounds, launch } from "./browser.mjs";
@@ -23,7 +23,7 @@ const DESIGN_FILE_VERSION = 26;
 const until = (page, fn, arg, what, timeout = 10000) => page.waitForFunction(fn, arg, { timeout }).catch(async () => assert.fail(`${what}: timed out`));
 const press = (page, sel, tap) => (tap ? page.tap(sel) : page.click(sel));
 const camera = (page) => page.evaluate(() => window.fissionTest.camera());
-const canvasBox = (page) => page.locator("#viewport canvas").boundingBox();
+const canvasBox = (page) => page.locator("#viewport").boundingBox();
 const nextFrame = (page) => page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
 async function rebuilt(page) {
   await until(page, () => document.querySelector("#viewport")?.dataset.rebuilding === "false", null, "the rebuild landed", 15000);
@@ -128,7 +128,7 @@ async function check(name, fn) {
 }
 
 try {
-  for (const [width, height, tap] of [[1280, 800, false], [375, 667, true]]) {
+  for (const [width, height, tap] of [[1600, 900, false], [375, 667, true]]) {
     const how = `${width} px${tap ? ", taps" : ""}`;
     await check(`${how}: Create sketch offers Plane 1; a sketch on it, a rectangle extruded 5 mm is x -30..-25; Mirror across Plane 1 is x -100..-60`, async () => {
       const page = await fresh(width, height, tap);

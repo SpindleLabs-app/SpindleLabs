@@ -38,10 +38,10 @@ export const ENDERS: readonly Ender[] = [
   { kind: "new-face", panel: "#new-face-ok:enabled", ok: "#new-face-ok", cancel: "#sketch-cancel", label: "Finish Pick", errors: ["#sketch-pick-error"], status: null },
   { kind: "extrude", panel: "#extrude-panel", ok: "#extrude-ok", cancel: "#extrude-cancel", label: "Finish Extrude", errors: ["#extrude-error"], status: "#extrude-to-face[data-wait]:not([hidden]), #extrude-wait:not([hidden]), #extrude-status:not([hidden])" },
   // Rotate is Move's panel opened as Rotate (Ben, 2026-10-29: two tools), so it is looked for first.
-  { kind: "rotate", panel: '#move-panel[data-kind="rotate"]', ok: "#move-ok", cancel: "#move-cancel", label: "Finish Rotate", errors: ["#move-error"], status: null },
+  { kind: "rotate", panel: '#move-panel[data-kind="rotate"]', ok: "#move-ok", cancel: "#move-cancel", label: "Finish Rotate", errors: ["#move-error"], status: "#move-pick:not([hidden])" },
   // Scale (step 35e2) is Move's panel opened as Scale, likewise.
-  { kind: "scale", panel: '#move-panel[data-kind="scale"]', ok: "#move-ok", cancel: "#move-cancel", label: "Finish Scale", errors: ["#move-error"], status: null },
-  { kind: "move", panel: "#move-panel", ok: "#move-ok", cancel: "#move-cancel", label: "Finish Move", errors: ["#move-error"], status: null },
+  { kind: "scale", panel: '#move-panel[data-kind="scale"]', ok: "#move-ok", cancel: "#move-cancel", label: "Finish Scale", errors: ["#move-error"], status: "#move-pick:not([hidden])" },
+  { kind: "move", panel: "#move-panel", ok: "#move-ok", cancel: "#move-cancel", label: "Finish Move", errors: ["#move-error"], status: "#move-pick:not([hidden])" },
   // Combine (#504): the sheet opens by itself once a tool is picked and shuts again by a tap on the view; the bar keeps Finish and Cancel in reach.
   // While the kernel checks a Combine (robot arm join, 2026-12-11), its progress bar's words and time so far are the bar's words and Cancel reads Stop as the panel's does.
   { kind: "combine", panel: "#combine-panel", ok: "#combine-ok", cancel: "#combine-cancel", label: "Finish Combine", errors: ["#combine-error"], status: "#combine-working" },
@@ -187,7 +187,7 @@ export function startPhoneFloat(workspace: HTMLElement, viewport: HTMLElement, c
     }
     if (state.ender.cancel) bar.append(proxy("float-cancel", cancelWords, state.ender.cancel));
     if (why) {
-      const words = Object.assign(document.createElement("span"), { id: "float-why", className: "phone-float-words phone-float-why", textContent: why });
+      const words = Object.assign(document.createElement("span"), { id: "float-why", className: `phone-float-words phone-float-why${floatWhy(workspace, { ...state.ender, status: null }, false) ? "" : " phone-float-todo"}`, textContent: why }); // what to do is lit; what went wrong is not
       words.setAttribute("role", "status");
       bar.append(words);
     }

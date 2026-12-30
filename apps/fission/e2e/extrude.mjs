@@ -84,7 +84,7 @@ const status = (page, want) => until(page, (w) => document.querySelector("#sketc
 
 /** Clicks (or taps) at a point of the ground plane, z = 0, as seen from `view`. */
 async function at(page, [x, y], view, tap = false) {
-  const box = await page.locator("#viewport canvas").boundingBox();
+  const box = await page.locator("#viewport").boundingBox();
   const p = screenPoint(box, [x, y, 0], view);
   if (tap) await page.touchscreen.tap(p.x, p.y);
   else await page.mouse.click(p.x, p.y);
@@ -229,10 +229,10 @@ try {
     const page = await fresh();
     await page.click("#extrude");
     // No sketch, but the box's six flat faces (UX1c; with no body at all it says there is nothing: face-extrude.journey.ts).
-    await extrudeStatus(page, "Click a closed sketch or a flat face in the view, or a sketch's row in the browser, to extrude it.");
+    await extrudeStatus(page, "Pick a closed sketch or a flat face to pull into a solid.");
     await page.waitForFunction(() => document.querySelector("#extrude-panel").dataset.faces?.split(" ").length === 6);
     assert.equal(await page.isDisabled("#extrude-ok"), true);
-    assert.equal(await page.textContent("#extrude-profile"), "Click a closed sketch or a flat face.");
+    assert.equal(await page.textContent("#extrude-profile"), "Nothing picked yet");
     assert.equal(await page.isVisible("#extrude-clear"), false, "nothing to clear");
     await page.click("#extrude-cancel");
     assert.equal(await page.isVisible("#extrude-panel"), false);

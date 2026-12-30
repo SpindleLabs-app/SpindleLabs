@@ -31,7 +31,7 @@ export async function settledView(page, timeout = 4000) {
 /** Where world point `p` is on screen, in page px, framed above a sheet that stays open. */
 export async function screenOf(page, p) {
   const { cam, cover } = await settledView(page);
-  const box = await page.locator("#viewport canvas").boundingBox();
+  const box = await page.locator("#viewport").boundingBox();
   const shown = box.height - cover;
   const forward = unit(sub(cam.target, cam.position));
   const right = unit(cross(forward, cam.up));

@@ -329,17 +329,18 @@ for (const [width, tap] of [[1280, false], [375, true]]) {
           const mean = ls.reduce((a, x) => a + x, 0) / ls.length;
           return Math.sqrt(ls.reduce((a, x) => a + (x - mean) ** 2, 0) / ls.length);
         };
-        const view = document.querySelector("#viewport canvas");
-        const r = view.getBoundingClientRect();
-        const cube = document.querySelector("#viewport").getBoundingClientRect();
-        const k = img.width / r.width;
-        // The cube is drawn in the canvas's top right corner (about 120 CSS px square).
-        const box = [Math.round((r.width - 130) * k), Math.round(10 * k), Math.round(120 * k), Math.round(120 * k)];
+        const view = document.querySelector("#viewport > canvas");
+        const all = view.getBoundingClientRect();
+        const cube = document.querySelector("#viewport .view-cube").getBoundingClientRect();
+        const k = img.width / all.width;
+        // Where the cube is drawn, in the canvas's own pixels.
+        const box = [(cube.left - all.left) * k, (cube.top - all.top) * k, cube.width * k, cube.height * k].map(Math.round);
         const onScreen = document.createElement("canvas");
         onScreen.width = view.width;
         onScreen.height = view.height;
         onScreen.getContext("2d").drawImage(view, 0, 0);
-        const mid = g.getImageData(Math.round(img.width / 2), Math.round(img.height / 2), 1, 1).data;
+        const middle = document.querySelector("#viewport").getBoundingClientRect(); // the box is in the middle of the view, not of the picture under the cards
+        const mid = g.getImageData(Math.round((middle.left + middle.width / 2 - all.left) * k), Math.round((middle.top + middle.height / 2 - all.top) * k), 1, 1).data;
         const corner = g.getImageData(4, img.height - 5, 1, 1).data;
         return {
           mid: [...mid.slice(0, 3)],

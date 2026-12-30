@@ -61,7 +61,7 @@ const selection = (page) => page.evaluate(() => document.body.dataset.selection 
 const shape = (page, kind) => page.waitForFunction((k) => document.querySelector("#viewport").dataset.shape === k, kind, { timeout: 5000 });
 /** Clicks the middle of the viewport's canvas, where the part is. */
 async function clickCentre(page) {
-  const box = await page.locator("#viewport canvas").boundingBox();
+  const box = await page.locator("#viewport").boundingBox();
   await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
 }
 /** Takes focus out of any field, so keys go to the app. */
@@ -195,7 +195,7 @@ try {
     const page = await sixtyWide();
     try {
       const before = await state(page);
-      const view = await page.locator("#viewport canvas").boundingBox();
+      const view = await page.locator("#viewport").boundingBox();
       await page.mouse.click(view.x + 40, view.y + view.height - 60); // empty space: the keys leave the box
       await page.keyboard.press("s");
       await page.waitForSelector("#command-search-input", { state: "visible" });
@@ -220,7 +220,7 @@ try {
       await page.waitForFunction(() => document.querySelector("#viewport").dataset.sketching === "true");
       await closePanels(page, false);
       const lines = (n) => page.waitForFunction((w) => document.querySelector("#viewport").dataset.sketchLines === String(w), n, { timeout: 5000 });
-      const view = await page.locator("#viewport canvas").boundingBox();
+      const view = await page.locator("#viewport").boundingBox();
       const at = (xy) => screenPoint(view, [...xy, 0], TOP);
       await page.keyboard.press("l");
       await page.mouse.click(at([0, 0]).x, at([0, 0]).y);
@@ -476,7 +476,7 @@ try {
           return send.call(this, message, ...rest);
         };
       });
-      const box = await page.locator("#viewport canvas").boundingBox();
+      const box = await page.locator("#viewport").boundingBox();
       const p = screenPoint(box, [10, 10, 0], TOP);
       await page.mouse.click(p.x, p.y);
       await page.waitForFunction(() => (window.kernelHeld ?? 0) > 0); // the click sent to the kernel, its answer held back
@@ -515,7 +515,7 @@ try {
       await page.waitForFunction(() => document.querySelector("#viewport").dataset.sketching === "true");
       await closePanels(page, false);
       const lines = (n) => page.waitForFunction((w) => document.querySelector("#viewport").dataset.sketchLines === String(w), n, { timeout: 8000 });
-      const view = await page.locator("#viewport canvas").boundingBox();
+      const view = await page.locator("#viewport").boundingBox();
       const click = (xy) => page.mouse.click(screenPoint(view, [...xy, 0], TOP).x, screenPoint(view, [...xy, 0], TOP).y);
       await page.keyboard.press("r");
       await click([0, 0]);
@@ -605,7 +605,7 @@ try {
       await sketching.waitForFunction(() => document.querySelector("#viewport").dataset.sketching === "true");
       await closePanels(sketching, false);
       await sketching.click("#sketch-tool-rectangle");
-      const box = await sketching.locator("#viewport canvas").boundingBox();
+      const box = await sketching.locator("#viewport").boundingBox();
       for (const xy of [[0, 0], [40, 30]]) {
         const p = screenPoint(box, [...xy, 0], TOP);
         await sketching.mouse.click(p.x, p.y);

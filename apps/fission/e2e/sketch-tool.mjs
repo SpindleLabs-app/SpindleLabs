@@ -107,7 +107,7 @@ const status = (page, want) => until(page, (w) => document.querySelector("#sketc
 
 /** Clicks (or taps) at a point of the ground plane, z = 0, as seen from `view`. */
 async function at(page, [x, y], view, tap = false) {
-  const box = await page.locator("#viewport canvas").boundingBox();
+  const box = await page.locator("#viewport").boundingBox();
   const p = screenPoint(box, [x, y, 0], view);
   if (tap) await page.touchscreen.tap(p.x, p.y);
   else await page.mouse.click(p.x, p.y);
@@ -175,7 +175,7 @@ try {
     await at(page, [1.5, -2], TOP);
     await points(page, "0,0");
     // Hovering shows the rubber band from the last point to the snapped pointer.
-    const box = await page.locator("#viewport canvas").boundingBox();
+    const box = await page.locator("#viewport").boundingBox();
     const hover = screenPoint(box, [38, 3, 0], TOP);
     await page.mouse.move(hover.x, hover.y);
     await until(page, () => document.querySelector("#viewport").dataset.sketchPreview === "0,0 40,0", null, "preview to (40, 0)");
@@ -328,7 +328,7 @@ try {
       const b = document.querySelector(".typed-entry").getBoundingClientRect();
       return b.width > 0 && b.height > 0 ? b.toJSON() : null;
     });
-    const box = await page.locator("#viewport canvas").boundingBox();
+    const box = await page.locator("#viewport").boundingBox();
     // The first corner is what the closing tap needs.
     const s = screenPoint(box, [0, 0, 0], TOP);
     assert.ok(!(s.x >= covered.left - 22 && s.x <= covered.right + 22 && s.y >= covered.top - 22 && s.y <= covered.bottom + 22), `the first corner at ${JSON.stringify(s)} is under the boxes ${JSON.stringify(covered)}`);
@@ -351,11 +351,11 @@ try {
     assert.match(await page.textContent("#sketch-help"), /^Click one corner, then the opposite corner/);
     // Pressed looks pressed (the toolbar's pressed colours), the other flat, with no fill of its own (U0f1, toolbar-group.css).
     const fill = (id) => page.evaluate((i) => getComputedStyle(document.getElementById(i)).backgroundColor, id);
-    assert.deepEqual([await fill("sketch-tool-rectangle"), await fill("sketch-tool-line")], ["rgb(35, 56, 79)", "rgba(0, 0, 0, 0)"]);
+    assert.deepEqual([await fill("sketch-tool-rectangle"), await fill("sketch-tool-line")], ["rgba(74, 168, 255, 0.16)", "rgba(0, 0, 0, 0)"]);
     // Corner (0, 0), then the pointer at (38, 31) snaps to (40, 30): the preview is the four sides.
     await at(page, [1.5, -2], TOP);
     await points(page, "0,0");
-    const box = await page.locator("#viewport canvas").boundingBox();
+    const box = await page.locator("#viewport").boundingBox();
     const hover = screenPoint(box, [38, 31, 0], TOP);
     await page.mouse.move(hover.x, hover.y);
     await until(page, () => document.querySelector("#viewport").dataset.sketchPreview === "0,0 40,0 | 40,0 40,30 | 40,30 0,30 | 0,30 0,0", null, "the rectangle's preview");
@@ -452,7 +452,7 @@ try {
     // The pointer moves 3 px and Ctrl+Z is pressed while the kernel (held back 400 ms) rounds that hover.
     // Undo drops the waiting click alone (C6-1); the hover's answer must not bring it back. The next Undo takes the line.
     await page.evaluate(() => (window.kernelDelay = 400));
-    const box = await page.locator("#viewport canvas").boundingBox();
+    const box = await page.locator("#viewport").boundingBox();
     const p = screenPoint(box, [-10, 10, 0], TOP);
     await page.mouse.move(p.x + 3, p.y + 3);
     // Only once the page has asked the kernel about the hover (engines hand a pointer move on at different times).
@@ -500,7 +500,7 @@ try {
     // The centre (1.5, −2) snaps to (0, 0); the pointer at (19, 1) snaps to (20, 0): the preview is a circle of radius 20 in 64 sides.
     await at(page, [1.5, -2], TOP);
     await points(page, "0,0");
-    const box = await page.locator("#viewport canvas").boundingBox();
+    const box = await page.locator("#viewport").boundingBox();
     const hover = screenPoint(box, [19, 1, 0], TOP);
     await page.mouse.move(hover.x, hover.y);
     await until(page, () => (document.querySelector("#viewport").dataset.sketchPreview ?? "").split(" | ").length === 64, null, "the circle's preview");
@@ -592,7 +592,7 @@ try {
     await until(page, () => !document.querySelector("#sketch-grid-error").hidden, null, "the same-ends note");
     assert.match(await page.textContent("#sketch-grid-error"), /^An arc needs two ends/);
     // Before the end, the preview is the line from the start to the pointer.
-    const box = await page.locator("#viewport canvas").boundingBox();
+    const box = await page.locator("#viewport").boundingBox();
     const hover = screenPoint(box, [1, 1, 0], TOP);
     await page.mouse.move(hover.x, hover.y);
     await until(page, () => document.querySelector("#viewport").dataset.sketchPreview === "40,0 0,0", null, "the line to the pointer");
@@ -688,7 +688,7 @@ try {
     await until(page, () => /^A tangent arc needs to turn/.test(document.querySelector("#sketch-grid-error").textContent), null, "the no-turn note");
     assert.equal(await data(page, "sketchLines"), "1", "only the line");
     // The pointer at (40, 20): the preview is the half circle round (40, 10), 32 segments.
-    const box = await page.locator("#viewport canvas").boundingBox();
+    const box = await page.locator("#viewport").boundingBox();
     const up = screenPoint(box, [40, 20, 0], TOP);
     await page.mouse.move(up.x, up.y);
     await until(page, () => (document.querySelector("#viewport").dataset.sketchPreview ?? "").split(" | ").length === 32, null, "the tangent arc's preview");

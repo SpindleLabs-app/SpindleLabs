@@ -54,7 +54,7 @@ const pageState = (page) =>
     .catch((e) => `(no state: ${e.message})`);
 const until = (page, fn, arg, what) => page.waitForFunction(fn, arg, { timeout: 8000 }).catch(async () => assert.fail(`${what}: timed out; ${await pageState(page)}`));
 const camera = (page) => page.evaluate(() => window.fissionTest.camera());
-const canvasBox = (page) => page.locator("#viewport canvas").boundingBox();
+const canvasBox = (page) => page.locator("#viewport").boundingBox();
 const press = (page, sel, tap) => (tap ? page.tap(sel) : page.click(sel));
 
 // The pinhole camera, worked here apart from the app (navigation.mjs's sums): forward = unit(target − position),
@@ -112,7 +112,7 @@ async function hover(page, p) {
 
 /** The WebGL canvas's own pixels (it keeps its drawing buffer). */
 async function canvasImage(page) {
-  const u = await page.evaluate(() => document.querySelector("#viewport canvas").toDataURL("image/png"));
+  const u = await page.evaluate(() => window.viewPicture().toDataURL("image/png"));
   return decodePng(Buffer.from(u.slice(u.indexOf(",") + 1), "base64"));
 }
 /** The canvas pixel under the world point `p`, [r, g, b] (canvas pixels are CSS pixels at device scale 1). */

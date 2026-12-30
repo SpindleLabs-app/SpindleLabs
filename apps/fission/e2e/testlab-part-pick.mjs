@@ -92,7 +92,9 @@ async function allShown(page, how) {
   const [one, three, none, four] = [await pixel(page, FRONT_OF_1), await pixel(page, FRONT_OF_3), await pixel(page, EMPTY), await pixel(page, HIDDEN_4)];
   assert.ok(far(one, none) > 40, `${how}: Body 1 is drawn (${one} against the background's ${none})`);
   assert.ok(three[0] > three[2] + 40, `${how}: Body 3 is drawn, in its own red (${three})`);
-  assert.ok(far(four, none) < 40, `${how}: the hidden body isn't drawn (${four} against ${none})`);
+  // What shows there is the ground: near the darker ground at EMPTY, or the pool of light under the parts, a blue at least
+  // twice its red. A body's grey has its blue within a third of its red, and Body 3's red has less blue than red.
+  assert.ok(far(four, none) < 40 || four[2] > 2 * four[0], `${how}: the hidden body isn't drawn (${four} against ${none})`);
 }
 
 /** The picking: the ask, nothing to run, every body in the view. */

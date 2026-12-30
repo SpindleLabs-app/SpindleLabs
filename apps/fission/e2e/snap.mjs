@@ -76,19 +76,19 @@ const preview_ = (page, want) => shown("sketchPreview", want)(page);
 
 /** Model mm per screen pixel looking down (the view's height spans 2·dist·tan(22.5°), or its width at phone width). */
 async function mmPerPixel(page) {
-  const box = await page.locator("#viewport canvas").boundingBox();
+  const box = await page.locator("#viewport").boundingBox();
   const a = screenPoint(box, [0, 0, 0], TOP);
   const b = screenPoint(box, [10, 0, 0], TOP);
   return 10 / (b.x - a.x);
 }
 
 async function hover(page, [x, y]) {
-  const box = await page.locator("#viewport canvas").boundingBox();
+  const box = await page.locator("#viewport").boundingBox();
   const p = screenPoint(box, [x, y, 0], TOP);
   await page.mouse.move(p.x, p.y);
 }
 async function at(page, [x, y], tap = false) {
-  const box = await page.locator("#viewport canvas").boundingBox();
+  const box = await page.locator("#viewport").boundingBox();
   const p = screenPoint(box, [x, y, 0], TOP);
   if (tap) await page.touchscreen.tap(p.x, p.y);
   else await page.mouse.click(p.x, p.y);
@@ -213,8 +213,8 @@ try {
     // Escape with only a first corner down still drops it.
     await page.evaluate(() => (window.kernelDelay = 0));
     await page.keyboard.press("r");
-    await at(page, [-30, 0]);
-    await points(page, "0,0 10,10 30,10 40,0 20,0 20,-10 40,-10 -30,0");
+    await at(page, [0, 30]);
+    await points(page, "0,0 10,10 30,10 40,0 20,0 20,-10 40,-10 0,30");
     await page.keyboard.press("Escape");
     await points(page, "0,0 10,10 30,10 40,0 20,0 20,-10 40,-10");
     await page.context().close();

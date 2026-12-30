@@ -30,7 +30,7 @@ const cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a
 const unit = (a) => a.map((x) => x / Math.sqrt(dot(a, a)));
 const T = Math.tan(Math.PI / 8);
 async function screen(page, p) {
-  const [cam, box] = [await camera(page), await page.locator("#viewport canvas").boundingBox()];
+  const [cam, box] = [await camera(page), await page.locator("#viewport").boundingBox()];
   const forward = unit(sub(cam.target, cam.position));
   const right = unit(cross(forward, cam.up));
   const v = sub(p, cam.position);

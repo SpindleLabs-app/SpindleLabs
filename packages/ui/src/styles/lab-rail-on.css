@@ -1,0 +1,19 @@
+/* What makes room for the lab rail (lab-rail.ts, lab-rail.css): `lab-rail-on` is on <body> while it stands down the left of a
+   wide window. The page starts beside it, and the top bar runs over it with the logo above the labs and the designs' tabs
+   in the bar itself. */
+@media (min-width: 1000px) and (min-height: 501px) {
+  .lab-rail-on:not(#none) { padding-left: 88px; }
+  .lab-rail-on #topbar:not(#none) { flex-wrap: nowrap; gap: 0 10px; margin-left: -88px; box-sizing: border-box; padding: 8px 24px 0 0; min-height: 54px; margin-bottom: 10px; background: none; border: 0; box-shadow: none; position: relative; z-index: 21; isolation: isolate; }
+  /* The bar is a card like the ones under it, floating on the scene; only the logo stands on the rail's own. */
+  .lab-rail-on #topbar:not(#none)::before { content: ""; position: absolute; z-index: -1; inset: 8px 10px 0 98px; background: color-mix(in srgb, var(--surface) 90%, transparent); border: 1px solid var(--look-edge); border-radius: var(--look-radius-l); box-shadow: var(--look-top-light), var(--look-shadow-1); }
+  .lab-rail-on:has(.laser-flat) #topbar:not(#none)::before { background: var(--surface); }
+  .lab-rail-on #topbar h1 { flex: none; width: 102px; box-sizing: border-box; padding-right: 6px; display: grid; place-items: center; font-size: 0; }
+  .lab-rail-on #topbar h1 svg { width: 30px; height: 30px; }
+  .lab-rail-on #topbar .design-tabs:not([hidden]) { flex: 1 1 0; min-width: 0; align-self: stretch; min-height: 0; padding: 5px 0; background: none; border: 0; gap: 2px; }
+  .lab-rail-on #topbar .design-tabs-tab { align-items: stretch; border: 0; border-radius: var(--look-radius-s); }
+  .lab-rail-on #topbar .design-tabs-tab[data-active="true"] { background: var(--surface-raised); box-shadow: inset 0 0 0 1px var(--look-edge); }
+  .lab-rail-on #topbar #save-status { order: 5; margin-left: auto; }
+  .lab-rail-on #topbar .project-name:not(#none) { display: block; margin: 0 auto 0 4px; text-align: left; }
+  .lab-rail-on #topbar #save-status[data-state="error"] { flex-basis: auto; padding: 0; }
+  .lab-rail-on #topbar .menu-button-toggle:not(#none) { min-height: 34px; padding: 6px 10px; border: 0; border-radius: var(--look-radius-s); }
+}

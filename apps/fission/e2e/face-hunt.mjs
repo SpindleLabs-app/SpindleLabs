@@ -57,7 +57,7 @@ async function fresh(width = 1280, touch = false) {
 const data = (page, key) => page.evaluate((k) => document.querySelector("#viewport").dataset[k] ?? "", key);
 const until = (page, fn, arg, what) => page.waitForFunction(fn, arg, { timeout: 8000 }).catch(async () => assert.fail(`${what}: timed out`));
 const camera = (page) => page.evaluate(() => window.fissionTest.camera());
-const canvasBox = (page) => page.locator("#viewport canvas").boundingBox();
+const canvasBox = (page) => page.locator("#viewport").boundingBox();
 const press = (page, sel, tap) => (tap ? page.tap(sel) : page.click(sel));
 const top = (page) => page.evaluate(() => (window.scrollTo(0, 0), (document.getElementById("workspace").scrollTop = 0)));
 
@@ -91,7 +91,7 @@ async function at(page, p, tap = false) {
   else await page.mouse.click(s.x, s.y);
 }
 async function canvasImage(page) {
-  const u = await page.evaluate(() => document.querySelector("#viewport canvas").toDataURL("image/png"));
+  const u = await page.evaluate(() => window.viewPicture().toDataURL("image/png"));
   return decodePng(Buffer.from(u.slice(u.indexOf(",") + 1), "base64"));
 }
 /** A lost sketch's red (0xff6b6b, drawn 1 px wide and smoothed: red well above blue) within 2 px of the world point `p`. */
@@ -196,6 +196,8 @@ try {
       await shot(page, `face-hunt-rolled-${width}`);
       await playback(page, "forward", tap);
       await until(page, () => Number(document.querySelector("#viewport").dataset.sketchLines) > 0, null, "drawn again");
+      // The timeline is drawn once more when the rebuild ends: an item found before that is gone from the page by its tap (WebKit).
+      await until(page, () => document.querySelector("#viewport").dataset.rebuilding === "false", null, "the rebuild ended");
       // ---- The circle extruded 10 (Edit Sketch from its timeline item, then Extrude): the part, "Extrude by 10".
       const item = page.locator('#timeline [data-item="sketch-2"]');
       await item.scrollIntoViewIfNeeded();

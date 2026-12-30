@@ -87,6 +87,12 @@ export const MENU_GAP = 4;
 /** The least height worth scrolling a tall menu in, in px (about six rows). */
 const MENU_ROOM = 220;
 
+/** Where a menu opens from a button in the rail down the window's side (lab-rail.ts): beside the button, level with its
+ * top, slid up only as far as the window needs; never over the rail. */
+export function menuBeside(button: { right: number; top: number }, menu: { height: number }, window: { height: number }): { left: number; top: number } {
+  return { left: button.right + 2 * MENU_GAP, top: Math.max(MENU_GAP, Math.min(button.top, window.height - menu.height - MENU_GAP)) };
+}
+
 /** Where the menu goes: under the button's left edge, moved left or above when it would leave the window. Pure, so it is tested by hand. */
 export function menuPlace(button: { left: number; bottom: number; top: number }, menu: { width: number; height: number }, window: { width: number; height: number }): { left: number; top: number } {
   const left = Math.max(MENU_GAP, Math.min(button.left, window.width - menu.width - MENU_GAP));
@@ -168,6 +174,7 @@ export function menuButton(doc: Document, options: MenuButtonOptions): MenuButto
   function setFold(row: HTMLElement, box: HTMLElement, on: boolean) {
     box.hidden = !on;
     row.setAttribute("aria-expanded", String(on));
+    if (button.closest(".lab-rail")) place(); // it slides up to show all of it
     if (!on) return;
     const height = doc.defaultView?.innerHeight ?? 0;
     const at = menu.getBoundingClientRect();
@@ -271,6 +278,12 @@ export function menuButton(doc: Document, options: MenuButtonOptions): MenuButto
     const r = button.getBoundingClientRect();
     menu.style.maxHeight = "";
     const { width, height: whole } = menu.getBoundingClientRect();
+    if (button.closest(".lab-rail")) {
+      const beside = menuBeside(r, { height: whole }, { height: view?.innerHeight ?? 0 });
+      menu.style.left = `${beside.left}px`;
+      menu.style.top = `${beside.top}px`;
+      return;
+    }
     let height = whole;
     // Too tall for the room under the button or over it: kept under the button and scrolled, never over the bar it opened from.
     const room = (view?.innerHeight ?? 0) - r.bottom - 2 * MENU_GAP;

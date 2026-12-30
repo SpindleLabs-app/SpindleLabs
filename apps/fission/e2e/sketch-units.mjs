@@ -57,7 +57,7 @@ async function sketch(page) {
   await page.waitForTimeout(600);
 }
 async function hover(page, [x, y]) {
-  const box = await page.locator("#viewport canvas").boundingBox();
+  const box = await page.locator("#viewport").boundingBox();
   const p = screenPoint(box, [x, y, 0], TOP);
   await page.mouse.move(p.x, p.y);
 }
@@ -152,7 +152,7 @@ try {
     await page.click("#sketch-tool-dimension");
     await until(page, () => document.querySelector("#sketch-tool-dimension")?.getAttribute("aria-pressed") === "true", null, "Dimension pressed");
     await hover(page, [12.7, 0]);
-    const box = await page.locator("#viewport canvas").boundingBox();
+    const box = await page.locator("#viewport").boundingBox();
     const mid = screenPoint(box, [12.7, 0, 0], TOP);
     await page.mouse.click(mid.x, mid.y);
     await until(page, () => document.activeElement?.id === "typed-length", null, "the Length box has the keys");

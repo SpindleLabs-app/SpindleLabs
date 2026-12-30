@@ -552,30 +552,61 @@ test("hand-worked: colours read for the glow choice, and the size label", () => 
 });
 
 test("hand-worked: the shape sits in the room under the words, at its smallest at the window's foot when there is too little", () => {
-  // 1280 × 800, words ending at 442: room 358. Fitted it would be (358 − 28 − 32) / 3.35 = 88.96 px a radius, under the
+  // 1000 × 800, words ending at 442: room 358. Fitted it would be (358 − 28 − 32) / 3.35 = 88.96 px a radius, under the
   // smallest (0.24 × 800 = 192). So 192: the picture is 3.35 × 192 + 28 = 671.2 tall, more than the room less 32 (326),
   // so it stands at the foot: top 800 − 671.2 − 16 = 112.8, middle 1.75 × 192 = 336 lower: 448.8.
-  const small = placeShape(1280, 800, 442);
+  const small = placeShape(1000, 800, 442);
   near(small.scale, 192, 1e-9);
   near(small.cy, 448.8, 1e-9);
-  near(small.cx, 640);
-  // 1280 × 1800, the same words: room 1358, (1358 − 60) / 3.35 = 387.46 a radius (between 0.24 and 0.4 × 1280), the
-  // picture 3.35 × 387.46 + 28 = 1326 tall, exactly the room less 32: its top 1800 − 1358 + 16 = 458, its middle 458 + 1.75 × 387.46.
-  const roomy = placeShape(1280, 1800, 442);
-  near(roomy.scale, 1298 / 3.35, 1e-9);
-  near(roomy.cy, 458 + 1.75 * (1298 / 3.35), 1e-9);
-  // Never bigger than 0.4 of the short side: a tall empty window.
-  near(placeShape(400, 3000, 0).scale, 160, 1e-9);
-  // Words past the window's foot (a long list): smallest (0.24 × 375 = 90), at the foot: top 812 − (3.35 × 90 + 28) − 16 = 466.5, middle + 1.75 × 90 = 624.
-  const under = placeShape(375, 812, 2000);
-  near(under.scale, 90, 1e-9);
-  near(under.cy, 624, 1e-9);
-  // A flat shape measured to reach 1 above and 1 below: in the same tall window (1358 − 60) / 2 = 649 is over the
-  // largest (512), so 512; the picture 2 × 512 + 28 = 1052 tall is centred in the room less 32 (1326): top
-  // 458 + (1326 − 1052) / 2 = 595, middle 595 + 512 = 1107.
-  const flat = placeShape(1280, 1800, 442, { above: 1, below: 1 });
-  near(flat.scale, 512, 1e-9);
-  near(flat.cy, 1107, 1e-9);
+  near(small.cx, 500);
+  // 1000 × 1800, words ending at 642: room 1158, (1158 − 60) / 3.35 = 327.76 a radius (between 0.24 and 0.36 × 1000), the
+  // picture 3.35 × 327.76 + 28 = 1126 tall, exactly the room less 32: its top 1800 − 1158 + 16 = 658, its middle 658 + 1.75 × 327.76.
+  const roomy = placeShape(1000, 1800, 642);
+  near(roomy.scale, 1098 / 3.35, 1e-9);
+  near(roomy.cy, 658 + 1.75 * (1098 / 3.35), 1e-9);
+  // Never bigger than 0.36 of the short side: a tall empty window.
+  near(placeShape(400, 3000, 0).scale, 144, 1e-9);
+  // Words past the window's foot (a long list), 800 × 812: smallest (0.24 × 800 = 192), at the foot: top 812 − 671.2 − 16 = 124.8, middle + 336 = 460.8.
+  const under = placeShape(800, 812, 2000);
+  near(under.scale, 192, 1e-9);
+  near(under.cy, 460.8, 1e-9);
+  // A flat shape measured to reach 1 above and 1 below: in the same tall window (1158 − 60) / 2 = 549 is over the
+  // largest (360), so 360; the picture 2 × 360 + 28 = 748 tall is centred in the room less 32 (1126): top
+  // 658 + (1126 − 748) / 2 = 847, middle 847 + 360 = 1207.
+  const flat = placeShape(1000, 1800, 642, { above: 1, below: 1 });
+  near(flat.scale, 360, 1e-9);
+  near(flat.cy, 1207, 1e-9);
+});
+
+test("hand-worked: on a wide window it stands at the right of the words, in the upper 0.6 of the height, wherever the words end", () => {
+  // 1440 × 900: its part of the height is 0.6 × 900 = 540; (540 − 60) / 3.35 = 143.28 a radius, under the largest
+  // (0.36 × 900 = 324). The picture is then 540 − 32 = 508 tall, so its top is at 16 and its middle 1.75 × 143.28 lower;
+  // across, 0.72 × 1440 = 1036.8.
+  for (const words of [300, 900, 4000]) {
+    const p = placeShape(1440, 900, words);
+    near(p.scale, 480 / 3.35, 1e-9);
+    near(p.cy, 16 + 1.75 * (480 / 3.35), 1e-9);
+    near(p.cx, 1036.8, 1e-9);
+  }
+  // A small reach, 0.5 above and below: 480 / 1 is over the largest, so 324; the picture 324 + 28 = 352 tall is centred
+  // in the 508: top 16 + (508 − 352) / 2 = 94, middle 94 + 162 = 256.
+  const short = placeShape(1440, 900, 300, { above: 0.5, below: 0.5 });
+  near(short.scale, 324, 1e-9);
+  near(short.cy, 256, 1e-9);
+  // From 1100 × 560, and not a pixel under it either way (home-screen.css has the same two numbers).
+  near(placeShape(1100, 560, 300).cx, 792, 1e-9);
+  near(placeShape(1099, 560, 300).cx, 549.5, 1e-9);
+  near(placeShape(1100, 559, 300).cx, 550, 1e-9);
+});
+
+test("hand-worked: on a phone with too little room it is small in the top right corner, its words left out", () => {
+  // 375 × 812, words past the foot: no room, so 58 px in from the right (375 − 58 = 317) and 82 down, 44 px a radius.
+  assert.deepEqual(placeShape(375, 812, 2000), { cx: 317, cy: 82, scale: 44, corner: true });
+  // With room for its smallest it stands under the words, as on any window: 0.24 × 375 = 90 needs 3.35 × 90 + 60 = 361.5.
+  assert.equal(placeShape(375, 812, 450).corner, undefined);
+  assert.equal(placeShape(375, 812, 451).corner, true);
+  // 640 px and wider never goes to the corner.
+  assert.equal(placeShape(640, 812, 2000).corner, undefined);
 });
 
 // An L of two segments: (0,0,0)–(1,0,0) and (1,0,0)–(1,1,0), and a lone segment (5,5,5)–(6,5,5).

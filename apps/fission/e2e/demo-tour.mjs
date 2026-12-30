@@ -132,8 +132,10 @@ try {
       await page.click("#demo-tour-watch");
       await onStep(page, 0);
       assert.equal(await page.textContent("#demo-tour-count"), "Tour");
-      // The Browser panel is put away while the card is up (it sat under it).
-      assert.equal(await page.$eval("#browser", (b) => getComputedStyle(b).visibility), "hidden");
+      // The Browser panel stays beside the card on a wide window, neither over the other (it is put away where it sat under it).
+      const [tree, card] = [await page.locator("#browser").boundingBox(), await page.locator("#demo-tour").boundingBox()];
+      assert.equal(await page.$eval("#browser", (b) => getComputedStyle(b).visibility), "visible");
+      assert.ok(tree.width > 0 && (card.x + card.width <= tree.x || tree.x + tree.width <= card.x || card.y + card.height <= tree.y || tree.y + tree.height <= card.y), `clear of each other: ${JSON.stringify({ tree, card })}`);
       const places = [20, 2, 4, 6, 8, 10, 11, 12, 16, 18, 20, 20, 20, 20];
       for (let i = 1; i < 14; i++) {
         await page.click("#demo-tour-next");

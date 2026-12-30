@@ -66,25 +66,16 @@ export const KNOWN_FAULTS: Record<Screen, string[]> = {
   laptop: ["over the shape: #start-path"],
   phone: [
     // The typed size boxes land on the rows above the view, and are 32 px high.
-    "covered: #browser-toggle under #typed-entry",
     "covered: #float-extrude under #typed-entry",
     "covered: #float-finish under #typed-entry",
-    "covered: #properties-toggle under #typed-entry",
     "small: #typed-entry",
-    // The header's 40 px menus and the timeline's 24 px arrows.
-    "small: #menu-toggle",
-    "small: #workspace-menu",
+    // The timeline's 24 px arrows.
     "small: .timeline-marker-button",
   ],
   "small phone": [
-    "covered: #browser-toggle under #typed-entry",
     "covered: #float-finish under #typed-entry",
-    "covered: #properties-toggle under #typed-entry",
-    "covered: #start-path under #typed-entry",
     "covered: .nav-button under #typed-entry",
     "small: #typed-entry",
-    "small: #menu-toggle",
-    "small: #workspace-menu",
     "small: .timeline-marker-button",
   ],
   "phone, keyboard up": [

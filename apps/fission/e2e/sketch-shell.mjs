@@ -219,7 +219,7 @@ try {
       const before = await chain(page, true);
       // The refused file's words below take height from the view, and the viewport keeps its camera when only the height
       // changes, so the last tap is placed by the canvas the view was fitted at (sketch-screen.mjs `screenPoint`).
-      const fitted = await page.locator("#viewport canvas").boundingBox();
+      const fitted = await page.locator("#viewport").boundingBox();
       await page.tap("#menu-toggle");
       await page.setInputFiles("#open-file", { name: "grey.png", mimeType: "image/png", buffer: png });
       await answer(page, true, true);

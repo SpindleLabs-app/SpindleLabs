@@ -4,7 +4,7 @@ import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
 import { LineMaterial } from "three/examples/jsm/lines/LineMaterial.js";
 import { LineSegments2 } from "three/examples/jsm/lines/LineSegments2.js";
 import { LineSegmentsGeometry } from "three/examples/jsm/lines/LineSegmentsGeometry.js";
-import { CANVAS_BLOCKED, canvasReads, NO_HIGHLIGHT, PATTERN_SIDE, legendSwatch, worstSeverity, type AimArrow, type AimPointer, type AnalysisOverlay, type DisplayMesh, type ExtrudePointer, type ExtrudeShow, type Framing, type MoveHandle, type MoveHandlesShow, type MovePointer, type ImageRep, type OriginPlane, type OriginShown, type PickWants, type Plane, type SharedViewport, type SketchDrawing, type SketchPointer, type SketchXY, type ViewPin, type ViewportHighlight, type ViewportPick } from "@fission/core";
+import { CANVAS_BLOCKED, canvasReads, NO_HIGHLIGHT, PATTERN_SIDE, legendSwatch, worstSeverity, type AimArrow, type AimPointer, type AnalysisOverlay, type DisplayMesh, type ExtrudePointer, type ExtrudeShow, type Framing, type MoveHandle, type MoveHandlesShow, type MovePointer, type ImageRep, type OriginPlane, type OriginShown, type PrinterPlate, type PickWants, type Plane, type SharedViewport, type SketchDrawing, type SketchPointer, type SketchXY, type ViewPin, type ViewportHighlight, type ViewportPick } from "@fission/core";
 import { beyondNeeded, clientToNdc, CORNER_PICK_PX, EDGE_PICK_PX, edgeOfSegment, edgeTakesPick, faceForTap, fanRays, faceOfTriangle, facesInDepth, HOLD_MS, isClick, ndcToClient, nearestWithin, planeOrFace, pointsNear, segmentsNear, SKETCH_GRAB_PX, tapsAgain, unhidden, type FaceTap } from "./picking.ts";
 import { fitDistance, keepAngleBasis, orbitSafeOffset, planeViewBasis, refitScale, viewBasis, type ViewName } from "./views.ts";
 import { ViewCube } from "./viewcube.ts";
@@ -19,7 +19,7 @@ import { MOUSE_ATTRIBUTE, MOUSE_EVENT, leftDragOf, readMousePreset } from "@fiss
 import { clampZoom, clipRange, cubeDragAngles, FARTHEST_VIEW, NEAREST_VIEW, dragAction, orbitBy, dragZoomFactor, panBy, wheelFactor, zoomAt, type CameraPose, type NavMode, type Vec3 } from "./navigation.ts";
 import { navBar } from "./nav-bar.ts";
 import { faceLook, faceLookPose, placeLook } from "./face-look.ts";
-import { GLIDE_MS, glidePose, lookPose, lookSize, reducedMotion, type GlidePose } from "./glide.ts";
+import { GLIDE_MS, glidePose, glideStep, lookPose, lookSize, reducedMotion, type GlidePose } from "./glide.ts";
 import { ARROW_GRAB_PX, ARROW_PX, arrowDistance, arrowLength } from "./extrude-pick.ts";
 import { ExtrudeLayer } from "./extrude-layer.ts";
 import { gripPoint, handleAxis, handleNear, isRing, MOVE_GRAB_PX, placedLine, placeHandles, ringAngle, turnBetween, type Placed } from "./move-handles.ts";
@@ -31,9 +31,15 @@ import { AIM_GRAB_PX, AIM_PX, aimNear, aimOnSphere, facesCamera, gripShare, type
 import { paintBackdrop } from "./backdrop.ts";
 import { SketchLabels, type PlacedLabel } from "./sketch-labels.ts";
 import { ViewPins } from "./view-pins.ts";
-import { BUILD_AREA_COLOURS, GROUND_GRID, SKETCH_COLOURS, onViewTheme } from "./view-theme.ts";
-import { EDGE_WIDTH_PX, type Rgb } from "./highlight.ts";
-import { quietFrame, samePose } from "./quiet-frames.ts";
+import { bledWindow, bleedOf, NO_BLEED, type Bleed } from "./bleed.ts";
+import { onPlate, PlateLayer } from "./plate.ts";
+import { groundGrid, Stage, UNDER } from "./stage.ts";
+import { studioRoom } from "./studio.ts";
+import { BUILD_AREA_COLOURS, GROUND_GRID, SKETCH_COLOURS, STAGE_LIGHT, onViewTheme, viewTheme } from "./view-theme.ts";
+import { edgeSegments, EDGE_COLOUR, EDGE_WIDTH_PX, MARKED_EDGE_PX, MARKED_EDGE_RIM, SELECTION_COLOUR, type Rgb } from "./highlight.ts";
+import { LightMoves } from "./light-moves.ts";
+import { quietFrame, resting, samePose } from "./quiet-frames.ts";
+import { pictureKey } from "./same-picture.ts";
 import { coverOf, coverShare, shownHeight, shownNdc, sphereWhole, viewWindow, WHOLE_SLACK, wholeScale } from "./cover.ts";
 
 // The kernel is Z-up (like most CAD); Three.js defaults to Y-up.
@@ -48,6 +54,8 @@ const freeImageLayers = Array.from({ length: 31 }, (_, i) => i + 1);
 /** What a view needs from the viewer it shows: the one scene, body, selection and picking. */
 interface ViewHost {
   readonly scene: THREE.Scene;
+  /** Fewer pixels while a slow computer moves any pane (light-moves.ts). */
+  readonly lightMoves: LightMoves;
   readonly body: THREE.Group;
   mesh(): DisplayMesh | null;
   faceMesh(): THREE.Mesh | null;
@@ -135,6 +143,8 @@ export class ViewportView {
   /** When this view last drew a frame (performance.now), and the camera and canvas it drew with, to see a move. */
   private drawnAt = -Infinity;
   private drawnPose: number[] = [];
+  /** What the last frame drawn showed (same-picture.ts). */
+  private drawnKey = "";
   /** The last frame drawn is not known to be done yet: the next page frame says when it was, and so how long it took. */
   private drawing = false;
   /** When the last frame drawn was done, and how long it took (quiet-frames.ts `quietPause`). */
@@ -185,8 +195,8 @@ export class ViewportView {
   private held: { id: number; end: (e: PointerEvent) => void } | null = null;
   /** A sketch point pressed on (47d3): which (editing.grab), where the press was, whether it has moved past a click yet. */
   private pointDrag: { id: number; grab: number; start: { x: number; y: number }; moved: boolean; touch: boolean } | null = null;
-  /** The camera gliding to a face (lookAtFace): from, to, and when it started (ms); any press, wheel or other framing stops it. */
-  private glide: { from: GlidePose; to: GlidePose; start: number; ms?: number } | null = null;
+  /** The camera gliding to a face (lookAtFace): from, to, how much of its time is done and when that was (ms); any press, wheel or other framing stops it. */
+  private glide: { from: GlidePose; to: GlidePose; done: number; seen: number; ms?: number } | null = null;
 
   constructor(host: ViewHost, container: HTMLElement) {
     this.host = host;
@@ -396,6 +406,10 @@ export class ViewportView {
       this.element.addEventListener(type, () => void (this.pokedAt = performance.now()), { capture: true, passive: true, signal: this.listening.signal });
     }
 
+    this.element.addEventListener("pointermove", (e) => void (e.buttons !== 0 && (this.dragged = true)), { capture: true, passive: true, signal: this.listening.signal });
+
+    this.renderer.domElement.addEventListener("webglcontextrestored", () => void (this.cleared = true), { signal: this.listening.signal }); // empty again
+
     this.resizer = new ResizeObserver(() => this.resize());
     this.resizer.observe(container);
     this.resize();
@@ -413,18 +427,44 @@ export class ViewportView {
     probe.width = probe.height = PATTERN_SIDE;
     const c = probe.getContext("2d");
     if (c && !canvasReads(c)) return Promise.reject(new Error(CANVAS_BLOCKED));
+    this.setShare(1);
     this.controls.update();
     this.host.frame(this);
     paintBackdrop(this.renderer);
     this.renderer.render(this.host.scene, this.camera);
+    this.cleared = true; // no view cube in it: the next frame draws it back
     const canvas = this.renderer.domElement;
     return new Promise((resolve) => canvas.toBlob(resolve, "image/png"));
   }
 
-  private draw = () => {
+  /** A small picture of the middle of this view, `width` by `height` pixels, as a data URL (the home screen's cards); null when the browser won't let one be read. */
+  thumbnail(width: number, height: number): string | null {
+    const small = document.createElement("canvas");
+    small.width = PATTERN_SIDE;
+    small.height = PATTERN_SIDE;
+    const c = small.getContext("2d");
+    const view = this.element.getBoundingClientRect();
+    if (!c || !canvasReads(c) || !(view.width > 0 && view.height > 0)) return null;
+    this.setShare(1);
+    this.host.frame(this);
+    paintBackdrop(this.renderer);
+    this.renderer.render(this.host.scene, this.camera);
+    this.cleared = true; // no view cube in it: the next frame draws it back
+    const canvas = this.renderer.domElement;
+    const across = canvas.width / canvas.getBoundingClientRect().width; // canvas pixels a page pixel
+    // The largest piece of the picture's shape in the middle of the view.
+    const w = Math.min(view.width, (view.height * width) / height);
+    const h = (w * height) / width;
+    small.width = width;
+    small.height = height;
+    c.drawImage(canvas, (this.bleed.left + (view.width - w) / 2) * across, (this.bleed.top + (view.height - h) / 2) * across, w * across, h * across, 0, 0, width, height);
+    return small.toDataURL("image/webp", 0.8);
+  }
+
+  private draw = (time: number) => {
     // App hunt A6-7: the page's pixel ratio changed (the window moved to a sharper screen, zoom) with the view's size the
     // same, so no resize ran and the canvas stayed blurry until a reload. One number compared a frame; resize sets it.
-    if (window.devicePixelRatio !== this.renderer.getPixelRatio()) this.resize();
+    if (window.devicePixelRatio !== this.pageRatio) this.resize();
     const gliding = this.glide !== null;
     this.stepGlide();
     this.controls.update();
@@ -434,15 +474,21 @@ export class ViewportView {
     // held behind a frame. The labels, pins and arrows over the view are placed only with a frame drawn, so they stay
     // with the picture, and a left-out frame costs the page next to nothing (16 Dec 2026, slow-PC bench: placing them
     // every page frame of a long robot-arm Join kept an old computer's page busier than drawing the frames had).
-    const pose = this.pose();
     const now = performance.now();
+    const camera = this.pose();
+    const turned = gliding || !samePose(camera.slice(0, -2), this.drawnPose.slice(0, -2)); // the canvas's size aside
+    // On a slow computer a moving view is drawn with fewer pixels (light-moves.ts), and whole again once it stops.
+    this.setShare(this.host.lightMoves.frame({ time, turned, dragged: this.dragged, busy: this.quiet, ratio: this.pageRatio }));
+    this.dragged = false;
+    const pose = this.pose();
     if (this.drawing) {
       // This page frame comes once the last one drawn is done (its drawing kept the page until then).
       this.drawing = false;
       this.endedAt = now;
       this.costMs = now - this.drawnAt;
     }
-    const moved = gliding || !samePose(pose, this.drawnPose);
+    const moved = this.cleared || gliding || !samePose(pose, this.drawnPose);
+    this.cleared = false;
     if (!quietFrame({ quiet: this.quiet, now, endedAt: this.endedAt, costMs: this.costMs, pokedAt: this.pokedAt, moved })) {
       this.element.dataset.framesLeftOut = String(++this.leftOut); // read by the e2e test
       return;
@@ -451,6 +497,10 @@ export class ViewportView {
     this.sizeArrow();
     this.placeMoveHandles();
     this.placeAimArrows();
+    // A still view whose scene is as it was drawn isn't drawn again (same-picture.ts), but for one frame now and then.
+    const key = pictureKey(this.image ? [this.host.scene] : [this.host.scene, this.cube.scene]) + (this.image ? "" : this.cube.place());
+    if (!moved && key === this.drawnKey && resting(now, this.endedAt, this.costMs)) return;
+    this.drawnKey = key;
     this.drawnAt = now;
     this.drawnPose = pose;
     this.drawing = true;
@@ -458,6 +508,22 @@ export class ViewportView {
     this.renderer.render(this.host.scene, this.camera);
     if (!this.image) this.cube.render(this.renderer, this.camera);
   };
+
+  /** Something was dragged on this view with a button or finger down since the last frame. */
+  private dragged = false;
+  /** The page's pixel ratio the canvas was sized by, and the share of its pixels drawn now (under 1 only while a slow view moves). */
+  private pageRatio = window.devicePixelRatio;
+  private share = 1;
+  /** The canvas was made again at another size, which empties it: the next frame is drawn even when quiet. */
+  private cleared = false;
+
+  private setShare(share: number) {
+    if (share === this.share) return;
+    this.share = share;
+    this.renderer.setPixelRatio(this.pageRatio * share);
+    this.cleared = true;
+    this.element.dataset.pixels = share.toFixed(2); // read by the e2e test
+  }
 
   /** The camera's place, turn and lens, and the canvas's size: what a frame is drawn with besides the scene. */
   private pose(): number[] {
@@ -647,7 +713,7 @@ export class ViewportView {
 
   /** Zooms by `factor` toward the point under (clientX, clientY), within the view's allowed distances. */
   private zoomToward(clientX: number, clientY: number, factor: number) {
-    const ndc = shownNdc({ x: clientX, y: clientY }, this.renderer.domElement.getBoundingClientRect(), this.cover); // the lens maths' -1…1 run over the strip framed (cover.ts)
+    const ndc = shownNdc({ x: clientX, y: clientY }, this.element.getBoundingClientRect(), this.cover); // the lens maths' -1…1 run over the strip framed (cover.ts)
     if (!ndc) return;
     const distance = this.camera.position.distanceTo(this.controls.target);
     const f = clampZoom(distance, factor, this.controls.minDistance, this.controls.maxDistance);
@@ -1010,7 +1076,7 @@ export class ViewportView {
       if (e.target !== canvas || this.pointDrag || !this.first(e) || e.button !== 0 || this.image) return;
       const grab = this.host.sketchGrab();
       if (!grab) return;
-      const rect = canvas.getBoundingClientRect();
+      const rect = this.element.getBoundingClientRect();
       const at = { x: e.clientX - rect.left, y: e.clientY - rect.top };
       const touch = e.pointerType === "touch";
       const index = nearestWithin(this.screenPoints(grab), at, SKETCH_GRAB_PX[touch ? "touch" : "mouse"]);
@@ -1224,32 +1290,35 @@ export class ViewportView {
   planeLook(plane: Plane): { centre: SketchXY; pixel: number; diagonal: number } | null {
     const size = this.renderer.getSize(new THREE.Vector2());
     if (this.image || !(size.x > 0 && size.y > 0)) return null;
+    const { left, top, right, bottom } = this.bleed;
+    // The middle of the view, not of its canvas, which may run further one way than the other (bleed.ts).
     const hit = (dx: number, dy: number) => {
-      this.raycaster.setFromCamera(new THREE.Vector2((2 * dx) / size.x, (2 * dy) / size.y), this.camera);
+      this.raycaster.setFromCamera(new THREE.Vector2((2 * dx + left - right) / size.x, (2 * dy + bottom - top) / size.y), this.camera);
       return rayOnPlane(this.raycaster.ray.origin.toArray(), this.raycaster.ray.direction.toArray(), plane);
     };
-    const diagonal = Math.sqrt(size.x * size.x + size.y * size.y);
+    const [across2, down2] = [size.x + Math.abs(left - right), size.y + Math.abs(top - bottom)];
+    const diagonal = Math.sqrt(across2 * across2 + down2 * down2); // to the canvas's furthest corner and as far the other way
     const centre = hit(0, 0);
     const pixel = pixelSize(centre, hit(1, 0), hit(0, -1));
     if (centre && pixel !== undefined) return { centre, pixel, diagonal };
     const away = this.camera.position.distanceTo(new THREE.Vector3(...plane.origin));
-    const across = (2 * away * Math.tan((this.camera.fov * Math.PI) / 360)) / shownHeight(size.y, this.cover);
+    const across = (2 * away * Math.tan((this.camera.fov * Math.PI) / 360)) / shownHeight(size.y - top - bottom, this.cover);
     return across > 0 && Number.isFinite(across) ? { centre: [0, 0], pixel: across, diagonal } : null;
   }
 
-  /** World points on this view's canvas, in pixels from its top left; null for a point behind the camera or past the far plane. */
+  /** World points on this view, in pixels from its top left; null for a point behind the camera or past the far plane. */
   screenPoints(points: readonly (readonly number[])[]): ({ x: number; y: number } | null)[] {
     const rect = this.renderer.domElement.getBoundingClientRect();
     if (this.image || rect.width === 0 || rect.height === 0) return points.map(() => null);
     return points.map((p) => {
       const v = new THREE.Vector3(p[0], p[1], p[2]).project(this.camera);
-      return v.z >= -1 && v.z <= 1 ? ndcToClient(v, { left: 0, top: 0, width: rect.width, height: rect.height }) : null;
+      return v.z >= -1 && v.z <= 1 ? ndcToClient(v, { left: -this.bleed.left, top: -this.bleed.top, width: rect.width, height: rect.height }) : null;
     });
   }
 
-  /** This view's canvas size in CSS pixels (pinned labels hide off it). */
+  /** This view's size in CSS pixels (pinned labels hide off it). */
   canvasSize(): { width: number; height: number } {
-    const rect = this.renderer.domElement.getBoundingClientRect();
+    const rect = this.element.getBoundingClientRect();
     return { width: rect.width, height: rect.height };
   }
 
@@ -1341,7 +1410,7 @@ export class ViewportView {
     const corners = this.host.corners();
     const faceMesh = this.host.faceMesh();
     if (!corners || corners.length === 0 || !faceMesh || this.image) return null;
-    const rect = this.renderer.domElement.getBoundingClientRect();
+    const rect = this.element.getBoundingClientRect();
     const at = { x: clientX - rect.left, y: clientY - rect.top };
     const reach = CORNER_PICK_PX[touch ? "touch" : "mouse"];
     const screen = this.screenPoints(corners);
@@ -1464,7 +1533,7 @@ export class ViewportView {
     const framing = framingOrPlate(this.host.fitFraming());
     const to = viewBasis(name, framing, this.camera.fov, this.camera.aspect);
     if (reducedMotion(window)) this.place(to.position, to.target, to.up);
-    else this.glide = { from: this.cameraPose(), to, start: performance.now(), ms };
+    else this.glide = { from: this.cameraPose(), to, done: 0, seen: performance.now(), ms };
     return framing;
   }
 
@@ -1511,7 +1580,7 @@ export class ViewportView {
     const towardNow = this.camera.position.clone().sub(this.controls.target).toArray();
     const to = faceLookPose(look, towardNow, this.camera.fov, this.camera.aspect);
     if (reducedMotion(window)) this.place(to.position, to.target, to.up);
-    else this.glide = { from: this.cameraPose(), to, start: performance.now() };
+    else this.glide = { from: this.cameraPose(), to, done: 0, seen: performance.now() };
     return look.framing;
   }
 
@@ -1528,7 +1597,7 @@ export class ViewportView {
     const towardNow = this.camera.position.clone().sub(this.controls.target).toArray();
     const to = faceLookPose(look, towardNow, this.camera.fov, this.camera.aspect);
     if (reducedMotion(window)) this.place(to.position, to.target, to.up);
-    else this.glide = { from: this.cameraPose(), to, start: performance.now() };
+    else this.glide = { from: this.cameraPose(), to, done: 0, seen: performance.now() };
     return look.framing;
   }
 
@@ -1566,7 +1635,7 @@ export class ViewportView {
 
   private glideOrPlace(to: GlidePose) {
     if (reducedMotion(window)) this.place(to.position, to.target, to.up);
-    else this.glide = { from: this.cameraPose(), to, start: performance.now() };
+    else this.glide = { from: this.cameraPose(), to, done: 0, seen: performance.now() };
   }
 
   /** Whether the camera is gliding now (a glide started by a look, a face looked at, a view on the cube's tour). */
@@ -1610,7 +1679,10 @@ export class ViewportView {
   private stepGlide() {
     const glide = this.glide;
     if (glide === null) return;
-    const t = (performance.now() - glide.start) / (glide.ms ?? GLIDE_MS);
+    const now = performance.now();
+    glide.done += glideStep(now - glide.seen);
+    glide.seen = now;
+    const t = glide.done / (glide.ms ?? GLIDE_MS);
     const at = glidePose(glide.from, glide.to, t);
     this.place(at.position, at.target, at.up); // place stops a glide: put it back until it arrives
     this.glide = t < 1 ? glide : null;
@@ -1738,6 +1810,7 @@ export class ViewportView {
     if (!this.image?.sheet) return null;
     const { widthMm, heightMm } = this.image.sheet;
     const dist = topDownDistance(widthMm, heightMm, this.camera.fov, this.camera.aspect);
+    this.imageFrom = dist;
     this.place([0, 0, dist], [0, 0, 0], [0, 1, 0]);
     const range = imageZoomRange(dist);
     this.controls.minDistance = range.minDistance;
@@ -1746,6 +1819,15 @@ export class ViewportView {
     this.camera.far = range.far;
     this.camera.updateProjectionMatrix();
     return { centre: [0, 0, 0], radius: Math.hypot(widthMm, heightMm) / 2 };
+  }
+
+  /** How far up the image was last framed from, mm. */
+  private imageFrom = 0;
+  /** The image is as it was framed, not moved or zoomed since: a view that changes size frames it again. */
+  private imageAsFramed(): boolean {
+    if (!this.image?.sheet || this.imageFrom === 0) return false;
+    const [p, t] = [this.camera.position, this.controls.target];
+    return Math.hypot(p.x, p.y, p.z - this.imageFrom, t.x, t.y, t.z) <= 1e-6 * this.imageFrom;
   }
 
   /** The width the view last had (0 before its first real size), so a resize knows whether the phone was turned. */
@@ -1762,17 +1844,22 @@ export class ViewportView {
     this.resize();
   }
 
-  /** The height in px the picture is framed in: the canvas's, less a sheet's cover (cover.ts). */
+  /** How far the canvas runs past this view on each side, under the panels round it (bleed.ts). */
+  private bleed: Bleed = NO_BLEED;
+
+  /** The height in px the picture is framed in: the view's, less a sheet's cover (cover.ts). */
   private shownHeight(): number {
-    return shownHeight(this.renderer.domElement.clientHeight, this.cover);
+    return shownHeight(this.element.clientHeight, this.cover);
   }
 
   private resize() {
     // A6-7: the canvas's pixels follow the page's ratio now (a sharper screen, zoom); set before setSize, which sizes by it.
-    if (this.renderer.getPixelRatio() !== window.devicePixelRatio) this.renderer.setPixelRatio(window.devicePixelRatio);
+    this.pageRatio = window.devicePixelRatio;
+    if (this.renderer.getPixelRatio() !== this.pageRatio * this.share) this.renderer.setPixelRatio(this.pageRatio * this.share);
     const { clientWidth: w, clientHeight: h } = this.element;
     if (w === 0 || h === 0) return;
     const box = this.element.getBoundingClientRect();
+    const imageAsFramed = this.imageAsFramed();
     const coverBefore = this.cover;
     const lensBefore = { fov: this.camera.fov, aspect: this.camera.aspect };
     this.cover = coverOf(box.top, box.top + h, this.coverTop);
@@ -1783,8 +1870,13 @@ export class ViewportView {
     if (this.cover > 0) this.element.dataset.viewCover = String(Math.round(this.cover));
     else delete this.element.dataset.viewCover;
     this.element.style.setProperty("--view-cover", `${Math.round(this.cover)}px`); // where a key over the view can sit clear of the sheet
-    const lens = viewWindow(w, h, this.cover);
-    this.renderer.setSize(w, h, false); // the drawing size only: the style above keeps the canvas the view's size
+    this.bleed = bleedOf(this.element, box);
+    const lens = bledWindow(viewWindow(w, h, this.cover), w, h, this.bleed);
+    const { left, top, right, bottom } = this.bleed;
+    const [wide, tall] = [w + left + right, h + top + bottom];
+    Object.assign(this.renderer.domElement.style, this.bleed === NO_BLEED ? { inset: "0", width: "100%", height: "100%" } : { inset: `${-top}px auto auto ${-left}px`, width: `${wide}px`, height: `${tall}px` });
+    this.cleared = true; // a canvas given a size, even its own, may come back empty
+    this.renderer.setSize(wide, tall, false); // the drawing size only: the style above is the canvas's size on the page
     // A phone turned upright (or a view made narrower) kept the camera, so the part that filled the wide view ran
     // off both sides of the tall one (phone hunt 11-01): when the width changes, the camera moves along its line of
     // sight so the narrower field of view covers what it did (`refitScale`; turning back undoes it exactly). Not on the
@@ -1797,7 +1889,8 @@ export class ViewportView {
     this.camera.aspect = lens.aspect;
     this.camera.updateProjectionMatrix();
     // OrbitControls' finger and right-button pan turn pixels into mm by the canvas's height; the strip's is the one drawn.
-    this.controls.panSpeed = h / shownHeight(h, this.cover);
+    this.controls.panSpeed = tall / shownHeight(h, this.cover);
+    this.controls.rotateSpeed = tall / h;
     // A sheet coming up over a part that was whole on the canvas: moved out, if need be, so it is whole in the strip.
     let whole = 1;
     const framing = this.cover > coverBefore && !this.image ? this.host.fitFraming() : null;
@@ -1806,7 +1899,8 @@ export class ViewportView {
       const moved = { position: position.map((p, i) => target[i] + (p - target[i]) * scale), target, up };
       whole = wholeScale(moved, { fov: this.camera.fov, aspect: lens.aspect }, framing.centre, framing.radius);
     }
-    if (scale * whole !== 1) {
+    if (imageAsFramed) this.frameImage();
+    else if (scale * whole !== 1) {
       const { position, target, up } = this.cameraPose();
       const away = this.camera.position.distanceTo(this.controls.target);
       const k = away > 0 ? Math.min(Math.max(away * scale * whole, this.controls.minDistance), this.controls.maxDistance) / away : 1;
@@ -1855,13 +1949,17 @@ export const GRID_OPACITY = 0.16;
 export const PLANE_TINT_OPACITY = 0.07;
 /** How opaque the origin axes are while sketching. */
 export const AXIS_OPACITY = 1;
-/** How opaque an origin plane offered for a sketch is, under the pointer, and one not offered. */
 /** The dot on the offered corner under the pointer (Measure, 35e2l3), in CSS pixels across: bigger than an edge is wide, so it reads as the corner. */
 export const CORNER_DOT_PX = 9;
 
-export const PLANE_OPACITY = { offered: 0.35, hover: 0.6, off: 0.12 };
-/** How opaque the body's faces and edges are while a sketch is edited, so what is drawn shows through it (SF2). */
-export const BODY_FADE = { faces: 0.3, edges: 0.35 };
+/** How opaque an origin plane offered for a sketch is, under the pointer, and one not offered. */
+export const PLANE_OPACITY = { offered: 0.2, hover: 0.45, off: 0.12 };
+/** A mesh with no edges of its own gets a line where two faces meet at more than this, up to this many triangles. */
+const CREASE_DEGREES = 30;
+const CREASE_TRIANGLES = 150_000;
+/** How opaque the body's faces and edges are while a sketch is edited, so what is drawn shows through it (SF2). On the dark
+ * sheet the faces are lighter, or the body's near-black edges are lost and it reads as a smudge. */
+export const BODY_FADE = { faces: { dark: 0.42, light: 0.3 }, edges: { dark: 0.9, light: 0.35 } };
 /**
  * Draw order of the opaque lines and the body (three.js draws opaque objects
  * by renderOrder). The ground grid and axes come first and write no depth,
@@ -1938,7 +2036,13 @@ export class Viewer implements SharedViewport {
   private overlays = new Map<string, AnalysisOverlay>();
   private host: ViewHost;
   /** The ground grid and the model's axes, hidden while a sketch with its own grid and axes is edited. */
-  private grid!: THREE.GridHelper;
+  private grid!: ReturnType<typeof groundGrid>;
+  private stage = new Stage(GROUND_ORDER);
+  /** SliceLab's printer plate (showPlate), over the pool of light and under the part's shadow. */
+  private plateLayer = new PlateLayer(GROUND_ORDER - 0.15);
+  /** The picked and hovered edges' wider lines (markEdges), and what they were drawn for. */
+  private markedEdges = new THREE.Group();
+  private marked: { mesh: DisplayMesh | null; key: string } = { mesh: null, key: "" };
   /** What was last shown, so a theme change draws it again in the new colours. */
   private lastSketches: readonly SketchDrawing[] | null = null;
   private lastPlanes: { planes: readonly OriginPlane[]; faces: readonly number[] } | null = null;
@@ -2000,7 +2104,6 @@ export class Viewer implements SharedViewport {
 
   constructor(container: HTMLElement) {
     this.element = container;
-    // Blue-grey lines on the blue backdrop (UX2): the middle pair stronger.
     const grid = (this.grid = this.makeGrid());
     // The model's axes, three.js's own, one helper per axis (each drawing only its own two points) so an eye can hide one.
     for (let k = 0; k < 3; k++) {
@@ -2015,17 +2118,26 @@ export class Viewer implements SharedViewport {
     }
     onViewTheme(() => this.refreshTheme()); // lives as long as the viewer
     this.element.dataset.origin = "x y z"; // read by the e2e test
-    const key = new THREE.DirectionalLight(0xffffff, 2.2);
-    key.position.set(1, -2, 3);
-    const fill = new THREE.DirectionalLight(0xffffff, 0.6);
-    fill.position.set(-2, 1, -1);
-    this.scene.add(grid, this.axes, this.originPlanes, this.buildArea, new THREE.AmbientLight(0xffffff, 0.5), key, fill, this.body, this.sketches, this.sketchGridGroup, this.planes, this.extrude.group, this.moveLayer.group, this.aimLayer.group, this.placesLayer.group, this.cornerDot);
+    // Lit like a part on a workshop bench: a warm lamp up and to the right of the front, a cool window behind it to the
+    // left, and light off the floor, so no two sides of a box are the same shade.
+    const key = new THREE.DirectionalLight(0xfff1dc, 1.6);
+    key.position.set(1.1, -1.5, 3.4);
+    const fill = new THREE.DirectionalLight(0xcfe6ff, 0.12);
+    fill.position.set(-2.4, 0.6, 0.6);
+    // A cool light from behind draws a bright line round the far side of a round part.
+    const rim = new THREE.DirectionalLight(0xbfdcf4, 0.4);
+    rim.position.set(0.6, 3, 1.2);
+    // The room round it, mirrored faintly (studio.ts): a flat side shades from end to end as a real one does.
+    this.scene.environment = studioRoom();
+    this.scene.environmentIntensity = 0.62;
+    this.scene.add(this.stage.group, this.plateLayer.group, grid, this.axes, this.originPlanes, this.buildArea, new THREE.HemisphereLight(0xf4f8ff, 0x5b6c86, 0.12), key, fill, rim, this.body, this.markedEdges, this.sketches, this.sketchGridGroup, this.planes, this.extrude.group, this.moveLayer.group, this.aimLayer.group, this.placesLayer.group, this.cornerDot);
 
     this.cornerDot.visible = false; // until a corner is under the pointer
     this.scene.add(this.savedShapes.group); // empty until an opened package's saved shapes are shown (showSavedShapes)
     this.cornerDot.renderOrder = CORNER_DOT_ORDER;
     this.host = {
       scene: this.scene,
+      lightMoves: new LightMoves(),
       body: this.body,
       mesh: () => this.mesh,
       faceMesh: () => this.faceMesh,
@@ -2085,13 +2197,11 @@ export class Viewer implements SharedViewport {
     this.paint();
   }
 
-  /** The ground grid in the theme's colours: three.js's helper laid on the XY plane, drawn first and writing no depth like the axes. */
-  private makeGrid(): THREE.GridHelper {
-    // Blue-grey lines on the blue backdrop (UX2): the middle pair stronger.
-    const grid = new THREE.GridHelper(200, 20, GROUND_GRID.centre, GROUND_GRID.lines);
-    grid.rotation.x = Math.PI / 2; // lay the grid on the XY plane
+  /** The ground grid in the theme's colours (stage.ts), drawn first and writing no depth like the axes. */
+  private makeGrid() {
+    const grid = groundGrid(GROUND_GRID.centre, GROUND_GRID.lines);
     grid.renderOrder = GROUND_ORDER;
-    (grid.material as THREE.Material).depthWrite = false;
+    this.stage.colour(STAGE_LIGHT.colour, STAGE_LIGHT.glow, STAGE_LIGHT.shade);
     grid.visible = this.grid ? this.grid.visible : true;
     return grid;
   }
@@ -2109,6 +2219,7 @@ export class Viewer implements SharedViewport {
     if (this.lastSketches) this.showSketches(this.lastSketches);
     if (this.lastPlanes) this.showPlanes(this.lastPlanes.planes, this.lastPlanes.faces);
     if (this.lastOrigin) this.showOrigin(this.lastOrigin);
+    if (this.plateLayer.plate) this.plateLayer.show(this.plateLayer.plate, viewTheme());
     for (const view of this.views) view.repaintCube();
   }
 
@@ -2196,6 +2307,7 @@ export class Viewer implements SharedViewport {
       }
     });
     this.body.clear();
+    this.stage.show(null);
     this.mesh = null;
     this.faces = null;
     this.faceMesh = null;
@@ -2205,6 +2317,7 @@ export class Viewer implements SharedViewport {
     delete this.element.dataset.colourMap;
     this.faceBase = null;
     delete this.element.dataset.faceColours;
+    this.markEdges();
   }
 
   /**
@@ -2252,11 +2365,12 @@ export class Viewer implements SharedViewport {
     geometry.setAttribute("normal", new THREE.Float32BufferAttribute(mesh.normals, 3));
     geometry.setIndex(mesh.indices);
     this.mesh = mesh;
+    this.stage.show(mesh, this.plateLayer.plate?.lo[2]);
     this.faces = geometry;
     const material = new THREE.MeshStandardMaterial({
       vertexColors: true,
-      metalness: 0.1,
-      roughness: 0.6,
+      metalness: 0.2,
+      roughness: 0.34,
       polygonOffset: true, // keep edges drawn on top of faces
       polygonOffsetFactor: 1,
       polygonOffsetUnits: 1,
@@ -2277,6 +2391,14 @@ export class Viewer implements SharedViewport {
     edgeLines.onBeforeRender = (renderer) => renderer.getSize(edgeMaterial.resolution);
     this.faceMesh = new THREE.Mesh(geometry, material);
     this.body.add(this.faceMesh, edgeLines);
+    // A mesh that comes with no edges (SliceLab's plate) gets the lines of its own creases, so it reads as the same part.
+    if (mesh.edge_lines.length === 0 && mesh.indices.length > 0 && mesh.indices.length <= 3 * CREASE_TRIANGLES) {
+      const creases = new THREE.EdgesGeometry(geometry, CREASE_DEGREES);
+      const lines = new LineSegmentsGeometry();
+      lines.setPositions((creases.getAttribute("position") as THREE.BufferAttribute).array as Float32Array);
+      creases.dispose();
+      this.body.add(this.edgeStrip(lines, new THREE.Color(...EDGE_COLOUR).convertSRGBToLinear(), EDGE_WIDTH_PX, -1));
+    }
     this.hover = { face: null, edge: null, corner: null }; // indices of the old body
     this.fadeBody();
     this.paint();
@@ -2465,7 +2587,7 @@ export class Viewer implements SharedViewport {
       }
       if (d.editing.snap) segments(d.editing.snap.marks, SKETCH_COLOURS.snap, 7);
     }
-    this.grid.visible = this.axes.visible = this.originPlanes.visible = this.buildArea.visible = this.editedPlane === null;
+    this.showGround();
     this.gridCamera = this.gridKey = ""; // drawn again on the next frame, for this sketch
     if (!this.gridFor) this.drawGrid(null);
     this.fadeBody();
@@ -2560,7 +2682,7 @@ export class Viewer implements SharedViewport {
       if (m.transparent !== faded) m.needsUpdate = true;
       m.transparent = faded;
       m.depthWrite = !faded && o === this.faceMesh; // the edges never write depth (showBody)
-      m.opacity = faded ? (o === this.faceMesh ? BODY_FADE.faces : BODY_FADE.edges) : 1;
+      m.opacity = faded ? (o === this.faceMesh ? BODY_FADE.faces[viewTheme()] : BODY_FADE.edges[viewTheme()]) : 1;
     }
     this.element.dataset.bodyFaded = String(faded);
   }
@@ -2661,7 +2783,7 @@ export class Viewer implements SharedViewport {
     const half = Math.max(10, 0.8 * this.bodyFraming().radius);
     // See-through, but drawn with the opaque objects (before the body, PLANE_ORDER): three.js keeps a material's
     // own blending when it is not `transparent` only for CustomBlending, so the alpha is mixed by hand.
-    const behindBody = { transparent: false, blending: THREE.CustomBlending, blendSrc: THREE.SrcAlphaFactor, blendDst: THREE.OneMinusSrcAlphaFactor, depthTest: false, depthWrite: false };
+    const behindBody = { ...UNDER, depthTest: false, depthWrite: false };
     for (const p of planes) {
       const from = p.centred ? -half : 0;
       const corners: SketchXY[] = [[from, from], [from + 2 * half, from], [from + 2 * half, from + 2 * half], [from, from + 2 * half]];
@@ -2679,12 +2801,12 @@ export class Viewer implements SharedViewport {
       this.planes.add(fill, rim);
       if (p.offered) this.planeHits.push(fill);
     }
-    // Each name lies on its plane's outer half, where the other planes and a part at the origin are not.
+    // Each name lies on its plane's outer half, where the other planes and a part at the origin are not: the ground's by its side edge, past the part standing on it.
     this.planeNames.show(
       planes.filter((p) => p.name !== undefined).map((p) => {
         const element = Object.assign(this.element.ownerDocument.createElement("span"), { className: "view-plane-name", textContent: p.name });
-        const at = p.centred ? 0.6 * half : 1.5 * half;
-        return { id: `plane-${p.id}`, world: toWorld(p.plane, [at, at]), element };
+        const [along, up] = p.centred ? [0.6, 0.6] : Math.abs(p.plane.normal[2]) > 0.5 ? [1.95, 0.7] : Math.abs(p.plane.normal[1]) > 0.5 ? [1.7, 1.6] : [1.5, 1.5];
+        return { id: `plane-${p.id}`, world: toWorld(p.plane, [along * half, up * half]), element };
       }),
     );
     this.element.dataset.planes = planes.map((p) => `${p.id}${p.offered ? "" : " (not offered)"}`).join(", "); // read by the e2e test
@@ -2704,7 +2826,7 @@ export class Viewer implements SharedViewport {
     for (const a of this.axes.children) a.visible = shown.axes[a.userData.axis as number];
     clearGroup(this.originPlanes);
     const half = Math.max(10, 0.8 * this.bodyFraming().radius);
-    const behindBody = { transparent: false, blending: THREE.CustomBlending, blendSrc: THREE.SrcAlphaFactor, blendDst: THREE.OneMinusSrcAlphaFactor, depthTest: false, depthWrite: false };
+    const behindBody = { ...UNDER, depthTest: false, depthWrite: false };
     for (const { plane, centred } of shown.planes) {
       const lo = centred === true ? -half : 0;
       const hi = centred === true ? half : 2 * half;
@@ -2845,6 +2967,23 @@ export class Viewer implements SharedViewport {
     this.paint();
   }
 
+  showPlate(plate: PrinterPlate | null) {
+    const was = this.plateLayer.plate;
+    if (JSON.stringify(was) === JSON.stringify(plate)) return;
+    this.plateLayer.show(plate, viewTheme());
+    if (was?.lo[2] !== plate?.lo[2]) this.stage.show(this.mesh, plate?.lo[2]);
+    if (plate) this.element.dataset.plate = plate.outside ? "outside" : "fits"; // read by the e2e test
+    else delete this.element.dataset.plate;
+    this.showGround();
+  }
+
+  /** What is under the part: nothing while a sketch is edited, a printer's plate where one is shown, else the grid and the axes. */
+  private showGround() {
+    const on = this.editedPlane === null;
+    this.stage.group.visible = this.plateLayer.group.visible = this.originPlanes.visible = this.buildArea.visible = on;
+    this.grid.visible = this.axes.visible = on && this.plateLayer.plate === null;
+  }
+
   clearOverlay(id: string) {
     if (this.overlays.delete(id)) this.paint();
   }
@@ -2854,7 +2993,41 @@ export class Viewer implements SharedViewport {
    * hovered ones, colours selected and hovered edges, and lists the
    * overlays in every view's legend.
    */
+  /** Edge segments as strips `px` wide of one colour, pulled `pull` steps towards the eye off the faces they lie on. */
+  private edgeStrip(lines: LineSegmentsGeometry, colour: THREE.ColorRepresentation, px: number, pull: number): LineSegments2 {
+    const material = new LineMaterial({ color: colour, linewidth: px, polygonOffset: true, polygonOffsetFactor: pull, polygonOffsetUnits: pull, depthWrite: false });
+    const strip = new LineSegments2(lines, material);
+    strip.onBeforeRender = (renderer) => renderer.getSize(material.resolution);
+    return strip;
+  }
+
+  /** The picked edges (blue in a dark rim) and the hovered one, drawn wider over the body's own; again only when they change. */
+  private markEdges() {
+    const mesh = this.mesh;
+    const picked = mesh ? [...this.highlight.edges] : [];
+    const hovered = mesh && this.hover.edge !== null && !picked.includes(this.hover.edge) ? [this.hover.edge] : [];
+    const key = `${picked.join()}|${hovered.join()}`;
+    if (this.marked.mesh === mesh && this.marked.key === key) return;
+    this.marked = { mesh, key };
+    clearGroup(this.markedEdges);
+    if (!mesh) return;
+    const blue = new THREE.Color(...SELECTION_COLOUR).convertSRGBToLinear();
+    const add = (edges: readonly number[], colour: THREE.ColorRepresentation, px: number, order: number) => {
+      const at = edgeSegments(mesh.edge_lines, mesh.edge_line_edges, edges);
+      if (at.length === 0) return;
+      const lines = new LineSegmentsGeometry();
+      lines.setPositions(at);
+      const strip = this.edgeStrip(lines, colour, px, -2 - order);
+      strip.renderOrder = order; // the rim first, the blue over it
+      this.markedEdges.add(strip);
+    };
+    add(picked, MARKED_EDGE_RIM, MARKED_EDGE_PX.rim, 1);
+    add(picked, blue, MARKED_EDGE_PX.selected, 2);
+    add(hovered, blue, MARKED_EDGE_PX.hover, 2);
+  }
+
   private paint() {
+    this.markEdges();
     const overlays = [...this.overlays.values()];
     for (const view of this.views) view.label(overlays, this.highlight, this.hover);
     this.placesLayer.show(overlays);
@@ -2903,6 +3076,10 @@ export class Viewer implements SharedViewport {
    * a sketch never moves the camera.
    */
   fitFraming(edited = false): Framing {
+    return onPlate(this.framedByFit(edited), this.plateLayer.plate);
+  }
+
+  private framedByFit(edited: boolean): Framing {
     return partFraming([...this.bodyCorners(), ...this.finishedWorld, ...(edited ? this.editedWorld : []), ...this.areaCorners]);
   }
 
@@ -2926,6 +3103,10 @@ export class Viewer implements SharedViewport {
   /** A picture of the main view as on screen, without the view cube (File > Save picture). */
   picture(): Promise<Blob | null> {
     return this.main.picture();
+  }
+
+  thumbnail(width: number, height: number): string | null {
+    return this.main.thumbnail(width, height);
   }
 
   /** Turns the main view's camera to a standard view, framing the current body. */

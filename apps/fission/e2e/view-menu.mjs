@@ -47,7 +47,7 @@ const shot = async (page, name) => shots && page.screenshot({ path: `${shots}/${
 /** A point of the canvas (fx, fy across and down it), checked to be the canvas on screen and not a panel over it. */
 async function spot(page, fx, fy, tap = false) {
   await closePanels(page, tap);
-  const box = await page.locator("#viewport canvas").boundingBox();
+  const box = await page.locator("#viewport").boundingBox();
   const s = { x: box.x + fx * box.width, y: box.y + fy * box.height };
   const on = await page.evaluate(([x, y]) => {
     const e = document.elementFromPoint(x, y);
@@ -137,7 +137,7 @@ try {
     await page.keyboard.press("Control+z");
     await until(page, () => document.getElementById("undo").title !== "Undo Hide Body 1 (Ctrl+Z)", null, "Hide undone");
     // Empty space: the floor left of the framed box.
-    const corner = await spot(page, 0.15, 0.65);
+    const corner = await spot(page, 0.03, 0.9);
     await page.mouse.click(corner.x, corner.y, { button: "right" });
     await page.waitForTimeout(300);
     assert.equal(await menuOpen(page), false, "a menu opened on empty space");

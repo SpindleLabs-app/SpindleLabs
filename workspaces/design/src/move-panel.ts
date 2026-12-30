@@ -132,7 +132,7 @@ export function movePanel(slot: HTMLElement, on: MoveEvents): MovePanel {
   const title = el("h2", "move-title");
   // The bodies picked, or how to pick them; the second is hidden once there is one (main.ts opens a phone's sheet then).
   const bodies = el("p", "move-bodies", "tool-picked");
-  const pick = el("p", "move-pick", "tool-note");
+  const pick = el("p", "move-pick", "tool-next");
   const snapNote = el("p", "move-snap-note", "tool-picked");
   snapNote.hidden = true;
   const inputs = new Map<MoveBox, HTMLInputElement>();

@@ -855,6 +855,8 @@ export interface Placement {
   cy: number;
   /** Pixels for the shape's radius of 1. */
   scale: number;
+  /** Small in the top right corner of a narrow window. */
+  corner?: boolean;
 }
 
 /**
@@ -862,19 +864,35 @@ export interface Placement {
  * under the words when it fits there. The picture reaches ABOVE radii over its middle (the top face pulled out with its
  * handle) and BELOW radii under it (the turntable's front), then the size label's LABEL_PX: (ABOVE + BELOW) radii and
  * LABEL_PX in all, with 16 px kept above and below. It is never smaller than MIN_SCALE of the window's short side (it then
- * stands at the window's foot, partly under the words) nor larger than MAX_SCALE. Pure.
+ * stands at the window's foot, partly under the words) nor larger than MAX_SCALE. In a window BESIDE_W wide and BESIDE_H
+ * tall the words are a column at its left (home-screen.css, the same two numbers), so the shape has the right-hand side to
+ * itself (with no words, `top` 0, the whole window is its room again): BESIDE_AT of the way across, as large as the height lets it be. In a narrow window with too little room the shape
+ * is small in the top right corner instead, beside the name, never behind the buttons (`corner`: its words are left out). Pure.
  */
 export function placeShape(w: number, h: number, top: number, extent: Reach = { above: ABOVE, below: BELOW }): Placement {
   const short = Math.min(w, h);
-  const free = h - Math.max(0, top);
+  const beside = top > 0 && w >= BESIDE_W && h >= BESIDE_H; // no words at all (the screen folded away): the middle is its own
+  // Beside the words it has the window's upper part at the right; the rows of things to open run under both.
+  const free = beside ? h * BESIDE_FREE : h - Math.max(0, top);
   const reach = extent.above + extent.below;
-  const scale = Math.max(MIN_SCALE * short, Math.min(MAX_SCALE * short, (free - LABEL_PX - 32) / reach));
+  const fits = (free - LABEL_PX - 32) / reach;
+  const scale = beside ? Math.min(MAX_SCALE * short, fits) : Math.max(MIN_SCALE * short, Math.min(MAX_SCALE * short, fits));
+  if (w < NARROW_W && (free - LABEL_PX - 32) / reach < MIN_SCALE * short) return { cx: w - CORNER_IN, cy: CORNER_DOWN, scale: CORNER_SCALE, corner: true };
   const block = reach * scale + LABEL_PX;
-  const blockTop = free - 32 >= block ? h - free + 16 + (free - 32 - block) / 2 : h - block - 16;
-  return { cx: w / 2, cy: blockTop + extent.above * scale, scale };
+  const blockTop = beside ? 16 + (free - 32 - block) / 2 : free - 32 >= block ? h - free + 16 + (free - 32 - block) / 2 : h - block - 16;
+  return { cx: beside ? w * BESIDE_AT : w / 2, cy: blockTop + extent.above * scale, scale };
 }
+export const BESIDE_W = 1100;
+export const BESIDE_H = 560;
+export const BESIDE_AT = 0.72;
+/** The share of the window's height the shape has beside the words (home-screen.css gives the words the same). */
+export const BESIDE_FREE = 0.6;
+export const NARROW_W = 640;
+export const CORNER_IN = 58;
+export const CORNER_DOWN = 82;
+export const CORNER_SCALE = 44;
 export const MIN_SCALE = 0.24;
-export const MAX_SCALE = 0.4;
+export const MAX_SCALE = 0.36;
 /** The reach for a shape nobody measured: the neutral cube's, rounded up. */
 export const ABOVE = 1.75;
 export const BELOW = 1.6;
@@ -1356,6 +1374,8 @@ interface Env {
   room?: () => number;
   /** Draw nothing until `reveal()` (the home screen: so the picture never shows at one size and moves to another). */
   waits?: boolean;
+  /** Which simple part comes first with no project (0, the cube, when left out). */
+  first?: number;
   /** Told after every change of what is drawn (moving, still, off, ready), so the screen's Pause and Play button follows. */
   changed?: () => void;
 }
@@ -1584,7 +1604,7 @@ export function homeBackdrop(canvas: HTMLCanvasElement, env: Env = { win: window
     ctx?.setTransform(ratio, 0, 0, ratio, 0, 0);
     slots = Math.max(4, Math.round(Math.max(8, Math.min(24, Math.round((w * h) / 52000))) * q.lines));
     grown.clear();
-    motes = makeMotes(3, Math.round((w < 640 ? 60 : 110) * q.motes));
+    motes = makeMotes(3, Math.round((w < 640 ? 20 : 44) * q.motes));
   }
 
   /** The page's colour (faces are mixed from it). */
@@ -1602,7 +1622,7 @@ export function homeBackdrop(canvas: HTMLCanvasElement, env: Env = { win: window
     // With no project, a different simple part each story, changed at the story's turn while the last has sunk away.
     if (!project3) {
       const n = neutrals.length;
-      const next = ((Math.floor(seconds / STORY_SECONDS) % n) + n) % n; // a frame stamped just before the start is story −1
+      const next = (((Math.floor(seconds / STORY_SECONDS) + (env.first ?? 0)) % n) + n) % n; // a frame stamped just before the start is story −1
 
       if (next !== part) {
         part = next;
@@ -1669,7 +1689,7 @@ export function homeBackdrop(canvas: HTMLCanvasElement, env: Env = { win: window
     // The design, turning slowly on a turntable in the room under the words.
     const want = placeShape(w, h, env.room?.() ?? h * 0.5, reach);
     // Eased towards where it should be, so a list that grows or scrolls moves the picture smoothly (a still picture jumps).
-    place = place === null || !live() ? want : { cx: want.cx, cy: place.cy + (want.cy - place.cy) * 0.12, scale: place.scale + (want.scale - place.scale) * 0.12 };
+    place = place === null || !live() || !!place.corner !== !!want.corner ? want : { corner: want.corner, cx: want.cx, cy: place.cy + (want.cy - place.cy) * 0.12, scale: place.scale + (want.scale - place.scale) * 0.12 };
     const { cx, cy } = place;
     const placed3 = `${Math.round(cx)} ${Math.round(cy)} ${Math.round(place.scale)}`; // where and how big (the browser check reads it)
     if (canvas.dataset.place !== placed3) canvas.dataset.place = placed3;
@@ -2061,16 +2081,18 @@ export function homeBackdrop(canvas: HTMLCanvasElement, env: Env = { win: window
     ctx.fillStyle = ink;
     for (const m of placed) if (m.depth < 0) drawMote(m);
     ctx.fillStyle = ink;
-    if (size3) {
-      ctx.globalAlpha = 0.42;
-      ctx.font = "11px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace";
+    if (place.corner) {
+      // Too small a picture for words.
+    } else if (size3) {
+      ctx.globalAlpha = 0.85;
+      ctx.font = "13px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace";
       ctx.textAlign = "center";
       ctx.textBaseline = "top";
       ctx.fillText(sizeWords(size3, currentUnit(doc)), cx, ringFoot + 12);
     } else if (!project3) {
       // No project: say this is a sample, so nobody takes it for their own design.
-      ctx.globalAlpha = 0.42 * fade;
-      ctx.font = "11px ui-sans-serif, system-ui, sans-serif";
+      ctx.globalAlpha = 0.85 * fade;
+      ctx.font = "13px Archivo, system-ui, sans-serif";
       ctx.textAlign = "center";
       ctx.textBaseline = "top";
       ctx.fillText(SAMPLE_WORDS, cx, ringFoot + 12);
@@ -2083,7 +2105,7 @@ export function homeBackdrop(canvas: HTMLCanvasElement, env: Env = { win: window
     if (doing && !STILL_WORDS[stillWhy()]) {
       ctx.fillStyle = blues[3];
       ctx.globalAlpha = 0.8 * (stage === "extrude" ? pushK : Math.min(1, built / 0.03, (1 - built) / 0.03)) * fade;
-      ctx.font = "500 12px ui-sans-serif, system-ui, sans-serif";
+      ctx.font = "500 12px Archivo, system-ui, sans-serif";
       ctx.textAlign = "center";
       ctx.textBaseline = "top";
       ctx.fillText(doing, cx, doingY);
@@ -2093,7 +2115,7 @@ export function homeBackdrop(canvas: HTMLCanvasElement, env: Env = { win: window
     const why = stillWhy();
     if (STILL_WORDS[why]) {
       ctx.globalAlpha = 0.5;
-      ctx.font = "11px ui-sans-serif, system-ui, sans-serif";
+      ctx.font = "11px Archivo, system-ui, sans-serif";
       ctx.textAlign = "center";
       ctx.textBaseline = "top";
       ctx.fillText(STILL_WORDS[why], cx, Math.min(h - 18, ringFoot + (size3 || !project3 ? 30 : 12)));

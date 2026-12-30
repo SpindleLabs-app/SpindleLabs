@@ -37,7 +37,7 @@ const found = (page) => page.evaluate(() => document.querySelector("#viewport")?
 const legend = (page) => page.$$eval(".overlay-legend:not([hidden]) li", (ls) => ls.map((l) => l.textContent));
 /** The view's pixels that are clearly red (the supports' colour, shaded): red well over green and blue. */
 async function redPixels(page) {
-  const png = await page.locator("#viewport canvas").first().screenshot();
+  const png = await page.locator("#viewport").screenshot();
   return page.evaluate(async (bytes) => {
     const img = await createImageBitmap(new Blob([new Uint8Array(bytes)], { type: "image/png" }));
     const c = new OffscreenCanvas(img.width, img.height);
@@ -74,7 +74,7 @@ for (const [width, height, tap] of [[1280, 800, false], [375, 667, true]]) {
       await page.waitForFunction(() => document.querySelectorAll("#timeline li[data-item]").length === 3, null, { timeout: 15000 });
       await settled();
       // Look from below, where the underside is: drag the view cube's way, up across the view.
-      const box = await page.locator("#viewport canvas").first().boundingBox();
+      const box = await page.locator("#viewport").boundingBox();
       const [cx, cy] = [box.x + box.width / 2, box.y + box.height / 2];
       await page.mouse.move(cx, cy + 60);
       await page.mouse.down();

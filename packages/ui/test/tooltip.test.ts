@@ -159,6 +159,24 @@ test("right-click on a button: quick info with the whole title and its key; the 
   t.stop();
 });
 
+test("closed with Escape, a box stays closed while the pointer rests there, however often the page says it is over; leaving and coming back shows it", () => {
+  const { window, doc } = page();
+  doc.body.innerHTML = `<button id="b" title="Extrude: make a solid from a sketch."><i>E</i></button>`;
+  const t = startTooltips(doc);
+  const b = doc.getElementById("b")!, box = doc.getElementById("tooltip")!;
+  fire(window, b, "pointerover");
+  assert.equal(box.hidden, false);
+  doc.body.dispatchEvent(new window.KeyboardEvent("keydown", { key: "Escape", bubbles: true }) as unknown as Event);
+  assert.equal(box.hidden, true);
+  // A tool's picture moving under a still pointer (a hover's lift, a redraw) is "over" again, on a child this time.
+  fire(window, b.querySelector("i")!, "pointerover");
+  assert.equal(box.hidden, true);
+  fire(window, b, "pointerout");
+  fire(window, b, "pointerover");
+  assert.equal(box.hidden, false);
+  t.stop();
+});
+
 test("right-click that something else already took (a menu of its own), or on a field, is left alone", () => {
   const { window, doc } = page();
   doc.body.innerHTML = `<div id="row"><button id="b" title="Row: more">⋯</button></div><input id="i" title="Name">`;

@@ -1,0 +1,51 @@
+/* The labs down the left of a wide window (lab-rail.ts), and what makes room for them. `lab-rail-on` is on <body> while
+   the rail shows; every other size keeps the top bar (theme.css). The bottom view bar is never touched here. */
+.lab-rail { display: none; }
+@media (min-width: 1000px) and (min-height: 501px) {
+  .lab-rail { position: fixed; z-index: 20; left: 8px; top: 8px; bottom: 8px; width: 80px; box-sizing: border-box; display: flex; flex-direction: column; align-items: stretch; gap: 4px; padding: 48px 6px 8px; background: color-mix(in srgb, var(--surface) 90%, transparent); border: 1px solid var(--look-edge); border-radius: var(--look-radius-l); box-shadow: var(--look-top-light), var(--look-shadow-1); overflow-y: auto; scrollbar-width: none; }
+  .lab-rail .lab-rail-list { display: grid; gap: 4px; }
+  .lab-rail .lab-rail-lab { position: relative; display: grid; justify-items: center; gap: 5px; width: 100%; padding: 8px 0 7px; font: inherit; font-size: 13px; line-height: 16px; color: var(--text-soft); background: none; border: 0; border-radius: var(--look-radius-m); cursor: pointer; }
+  .lab-rail .lab-rail-lab .lab-mark { width: 38px; height: 38px; border-radius: 11px; }
+  .lab-rail .lab-rail-lab:hover { color: var(--text); background: var(--fill-120-165-230-01); }
+  .lab-rail .lab-rail-lab[aria-current] { color: var(--text); font-weight: 600; font-stretch: 94%; letter-spacing: -0.02em; background: var(--look-active-fill); }
+  .lab-rail .lab-rail-lab[aria-current]::before { content: ""; position: absolute; left: -7px; top: 12px; bottom: 12px; width: 4px; border-radius: 0 4px 4px 0; background: var(--accent); }
+  .lab-rail .lab-rail-lab:not([aria-current]):not(:hover) .lab-mark { background: color-mix(in srgb, var(--lab-tile) 18%, var(--surface-raised)); color: var(--lab); }
+  .lab-rail button:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+  /* Every lab, the ones still to come with them: the switcher's own button under the others. */
+  .lab-rail #workspaces:not(#none) { flex: none; display: block; margin-top: 8px; padding-top: 8px; border-top: 1px solid var(--line); }
+  .lab-rail .workspace-menu:not(#none) { display: block; }
+  .lab-rail .workspace-menu .menu-button-toggle:not(#none):not(#no-such-id) { display: grid; justify-items: center; width: 100%; max-width: none; min-height: 52px; padding: 0 0 6px; font-family: inherit; font-size: 0; text-align: center; color: var(--text-dim); background: none; border: 0; border-radius: var(--look-radius-m); box-shadow: none; }
+  .lab-rail .workspace-menu .menu-button-toggle:not(#none):not(#no-such-id) > * { display: none; }
+  .lab-rail .workspace-menu .menu-button-toggle:not(#none)::after { content: "All labs"; font-size: 13px; font-weight: 400; line-height: 16px; }
+  .lab-rail .workspace-menu .menu-button-toggle:not(#none)::before { content: ""; width: 18px; height: 18px; margin: 6px 0 5px; background: radial-gradient(circle at 50% 50%, currentColor 1.9px, transparent 2.4px) 0 0 / 6px 6px; }
+  /* A lab with no button of its own is on screen: All labs, where it was chosen, is lit as a lab's own button is. */
+  .lab-rail [data-here] .menu-button-toggle:not(#none):not(#no-such-id) { position: relative; color: var(--text); background: var(--look-active-fill); }
+  .lab-rail [data-here]::after { content: ""; position: absolute; left: -7px; top: 12px; bottom: 12px; width: 4px; border-radius: 0 4px 4px 0; background: var(--accent); }
+  .lab-rail [data-here] { position: relative; }
+  .lab-rail .workspace-menu .menu-button-toggle:not(#none):not(#no-such-id):hover { color: var(--text); background: var(--fill-120-165-230-01); }
+  /* The app's own buttons at the foot. */
+  .lab-rail #topbar-actions .icon { width: 20px; height: 20px; }
+  .lab-rail #topbar-actions:not(#none) { margin-top: auto; padding-top: 10px; display: grid; gap: 2px; }
+  .lab-rail #topbar-actions button:not(#none):not(#no-such-id) { display: grid; justify-items: center; align-content: center; gap: 3px; width: 100%; min-height: 44px; margin: 0; padding: 5px 0; font: inherit; font-size: 13px; line-height: 15px; color: var(--text-dim); background: none; border: 0; border-radius: var(--look-radius-m); cursor: pointer; }
+  .lab-rail #topbar-actions button[hidden]:not(#none):not(#no-such-id) { display: none; }
+  .lab-rail #topbar-actions button:not(#none):not(#no-such-id):hover { color: var(--text); background: var(--fill-120-165-230-01); }
+  .lab-rail #topbar-actions button[aria-pressed="true"]:not(#none):not(#no-such-id) { color: var(--text); background: var(--look-active-fill); }
+  .lab-rail #topbar-actions .tool-word:not(#none) { position: static; width: auto; height: auto; overflow: visible; clip-path: none; }
+  /* The labs still to come open two to a row, so every lab is in sight at once. */
+  .lab-rail .workspace-menu .menu-button-menu:has(.menu-button-folded:not([hidden])) { width: 560px; max-width: calc(100vw - 120px); }
+  .lab-rail .workspace-menu .menu-button-menu:has(.menu-button-folded:not([hidden])) :is(.menu-button-section:not(:has(.menu-button-fold)), .menu-button-folded) { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  /* One row at the top: the mark over the rail, File and its neighbours, then the open designs. */
+}
+/* A shorter window: the names stay, the pictures give way first. */
+@media (min-width: 1000px) and (min-height: 501px) and (max-height: 820px) {
+  .lab-rail .lab-rail-lab { padding: 5px 0 4px; gap: 2px; }
+  .lab-rail .lab-rail-lab .lab-mark { width: 32px; height: 32px; }
+}
+@media (min-width: 1000px) and (min-height: 501px) and (max-height: 750px) {
+  .lab-rail #topbar-actions button:not(#none):not(#no-such-id) { min-height: 36px; }
+  .lab-rail #topbar-actions button:not(#none):not(#no-such-id) > .icon { display: none; }
+}
+@media (min-width: 1000px) and (min-height: 501px) and (max-height: 640px) {
+  .lab-rail .lab-rail-lab .lab-mark { display: none; }
+  .lab-rail .lab-rail-lab { min-height: 32px; }
+}

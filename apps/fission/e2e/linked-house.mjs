@@ -72,7 +72,7 @@ const unit = (a) => a.map((x) => x / Math.sqrt(dot(a, a)));
 /** Where the world point `p` is on the page. */
 async function onScreen(page, p) {
   const cam = await page.evaluate(() => window.fissionTest.camera());
-  const box = await page.locator("#viewport canvas").boundingBox();
+  const box = await page.locator("#viewport").boundingBox();
   const forward = unit(sub(cam.target, cam.position));
   const right = unit(cross(forward, cam.up));
   const v = sub(p, cam.position);

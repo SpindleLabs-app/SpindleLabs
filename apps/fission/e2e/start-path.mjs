@@ -82,9 +82,9 @@ async function shot(page, name) {
 
 /** A closed square in the sketch being drawn, around the middle of the view (grid snap off: any four points close). */
 async function square(page, tap) {
-  const box = await page.locator("#viewport canvas").boundingBox();
+  const box = await page.locator("#viewport").boundingBox();
   const cx = box.x + box.width / 2;
-  const cy = box.y + box.height * 0.6;
+  const cy = box.y + box.height * (tap ? 0.5 : 0.6);
   for (const [dx, dy] of [[-50, -40], [50, -40], [50, 40], [-50, 40], [-50, -40]]) {
     const over = await page.evaluate(([x, y]) => document.elementFromPoint(x, y)?.closest("#start-path") != null, [cx + dx, cy + dy]);
     assert.equal(over, false, "Start here lies over the drawing");
@@ -309,13 +309,13 @@ try {
     } finally {
       await stuck.context().close();
     }
-    const over = await firstDesign(1280, 800, false, { css: "#viewport .start-path:not(#none) { top: auto; bottom: 0; left: 400px; }" });
+    const over = await firstDesign(1280, 800, false, { css: "#viewport#viewport#viewport .start-path#start-path:not(#none) { top: auto; bottom: -40px; left: 200px; }" });
     try {
       await assert.rejects(clear(over, "broken"), /covers #view-controls/);
     } finally {
       await over.context().close();
     }
-    const across = await firstDesign(375, 740, true, { css: "#viewport .start-path:not(#none) { bottom: 40%; }" });
+    const across = await firstDesign(375, 740, true, { css: "#viewport#viewport#viewport .start-path#start-path:not(#none) { bottom: 40%; }" });
     try {
       await assert.rejects(follows(across, 375, true), /over the drawing|covers/);
     } finally {

@@ -146,7 +146,7 @@ async function grab(page) {
   await page.waitForTimeout(300);
   const cam = await page.evaluate(() => window.fissionTest.camera());
   const shot = await page.evaluate(() => {
-    const src = document.querySelector("#viewport canvas");
+    const src = window.viewPicture();
     const c = document.createElement("canvas");
     c.width = src.width;
     c.height = src.height;
@@ -232,20 +232,20 @@ try {
       const page = await fresh(width, touch);
       try {
         const img = await grab(page);
-        if (shots) await page.locator("#viewport canvas").screenshot({ path: `${shots}/hidden-edges-${width}.png` });
+        if (shots) await page.locator("#viewport").screenshot({ path: `${shots}/hidden-edges-${width}.png` });
         const back = probe(img, [0, 30, 0], [40, 30, 0], ts);
         const left = probe(img, [0, 0, 0], [0, 30, 0], ts);
         // Sketch 2's line: where the body can't hide it (beside it), and where it passes behind.
         const along = Array.from({ length: 161 }, (_, i) => i / 160);
-        // The backdrop is a gradient down the canvas (backdrop.ts), so "background" is the canvas's
-        // left edge on the probe's own row, which nothing in this view covers.
-        const backdrop = (p) => img.at(2, p.at[1]);
-        const beside = probe(img, [-60, 15, 0], [100, 15, 0], along).filter((p) => p.refs.every((r) => !far(r, backdrop(p), FLAT)));
-        const behind = probe(img, [-60, 15, 0], [100, 15, 0], along).filter((p) => p.refs.every((r) => far(r, backdrop(p), 3 * SHOWS)));
+        // The scene behind is dark blue everywhere (its red under 90 of 255, whatever the light on the floor) and the body
+        // light grey (over 110), so which of the two a probe's surroundings are is read from their own colour.
+        // Where one of the two lies on a line of the floor's own, a line's colour is nothing new beside it: not a probe.
+        const beside = probe(img, [-60, 15, 0], [100, 15, 0], along).filter((p) => p.refs.every((r) => r[0] < 90) && !far(p.refs[0], p.refs[1], SHOWS));
+        const behind = probe(img, [-60, 15, 0], [100, 15, 0], along).filter((p) => p.refs.every((r) => r[0] > 110));
         if (MEASURE) console.log(`back\n  ${say(back)}\nleft\n  ${say(left)}\nbeside\n  ${say(beside)}\nbehind\n  ${say(behind)}`);
 
         // The probes can fail: Sketch 2 beside the body is a line to them.
-        assert.ok(beside.length >= 3, `Sketch 2 should be beside the body at 3 probes or more:\n  ${say(beside)}`);
+        assert.ok(beside.length >= 20, `Sketch 2 should be beside the body at 20 probes or more:\n  ${say(beside)}`);
         assert.ok(beside.every((p) => p.verdict === "line"), `Sketch 2 beside the body should be drawn:\n  ${say(beside)}`);
         assert.ok(behind.length >= 3, `Sketch 2 should pass behind the body at 3 probes or more`);
         // Hidden: every probe lying on one face (both references agree) sees a plain face, and there are at least 3 such.
@@ -260,14 +260,15 @@ try {
         const front = [[0, 0, 0], [40, 0, 0]];
         const spot = probe(img, ...front, [0.5])[0];
         assert.ok(spot, "the front edge's middle is on the canvas, clear of other edges");
-        const box = await page.locator("#viewport canvas").boundingBox();
+        const box = await page.locator("#viewport").boundingBox();
         const [cx, cy] = [box.x + spot.at[0] / img.dpr, box.y + spot.at[1] / img.dpr];
         const under = await page.evaluate(([x, y]) => document.elementFromPoint(x, y)?.tagName, [cx, cy]);
         assert.equal(under, "CANVAS", "the front edge's middle is under the canvas, not a panel");
         const bluest = (r) => Math.max(...r.flatMap((p) => p.strip.map(([red, g, b]) => b - red)));
         const plain = bluest(probe(img, ...front, ts));
-        // Plain: the dark edge on the grey-blue body, whose blue is at most 184 − 154 = 30 above its red (BASE_COLOUR); measured 22.
-        assert.ok(plain < 40, `the front edge is not blue before it is hovered or picked (${plain})`);
+        // Plain: the dark edge on the grey-blue body, whose blue is at most 184 − 154 = 30 above its red (BASE_COLOUR); measured 22;
+        // the floor just in front of it is the bluer, measured 57 (the light on the scene's floor).
+        assert.ok(plain < 62, `the front edge is not blue before it is hovered or picked (${plain})`);
         if (!touch) {
           await page.mouse.move(cx, cy);
           await page.waitForFunction(() => /^edge \d+$/.test(document.querySelector("#viewport").dataset.hover ?? ""), null, { timeout: 5000 });
@@ -275,13 +276,13 @@ try {
           const hoverImg = await grab(page);
           if (MEASURE) console.log(`blue ${bluest(probe(hoverImg, ...front, ts))} hovered ${await page.evaluate(() => document.querySelector("#viewport").dataset.hover)}\n  ${say(probe(hoverImg, ...front, ts))}`);
           const hovered = bluest(probe(hoverImg, ...front, ts));
-          assert.ok(hovered > 65, `the hovered front edge is drawn in the hover tint, not under the sketch line (blue ${hovered})`);
+          assert.ok(hovered > 65 && hovered > plain + 20, `the hovered front edge is drawn in the hover tint, not under the sketch line (blue ${hovered})`);
           await page.mouse.click(cx, cy);
         } else await page.touchscreen.tap(cx, cy);
         await page.waitForFunction(() => /edges \d+$/.test(document.querySelector("#viewport").dataset.highlight ?? ""), null, { timeout: 5000 });
         // Picked: SELECTION_COLOUR, (74, 168, 255): blue 181 above red.
         const pickedImg = await grab(page);
-        if (shots) await page.locator("#viewport canvas").screenshot({ path: `${shots}/hidden-edges-picked-${width}.png` });
+        if (shots) await page.locator("#viewport").screenshot({ path: `${shots}/hidden-edges-picked-${width}.png` });
         if (MEASURE) console.log(`picked ${await page.evaluate(() => document.querySelector("#viewport").dataset.highlight)}\n  ${say(probe(pickedImg, ...front, ts))}`);
         const picked = bluest(probe(pickedImg, ...front, ts));
         assert.ok(picked > 130, `the picked front edge is drawn in the selection blue, not under the sketch line (blue ${picked})`);

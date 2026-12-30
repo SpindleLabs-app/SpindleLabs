@@ -1,9 +1,9 @@
 // Browser checks of the Fusion-style toolbar (U0f1, the owner's ask): every
 // toolbar button shows its icon (drawn, on the 24 grid, crisp at 24 px),
 // keeps its words as its accessible name and starts its tooltip with them,
-// its words under its picture where there is room (1260 px and wider, and on
-// a phone, whose bar scrolls) and out of sight between, never leaking or cut;
-// each group's name, 13 px or more, is under its icons (beside them, first,
+// its words under its picture (in the card down the window's left, 1000 px
+// and wider, and on a phone, whose bar scrolls), never leaking or cut;
+// each group's name, 13 px or more, is over its icons (beside them, first,
 // at phone width); Create ▾ and Inspect ▾ list their
 // tools with icons and run the same thing as the icons, by mouse, keyboard
 // and taps; Body facts is off with nothing built and opens the folded
@@ -48,13 +48,13 @@ async function fresh(width, touch, query = "") {
  * that is drawn (a path, a box on the 2-22 part of the 24 grid, and at
  * least 20 px on screen), its words are its accessible name, its tooltip
  * starts with them, and its words show inside it, 13 px or more (the row's
- * buttons too at 1260 px and wider and at phone width; between, theirs don't show). Empty when all is well.
+ * buttons too at 1000 px and wider and at phone width; between, theirs don't show). Empty when all is well.
  */
 const toolbarProblems = (page) =>
   page.evaluate(() => {
     const out = [];
     const shown = (el) => el.checkVisibility();
-    const worded = innerWidth >= 1260 || innerWidth <= 640;
+    const worded = innerWidth >= 1000 || innerWidth <= 640;
     for (const n of document.querySelectorAll("#toolbar .toolbar-group-name")) {
       const size = parseFloat(getComputedStyle(n.querySelector("button, span") ?? n).fontSize);
       if (shown(n) && size < 13) out.push(`${n.textContent.trim()}: a name ${size} px`);
@@ -164,11 +164,13 @@ try {
           assert.ok((await page.evaluate(() => document.scrollingElement.scrollWidth)) <= width, "no sideways page scroll");
         } else {
           const name = await rect(page, "#create-menu");
-          assert.ok(name.top >= tool.bottom - 1, `Create ▾ under its icons: ${name.top} vs ${tool.bottom}`);
+          assert.ok(name.bottom <= tool.top + 1, `Create ▾ over its icons: ${name.bottom} vs ${tool.top}`);
           assert.ok(name.height >= 24, `Create ▾ ${name.height} px tall to press, at least 24`);
-          // One row, and no taller than it needs: 24 + 15 for a picture and its word, 24 for the name, and at most 8 px of air.
+          // A card down the window's left, its tools two to a row, no wider than that needs: 2 × 80 px, 4 between, 20 of padding.
           const bar = await rect(page, "#toolbar");
-          assert.ok(bar.height <= 71, `the toolbar ${bar.height} px tall`);
+          assert.ok(bar.width <= 184 && bar.height > bar.width && bar.left <= 100, `the toolbar ${JSON.stringify(bar)}`);
+          const next = await rect(page, "#extrude");
+          assert.ok(Math.abs(next.top - tool.top) <= 0.5 && next.left >= tool.right, `Extrude beside Create sketch: ${JSON.stringify([tool, next])}`);
         }
         if (shots) await page.screenshot({ path: `${shots}/toolbar-${width}.png`, clip: { x: 0, y: 0, width, height: 140 } });
         // Deliberate breaks: each is caught, by name.
@@ -438,23 +440,20 @@ try {
     });
   }
 
-  await check("1366 × 768 and 1280 px: every tool on the bar and one row, words and all; 1024 px: pictures alone, still one row, and words showing there are caught", async () => {
-    for (const [width, worded] of [[1366, true], [1280, true], [1260, true], [1024, false]]) {
+  await check("1366, 1280, 1260 and 1024 px: every tool in the card, words and all, none past its edges and none left to scroll to at 800 px tall", async () => {
+    for (const width of [1366, 1280, 1260, 1024]) {
       const page = await fresh(width, false, "?combine&chamfer&pattern&shell&construct");
       try {
         const bar = async (what) => {
           assert.deepEqual(await toolbarProblems(page), [], `${width} px, ${what}`);
-          const [height, over] = await page.$eval("#toolbar", (b) => [b.getBoundingClientRect().height, b.scrollWidth - b.clientWidth]);
-          assert.ok(height <= 71 && over <= 0, `${width} px, ${what}: one row, all of it in sight (${height} px tall, ${over} px past the edge)`);
+          const [wide, over, below] = await page.$eval("#toolbar", (b) => [b.getBoundingClientRect().width, b.scrollWidth - b.clientWidth, b.scrollHeight - b.clientHeight]);
+          assert.ok(wide <= 184 && over <= 0 && below <= 0, `${width} px, ${what}: one card, all of it in sight (${wide} px wide, ${over} px past the edge, ${below} px to scroll)`);
         };
         await bar("modelling");
         await page.click("#create-sketch");
         await pickPlane(page, "XY", false);
         await page.waitForSelector("#finish-sketch", { state: "visible" });
         await bar("sketching");
-        if (worded) continue;
-        await page.evaluate(() => (document.querySelector("#sketch-tool-line .tool-word").style.cssText = "position: static; width: auto; height: auto; clip-path: none"));
-        assert.ok((await toolbarProblems(page)).some((p) => /^sketch-tool-line: its words (show|leak)/.test(p)), "the words shown are caught");
       } finally {
         await page.context().close();
       }

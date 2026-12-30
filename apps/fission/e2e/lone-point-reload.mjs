@@ -43,7 +43,7 @@ async function settle(page) {
 async function at(page, p) {
   await closePanels(page, false);
   const cam = await settle(page);
-  const box = await page.locator("#viewport canvas").boundingBox();
+  const box = await page.locator("#viewport").boundingBox();
   const forward = unit(sub(cam.target, cam.position));
   const right = unit(cross(forward, cam.up));
   const up = cross(right, forward);

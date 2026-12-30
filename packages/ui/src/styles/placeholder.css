@@ -1,11 +1,61 @@
-/* The Coming-soon page of a workspace not built yet (placeholder.ts): a rounded floating card like Design's Browser and Properties, not a flat panel docked down the right edge. Wide screens only; at phone width it stays a sheet (phone-sheet.css). Colours and sizes are theme.css's --look-* tokens. */
-.placeholder h2 { font-size: 18px; margin: 0; text-transform: none; letter-spacing: 0; color: var(--text-body); }
-.placeholder h3 { font-size: 12px; margin: 14px 0 4px; text-transform: uppercase; letter-spacing: 0.06em; color: var(--text-dim); }
-.placeholder p { margin: 6px 0; line-height: 1.45; }
-.placeholder ul { margin: 0; padding-left: 18px; line-height: 1.45; }
-.placeholder .coming-soon { display: inline-block; padding: 2px 8px; border: 1px solid var(--accent); border-radius: 10px; color: var(--accent); font-size: 12px; }
+/* The Coming-soon page of a workspace not built yet (placeholder.ts): the lab's own mark and colour at the top, then what it
+   will do as a short list. A rounded floating card on wide screens; at phone width it stays a sheet (phone-sheet.css). */
+.placeholder { --lab: var(--accent); }
+.placeholder .lab-mark { width: 72px; height: 72px; margin-bottom: 14px; border-radius: var(--look-radius-l); }
+.placeholder h2:not(#none) { font-size: 30px; line-height: 1.15; font-weight: 700; letter-spacing: -0.02em; margin: 0; text-transform: none; color: var(--text-body); }
+.placeholder h3 { font-size: 14px; font-weight: 600; margin: 20px 0 8px; color: var(--text-body); }
+.placeholder p { margin: 8px 0; font-size: 15px; line-height: 1.5; text-wrap: pretty; }
+.placeholder ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; line-height: 1.45; }
+.placeholder li { position: relative; padding-left: 22px; color: var(--text-soft); }
+.placeholder li::before { content: ""; position: absolute; left: 2px; top: 0.36em; width: 10px; height: 10px; border-radius: 3px; background: var(--lab); }
+/* What can be done today: the way to where a design starts. */
+.placeholder .placeholder-go { margin: 24px 0 0; padding-top: 18px; border-top: 1px solid var(--look-edge); font-size: 14px; color: var(--text-dim); }
+.placeholder .placeholder-go > a { display: inline-flex; align-items: center; min-height: 44px; margin-right: 10px; padding: 0 20px; font-weight: 600; color: var(--look-on-accent); text-decoration: none; background: var(--look-primary-fill); border-radius: var(--look-radius-m); box-shadow: var(--look-primary-glow); }
+.placeholder .placeholder-go > a:hover { filter: brightness(1.08); }
+.placeholder .coming-soon { display: inline-block; padding: 3px 10px; border: 1px solid color-mix(in srgb, var(--lab) 45%, transparent); border-radius: var(--look-radius-pill); background: color-mix(in srgb, var(--lab) 14%, transparent); color: var(--text-body); font-size: 13px; }
+/* The lab's drawing (placeholder-art.ts): a band across the top of a phone's page, the right side of the card on a wide screen. */
+.placeholder .placeholder-art { display: grid; place-items: center; margin: -16px -18px 16px; background: radial-gradient(80% 90% at 50% 60%, color-mix(in srgb, var(--lab-tile) 26%, transparent), transparent), color-mix(in srgb, var(--lab-tile) 8%, transparent); border-bottom: 1px solid var(--look-edge); }
+.placeholder .placeholder-art svg { width: min(270px, 80%); height: auto; }
+.placeholder .placeholder-art :is(polyline, .art-line, .art-handle, .art-flute, .art-guide, .art-title, .art-text, .art-pin) { fill: none; stroke-linecap: round; stroke-linejoin: round; }
+.placeholder .placeholder-art .art-top { fill: color-mix(in srgb, var(--lab-tile) 82%, var(--white)); }
+.placeholder .placeholder-art .art-left { fill: color-mix(in srgb, var(--lab-tile) 72%, var(--guide-sink)); }
+.placeholder .placeholder-art .art-right { fill: color-mix(in srgb, var(--lab-tile) 48%, var(--guide-sink)); }
+.placeholder .placeholder-art .art-pit { fill: color-mix(in srgb, var(--lab-tile) 34%, var(--guide-sink)); }
+.placeholder .placeholder-art .art-floor { fill: color-mix(in srgb, var(--lab-tile) 58%, var(--guide-sink)); }
+.placeholder .placeholder-art :is(.art-chip, .art-holder) { fill: color-mix(in srgb, var(--lab-tile) 14%, var(--guide-sink)); }
+.placeholder .placeholder-art .art-cutter { fill: color-mix(in srgb, var(--white) 86%, var(--guide-sink)); }
+.placeholder .placeholder-art .art-flute { stroke: var(--guide-sink); stroke-opacity: 0.5; stroke-width: 2.5; }
+.placeholder .placeholder-art :is(.art-bright, .art-pad) { fill: var(--accent-bright); }
+.placeholder .placeholder-art .art-path { stroke: var(--accent-bright); stroke-width: 3; }
+.placeholder .placeholder-art .art-pin { stroke: var(--white); stroke-width: 3; }
+.placeholder .placeholder-art .art-beam { fill: var(--accent-bright); fill-opacity: 0.16; }
+.placeholder .placeholder-art .art-shadow { fill: var(--guide-sink); fill-opacity: 0.4; }
+.placeholder .placeholder-art .art-shine { fill: var(--white); fill-opacity: 0.75; }
+.placeholder .placeholder-art .art-stop-light { stop-color: color-mix(in srgb, var(--lab-tile) 35%, var(--white)); }
+.placeholder .placeholder-art .art-stop-mid { stop-color: var(--lab-tile); }
+.placeholder .placeholder-art .art-stop-dark { stop-color: color-mix(in srgb, var(--lab-tile) 30%, var(--guide-sink)); }
+.placeholder .placeholder-art .art-fill { fill: var(--lab-tile); fill-opacity: 0.55; }
+.placeholder .placeholder-art .art-line { stroke: var(--lab); stroke-width: 4; }
+.placeholder .placeholder-art .art-handle { stroke: var(--text-dim); stroke-width: 1.5; }
+.placeholder .placeholder-art .art-anchor { fill: var(--surface); stroke: var(--lab); stroke-width: 3; }
+.placeholder .placeholder-art .art-pointer { fill: var(--text-body); stroke: var(--surface); stroke-width: 2; }
+.placeholder .placeholder-art .art-page { fill: color-mix(in srgb, var(--white) 95%, var(--lab-tile)); }
+.placeholder .placeholder-art .art-page-back { fill: color-mix(in srgb, var(--lab-tile) 60%, var(--guide-sink)); }
+.placeholder .placeholder-art .art-hill { fill: color-mix(in srgb, var(--lab-tile) 45%, var(--guide-sink)); }
+.placeholder .placeholder-art .art-title { stroke: var(--guide-sink); stroke-width: 9; }
+.placeholder .placeholder-art .art-text { stroke: color-mix(in srgb, var(--guide-sink) 40%, var(--white)); stroke-width: 4; }
+.placeholder .placeholder-art .art-guide { stroke: var(--lab-tile); stroke-width: 1; stroke-dasharray: 5 5; }
 @media (min-width: 641px) {
-  .placeholder:is(#workspace:not([data-split="on"]) #properties > .placeholder) { align-self: flex-start; box-sizing: border-box; max-height: 100%; overflow-y: auto; padding: 16px 18px; background: var(--look-float); border: 1px solid var(--look-edge); border-radius: var(--look-radius-l); box-shadow: var(--look-top-light), var(--look-shadow-2); scrollbar-width: thin; scrollbar-color: transparent transparent; }
+  .placeholder:is(#workspace:not([data-split="on"]) #properties > .placeholder) { align-self: flex-start; box-sizing: border-box; max-height: 100%; overflow-y: auto; padding: 24px 26px 28px; background: radial-gradient(120% 220px at 0 0, color-mix(in srgb, var(--lab) 16%, transparent), transparent), var(--surface); border: 1px solid var(--look-edge); border-radius: var(--look-radius-l); box-shadow: var(--look-top-light), var(--look-shadow-2); scrollbar-width: thin; scrollbar-color: transparent transparent; }
+  /* The lab's drawing fills the card's right side. */
+  .placeholder:is(#workspace:not([data-split="on"]) #properties > .placeholder)[data-lab] { position: relative; overflow: hidden auto; padding: 36px 440px 36px 36px; width: min(1000px, 100%); min-height: 600px; }
+  .placeholder:is(#workspace:not([data-split="on"]) #properties > .placeholder)[data-lab] .placeholder-art { position: absolute; inset: 0 0 0 auto; width: 404px; margin: 0; border-bottom: 0; border-left: 1px solid var(--look-edge); }
+  .placeholder:is(#workspace:not([data-split="on"]) #properties > .placeholder)[data-lab] .placeholder-art svg { width: 356px; }
   .placeholder:is(#workspace:not([data-split="on"]) #properties > .placeholder):is(:hover, :focus-within) { scrollbar-color: var(--line-4a515c) transparent; }
-  .placeholder:is(#properties > .placeholder) .coming-soon { background: var(--look-active-fill); border-color: var(--look-edge); padding: 2px 10px; border-radius: var(--look-radius-pill); }
+}
+/* A narrower window: the drawing goes back over the words. */
+@media (min-width: 641px) and (max-width: 860px) {
+  .placeholder:is(#workspace:not([data-split="on"]) #properties > .placeholder)[data-lab] { padding: 0 28px 28px; min-height: 0; }
+  .placeholder:is(#workspace:not([data-split="on"]) #properties > .placeholder)[data-lab] .placeholder-art { position: static; width: auto; margin: 0 -28px 20px; border-left: 0; border-bottom: 1px solid var(--look-edge); }
+  .placeholder:is(#workspace:not([data-split="on"]) #properties > .placeholder)[data-lab] .placeholder-art svg { width: 260px; }
 }

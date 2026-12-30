@@ -11,7 +11,7 @@
 import type { WorkspacePlugin } from "@fission/core";
 import { showPlaceholder, workspaceEta } from "@fission/ui";
 
-const summary = "2D design: paths, shapes and text for logos and artwork that flow into every making workspace.";
+const summary = "Draw logos and artwork, then cut, engrave or print them.";
 
 /** DRAFT: one drawing. Paths are exact curves, never a raster. */
 export interface Drawing {
@@ -38,15 +38,16 @@ export const vectorWorkspace: WorkspacePlugin = {
   commands: [],
   mount(ctx) {
     showPlaceholder(ctx.properties, {
+      lab: "vector",
       eta: workspaceEta("vector"),
       title: "VectorLab",
       summary,
       plans: [
-        "Paths and shapes with Bézier editing",
-        "Boolean path operations (join, cut, intersect)",
-        "Text to outlines, layers",
-        "SVG import and export",
-        "Use a graphic as an emboss or deboss in DesignLab, an engraving or cut in LaserLab, a decal in RenderLab or silkscreen in PCBLab, live-linked",
+        "Draw shapes and smooth curves",
+        "Join, cut and intersect shapes",
+        "Turn text into outlines, and work in layers",
+        "Open and save SVG files",
+        "Raise a graphic on a part, engrave or cut it, or print it on a circuit board, and it follows your edits",
       ],
       startsAfter: "after CAD step 52 (when the sketcher is solid: it reuses its curves and constraints)",
     });

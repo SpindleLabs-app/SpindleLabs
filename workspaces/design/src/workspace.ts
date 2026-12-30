@@ -1084,7 +1084,7 @@ function mount(ctx: WorkspaceContext): MountedWorkspace {
   /** Where the last item menu opened: Rename's box opens there (U0e2). */
   let menuAt = { x: 0, y: 0 };
   // An empty design's hint (U0c): its buttons do what the toolbar's and the top bar's do.
-  const startCard = startHint(ctx.viewport.element, { sketch: () => void press.startSketch(), insert: () => insertMenu.open(true), open: ctx.openFile });
+  const startCard = startHint(ctx.viewport.element, { sketch: () => void press.startSketch(), insert: () => insertMenu.open(true), shape: (kind) => press.insertBody(kind), open: ctx.openFile });
   // A first visit's Start here path (start-path.ts, Ben 2026-12-10): sketch, extrude, export, each ticking itself; while
   // it shows, the card above stays away. Its buttons do what the toolbar's and File ▾'s do.
   const startWin = ctx.viewport.element.ownerDocument.defaultView;

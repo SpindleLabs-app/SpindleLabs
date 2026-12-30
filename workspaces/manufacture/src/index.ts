@@ -1,6 +1,6 @@
 // @fission/manufacture: the Manufacture workspace. PLACEHOLDER: nothing here works yet.
 //
-// CNC toolpaths from the design: setups, stock, tools, strategies, simulation and G-code.
+// Turn your design into cuts for a CNC machine.
 // It will refer to Design's geometry by stable IDs and never copy it, so a
 // design change flows straight through. Work starts after CAD step 40 (booleans and full topological naming), so a toolpath stays on the right pocket.
 
@@ -23,16 +23,17 @@ export function postProcess(_ops: Operation[], _machine: string): string {
 export const manufactureWorkspace: WorkspacePlugin = {
   id: "manufacture",
   title: "CNCLab",
-  summary: "CNC toolpaths from the design: setups, stock, tools, strategies, simulation and G-code.",
+  summary: "Turn your design into cuts for a CNC machine.",
   status: "placeholder",
   representations: { produces: [], accepts: [] },
   commands: [],
   mount(ctx) {
     showPlaceholder(ctx.properties, {
+      lab: "manufacture",
       eta: workspaceEta("manufacture"),
       title: "CNCLab",
-      summary: "CNC toolpaths from the design: setups, stock, tools, strategies, simulation and G-code.",
-      plans: ["Setups with stock and work coordinates", "A tool library shared across projects", "2D, 2.5D and 3D strategies on design faces and edges, by reference", "Toolpath simulation in the shared viewport", "G-code through post-processors for different machines"],
+      summary: "Turn your design into cuts for a CNC machine.",
+      plans: ["Set up the block of material and where the machine starts", "One tool library for all your projects", "Cut faces and edges picked straight from the design", "Watch the cut before you run it", "G-code for different machines"],
       startsAfter: "after CAD step 40 (booleans and full topological naming), so a toolpath stays on the right pocket",
     });
     return { unmount: () => ctx.properties.replaceChildren() };

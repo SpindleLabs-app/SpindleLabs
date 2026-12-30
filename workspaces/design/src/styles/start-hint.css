@@ -1,14 +1,29 @@
 /* The hint an empty design shows (start-hint.ts, U0c): a small dark card
-   in the middle of the 3D view, its words over three buttons, ✕ in its
+   in the middle of the 3D view, its words over three picture tiles, ✕ in its
    corner. ":not(#none)" lifts a rule over the base layout's "#workspace
    button" while every selector still starts with .start-hint. */
-.start-hint { position: absolute; z-index: 3; left: 50%; top: 40%; transform: translate(-50%, -50%); max-width: calc(100% - 32px); box-sizing: border-box; padding: 18px 44px 18px 20px; background: var(--look-float); color: var(--text); border: 1px solid var(--look-edge); border-radius: var(--look-radius-l); box-shadow: var(--look-top-light), var(--look-shadow-2); }
+.start-hint { position: absolute; z-index: 3; left: 50%; top: 44%; transform: translate(-50%, -50%); width: 640px; max-width: calc(100% - 32px); box-sizing: border-box; padding: 26px 26px 22px; --start-lit: color-mix(in oklab, var(--lab-design) 34%, white); --start-dark: color-mix(in oklab, var(--lab-design) 42%, black); display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 8fr); column-gap: 22px; background: radial-gradient(90% 260px at 0 0, color-mix(in srgb, var(--lab-design) 16%, transparent), transparent), var(--look-float); color: var(--text); border: 1px solid var(--look-edge); border-radius: var(--look-radius-l); box-shadow: var(--look-top-light), var(--look-shadow-2); }
 .start-hint[hidden] { display: none; }
-.start-hint h2 { margin: 0 0 14px; font-size: 17px; font-weight: 600; }
-.start-hint .start-hint-actions { display: flex; flex-wrap: wrap; gap: 8px; }
-/* Pill buttons (UX2); the first, Create sketch, is the card's main action: bright blue. */
-.start-hint .start-hint-actions > button:not(#none) { padding: 9px 16px; background: var(--look-float-raised); border-color: var(--look-edge); border-radius: var(--look-radius-pill); }
-.start-hint .start-hint-actions > button:first-child:not(#none) { background: var(--look-primary-fill); border-color: transparent; color: var(--look-on-accent); font-weight: 600; box-shadow: var(--look-primary-glow); }
+.start-hint h2 { grid-column: 1 / -1; margin: 0 40px 4px 0; font-size: 28px; font-weight: 700; letter-spacing: -0.025em; line-height: 1.15; }
+.start-hint .start-hint-more { grid-column: 1 / -1; margin: 0 0 20px; font-size: 14px; color: var(--text-soft); }
+/* On the left: Create sketch, the card's main action, filled and tall; under it the two other ways in, quiet. */
+.start-hint .start-hint-actions { display: flex; flex-direction: column; gap: 8px; }
+.start-hint .start-hint-actions:last-child { grid-column: 1 / -1; }
+.start-hint .start-hint-actions > button:not(#none) { display: flex; align-items: center; gap: 10px; min-height: 40px; padding: 6px 12px; text-align: left; font-size: 14px; font-weight: 500; background: color-mix(in srgb, var(--text) 5%, transparent); border-color: transparent; border-radius: var(--look-radius-m); }
+.start-hint .start-hint-actions > button .icon { --icon-size: 20px; }
+.start-hint .start-hint-actions > button:not(#none):hover { border-color: var(--lab-design); }
+.start-hint .start-hint-actions > button:first-child:not(#none) { flex: 1 0 auto; flex-direction: column; align-items: flex-start; justify-content: space-between; min-height: 96px; padding: 16px; font-size: 17px; font-weight: 650; background: var(--look-primary-fill); color: var(--look-on-accent); box-shadow: var(--look-primary-glow); }
+.start-hint .start-hint-actions > button:first-child .icon { --icon-size: 34px; --icon-tone: currentColor; --icon-tone-strength: 0.3; }
+/* On the right: the ready-made shapes, drawn. */
+.start-hint .start-hint-shapes { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+.start-hint .start-hint-shapes > p { grid-column: 1 / -1; margin: 0; font-size: 13px; font-weight: 600; color: var(--text-soft); }
+.start-hint .start-hint-shapes > button:not(#none) { display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 10px 6px 9px; font-size: 13px; font-weight: 500; background: color-mix(in srgb, var(--text) 5%, transparent); border-color: transparent; border-radius: var(--look-radius-m); transition: background-color 160ms ease, border-color 160ms ease; }
+.start-hint .start-hint-shapes > button:not(#none):hover { background: color-mix(in srgb, var(--lab-design) 14%, transparent); border-color: color-mix(in srgb, var(--lab-design) 60%, transparent); }
+/* --shade: how much of the light each side catches, set on it as it is drawn (shape-art.ts). */
+.start-hint .start-hint-art { --shade: 0.6; width: 88px; height: 70px; transition: transform 200ms cubic-bezier(0.2, 0.8, 0.2, 1); }
+.start-hint .start-hint-shapes > button:hover .start-hint-art { transform: translateY(-3px); }
+.start-hint .start-hint-art :is(path, circle) { fill: color-mix(in oklab, var(--start-lit) calc(var(--shade) * 100%), var(--start-dark)); stroke: var(--start-dark); stroke-width: 0.7; stroke-linejoin: round; }
+.start-hint .start-hint-art .start-hint-round { stroke: none; }
 .start-hint .start-hint-close:not(#none) { position: absolute; top: 6px; right: 6px; width: 28px; height: 28px; padding: 0; background: none; border: 1px solid transparent; border-radius: var(--look-radius-pill); color: var(--text-dim); font-size: 14px; line-height: 1; cursor: pointer; }
 .start-hint .start-hint-close:not(#none):hover, .start-hint .start-hint-close:not(#none):focus-visible { color: var(--text); background: var(--fill-263142); border-color: var(--line-strong); }
 /* Phone width (640 px and under): the view's top holds the floating Browser
@@ -22,10 +37,15 @@
    (Ben's iPhone, 2026-10-28) the card sat at the view's top, under the
    pills and over the cube. Checked by e2e/phone-start.mjs. */
 @media (max-width: 640px) {
+  .start-hint .start-hint-shapes { grid-column: 1 / -1; margin-top: 10px; }
+  .start-hint .start-hint-shapes > button:not(#none) { padding: 6px 4px; }
+  .start-hint .start-hint-shapes .start-hint-art { height: 40px; }
+  .start-hint:not(#none, [hidden]) { display: block; }
   .start-hint:not(#none) { top: 112px; left: 8px; right: 8px; transform: none; width: auto; max-width: none; padding: 14px; }
-  .start-hint h2 { margin: 0 44px 10px 0; font-size: 16px; }
+  .start-hint h2 { margin: 0 44px 10px 0; font-size: 19px; }
+  .start-hint .start-hint-more { display: none; }
   .start-hint .start-hint-actions:not(#none) { display: grid; grid-template-columns: 1fr 1fr; }
-  .start-hint .start-hint-actions > button:not(#none) { padding: 0 10px; }
+  .start-hint .start-hint-actions > button:not(#none) { flex-direction: row; align-items: center; justify-content: flex-start; gap: 8px; min-height: 48px; padding: 0 12px; }
   .start-hint .start-hint-actions > button:first-child:not(#none) { grid-column: 1 / -1; }
   .start-hint button:not(#none) { min-height: 44px; }
   .start-hint .start-hint-close:not(#none) { width: 44px; height: 44px; top: 4px; right: 4px; }
@@ -42,4 +62,44 @@
    middle over the Browser (weak-spot hunt A, F2: 667 × 375). */
 @media (min-width: 641px) and (max-height: 500px) {
   .start-hint:is(#workspace:not([data-split="on"]):has(#browser:not(:empty)) #viewport > *) { left: 264px; right: 112px; transform: translateY(-50%); max-width: none; width: auto; }
+  /* Only what fits between the bars: its title and the three ways in; the shapes are still under Insert. */
+  .start-hint:not(#none, [hidden]) { display: block; padding: 12px 14px; }
+  .start-hint :is(.start-hint-shapes, .start-hint-more) { display: none; }
+  .start-hint h2 { margin: 0 40px 8px 0; font-size: 18px; }
+  .start-hint .start-hint-actions:not(#none) { display: grid; grid-template-columns: 1fr 1fr; }
+  .start-hint .start-hint-actions > button:first-child:not(#none) { grid-column: 1 / -1; }
+  .start-hint .start-hint-actions > button:first-child:not(#none), .start-hint .start-hint-actions > button:not(#none) { flex: 1 1 auto; flex-direction: row; align-items: center; justify-content: flex-start; gap: 8px; min-height: 44px; padding: 0 12px; font-size: 14px; }
+  .start-hint .start-hint-actions > button:first-child .icon { --icon-size: 20px; }
+}
+/* Room for it: under the view cube (and Split under that), never over them. */
+@media (min-width: 641px) and (min-height: 720px) {
+  .start-hint:not(#none) { top: max(44%, 332px); }
+}
+/* A short window: the same card, lower. */
+@media (min-width: 641px) and (min-height: 501px) and (max-height: 640px) {
+  .start-hint:not(#none) { padding: 16px 18px; }
+  .start-hint h2 { font-size: 22px; }
+  .start-hint .start-hint-more { margin-bottom: 10px; }
+  .start-hint .start-hint-shapes > button:not(#none) { padding: 5px 4px; }
+  .start-hint .start-hint-art { width: 64px; height: 44px; }
+  .start-hint .start-hint-actions > button:first-child:not(#none) { min-height: 64px; padding: 10px 12px; }
+}
+
+/* A short phone keeps the three ways in; the shapes are still under Insert. */
+@media (max-width: 640px) and (max-height: 480px) {
+  .start-hint .start-hint-shapes { display: none; }
+  .start-hint .start-hint-actions:not(#none) { flex-direction: row; }
+  .start-hint .start-hint-actions > button:not(#none) { flex: 1 1 auto; }
+  .start-hint .start-hint-actions > button:first-child:not(#none) { flex-direction: row; align-items: center; justify-content: flex-start; gap: 8px; min-height: 48px; padding: 0 12px; font-size: 14px; }
+  .start-hint .start-hint-actions > button:first-child .icon { --icon-size: 20px; }
+}
+/* An upright phone: Create sketch on one line, and as many of the shapes as end above Undo and the view controls: two rows, one, or none (they are under Insert). */
+@media (max-width: 640px) and (min-height: 481px) {
+  .start-hint .start-hint-actions > button:first-child:not(#none) { flex-direction: row; align-items: center; justify-content: flex-start; gap: 10px; min-height: 56px; padding: 0 14px; }
+}
+@media (max-width: 640px) and (min-height: 481px) and (max-height: 811px) {
+  .start-hint .start-hint-shapes > button:nth-of-type(n + 4):not(#none) { display: none; }
+}
+@media (max-width: 640px) and (min-height: 481px) and (max-height: 739px) {
+  .start-hint .start-hint-shapes { display: none; }
 }

@@ -35,7 +35,7 @@ const dot = (a: Vec3, b: Vec3) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
  */
 export class ViewCube {
   readonly element = document.createElement("div");
-  private scene = new THREE.Scene();
+  readonly scene = new THREE.Scene();
   private camera = new THREE.OrthographicCamera(-CUBE_VIEW_HALF, CUBE_VIEW_HALF, CUBE_VIEW_HALF, -CUBE_VIEW_HALF, 0.1, 10);
   private outline!: THREE.LineSegments;
   private faces: { mesh: THREE.Mesh; ctx: CanvasRenderingContext2D; texture: THREE.CanvasTexture; face: (typeof FACES)[number] }[] = [];
@@ -61,6 +61,8 @@ export class ViewCube {
     const outline = (this.outline = new THREE.LineSegments(new THREE.EdgesGeometry(new THREE.BoxGeometry(2, 2, 2)), new THREE.LineBasicMaterial({ color: CUBE_COLOURS.outline })));
     this.scene.add(outline);
     this.paint();
+    // The app's own typeface comes after the first paint: the words are drawn again in it.
+    void document.fonts?.load("700 26px Archivo").then(() => this.paint(), () => {});
 
     // A press that stays within the click slop is a click; once it moves
     // further it is a drag, and every move after that orbits by its step.
@@ -139,12 +141,18 @@ export class ViewCube {
         ctx.fillRect(dot(d, face.right) > 0 ? s - c : 0, dot(d, face.up) > 0 ? 0 : s - c, c, c);
       }
       ctx.fillStyle = CUBE_COLOURS.label;
-      ctx.font = `600 ${face.label.length > 4 ? 20 : 24}px system-ui, sans-serif`;
+      ctx.font = `700 ${face.label.length > 4 ? 22 : 26}px Archivo, system-ui, sans-serif`;
       ctx.textAlign = "center";
       ctx.textBaseline = "middle";
       ctx.fillText(face.label, s / 2, s / 2);
       texture.needsUpdate = true;
     }
+  }
+
+  /** Where on the page the cube is drawn, for telling one picture from another (same-picture.ts). */
+  place(): string {
+    const { x, y, width, height } = this.element.getBoundingClientRect();
+    return ` ${x} ${y} ${width} ${height}`;
   }
 
   /** Draws the cube over its corner of the canvas, turned like the main camera. */

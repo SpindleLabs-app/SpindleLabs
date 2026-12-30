@@ -22,8 +22,25 @@ const LIGHT = new Map([...DARK, ...tokens(theme.slice(lightAt, theme.indexOf("/*
 function resolved(value: string, of: Map<string, string>): string {
   let v = value;
   for (let i = 0; i < 10 && v.includes("var("); i++) v = v.replace(/var\(--([\w-]+)(?:,\s*((?:[^()]|\([^()]*\))*))?\)/g, (_, name: string, other?: string) => of.get(name) ?? other ?? `unknown-${name}`);
+  return mixed(v);
+}
+/** Each color-mix(in srgb, …) of a value worked out, the innermost first: shares of both colours, by CSS Color 5 (premultiplied; one share given, the other is the rest). */
+function mixed(value: string): string {
+  let v = value;
+  const part = String.raw`\s*(#[0-9a-f]{6}\b|rgba?\([^()]+\)|transparent)\s*(?:([\d.]+)%)?\s*`;
+  const mix = new RegExp(String.raw`color-mix\(in srgb,${part},${part}\)`, "i");
+  for (let m = v.match(mix); m; m = v.match(mix)) {
+    const [p, q] = [m[2], m[4]].map((x) => (x === undefined ? undefined : Number(x) / 100));
+    const share = p ?? (q === undefined ? 0.5 : 1 - q);
+    const [a, b] = [m[1], m[3]].map((c) => (c === "transparent" ? [0, 0, 0, 0] : colours(c)[0]) as Rgba);
+    const alpha = a[3] * share + b[3] * (1 - share);
+    const at = (i: number) => (alpha === 0 ? 0 : (a[i] * a[3] * share + b[i] * b[3] * (1 - share)) / alpha);
+    v = v.replace(m[0], `rgba(${at(0)}, ${at(1)}, ${at(2)}, ${alpha})`);
+  }
   return v;
 }
+/** Every lab's name: a rule that paints with the lab's own colour (--lab, --lab-tile) must read in all of them. */
+const LABS = [...DARK.keys()].filter((n) => n.startsWith("tile-")).map((n) => n.slice(5));
 /** The colours in a value: one for a plain colour, each stop's for a gradient. */
 const colours = (value: string): Rgba[] =>
   [...value.matchAll(/#([0-9a-f]{6})\b|rgba?\(([^)]+)\)/gi)].map((m) => {
@@ -60,10 +77,14 @@ function unreadable(css: string, where: string): string[] {
     for (const [name, of] of [["dark", DARK], ["light", LIGHT]] as const) {
       if (name === "light" && DARK_SCENES.test(selector.trim())) continue;
       const page = colours(of.get("page")!)[0];
-      const [ink] = colours(resolved(word ?? "var(--text)", of));
-      const fills = colours(resolved(fill, of));
-      if (ink === undefined || fills.length === 0) continue; // inherit, transparent, a colour set by the page's code
-      const worst = Math.min(...fills.map((f) => contrast(over(ink, over(f, page)), over(f, page))));
+      let worst = Infinity;
+      for (const lab of /--lab\b(?!-ink)/.test(`${word} ${fill}`) ? LABS : [""]) {
+        const own = lab ? new Map([...of, ["lab", of.get(`lab-${lab}`)!], ["lab-tile", of.get(`tile-${lab}`)!]]) : of;
+        const [ink] = colours(resolved(word ?? "var(--text)", own));
+        const fills = colours(resolved(fill, own));
+        if (ink === undefined || fills.length === 0) continue; // inherit, transparent, a colour set by the page's code
+        worst = Math.min(worst, ...fills.map((f) => contrast(over(ink, over(f, page)), over(f, page))));
+      }
       if (worst < 4.5) out.push(`${name} ${worst.toFixed(2)} : 1, ${where} ${selector.trim()}`);
     }
   }
@@ -89,6 +110,16 @@ test("hand-worked: the two faults this was written for", () => {
   // The light --text #121418 on #6b2328, both near black: 1.66 : 1, and it names no colour of its own.
   assert.deepEqual(unreadable("#delete { background: var(--fill-6b2328); }", "old"), ["light 1.66 : 1, old #delete"]);
   assert.deepEqual(unreadable("#delete { background: var(--fill-6b2328); color: var(--white); }", "new"), []);
+});
+
+test("hand-worked: a mixed fill is the mix, and a lab's colour is tried for every lab", () => {
+  // Half white, half black is (127.5, 127.5, 127.5): linear 0.2140, so white words are 1.05 / 0.2640 = 3.98 : 1 on it.
+  assert.deepEqual(unreadable(".x { color: #ffffff; background: color-mix(in srgb, #ffffff 50%, #000000); }", "t"), ["dark 3.98 : 1, t .x", "light 3.98 : 1, t .x"]);
+  // A tenth of white over the dark page is near the page: white words read. Taken for solid white they were 1 : 1.
+  assert.deepEqual(unreadable(".x { color: #ffffff; background: color-mix(in srgb, #ffffff 10%, transparent); }", "t").filter((l) => l.startsWith("dark")), []);
+  assert.equal(LABS.length, 11);
+  assert.equal(unreadable(".x { color: var(--lab-ink); background: var(--lab); }", "t").filter((l) => l.startsWith("light")).length, 1, "dark ink on the light theme's deep lab colours");
+  assert.deepEqual(unreadable(".x { color: var(--lab-ink); background: var(--lab-tile); }", "t"), []);
 });
 
 test("every rule's words read at 4.5 : 1 on its own fill, in both themes", () => {

@@ -11,6 +11,7 @@ import { ImageError } from "./errors.ts";
 import { openImage } from "./open.ts";
 import { imageObjects } from "./representations.ts";
 import { brightnessView, layerRows, NOT_SAVED_NOTE, parseBrightnessInput, parseSizeInput, sizeView } from "./panels.ts";
+import { labMark } from "@fission/ui";
 import type { PhysicalSize } from "./physical-size.ts";
 
 /**
@@ -132,6 +133,26 @@ export function mountImage(ctx: WorkspaceContext, decode = browserDecode): Mount
   group.append(groupName, open, input);
   ctx.toolbar.append(group);
 
+  // Nothing open: the way in, in the middle of the view.
+  const start = page.createElement("div");
+  start.className = "image-start";
+  const mark = labMark(page, "image", 44);
+  const startTitle = page.createElement("h2");
+  startTitle.textContent = "Open a picture";
+  const startWords = page.createElement("p");
+  startWords.textContent = "Choose a PNG or JPEG, or drop one here. It shows at its real size, ready to brighten.";
+  const startButton = page.createElement("button");
+  startButton.type = "button";
+  startButton.id = "image-start-open";
+  startButton.textContent = "Choose a picture";
+  startButton.addEventListener("click", () => input.click());
+  // With the panels away, what went wrong with a file is said here too.
+  const startError = page.createElement("p");
+  startError.className = "image-start-error";
+  start.append(...(mark ? [mark] : []), startTitle, startWords, startButton, startError);
+  const greet = () => ctx.viewport.element?.prepend(start);
+  greet();
+
   ctx.properties.innerHTML = PROPERTIES;
   $("image-not-saved").textContent = NOT_SAVED_NOTE;
 
@@ -214,7 +235,7 @@ export function mountImage(ctx: WorkspaceContext, decode = browserDecode): Mount
 
     // Properties: the size rows.
     const has = current !== null;
-    $("image-empty").hidden = has;
+    $("image-empty").hidden = start.hidden = has;
     $("image-size").hidden = $("image-size-inputs").hidden = $("image-adjust").hidden = $("image-not-saved").hidden = !has;
     if (current) {
       const v = sizeView(current);
@@ -228,7 +249,7 @@ export function mountImage(ctx: WorkspaceContext, decode = browserDecode): Mount
       $<HTMLInputElement>("image-brightness").value = $<HTMLInputElement>("image-brightness-number").value = String(b.percent);
       $("image-brightness").setAttribute("aria-valuetext", b.label); // read out as "+20 %"
     }
-    $("image-error").textContent = message ?? "";
+    $("image-error").textContent = startError.textContent = message ?? "";
   }
 
   open.addEventListener("click", () => input.click());
@@ -289,6 +310,7 @@ export function mountImage(ctx: WorkspaceContext, decode = browserDecode): Mount
   const sleep = () => {
     if (!awake) return;
     awake = false;
+    start.remove();
     ctx.viewport.clearImage(); // the body and the 3D camera come back
   };
   return {
@@ -296,6 +318,7 @@ export function mountImage(ctx: WorkspaceContext, decode = browserDecode): Mount
     wake() {
       if (awake) return;
       awake = true;
+      greet();
       ctx.viewport.onPick = null;
       // The panels are as they were left, unless a file opened meanwhile.
       if (!draw(true) || missed) panels();

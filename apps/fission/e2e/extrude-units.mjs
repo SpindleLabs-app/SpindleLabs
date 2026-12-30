@@ -49,7 +49,7 @@ async function sketchRectangle(page) {
   await openPanel(page, "properties", false);
   await gridSnapOn(page);
   await closePanels(page, false);
-  const box = await page.locator("#viewport canvas").boundingBox();
+  const box = await page.locator("#viewport").boundingBox();
   const c = { x: box.x + box.width / 2, y: box.y + box.height / 2 };
   const k = Math.min(box.width, box.height) / 90; // roughly pixels per mm; the corners only need to make a closed rectangle
   for (const [x, y] of [[-15, -10], [15, -10], [15, 10], [-15, 10], [-15, -10]]) await page.mouse.click(c.x + x * k, c.y - y * k);

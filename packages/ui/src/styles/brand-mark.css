@@ -1,0 +1,5 @@
+/* SpindleLabs' mark (brand-mark.ts, and the top bar's in index.html): a block lit from above. */
+.brand-mark { flex: none; stroke: var(--surface); stroke-width: 1.2; stroke-linejoin: round; }
+.brand-mark .brand-mark-top { fill: var(--accent-text); }
+.brand-mark .brand-mark-left { fill: var(--accent-bright); }
+.brand-mark .brand-mark-right { fill: color-mix(in srgb, var(--accent-bright) 50%, var(--guide-sink)); }

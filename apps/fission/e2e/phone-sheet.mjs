@@ -292,13 +292,13 @@ for (const [width, height] of [[375, 667], [667, 375]]) {
   assert.equal(await sheet(), "false", "2: Cancel puts the sheet away too");
   assert.equal(await page.isVisible("#extrude-panel"), false, "Cancel ended Extrude");
   await untilBodies(page, 2);
-  // Finish Move with no body picked is off, and the hint over the view says what to do.
+  // Finish Move with no body picked is off, and the bar over the view says what to do.
   await page.tap("#move");
   await page.waitForFunction(() => document.querySelector("#float-finish")?.textContent === "Finish Move");
   assert.equal(await page.$eval("#float-finish", (b) => b.disabled), true, "no body: Finish Move is off");
-  assert.equal(await page.isVisible("#float-why"), false, "nothing wrong yet: no words on the bar");
-  assert.equal(await page.textContent("#move-hint"), "Move: click or tap the bodies to move");
-  assert.equal((await reach("#move-hint")).onScreen, true, "on screen");
+  assert.equal(await page.isVisible("#move-hint"), false, "said once: in the bar, not again over the view");
+  assert.match(await page.textContent("#float-why"), /\bbod(y|ies)\b/);
+  assert.equal((await reach("#float-why")).onScreen, true, "on screen");
   await page.tap("#float-cancel");
   await page.waitForSelector("#phone-float", { state: "hidden" });
   await context.close();
@@ -597,7 +597,7 @@ if (browserName === "chromium") {
 {
   const { page, context } = await open(375, 667, false);
   const s = await pageScroll(page);
-  await page.tap("#properties-toggle");
+  await page.$eval("#properties-toggle", (b) => b.click()); // off, the view's picture runs on under the button, over it: no finger reaches it
   const t = await pageScroll(page);
   assert.ok(s.extra > 0 || t.extra > 0 || t.moved > 0, "off: the old layout should scroll");
   await context.close();

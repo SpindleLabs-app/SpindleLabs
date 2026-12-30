@@ -47,7 +47,10 @@ for (const [width, height] of [[320, 568], [375, 667], [414, 896]]) {
     const b = document.getElementById("view-controls"), v = document.getElementById("viewport").getBoundingClientRect();
     const r = b.getBoundingClientRect();
     const tops = new Set([...b.querySelectorAll("button")].filter((x) => x.offsetParent).map((x) => Math.round(x.getBoundingClientRect().top)));
-    return { rows: tops.size, share: (r.width * r.height) / (v.width * v.height), scrolls: b.scrollWidth <= b.clientWidth || getComputedStyle(b).overflowX === "auto" };
+    // On an upright phone the scene fills the window behind the cards, so its room is all of the window no other card stands on.
+    const cards = ["topbar", "toolbar", "timeline"].map((id) => document.getElementById(id).getBoundingClientRect());
+    const room = b.closest("#viewport").querySelector("canvas").getBoundingClientRect().height > v.height + 1 ? innerWidth * innerHeight - cards.reduce((a, c) => a + c.width * c.height, 0) : v.width * v.height;
+    return { rows: tops.size, share: (r.width * r.height) / room, scrolls: b.scrollWidth <= b.clientWidth || getComputedStyle(b).overflowX === "auto" };
   });
   assert.ok(bar.rows <= (width < 361 ? 1 : 2) && bar.share <= 0.16 && bar.scrolls, `${tag}: the view's buttons are ${width < 361 ? "one row" : "at most two rows"}, at most 16% of the view, scrolling sideways when they don't fit ${JSON.stringify(bar)}`);
   for (const which of ["browser", "properties"]) {

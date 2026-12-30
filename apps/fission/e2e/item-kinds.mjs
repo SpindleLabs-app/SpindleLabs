@@ -29,7 +29,7 @@ const shots = process.env.E2E_SHOTS;
 const until = (page, fn, arg, what, timeout = 10000) => page.waitForFunction(fn, arg, { timeout }).catch(async () => assert.fail(`${what}: timed out`));
 const press = (page, sel, tap) => (tap ? page.tap(sel) : page.click(sel));
 const camera = (page) => page.evaluate(() => window.fissionTest.camera());
-const canvasBox = (page) => page.locator("#viewport canvas").boundingBox();
+const canvasBox = (page) => page.locator("#viewport").boundingBox();
 const nextFrame = (page) => page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
 async function rebuilt(page) {
   await until(page, () => document.querySelector("#viewport")?.dataset.rebuilding === "false", null, "the rebuild landed", 15000);
@@ -170,7 +170,7 @@ try {
         await at(page, [80, 15, 20], tap);
         await until(page, () => [...document.querySelectorAll("body *")].some((e) => e.children.length === 0 && e.textContent.trim().startsWith("This face is on a Pattern's copy, and the copies share their names")), null, "the reason in words");
         await shot(page, `kinds-pattern-refused-${width}`);
-        await at(page, [20, 15, 20], tap);
+        await at(page, [20, 0, 8], tap); // the front, low down: clear of the plane buttons and the reason over a phone's view
         await until(page, () => document.querySelectorAll('#timeline li[data-icon="sketch"]').length === 1, null, "the sketch on the block");
       } finally {
         await page.context().close();

@@ -192,6 +192,8 @@ export function startPath(host: HTMLElement, actions: StartPathActions, storage:
   el.dataset.open = narrow() || settings.get<boolean>(PATH_FOLDED_KEY, false) ? "false" : "true";
   /** The step and tool the card was last drawn for: at phone width a new one folds it (`draw`). */
   let foldedFor = "";
+  /** Opened from its line by the person on a wide screen: it stays open then, whatever tool comes next. */
+  let keptOpen = false;
   const head = doc.createElement("button");
   head.type = "button";
   head.id = "start-path-toggle";
@@ -346,6 +348,11 @@ export function startPath(host: HTMLElement, actions: StartPathActions, storage:
     const fold = `${progress.current}/${last.tool}`;
     if (phone && fold !== foldedFor) el.dataset.open = "false";
     foldedFor = fold;
+    // A wide screen: with the part made and a tool open again, more is being built on it, and the open card would lie
+    // over the part. It folds to its one line, and stays so until it is opened.
+    if (!phone && progress.current === "export" && last.tool !== "none" && !keptOpen) el.dataset.open = "false";
+    // A phone has no room for both: while more is built on the part the line steps aside (CSS), and is back with the tool closed.
+    el.dataset.aside = String(phone && progress.current === "export" && last.tool !== "none");
     const n = progress.current === null ? 3 : PATH_STEPS.indexOf(progress.current) + 1;
     el.dataset.current = progress.current ?? "done";
     count.textContent = progress.current === null ? "Done" : `${n} of 3`;
@@ -396,7 +403,7 @@ export function startPath(host: HTMLElement, actions: StartPathActions, storage:
 
   head.addEventListener("click", () => {
     el.dataset.open = el.dataset.open === "true" ? "false" : "true";
-    if (!narrow()) settings.set(PATH_FOLDED_KEY, el.dataset.open === "false");
+    if (!narrow()) settings.set(PATH_FOLDED_KEY, el.dataset.open === "false"), (keptOpen = el.dataset.open === "true");
     draw();
   });
   close.addEventListener("click", () => finish(record() === "done" ? "done" : "closed"));

@@ -188,7 +188,7 @@ async function stopSession(x) {
 }
 /** The middle of the 3D view in client pixels (the box is there in the home view). */
 const middle = (page) => page.evaluate(() => {
-  const r = document.querySelector("#viewport canvas").getBoundingClientRect();
+  const r = document.querySelector("#viewport").getBoundingClientRect();
   return { x: Math.round(r.left + r.width / 2), y: Math.round(r.top + r.height / 2) };
 });
 /** The pointers drawn: who, where (client pixels of the arrow's tip), how strongly, the name shown. */

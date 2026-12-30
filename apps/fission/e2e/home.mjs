@@ -79,6 +79,7 @@ if (!WITH_HOME) {
     const file = JSON.parse(projectText(readFileSync(await download.path())));
     for (const name of ["Bracket", "Gear Box"]) {
       await openFile(page, `${name}.spindle`, { ...file, name });
+      await until(page, (n) => document.querySelector(".design-tabs-tab[data-active=\"true\"] .design-tabs-name")?.textContent === n, name, `${name} open`);
       await volume(page, "24,000 mm³");
       await saved(page);
       await page.waitForTimeout(300);
@@ -223,7 +224,7 @@ if (!WITH_HOME) {
     await startWithBox(page);
     await chooseFile(page, "file-home"); // mid-session, so Insert Box is there to undo
     await homeShown(page);
-    await page.mouse.click(640, 700); // the picture, not a button: the focus goes to the page's body
+    await page.mouse.click(1000, 250); // the picture, not a button: the focus goes to the page's body
     assert.equal(await page.evaluate(() => document.getElementById("home").contains(document.activeElement)), false, "the press left the focus outside the screen (the case being checked)");
     await page.keyboard.press("ControlOrMeta+z"); // undid Insert Box unseen, and the autosave kept it so
     await page.keyboard.press("e");

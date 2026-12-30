@@ -88,7 +88,7 @@ function screenPoint(box, [px, py, pz], view = HOME) {
 const pixel = (fx, fy) =>
   page.evaluate(
     ([fx, fy]) => {
-      const src = document.querySelector("#viewport canvas");
+      const src = window.viewPicture();
       const c = document.createElement("canvas");
       c.width = src.width;
       c.height = src.height;
@@ -184,19 +184,22 @@ try {
 
   await check("the box is actually drawn", async () => {
     await page.waitForTimeout(300);
-    // The backdrop (packages/viewport/src/backdrop.ts) runs from (30, 38, 52) at the top
-    // to (14, 16, 22) at the bottom: 2 % down it is (30 − 0.32, 38 − 0.44, 52 − 0.6) =
-    // (29.68, 37.56, 51.4); halfway, each channel's mean, (22, 27, 37).
+    // The backdrop (packages/viewport/src/backdrop.ts) runs from (30, 38, 52) at the window's top
+    // to (14, 16, 22) at its bottom, behind the cards too: a fraction f of the way down it is
+    // (30 − 16 f, 38 − 22 f, 52 − 30 f). Halfway, each channel's mean, (22, 27, 37).
+    const view = await page.locator("#viewport").boundingBox();
+    const f = (view.y + 0.02 * view.height) / page.viewportSize().height;
+    assert.ok(f > 0.02 && f < 0.15, `the corner is near the window's top: ${f}`);
     const corner = await pixel(0.02, 0.02);
     const centre = await pixel(0.5, 0.5);
     const near = (got, want) => got.every((c, i) => Math.abs(c - want[i]) <= 1.5);
-    assert.ok(near(corner, [29.68, 37.56, 51.4]), `corner should be empty backdrop, got ${corner}`);
+    assert.ok(near(corner, [30 - 16 * f, 38 - 22 * f, 52 - 30 * f]), `corner should be empty backdrop, got ${corner}`);
     assert.ok(!near(centre, [22, 27, 37]) && centre.some((c, i) => Math.abs(c - [22, 27, 37][i]) > 12), `centre of the view should show the body, got ${centre}`);
   });
 
   await foldBrowser(false);
   await check("clicking faces and edges selects them: click, Shift-click, drag, empty space, Escape, hidden edges", async () => {
-    const box = await page.locator("#viewport canvas").boundingBox();
+    const box = await page.locator("#viewport").boundingBox();
     const screen = (p) => screenPoint(box, p);
     const selection = () => page.evaluate(() => document.body.dataset.selection ?? "");
     // Kernel face order for a box: −Z, +Z, −Y, +Y, −X, +X.
@@ -214,7 +217,7 @@ try {
     await page.mouse.move(front.x + 30, front.y, { steps: 5 });
     await page.mouse.up();
     assert.equal(await selection(), "face:feature-1/top face:feature-1/front", "a drag does not pick");
-    await page.mouse.click(box.x + 0.02 * box.width, box.y + 0.98 * box.height); // bottom left: the browser floats over the top left (SF3d)
+    await page.mouse.click(box.x + 0.02 * box.width, box.y + 0.1 * box.height); // top left, over the floor's far edge
     assert.equal(await selection(), "", "a click on empty space clears");
     await page.mouse.click(top.x, top.y);
     await page.keyboard.press("Escape");
@@ -225,6 +228,7 @@ try {
     // rather than letting the camera drift off the framing (a flaky failure
     // of the upright pick below before 17d).
     await chooseShape(page, "cylinder");
+    await page.waitForFunction(() => document.querySelector("#viewport").dataset.shape === "cylinder"); // on screen: two quick choices are no change of shape
     await chooseShape(page, "box");
     await rebuilt();
     await page.waitForFunction(() => document.querySelector("#viewport").dataset.shape === "box");
@@ -261,13 +265,14 @@ try {
     await page.keyboard.press("Escape");
     // Put the camera back where fit() left it for the checks below.
     await chooseShape(page, "cylinder");
+    await page.waitForFunction(() => document.querySelector("#viewport").dataset.shape === "cylinder"); // on screen: two quick choices are no change of shape
     await chooseShape(page, "box");
     await rebuilt();
     await page.waitForFunction(() => document.querySelector("#viewport").dataset.shape === "box");
   });
 
   await check("the selection is drawn: faces and edges in the selection colour, hover, Body 1, and the properties agree", async () => {
-    const box = await page.locator("#viewport canvas").boundingBox();
+    const box = await page.locator("#viewport").boundingBox();
     const at = (p) => screenPoint(box, p);
     const colourAt = async (p) => {
       await page.waitForTimeout(200); // a frame or two to paint
@@ -341,7 +346,7 @@ try {
   // body has one of that name, however the kernel numbers it.
   const selected = () => page.evaluate(() => document.body.dataset.selection ?? "");
   const pickTopAndEdge = async () => {
-    const box = await page.locator("#viewport canvas").boundingBox();
+    const box = await page.locator("#viewport").boundingBox();
     const top = screenPoint(box, [20, 15, 20]); // face 1, as in the picking check
     const topFront = screenPoint(box, [20, 0, 20]); // edge 4
     await page.mouse.click(top.x, top.y);
@@ -396,15 +401,15 @@ try {
   });
 
   await check("the View buttons turn the camera to each view, and Fit frames the selection", async () => {
-    const box = await page.locator("#viewport canvas").boundingBox();
+    const box = await page.locator("#viewport").boundingBox();
     const selection = () => page.evaluate(() => document.body.dataset.selection ?? "");
     const sample = async (view, p) => {
       const s = screenPoint(box, p, view);
       return pixel((s.x - box.x) / box.width, (s.y - box.y) / box.height);
     };
-    // The body is lit grey-blue, far brighter than the backdrop (a dark
-    // blue, every channel under 60, backdrop.ts) and the grid lines on it.
-    const isBody = ([r, g, b]) => r + g + b > 3 * 80;
+    // The body is lit grey, its red well over 100; the backdrop, the lit
+    // floor and its grid lines are blues with little red in them.
+    const isBody = ([r]) => r > 100;
     const clickView = async (name) => {
       await page.click(`#view-controls [data-view=${name}]`);
       await page.mouse.move(box.x + 2, box.y + 2); // nothing hovered
@@ -491,14 +496,14 @@ try {
   });
 
   await check("the view cube turns the camera like the View buttons and never picks", async () => {
-    const box = await page.locator("#viewport canvas").boundingBox();
+    const box = await page.locator("#viewport").boundingBox();
     const cube = await page.locator("#viewport .view-cube").boundingBox();
     const selection = () => page.evaluate(() => document.body.dataset.selection ?? "");
     const settle = async () => {
       await page.mouse.move(box.x + 2, box.y + box.height - 2); // nothing hovered, off the cube
       await page.waitForTimeout(200);
     };
-    const canvasImage = () => page.evaluate(() => document.querySelector("#viewport canvas").toDataURL());
+    const canvasImage = () => page.evaluate(() => window.viewPicture().toDataURL());
     // Where a point of the cube (−1…1) lands on screen for a camera looking
     // along −toward with Z up: the cube's camera is orthographic with a
     // half-height of 1.9 cube units over half the element's height, so a
@@ -573,8 +578,8 @@ try {
   });
 
   await check("the camera survives switching workspaces and a rebuild that does not re-frame", async () => {
-    const box = await page.locator("#viewport canvas").boundingBox();
-    const canvasImage = () => page.evaluate(() => document.querySelector("#viewport canvas").toDataURL());
+    const box = await page.locator("#viewport").boundingBox();
+    const canvasImage = () => page.evaluate(() => window.viewPicture().toDataURL());
     const settle = async () => {
       await page.mouse.move(box.x + 2, box.y + box.height - 2); // nothing hovered
       await page.waitForTimeout(200);
@@ -945,7 +950,7 @@ try {
     await page.waitForTimeout(300);
     const amber = () =>
       page.evaluate(() => {
-        const src = document.querySelector("#viewport canvas");
+        const src = window.viewPicture();
         const c = document.createElement("canvas");
         [c.width, c.height] = [src.width, src.height];
         const ctx = c.getContext("2d");
@@ -1159,7 +1164,7 @@ try {
       await phone.goto(url + "#design");
       await startWithBox(phone, true); // a new project starts empty (U0c): the 40 × 30 × 20 box, inserted
       await closePanels(phone, true); // the inserted box opened the Properties sheet (U5); it covers the part
-      const box = await phone.locator("#viewport canvas").boundingBox();
+      const box = await phone.locator("#viewport").boundingBox();
       const top = screenPoint(box, [20, 15, 20]); // face 1 (framed to the narrower, horizontal fov)
       await phone.touchscreen.tap(top.x, top.y);
       assert.equal(await phone.evaluate(() => document.body.dataset.selection ?? ""), "face:feature-1/top");
@@ -1195,7 +1200,7 @@ try {
       }
       const wide = await phone.evaluate(() => document.documentElement.scrollWidth);
       assert.equal(wide, 375, "no sideways scroll");
-      const image = () => phone.evaluate(() => document.querySelector("#viewport canvas").toDataURL());
+      const image = () => phone.evaluate(() => window.viewPicture().toDataURL());
       const settle = () => phone.waitForTimeout(250);
       await closePanels(phone, true); // the inserted box opened the Properties sheet (U5); it covers the View buttons
       await phone.tap("#view-controls [data-view=top]");
@@ -1459,7 +1464,7 @@ try {
         assert.ok(b.left >= 0 && b.right <= 375 && b.top >= bar.top && b.bottom <= bar.bottom, `${id} whole in the bar: ${JSON.stringify(b)}`);
       }
       assert.ok((await rect("#workspace-menu")).right <= (await rect("#menu-toggle")).left, "the workspace button clear of Menu");
-      assert.equal(bar.height, 44, "one row");
+      assert.equal(bar.height, 44, "one row, its buttons' own height");
       for (const id of ["save", "assistant-toggle", "guide-open", "settings-open"]) assert.equal(await visible(`#${id}`), false, `${id} folded away`);
       assert.equal(await phone.evaluate(() => document.documentElement.scrollWidth), 375, "no sideways scroll");
       // Menu shows them, inside the screen.
@@ -1526,12 +1531,12 @@ try {
         document.body.append(probe);
         const w = probe.getBoundingClientRect().width;
         probe.remove();
-        return { content: after.content, size: after.fontSize, left: parseFloat(after.left), mark: getComputedStyle(h1, "::before").width, margin: parseFloat(getComputedStyle(h1).marginRight), w, name: h1.getBoundingClientRect().toJSON(), next: document.querySelector("#file-bar").getBoundingClientRect().toJSON(), words: getComputedStyle(document.querySelector("#save-status")).fontSize };
+        return { content: after.content, size: after.fontSize, left: parseFloat(after.left), mark: getComputedStyle(h1.querySelector("svg")).width, margin: parseFloat(getComputedStyle(h1).marginRight), w, name: h1.getBoundingClientRect().toJSON(), next: document.querySelector("#file-bar").getBoundingClientRect().toJSON(), words: getComputedStyle(document.querySelector("#save-status")).fontSize };
       });
       assert.equal(m.content, '"✓"', "the mark is drawn by the name");
       assert.equal(m.words, "0px", "the status words take no room");
       assert.equal(m.size, "12px", "big enough to see: the only sign of saving here");
-      // The name is a 22 px hexagon reaching to 88% of its box (19.36 px): the tick starts past it, and its right edge,
+      // The name is a 22 px cube reaching to 88% of its box (19.36 px): the tick starts past it, and its right edge,
       // left + w, is short of File ▾, which starts name.right + margin + the top bar's 8 px gap.
       assert.deepEqual([m.mark, m.name.width], ["22px", 22]);
       assert.ok(m.left >= 22 * 0.88, `the tick starts ${m.left} px into the mark`);
@@ -1543,7 +1548,7 @@ try {
     }
   });
 
-  await check("wide screen: File ▾, Save, Undo, Redo, the workspace button, the status, AI and Guide in one row, no Menu", async () => {
+  await check("wide screen: File ▾, Save, Undo, Redo, the status in one row, the workspace button, AI, Guide and Settings down the side, no Menu", async () => {
     const wide = await browser.newPage({ viewport: { width: 1280, height: 800 } });
     wide.on("pageerror", (e) => noteError(e.message));
     try {
@@ -1554,14 +1559,19 @@ try {
       const rect = (sel) => wide.$eval(sel, (el) => el.getBoundingClientRect().toJSON());
       assert.equal((await rect("#menu-toggle")).width, 0, "no Menu");
       const bar = await rect("#topbar");
-      assert.equal(bar.height, 44, "one row");
+      assert.equal(bar.height, 54, "one row: the 46 px card, 8 px down");
       // Again in DejaVu Sans, the wide font CI's Linux uses for system-ui: the
       // row once fitted locally and overflowed there (20b's Undo/Redo).
       await wide.addStyleTag({ content: "html, body { font-family: 'DejaVu Sans' !important; }" });
-      assert.equal((await rect("#topbar")).height, 44, "one row in DejaVu Sans");
-      for (const id of ["file-menu", "save", "undo", "redo", "workspace-menu", "save-status", "assistant-toggle", "guide-open", "settings-open"]) {
+      assert.equal((await rect("#topbar")).height, 54, "one row in DejaVu Sans");
+      for (const id of ["file-menu", "save", "undo", "redo", "save-status"]) {
         const b = await rect(`#${id}`);
         assert.ok(b.width > 0 && b.right <= 1280 && b.top >= bar.top && b.bottom <= bar.bottom, id);
+      }
+      const rail = await rect(".lab-rail");
+      for (const id of ["workspace-menu", "assistant-toggle", "guide-open", "settings-open"]) {
+        const b = await rect(`#${id}`);
+        assert.ok(b.width > 0 && b.left >= rail.left && b.right <= rail.right && b.top >= rail.top && b.bottom <= rail.bottom, id);
       }
       await wide.screenshot({ path: "e2e/design-1280.png" });
     } finally {
@@ -1799,8 +1809,12 @@ try {
       assert.equal(await wide.$eval("#split-viewport", (el) => el.dataset.drawing), undefined);
       assert.equal(await wide.isVisible("#split-viewport > canvas"), true);
       // Within 0.05 mm: orbit damping may still have been settling its last fraction of a pixel when the pose was read.
-      const back = await splitPose();
-      for (const key of ["position", "target", "up"]) assert.ok(back[key].every((v, i) => Math.abs(v - topPose[key][i]) < 0.05), `the second camera stayed on Top (${key}: ${back[key]} vs ${topPose[key]})`);
+      // The placeholder's pane is wider (no properties column), and the camera stands closer in it (108.5 mm up, not 134) until the
+      // view hears its own width again, a frame after the choice.
+      const near = (pose, key) => pose[key].every((v, i) => Math.abs(v - topPose[key][i]) < 0.05);
+      let back = await splitPose();
+      for (const start = Date.now(); Date.now() - start < 5000 && !near(back, "position"); back = await splitPose()) await wide.waitForTimeout(50);
+      for (const key of ["position", "target", "up"]) assert.ok(near(back, key), `the second camera stayed on Top (${key}: ${back[key]} vs ${topPose[key]})`);
       assert.ok(isBody(await pixelOnceDrawn("#split-viewport", topInSplit.x, topInSplit.y)), "drawn from the top again");
 
       // Back to Design in the first pane and Image beside it.

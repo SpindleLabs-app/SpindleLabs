@@ -1,0 +1,105 @@
+/* The landing page's story (index.html .landing-story): one drone frame through four labs, each shown the way it is worked
+   on there. The frame before and after one number; the tested frame from edge to edge; its flat parts on a sheet of
+   plywood; the print at three of its layers. The pictures are the app's own, dark in both themes as a lit stage is. */
+.landing-story { padding: 112px 0 0; }
+#landing .landing-story > h2, .landing-step > .landing-copy { width: min(1360px, calc(100% - 48px)); margin-inline: auto; box-sizing: border-box; }
+.landing-story > h2 > span { display: block; color: var(--l-muted); }
+@media (min-width: 1200px) { .landing-story > h2 > span { display: inline; } }
+.landing-step { position: relative; }
+.landing-step-lab { display: flex; align-items: center; gap: 12px; font-size: 17px; font-weight: 650; color: var(--l-text); }
+.landing-step-lab .lab-mark { width: 44px; height: 44px; }
+#landing .landing-step h3 { font-size: clamp(1.8rem, 1rem + 2.3vw, 3.1rem); line-height: 1.04; letter-spacing: -0.03em; font-weight: 740; text-wrap: balance; }
+.landing-step .landing-copy > p:not(.landing-step-lab) { font-size: 17px; line-height: 1.55; max-width: 48ch; text-wrap: pretty; }
+.landing-step figure { position: relative; margin: 0; }
+.landing-step img { display: block; width: 100%; height: auto; }
+.landing-step figcaption, .landing-pin { padding: 5px 12px; font-size: 14px; font-weight: 600; line-height: 1.35; white-space: nowrap; color: var(--white); background: color-mix(in srgb, var(--guide-sink) 82%, transparent); border-radius: var(--look-radius-pill); }
+
+/* DesignLab: the words over the pair, the pair one wide picture with one change across its middle. */
+.landing-step-design { margin-top: 56px; }
+.landing-step-design > .landing-copy, .landing-step-print > .landing-copy { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 0.8fr); gap: 18px 64px; align-items: start; }
+:is(.landing-step-design, .landing-step-print) .landing-step-lab { grid-column: 1 / -1; }
+:is(.landing-step-design, .landing-step-print) h3 { grid-row: 2 / span 2; }
+:is(.landing-step-design, .landing-step-print) .landing-inline { margin-top: 0; justify-self: start; }
+.landing-change { position: relative; display: grid; grid-template-columns: 1fr 1fr; gap: 3px; width: min(1360px, calc(100% - 48px)); margin: 36px auto 0; overflow: hidden; border-radius: 28px; }
+.landing-change figcaption { position: absolute; left: 20px; bottom: 20px; font-size: 16px; }
+.landing-change figure + figure figcaption { color: var(--on-accent); background: var(--accent-bright); }
+.landing-change::after { content: "→"; position: absolute; left: 50%; top: 50%; translate: -50% -50%; display: grid; place-items: center; width: 56px; height: 56px; font-size: 24px; font-weight: 700; color: var(--on-accent); background: var(--accent-bright); border-radius: 50%; box-shadow: 0 0 0 8px color-mix(in srgb, var(--guide-sink) 60%, transparent); }
+
+/* TestLab: the frame itself is the section, its words on the quiet side. White on the picture in both themes. */
+.landing-step-test { margin-top: 128px; background: var(--guide-sink); overflow: hidden; }
+.landing-tested { position: relative; }
+.landing-tested img { max-height: none; }
+.landing-step-test > .landing-copy { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: flex-start; justify-content: center; gap: 20px; pointer-events: none; }
+.landing-step-test > .landing-copy > * { max-width: min(430px, 34vw); }
+.landing-step-test .landing-copy a { pointer-events: auto; }
+#landing .landing-step-test :is(h3, .landing-step-lab, .landing-depth-tag) { color: var(--white); }
+.landing-step-test .landing-depth-tag { border-color: color-mix(in srgb, var(--white) 50%, transparent); }
+.landing-step-test .landing-copy > p:not(.landing-step-lab) { font-size: 16px; color: color-mix(in srgb, var(--white) 84%, var(--guide-sink)); }
+#landing .landing-step-test .landing-inline { margin-top: 0; color: color-mix(in srgb, var(--accent-bright) 80%, var(--white)) !important; }
+.landing-pin { position: absolute; translate: -50% 0; }
+.landing-pin::before { content: ""; position: absolute; left: 50%; bottom: 100%; width: 2px; height: 34px; margin-left: -1px; background: color-mix(in srgb, var(--white) 70%, transparent); }
+.landing-pin[data-at="held"] { left: 60.4%; top: 57%; }
+.landing-pin[data-at="held"]::before { height: clamp(24px, 4.2vw, 78px); }
+.landing-pin[data-at="held"]::after { content: ""; position: absolute; left: 50%; bottom: calc(100% + clamp(24px, 4.2vw, 78px) - 4px); width: 12px; height: 12px; margin-left: -7px; border: 1px solid var(--guide-sink); border-radius: 50%; background: var(--lab-simulate); }
+.landing-pin[data-at="worst"] { left: 78%; top: 55%; }
+.landing-pin[data-at="worst"]::before { height: clamp(34px, 5.2vw, 90px); }
+.landing-pin[data-at="pushed"] { left: 91.4%; top: 25%; }
+.landing-pin[data-at="pushed"]::before { bottom: auto; top: 100%; height: clamp(30px, 4vw, 60px); }
+
+/* LaserLab: the sheet is the section, its words written on the bare wood (the app's own plywood colours, the same in both themes). */
+.landing-step-laser { padding: 88px 0 72px; background-color: var(--ply); background-image:
+  repeating-linear-gradient(1.2deg, transparent 0 21px, color-mix(in srgb, var(--ply-line) 26%, transparent) 22px 24px, transparent 25px 58px),
+  repeating-linear-gradient(-0.7deg, transparent 0 67px, color-mix(in srgb, var(--ply-line) 34%, transparent) 69px 75px, transparent 78px 139px); }
+.landing-step-laser > .landing-copy { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 0.8fr); gap: 18px 64px; }
+.landing-step-laser .landing-step-lab { grid-column: 1 / -1; }
+.landing-step-laser h3 { grid-row: 2 / span 2; }
+#landing .landing-step-laser :is(h3, .landing-step-lab, .landing-depth-tag, p, .landing-inline) { color: var(--ply-ink) !important; }
+#landing .landing-step-laser .landing-inline { margin-top: 0; justify-self: start; text-decoration: underline; text-underline-offset: 4px; }
+.landing-step-laser .landing-depth-tag { border-color: var(--ply-ink); }
+.landing-sheet { display: block; width: min(1360px, calc(100% - 48px)); height: auto; margin: 28px auto 0; }
+.landing-sheet-cut { fill: color-mix(in srgb, var(--ply-cut) 13%, transparent); fill-rule: evenodd; stroke: var(--ply-cut); stroke-width: 2px; stroke-linejoin: round; vector-effect: non-scaling-stroke; }
+.landing-sheet-tick { stroke: var(--ply-ink); stroke-width: 1px; vector-effect: non-scaling-stroke; }
+.landing-sheet text { fill: var(--ply-ink); font-size: 4.2px; font-variant-numeric: tabular-nums; }
+
+@media (min-width: 901px) { .landing-step-laser .landing-sheet-narrow { display: none; } }
+.landing-sheet-narrow text { font-size: 8px; }
+/* Narrower, the whole sheet is drawn smaller: its words larger in it, so they are still 13 px to read. */
+@media (min-width: 901px) and (max-width: 1240px) { .landing-sheet-wide text { font-size: 5.8px; } }
+
+/* SliceLab: one print, three moments, on one line that fills as it goes up. */
+.landing-step-print { padding-top: 112px; }
+.landing-layers { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; width: min(1360px, calc(100% - 48px)); margin: 36px auto 0; }
+.landing-layers img { aspect-ratio: 900 / 578; object-fit: cover; }
+.landing-layers img { border-radius: 20px; }
+.landing-layers figcaption { position: relative; margin: 26px 0 0; padding: 0; color: var(--l-text); background: none; font-size: 16px; }
+.landing-layers figcaption::before { content: ""; position: absolute; left: 0; right: 0; top: -14px; height: 4px; border-radius: 2px; background: linear-gradient(90deg, var(--lab) var(--done, 100%), var(--l-line-strong) 0); }
+.landing-layers figure:nth-child(1) { --done: 13%; }
+.landing-layers figure:nth-child(2) { --done: 55%; }
+
+@media (max-width: 900px) {
+  .landing-story { padding-top: 72px; }
+  #landing .landing-story > h2, .landing-step > .landing-copy { width: calc(100% - 40px); }
+  .landing-step .landing-copy:not(#none) { grid-template-columns: minmax(0, 1fr); gap: 14px; }
+  .landing-step h3:not(#none) { grid-row: auto; }
+  .landing-step .landing-copy > p:not(.landing-step-lab) { font-size: 16px; }
+  .landing-step-design { margin-top: 36px; }
+  .landing-change { width: 100%; margin-top: 24px; border-radius: 0; grid-template-columns: minmax(0, 1fr); }
+  .landing-change img { aspect-ratio: 16 / 9; object-fit: cover; }
+  .landing-change figcaption { left: 12px; bottom: 12px; font-size: 14px; }
+  .landing-change::after { width: 40px; height: 40px; font-size: 18px; box-shadow: none; rotate: 90deg; }
+  .landing-step-test { margin-top: 72px; padding-bottom: 36px; }
+  .landing-tested { overflow: hidden; }
+  .landing-tested img { width: 150%; max-width: none; margin-left: -50%; }
+  .landing-tested .landing-pin:not([data-at="worst"]) { display: none; }
+  .landing-tested .landing-pin { left: 66.5%; font-size: 13px; }
+  .landing-step-test > .landing-copy { position: static; margin-top: 20px; }
+  .landing-step-test > .landing-copy > * { max-width: none; }
+  .landing-step-laser { padding: 48px 0 40px; }
+  .landing-step-laser .landing-sheet { width: calc(100% - 40px); }
+  .landing-step-laser .landing-sheet-wide { display: none; }
+  .landing-step-print { padding-top: 64px; }
+  .landing-layers { width: 100%; margin-top: 24px; grid-template-columns: minmax(0, 1fr); gap: 0; }
+  .landing-layers figure:not(#none) img { aspect-ratio: 2 / 1; border-radius: 0; }
+  .landing-layers figcaption { position: absolute; left: 20px; bottom: 12px; margin: 0; padding: 4px 12px; font-size: 14px; color: var(--white); background: color-mix(in srgb, var(--guide-sink) 82%, transparent); }
+  .landing-layers figcaption::before { content: none; }
+}

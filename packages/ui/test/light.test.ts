@@ -24,9 +24,9 @@ const light = new Map([...dark, ...lightOnly]);
  * its dark words (accent-bright, accent-deep, on-accent); white words on a
  * coloured fill (white, and the dark red and blue fills they sit on); the pale
  * chips whose dark words sit on them (the pointer's hint and its error note);
- * and the print preview's "support" green, a data colour.
+ * the print preview's "support" green, a data colour; and the labs' tiles with their dark ink; and LaserLab's plywood with its marks.
  */
-const SAME = ["accent-bright", "accent-deep", "fill-240-242-245-095", "fill-255-244-242-097", "fill-2f63ad", "fill-6b2328", "fill-82292f", "guide-sink", "line-9aa3ad", "misc-3fbf7f", "on-accent", "text-1d2228", "text-8a1c12", "white"];
+const SAME = ["accent-bright", "accent-deep", "fill-240-242-245-095", "fill-255-244-242-097", "fill-2f63ad", "fill-6b2328", "fill-82292f", "guide-sink", "lab-ink", "line-9aa3ad", "misc-3fbf7f", "on-accent", "ply", "ply-burn", "ply-cut", "ply-ink", "ply-line", "ply-score", "text-1d2228", "text-8a1c12", "tile-circuit", "tile-design", "tile-image", "tile-laser", "tile-layout", "tile-manufacture", "tile-render", "tile-simulate", "tile-slice", "tile-vector", "tile-video", "white"];
 
 type Rgba = [number, number, number, number];
 const colour = (text: string): Rgba => {

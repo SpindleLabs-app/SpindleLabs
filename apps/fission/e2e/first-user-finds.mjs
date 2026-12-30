@@ -51,7 +51,7 @@ try {
   await page.click("[data-view=fit]");
   topDown(await settled(page), "Fit with nothing drawn");
   await page.keyboard.press("r");
-  const box = await page.locator("#viewport canvas").boundingBox();
+  const box = await page.locator("#viewport").boundingBox();
   await page.mouse.click(box.x + 600, box.y + 200);
   await page.mouse.move(box.x + 640, box.y + 230);
   await page.mouse.click(box.x + 650, box.y + 240);

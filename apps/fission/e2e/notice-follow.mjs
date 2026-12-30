@@ -21,7 +21,7 @@ const measure = (page) =>
       .map((e) => e.getBoundingClientRect())
       .filter((b) => b.width > 0 && b.height > 0 && b.top >= innerHeight / 2);
     const hits = bars.filter((b) => n.left < b.right && b.left < n.right && n.top < b.bottom && b.top < n.bottom).length;
-    return { bottom: n.bottom, barTop: Math.min(...bars.map((b) => b.top)), hits };
+    return { bottom: n.bottom, none: bars.length === 0 && n.bottom <= innerHeight - 8, barTop: Math.min(...bars.map((b) => b.top)), hits };
   });
 
 /** Waits until the notice sits 8 px above the bar (±1 px for rounding), covering none of it. */
@@ -29,6 +29,7 @@ async function placed(page, what) {
   let seen;
   for (let i = 0; i < 40; i++) {
     seen = await measure(page);
+    if (seen.none) return; // no bar on screen (ImageLab before a picture is open): just clear of the window's edge
     if (seen.hits === 0 && Math.abs(seen.barTop - 8 - seen.bottom) <= 1) return;
     await page.waitForTimeout(50);
   }

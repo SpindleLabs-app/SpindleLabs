@@ -76,20 +76,20 @@
 
   var VS =
     "#version 300 es\n" +
-    "in vec3 p; in float b;\n" +
+    "in vec3 p; in float b; in vec3 k;\n" +
     "uniform mat4 view; uniform vec4 move[91]; uniform vec4 spin[91];\n" +
-    "out vec3 w; out float h;\n" +
+    "out vec3 w; out float h; out vec3 own;\n" +
     "vec3 turn(vec3 v, vec3 a, float t){ float c=cos(t), s=sin(t); return v*c + cross(a,v)*s + a*dot(a,v)*(1.0-c); }\n" +
     "void main(){ int i=int(b+0.5); vec3 c=spin[i].xyz; vec3 ax=normalize(vec3(sin(b*1.7),cos(b*2.3),sin(b*0.9)+0.4));\n" +
-    "  vec3 q=turn(p-c, ax, spin[i].w)+c+move[i].xyz; w=q; h=move[i].w; gl_Position=view*vec4(q,1.0); }\n";
+    "  vec3 q=turn(p-c, ax, spin[i].w)+c+move[i].xyz; w=q; own=k; h=move[i].w; gl_Position=view*vec4(q,1.0); }\n";
   var FS =
     "#version 300 es\nprecision highp float;\n" +
-    "in vec3 w; in float h; uniform vec3 eye; uniform vec3 base; uniform vec3 accent; uniform vec3 sky; uniform float band; uniform float top;\n" +
+    "in vec3 w; in float h; in vec3 own; uniform vec3 eye; uniform vec3 accent; uniform vec3 sky; uniform float band; uniform float top;\n" +
     "out vec4 o;\n" +
     "void main(){ vec3 n=normalize(cross(dFdx(w),dFdy(w))); vec3 v=normalize(eye-w); if(dot(n,v)<0.0) n=-n;\n" +
     "  vec3 key=normalize(vec3(0.5,-0.6,0.8)); float d=max(dot(n,key),0.0); float hemi=0.5+0.5*n.z;\n" +
     "  float rim=pow(1.0-max(dot(n,v),0.0),3.0);\n" +
-    "  vec3 c=base*(0.28+0.22*hemi+0.55*d) + sky*0.10*hemi + accent*(0.55*rim);\n" +
+    "  vec3 c=own*(0.34+0.28*hemi+0.58*d) + sky*0.05*hemi + accent*(0.22*rim);\n" +
     "  float z=w.z/top; float lit = band>=0.0 ? exp(-pow((z-band*1.3+0.15)*9.0,2.0)) : 0.0;\n" +
     "  c = mix(c, accent*1.25, clamp(lit*0.85 + h*0.35, 0.0, 0.9));\n" +
     "  o=vec4(c,1.0); }\n";
@@ -108,13 +108,14 @@
     gl.attachShader(prog, shader(gl.FRAGMENT_SHADER, FS));
     gl.bindAttribLocation(prog, 0, "p");
     gl.bindAttribLocation(prog, 1, "b");
+    gl.bindAttribLocation(prog, 2, "k");
     gl.linkProgram(prog);
     if (!gl.getProgramParameter(prog, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(prog));
   } catch (e) {
     return; // the picture stays
   }
   var U = {};
-  ["view", "move", "spin", "eye", "base", "accent", "sky", "band", "top"].forEach(function (n) {
+  ["view", "move", "spin", "eye", "accent", "sky", "band", "top"].forEach(function (n) {
     U[n] = gl.getUniformLocation(prog, n);
   });
 
@@ -161,7 +162,11 @@
       }
       first += counts[j][0];
     }
-    return { n: n, pos: pos, body: body, tri: tri, centres: centres };
+    // Each body's own colour, the one it has in the design.
+    var own = new Uint8Array(nC * 3);
+    at += nT * 6;
+    for (var m = 0, w = 0; m < n; m++) for (var u = 0; u < counts[m][0]; u++) for (var g = 0; g < 3; g++) own[w++] = dv.getUint8(at + 3 * m + g);
+    return { n: n, own: own, pos: pos, body: body, tri: tri, centres: centres };
   }
 
   /** Where each body goes when the arm comes apart: out from the arm's middle, more the higher it sits, and a tilt. */
@@ -257,13 +262,18 @@
     gl.bufferData(gl.ARRAY_BUFFER, arm.body, gl.STATIC_DRAW);
     gl.enableVertexAttribArray(1);
     gl.vertexAttribPointer(1, 1, gl.FLOAT, false, 0, 0);
+    var kb = gl.createBuffer();
+    gl.bindBuffer(gl.ARRAY_BUFFER, kb);
+    gl.bufferData(gl.ARRAY_BUFFER, arm.own, gl.STATIC_DRAW);
+    gl.enableVertexAttribArray(2);
+    gl.vertexAttribPointer(2, 3, gl.UNSIGNED_BYTE, true, 0, 0);
     var ib = gl.createBuffer();
     gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, ib);
     gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, arm.tri, gl.STATIC_DRAW);
     count = arm.tri.length;
     gl.useProgram(prog);
     gl.enable(gl.DEPTH_TEST);
-    cols = { base: colour("--l-arm", "#b9c4d3"), accent: colour("--l-accent", "#62b6ff"), sky: colour("--l-accent-link", "#8cc8ff") };
+    cols = { accent: colour("--l-accent", "#62b6ff"), sky: colour("--l-accent-link", "#8cc8ff") };
   }
 
   function size() {
@@ -285,7 +295,7 @@
     var yaw = (t / (gentle ? GENTLE_TURN : TURN)) * 2 * Math.PI + 0.6;
     var bob = Math.sin(t * (2 * Math.PI) / 7) * (gentle ? 14 : 30);
     var aspect = size();
-    var dist = reach / Math.sin(0.33) * (aspect < 1 ? 1.25 / aspect : 1) * 0.95;
+    var dist = reach / Math.sin(0.33) * (aspect < 1 ? 1.25 / aspect : 1) * 0.86;
     var eye = [Math.cos(yaw) * dist * 0.82, Math.sin(yaw) * dist * 0.82, aim[2] + dist * 0.42];
     var view = mul(perspective(0.66, aspect, dist * 0.2, dist * 4), lookAt(eye, aim, [0, 0, 1]));
     var move = new Float32Array(91 * 4);
@@ -310,7 +320,6 @@
     gl.uniform4fv(U.move, move);
     gl.uniform4fv(U.spin, spin);
     gl.uniform3fv(U.eye, eye);
-    gl.uniform3fv(U.base, cols.base);
     gl.uniform3fv(U.accent, cols.accent);
     gl.uniform3fv(U.sky, cols.sky);
     gl.uniform1f(U.band, s.light);

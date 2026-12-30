@@ -3,7 +3,7 @@
 // and 393 × 460 (a phone's keyboard up) with taps. Each must be the right part (volumes by hand below), take no more
 // clicks and keys than its limit, and show no new fault on any screen on the way: a button lying under something, a
 // target too small for a finger, a card over the shape (limits and known faults: packages/testing/src/click-guard.ts).
-// Deliberate breaks: a needless click, a stylesheet that lays Start here over the Browser's buttons, one that shrinks a button.
+// Deliberate breaks: a needless click, a stylesheet that lays Start here over the view's buttons, one that shrinks a button.
 // Screenshots go to E2E_SHOTS when set; ONLY=<words> walks the jobs whose names hold them. Port 4878.
 import assert from "node:assert/strict";
 import { mkdirSync } from "node:fs";
@@ -215,7 +215,7 @@ try {
     const browsers = await Promise.all([launch(), launch(), launch()]);
     const [extra, laid, shrunk] = await Promise.all([
       walk(browsers[0], "laptop", "name tag", { extra: true }),
-      walk(browsers[1], "laptop", "name tag", { css: "#start-path { left: 0 !important; top: 0 !important; width: 400px !important; height: 320px !important; right: auto !important; bottom: auto !important; transform: none !important; z-index: 999 }" }),
+      walk(browsers[1], "laptop", "name tag", { css: "#start-path { left: 0 !important; top: auto !important; width: 100% !important; height: 90px !important; right: auto !important; bottom: 0 !important; transform: none !important; z-index: 999 }" }),
       walk(browsers[2], "phone", "name tag", { css: "#sketch-tool-circle { min-width: 0 !important; width: 24px !important }" }),
     ]);
     await Promise.all(browsers.map((b) => b.close()));
@@ -223,7 +223,7 @@ try {
     const over = judgeWalk("name tag, laptop", extra, JOB_LIMITS["name tag"]?.laptop);
     caught("one needless click", !over.ok && /1 more click\(s\)/.test(over.line), over.line);
     const covers = judgeFaults(laid.faults.keys(), KNOWN_FAULTS.laptop).fresh;
-    caught("Start here over the Browser", covers.some((f) => /^covered: .* under #start-path$/.test(f)), covers.join("; "));
+    caught("Start here over the view buttons", covers.some((f) => /^covered: .* under #start-path$/.test(f)), covers.join("; "));
     const small = judgeFaults(shrunk.faults.keys(), KNOWN_FAULTS.phone).fresh;
     caught("a 24 px button", small.length === 1 && small[0] === "small: #sketch-tool-circle", small.join("; "));
   }

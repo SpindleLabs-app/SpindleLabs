@@ -83,7 +83,7 @@ export class Walker {
   async look(what) {
     this.steps.push(`${this.clicks}/${this.keys} ${what}`);
     await this.page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
-    const canvas = await this.page.locator("#viewport canvas").boundingBox();
+    const canvas = await this.page.locator("#viewport").boundingBox();
     const at = [];
     if (this.shape.length === 0) await settledView(this.page);
     for (const p of this.shape) {
@@ -146,7 +146,7 @@ export class Walker {
   }
   /** The wheel over the middle of the view: free. */
   async wheel(px) {
-    const c = await this.page.locator("#viewport canvas").boundingBox();
+    const c = await this.page.locator("#viewport").boundingBox();
     await this.page.mouse.move(c.x + c.width / 2, c.y + c.height / 2);
     await this.page.mouse.wheel(0, px);
     await screenOf(this.page, [0, 0, 0]); // stands still

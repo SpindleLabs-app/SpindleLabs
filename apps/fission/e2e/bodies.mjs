@@ -25,6 +25,11 @@ const browser = await launch();
 const errors = [];
 const shots = process.env.E2E_SHOTS;
 
+/** What Undo says it takes back, once the change is worked out (until then it says it waits). */
+const undoNames = async (page, words) => {
+  await until(page, () => !/^Undo waits/.test(document.getElementById("undo")?.getAttribute("title") ?? ""), null, "the change worked out");
+  assert.equal(await page.getAttribute("#undo", "title"), words);
+};
 const until = (page, fn, arg, what) => page.waitForFunction(fn, arg, { timeout: 5000 }).catch(async () => assert.fail(`${what}: timed out`));
 
 async function fresh(width, touch, { box = true } = {}) {
@@ -46,9 +51,9 @@ async function fresh(width, touch, { box = true } = {}) {
 
 const press = (page, sel, tap) => (tap ? page.tap(sel) : page.click(sel));
 
-/** Clicks (or taps) a model point as `view` sees it. */
-async function at(page, p, view, tap) {
-  const box = await page.locator("#viewport canvas").boundingBox();
+/** Clicks (or taps) a model point as `view` sees it, `times` in a row. */
+async function at(page, p, view, tap, times = 1, shift = false) {
+  const box = await page.locator("#viewport").boundingBox();
   const s = screenPoint(box, p, view);
   await closePanels(page, tap); // phone: an open sheet covers part of the view (U5b)
   const on = await page.evaluate(([x, y]) => {
@@ -56,27 +61,35 @@ async function at(page, p, view, tap) {
     return e?.tagName === "CANVAS" && e.closest("#viewport") ? "canvas" : e ? e.id || e.className || e.tagName : "nothing";
   }, [s.x, s.y]);
   if (on !== "canvas") throw new Error(`(${p}) is under ${on} on screen, not the canvas`);
-  if (tap) await page.touchscreen.tap(s.x, s.y);
-  else await page.mouse.click(s.x, s.y);
+  if (tap) for (let i = 0; i < times; i++) await page.touchscreen.tap(s.x, s.y);
+  else if (times === 1) await page.mouse.click(s.x, s.y);
+  else await clicks(page, Array(times).fill(s), shift);
+}
+
+/** Clicks at these places one straight after the other, as a hand's are: waiting for the page between them would time its drawing. */
+async function clicks(page, places, shift = false) {
+  if (page.context().browser().browserType().name() !== "chromium") {
+    for (const { x, y } of places) await page.mouse.click(x, y);
+    return;
+  }
+  const cdp = await page.context().newCDPSession(page);
+  await Promise.all(places.flatMap(({ x, y }) => ["mouseMoved", "mousePressed", "mouseReleased"].map((type) => cdp.send("Input.dispatchMouseEvent", { type, x, y, modifiers: shift ? 8 : 0, ...(type === "mouseMoved" ? {} : { button: "left", clickCount: 1 }) }))));
+  await cdp.detach();
 }
 
 /** Two quick clicks (or taps) on a model point as `view` sees it: a double-click, well inside its half second. */
-async function twice(page, p, view, tap) {
-  await at(page, p, view, tap); // checks the point is on the canvas, with any sheet closed first
-  const box = await page.locator("#viewport canvas").boundingBox();
-  const s = screenPoint(box, p, view);
-  if (tap) await page.touchscreen.tap(s.x, s.y);
-  else await page.mouse.click(s.x, s.y);
+async function twice(page, p, view, tap, shift = false) {
+  await at(page, p, view, tap, 2, shift);
 }
 
 /** The colour of the canvas at a model point as `view` sees it. */
 async function colourAt(page, p, view) {
   await page.waitForTimeout(200); // a frame or two to paint
-  const box = await page.locator("#viewport canvas").boundingBox();
+  const box = await page.locator("#viewport").boundingBox();
   const s = screenPoint(box, p, view);
   return page.evaluate(
     ([fx, fy]) => {
-      const src = document.querySelector("#viewport canvas");
+      const src = window.viewPicture();
       const c = document.createElement("canvas");
       c.width = src.width;
       c.height = src.height;
@@ -255,7 +268,7 @@ for (const { width, tap, square, distance, volume, centre, radius: want, top2 } 
     if (!tap) {
       // Shift+double-click on body 1 adds the whole of it, and leaves no stray face of it behind.
       await page.keyboard.down("Shift");
-      await twice(page, [20, 15, 20], view, tap);
+      await twice(page, [20, 15, 20], view, tap, true);
       await page.keyboard.up("Shift");
       await until(page, (w) => document.body.dataset.selection === `${w} body:feature-1`, whole2, `both bodies (got ${await selection(page)})`);
       assert.ok(blue(await colourAt(page, [20, 15, 20], view)) > blue(box1) + 20, "body 1 tinted too");
@@ -270,14 +283,12 @@ for (const { width, tap, square, distance, volume, centre, radius: want, top2 } 
     if (!tap) {
       // A press elsewhere between two quick clicks on the same spot (the browser's fold, opened and shut) makes them two
       // picks, as on any desktop: CI's smoke check clicked a face, a browser row, then the face again within half a second.
-      const box = await page.locator("#viewport canvas").boundingBox();
+      const box = await page.locator("#viewport").boundingBox();
       const s = screenPoint(box, top2, view);
       const fold = await page.locator("#browser .browser-fold > summary").boundingBox();
+      const onFold = { x: fold.x + fold.width / 2, y: fold.y + fold.height / 2 };
       const t0 = Date.now();
-      await page.mouse.click(s.x, s.y);
-      await page.mouse.click(fold.x + fold.width / 2, fold.y + fold.height / 2);
-      await page.mouse.click(fold.x + fold.width / 2, fold.y + fold.height / 2);
-      await page.mouse.click(s.x, s.y);
+      await clicks(page, [s, onFold, onFold, s]);
       const took = Date.now() - t0;
       await until(page, () => /^face:/.test(document.body.dataset.selection ?? ""), null, `a press between picks the face (got ${await selection(page)})`);
       assert.ok(took < 400, `the four clicks took ${took} ms: too slow to show the press between is what parts them`);
@@ -383,7 +394,7 @@ for (const { width, tap, square, distance, volume, centre, radius: want, top2 } 
     await press(page, '#browser [data-eye="body-2"]', tap);
     await until(page, () => document.querySelector('#browser [data-eye="body-2"]')?.getAttribute("aria-label") === "Show Body 2", null, "Body 2 hidden");
     assert.deepEqual(await eyes(page), [["body-1", "Hide Body 1", "false", "eye"], ["body-2", "Show Body 2", "true", "eye-off"]]);
-    assert.equal(await page.getAttribute("#undo", "title"), "Undo Hide Body 2 (Ctrl+Z)");
+    await undoNames(page, "Undo Hide Body 2 (Ctrl+Z)");
     assert.equal(await page.$eval('#browser .tree-row[data-node="body-2"]', (r) => r.tagName), "SPAN", "a hidden body's row is no button");
     const dim = await page.$eval('#browser .tree-row[data-node="body-2"]', (r) => Number(getComputedStyle(r).opacity));
     assert.ok(dim < 0.7, `the hidden row dimmed: opacity ${dim}`);
@@ -429,7 +440,7 @@ for (const { width, tap, square, distance, volume, centre, radius: want, top2 } 
     await foldBrowser(page, true, tap);
     await press(page, '#browser [data-eye="body-2"]', tap);
     await until(page, () => document.querySelector('#browser [data-eye="body-2"]')?.getAttribute("aria-label") === "Hide Body 2", null, "shown again");
-    assert.equal(await page.getAttribute("#undo", "title"), "Undo Show Body 2 (Ctrl+Z)");
+    await undoNames(page, "Undo Show Body 2 (Ctrl+Z)");
     await foldBrowser(page, false, tap);
     assert.ok(isBody(await colourAt(page, top2, view)), "drawn again");
     const [both] = await Promise.all([page.waitForEvent("download"), chooseFile(page, "file-export-stl", tap)]);
@@ -456,7 +467,7 @@ for (const { width, tap, square, distance, volume, centre, radius: want, top2 } 
     if (shots) await page.screenshot({ path: `${shots}/eyes-${width}-sketch-hidden.png` });
     await press(page, '#browser [data-eye="sketches/sketch-2"]', tap);
     await until(page, () => document.querySelector("#viewport").dataset.sketchLines === "4", null, "the sketch's four lines drawn again");
-    assert.equal(await page.getAttribute("#undo", "title"), "Undo Show Sketch 1 (Ctrl+Z)");
+    await undoNames(page, "Undo Show Sketch 1 (Ctrl+Z)");
     // The Bodies folder's eye, in its title: both bodies gone, the folder left as it was (open), each body's own eye open.
     const openBefore = await page.$eval('#browser details[data-node="bodies"]', (d) => d.open);
     await press(page, '#browser [data-eye="bodies"]', tap);

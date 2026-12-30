@@ -1,9 +1,9 @@
 /* At phone width the app's name shows as its mark (the hexagon of the app's icon; the words stay its name for screen
    readers) and the save status as a small tick beside it, in the saved colour and clear of File ▾: as words they, the tick
    and "File" ran together, and took the room of everything after them. */
+.save-mark { display: inline-flex; align-items: center; gap: 8px; }
 @media (max-width: 640px) {
-  .save-mark:not(#none):not(#no-such-id) { position: relative; display: flex; align-items: center; margin-right: 8px; font-size: 0; }
-  .save-mark::before { content: ""; flex: 0 0 22px; width: 22px; height: 22px; background: var(--text-body); clip-path: polygon(50% 9%, 88% 31%, 88% 69%, 50% 91%, 12% 69%, 12% 31%); }
+  .save-mark:not(#none):not(#no-such-id) { position: relative; display: flex; align-items: center; gap: 0; margin-right: 8px; font-size: 0; }
   .save-mark:has(~ #save-status[data-state="saved"])::after,
   .save-mark:has(~ #save-status[data-state="saving"])::after { position: absolute; left: 20px; bottom: 50%; font-size: 12px; font-weight: 700; line-height: 1; }
   .save-mark:has(~ #save-status[data-state="saved"])::after { content: "✓"; color: var(--ok, currentColor); }

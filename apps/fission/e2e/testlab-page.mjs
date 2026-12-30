@@ -36,6 +36,7 @@ import assert from "node:assert/strict";
 import { preview } from "vite";
 import { launch, listenErrors } from "./browser.mjs";
 import { openPanel, chooseShape, closePanels, startWithBox } from "./start.mjs";
+import { settledView } from "./view-point.mjs";
 import { openFold, openMore, setStored, setUpMyself, stepsFollow } from "./testlab-step.mjs";
 import { pinProperties } from "./properties.mjs";
 
@@ -69,7 +70,7 @@ async function screenOf(page, p) {
   // The camera and the px under a phone sheet that stays open, read together: the picture is framed in the strip above
   // that sheet (UI review R2b, @fission/viewport cover.ts), as tall as the canvas less the cover.
   const { cam, cover } = await page.evaluate(() => ({ cam: window.fissionTest.camera(), cover: Number(document.querySelector("#viewport").dataset.viewCover ?? 0) }));
-  const box = await page.locator("#viewport canvas").boundingBox();
+  const box = await page.locator("#viewport").boundingBox();
   const shown = box.height - cover;
   const forward = unit(sub(cam.target, cam.position));
   const right = unit(cross(forward, cam.up));
@@ -184,8 +185,9 @@ async function setUpStudy(page, tap) {
 }
 
 /** The colour of the canvas pixel at world point `p` (premultiplied RGBA). */
-async function pixel(page, p) {
-  const s = await screenOf(page, p);
+const pixel = async (page, p) => pixelAt(page, await screenOf(page, p));
+/** The same at a place on screen already found. */
+async function pixelAt(page, s) {
   const shot = await page.screenshot({ clip: { x: Math.round(s.x), y: Math.round(s.y), width: 1, height: 1 } });
   const { decodePng } = await import("./png.mjs");
   const img = decodePng(shot);
@@ -282,10 +284,9 @@ async function showsFace(page, tap, name, centre, toward, shot) {
   if (tap) await button.tap();
   else await button.click();
   await until(page, () => /faces \d/.test(document.querySelector("[data-highlight]")?.dataset.highlight ?? ""), null, `${name} lit`);
-  await page.waitForTimeout(700); // the glide is about half a second
+  const { cam } = await settledView(page); // the glide is about half a second; the light lasts two, so nothing is waited for twice
   // On a phone the Properties sheet stays open, the view framing the face in the room above it (UI review R2b).
   if (tap) assert.equal(await page.getAttribute("#properties-toggle", "aria-expanded"), "true", "the Properties sheet stays open");
-  const cam = await page.evaluate(() => window.fissionTest.camera());
   const off = Math.hypot(...sub(cam.target, centre));
   assert.ok(off < 4, `the view looks at ${cam.target.map((x) => x.toFixed(1))}, ${off.toFixed(1)} mm from ${name}'s middle ${centre}`);
   const back = unit(sub(cam.position, cam.target));
@@ -293,12 +294,12 @@ async function showsFace(page, tap, name, centre, toward, shot) {
   assert.ok(angle < 10, `the view looks ${angle.toFixed(1)}° off square onto ${name}`);
   // Framed round the face: the face's middle lands in the middle of the view, of the strip above a phone's open sheet.
   const s = await screenOf(page, centre);
-  const box = await page.locator("#viewport canvas").boundingBox();
+  const box = await page.locator("#viewport").boundingBox();
   const shown = box.height - Number((await page.getAttribute("#viewport", "data-view-cover")) ?? 0);
   if (tap) assert.ok(shown < box.height, "a phone's open sheet covers the bottom of the view");
   assert.ok(Math.abs(s.x - (box.x + box.width / 2)) < box.width * 0.1 && Math.abs(s.y - (box.y + shown / 2)) < shown * 0.1, `${name}'s middle at ${s.x.toFixed(0)},${s.y.toFixed(0)} on screen`);
   // Lit, the face is a pale patch over the stress colours (a blue tint would vanish on the scale's blue end).
-  const lit = await pixel(page, centre);
+  const lit = await pixelAt(page, s);
   assert.match(await page.getAttribute("[data-highlight]", "data-highlight"), /faces \d/, "still lit when its pixel was read");
   if (shots && shot) await page.screenshot({ path: `${shots}/${shot}` });
   // The light goes out after a moment and the camera stays.
@@ -509,7 +510,7 @@ try {
     const before = await showsFace(page, false, "Front face", [20, 0, 10], [0, -1, 0], "testlab-face-front-1280.png");
     // A press on the view while it glides stops it where it is (the person has taken the camera): Top face again, and a
     // press on the bare view (left of the card, checked to be the canvas) part way: it ends neither at the front nor the top.
-    const canvas = await page.locator("#viewport canvas").boundingBox();
+    const canvas = await page.locator("#viewport").boundingBox();
     const spot = { x: canvas.x + 300, y: canvas.y + canvas.height - 150 };
     assert.equal(await page.evaluate(([x, y]) => document.elementFromPoint(x, y)?.tagName, [spot.x, spot.y]), "CANVAS");
     await page.locator(".testlab-results-card button[data-testlab-face]", { hasText: "Top face" }).first().click();
@@ -756,7 +757,7 @@ try {
       for (const l of got) assert.match(l.value, /^\d[\d.,]* MPa$/);
       if (shots) await page.screenshot({ path: `${shots}/testlab-probe-${width}.png` });
       // Placed at its spot on the canvas: the label's left/top is the spot in the view's pixels.
-      const canvasBox = await page.locator("#viewport canvas").boundingBox();
+      const canvasBox = await page.locator("#viewport").boundingBox();
       const placedAt = async (p, l) => {
         const s = await screenOf(page, p);
         assert.ok(Math.abs(canvasBox.x + l.left - s.x) < 3 && Math.abs(canvasBox.y + l.top - s.y) < 3, `label at (${l.left}, ${l.top}) against the spot (${s.x - canvasBox.x}, ${s.y - canvasBox.y})`);
@@ -903,7 +904,7 @@ try {
       const [, f, t] = said.split(" ");
       const foot = f.split(",").map(Number), tip = t.split(",").map(Number);
       const cam = await page.evaluate(() => window.fissionTest.camera());
-      const box = await page.locator("#viewport canvas").boundingBox();
+      const box = await page.locator("#viewport").boundingBox();
       // The foot back in the world: the ray from the camera through it meets the top face, z = 20.
       const forward = unit(sub(cam.target, cam.position));
       const right = unit(cross(forward, cam.up));

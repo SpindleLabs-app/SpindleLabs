@@ -227,6 +227,7 @@ export function openPrintPreview(slot: HTMLElement, p: Playback, words: string, 
   const show = () => {
     view?.setTime(time);
     scrub.value = String(p.seconds > 0 ? Math.round((time / p.seconds) * 1000) : 1000);
+    scrub.style.setProperty("--pp-done", `${Number(scrub.value) / 10}%`); // how much of the bar is filled (Chrome and Safari draw no progress of their own)
     const at = momentAt(p, time);
     const layer = at ? Math.max(at.layer, 0) : 0;
     layerSlider.value = String(layer + 1);

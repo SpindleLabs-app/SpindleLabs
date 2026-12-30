@@ -396,13 +396,13 @@ try {
       await startWithBox(page);
       await page.evaluate(() => { const s = document.getElementById("save-status"); if (s) s.textContent = "Saving…"; }); // the widest status
       assert.equal(await topBarOverlap(page), null, "signed out");
-      assert.equal(await page.$eval("#topbar", (e) => Math.round(e.getBoundingClientRect().height)), 44, "signed out: one row");
+      assert.equal(await page.$eval("#topbar", (e) => Math.round(e.getBoundingClientRect().height)), width < 1000 ? 44 : 54, "signed out: one row");
       await page.click("#account-open");
       await page.click("#account .account-google");
       await page.waitForFunction(() => document.getElementById("account-open")?.textContent === "Maximilianus");
       await page.evaluate(() => { const s = document.getElementById("save-status"); if (s) s.textContent = "Saving…"; });
       assert.equal(await topBarOverlap(page), null, "signed in");
-      assert.equal(await page.$eval("#topbar", (e) => Math.round(e.getBoundingClientRect().height)), 44, "signed in: one row");
+      assert.equal(await page.$eval("#topbar", (e) => Math.round(e.getBoundingClientRect().height)), width < 1000 ? 44 : 54, "signed in: one row");
       if (shots) await page.screenshot({ path: `${shots}/account-bar-${width}.png`, clip: { x: 0, y: 0, width, height: 60 } });
       await context.close();
     });
@@ -619,7 +619,8 @@ try {
     assert.match(await page.locator("#account .account-founding").textContent(), /Your Pro payments stop: you keep it until the end of the time you've paid for/);
     await page.click("#account .account-founding-go");
     await page.locator("#account .account-founding", { hasText: "It takes over when your paid Pro time ends." }).waitFor({ timeout: 15000 });
-    assert.match(await page.locator("#account .account-plan").textContent(), /Pro ends on .*2027\. It won't renew\./);
+    // Stripe is told to stop Pro just after the licence is given, so its line can follow the licence's.
+    await page.locator("#account .account-plan", { hasText: /Pro ends on .*2027\. It won't renew\./ }).waitFor({ timeout: 10000 });
     assert.equal(await page.locator("#account .account-founding-go").count(), 0);
     if (shots) await page.screenshot({ path: `${shots}/founding-with-pro-1280.png` });
     assert.equal(svc.checkouts.length, 1);

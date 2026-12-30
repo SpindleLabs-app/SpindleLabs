@@ -35,7 +35,7 @@
   .browser-fold:is(#workspace:not([data-split="on"]) #browser > *) .tree-row:not(#none) { padding: 4px 8px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; overflow-wrap: normal; }
   .browser-fold:is(#workspace:not([data-split="on"]) #browser > *) .delete-ask-more:not(#none) { width: auto; flex: none; min-width: 24px; padding: 4px; }
   .browser-fold:is(#workspace:not([data-split="on"]) #browser > *) .delete-ask-row { gap: 2px; }
-  .browser-fold:is(#workspace:not([data-split="on"]) #browser > *) .tree .tree { padding-left: 12px; }
+  .browser-fold:is(#workspace:not([data-split="on"]) #browser > *) .tree .tree { padding-left: 20px; }
 }
 /* Row icons and body eyes (U0f3, Fusion's browser): a 16 px icon before
    every row's words (a folder on a group, the origin's plane and axis

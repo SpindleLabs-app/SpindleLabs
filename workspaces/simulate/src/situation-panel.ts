@@ -9,6 +9,7 @@ import { howBigWords } from "./how-big.ts";
 import { groupedOptions, testMaterials } from "./materials.ts";
 import { UNIT_WORDS, type TestStudy } from "./study.ts";
 import type { HeldFace } from "./picks.ts";
+import { situationArt } from "./situation-art.ts";
 import { DOWN_WAYS, GUIDE_UNITS, WAYS, aroundFluidWords, downWords, firstProblem, situationsFor, stepProblem, wayWords, type Answers, type Role, type Situation, type Way } from "./situations.ts";
 import { numberBox } from "./number-box.ts";
 import { choiceName } from "./pro.ts";
@@ -51,13 +52,16 @@ export function situationChooser(doc: Document, kind: TestStudy["kind"], ui: Cho
   const el = make(doc);
   const box = el("section", "testlab-situations");
   box.setAttribute("aria-label", "Start from a situation");
-  box.append(el("h3", undefined, "What is it for?"), el("p", "testlab-page-words", CHOOSER_WORDS));
+  box.append(el("h3", undefined, "What is it for?"), el("p", "testlab-page-words testlab-next", CHOOSER_WORDS));
   const list = el("ul", "testlab-situations-list");
   for (const s of situationsFor(kind)) {
     const li = el("li");
     const b = buttonOf(doc, "", `situation-${s.id}`, () => ui.start(s.id));
     b.className = "testlab-situations-pick";
-    b.append(el("span", "testlab-situations-name", choiceName(s.name, kind === "heat")), el("span", "testlab-situations-about", s.about));
+    b.title = s.about;
+    const words = el("span", "testlab-situations-words");
+    words.append(el("span", "testlab-situations-name", choiceName(s.name, kind === "heat")), el("span", "testlab-situations-about", s.about));
+    b.append(...[situationArt(doc, s.id), words].filter((x) => x !== null));
     li.append(b);
     list.append(li);
   }

@@ -47,7 +47,7 @@ const rebuilt = (page) => until(page, () => document.getElementById("viewport")?
 
 /** Where model point `p` is on screen in the view the box opens in (HOME: the box framed). */
 async function screenAt(page, p) {
-  const box = await page.locator("#viewport canvas").boundingBox();
+  const box = await page.locator("#viewport").boundingBox();
   return screenPoint(box, p, HOME);
 }
 /** A click or tap on model point `p`, the sheets put away first so the view is there to press. */
@@ -62,11 +62,11 @@ async function pressAt(page, p, tap) {
 /** The colour of the canvas at model point `p`. */
 async function colourAt(page, p) {
   await page.waitForTimeout(250); // a frame or two to paint
-  const box = await page.locator("#viewport canvas").boundingBox();
+  const box = await page.locator("#viewport").boundingBox();
   const s = await screenAt(page, p);
   return page.evaluate(
     ([fx, fy]) => {
-      const src = document.querySelector("#viewport canvas");
+      const src = window.viewPicture();
       const c = document.createElement("canvas");
       [c.width, c.height] = [src.width, src.height];
       const ctx = c.getContext("2d");
@@ -132,7 +132,8 @@ try {
         await opened(page);
         let p = await panel(page);
         assert.deepEqual([p.title, p.bodies, p.pick, p.pivot, p.error], ["Move", null, true, "Turn around: middle of the body", null], "nothing picked yet: it says how");
-        assert.equal(await page.isVisible("#move-hint"), true, "and over the view");
+        // Said once, in the lit line: the panel's own on a wide window, the bar over the view on a phone (whose panel may be shut).
+        assert.deepEqual([await page.isVisible("#move-hint"), await page.isVisible(tap ? "#float-why" : "#move-pick")], [false, true], "said once, where the eye is");
         // Nothing picked: the pivot is the origin, every box 0, and Scale's factor (step 35e2, hidden in Move) 1.
         assert.deepEqual(p.boxes, { x: "0", y: "0", z: "0", turnX: "0", turnY: "0", turnZ: "0", pivotX: "0", pivotY: "0", pivotZ: "0", scale: "1" });
         // The middle of the box's top, (20, 15, 20): a click there picks the body, not its top face.
@@ -295,15 +296,15 @@ try {
       await until(page, () => document.getElementById("move-panel")?.hidden === false, null, "the Move panel open");
       await page.waitForTimeout(300);
       assert.equal(await page.getAttribute("#properties-toggle", "aria-expanded"), "false", "the Properties sheet stays shut while nothing is picked");
-      // What to do is said over the view instead, clear of the part.
-      assert.equal(await page.isVisible("#move-hint"), true, "the hint over the view");
-      assert.equal(await page.textContent("#move-hint"), "Move: click or tap the bodies to move");
+      // What to do is said once, in the bar over the view, clear of the part.
+      assert.deepEqual([await page.isVisible("#move-hint"), await page.isVisible("#float-why")], [false, true], "said once, in the bar over the view");
+      assert.match(await page.textContent("#float-why"), /\bbod(y|ies)\b/);
       assert.match(await page.textContent("#phone-float"), /Finish Move/);
       if (shots) await page.screenshot({ path: `${shots}/move-pick-393.png` });
       await pressAt(page, [20, 15, 20], true);
       await until(page, () => document.getElementById("properties-toggle").getAttribute("aria-expanded") === "true", null, "the sheet opens with the boxes once a body is picked");
       await page.waitForTimeout(300);
-      assert.equal(await page.isVisible("#move-hint"), false, "the hint goes once a body is picked");
+      assert.deepEqual([await page.isVisible("#move-hint"), await page.isVisible("#float-why")], [false, false], "the words go once a body is picked");
       const [sheet, view] = await Promise.all([page.locator("#properties").boundingBox(), page.locator("#viewport").boundingBox()]);
       const covered = Math.max(0, Math.min(sheet.y + sheet.height, view.y + view.height) - Math.max(sheet.y, view.y)) / view.height;
       assert.ok(covered <= 0.4, `the sheet covers ${(covered * 100).toFixed(0)}% of the view`);
@@ -413,14 +414,16 @@ try {
       await until(page, () => document.getElementById("move-panel")?.hidden === false, null, "the Rotate panel open");
       await page.waitForTimeout(300);
       assert.equal(await page.getAttribute("#properties-toggle", "aria-expanded"), "false", "the Properties sheet stays shut while nothing is picked");
-      assert.equal(await page.textContent("#move-hint"), "Rotate: click or tap the bodies to turn");
+      assert.deepEqual([await page.isVisible("#move-hint"), await page.isVisible("#float-why")], [false, true], "said once, in the bar over the view");
+      assert.match(await page.textContent("#float-why"), /\bbod(y|ies)\b/);
       assert.match(await page.textContent("#phone-float"), /Finish Rotate/);
-      // The hint clears what floats over the top of the view: the two pills and the Finish bar.
-      const hint = await page.locator("#move-hint").boundingBox();
-      for (const sel of ["#browser-toggle", "#properties-toggle", "#phone-float"]) {
+      // The bar and its words are on the screen, clear of the two pills over the top of the view.
+      const [why, bar] = [await page.locator("#float-why").boundingBox(), await page.locator("#phone-float").boundingBox()];
+      assert.ok(why.x >= bar.x && why.x + why.width <= bar.x + bar.width && bar.x >= 0 && bar.x + bar.width <= 393, `the words ${JSON.stringify(why)} in the bar ${JSON.stringify(bar)}`);
+      for (const sel of ["#browser-toggle", "#properties-toggle"]) {
         const b = await page.locator(sel).boundingBox();
-        const apart = hint.x >= b.x + b.width || b.x >= hint.x + hint.width || hint.y >= b.y + b.height || b.y >= hint.y + hint.height;
-        assert.ok(apart, `the hint (${JSON.stringify(hint)}) clear of ${sel} (${JSON.stringify(b)})`);
+        const apart = bar.x >= b.x + b.width || b.x >= bar.x + bar.width || bar.y >= b.y + b.height || b.y >= bar.y + bar.height;
+        assert.ok(apart, `the bar (${JSON.stringify(bar)}) clear of ${sel} (${JSON.stringify(b)})`);
       }
       if (shots) await page.screenshot({ path: `${shots}/rotate-pick-393.png` });
       await pressAt(page, [6, 4, 20], true);
