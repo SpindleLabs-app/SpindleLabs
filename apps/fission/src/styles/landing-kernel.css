@@ -28,7 +28,7 @@
 /* How it measured, led by its number. */
 .landing-measured { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 0 56px; align-items: center; margin-top: 72px; }
 .landing-measured-number { grid-row: 1 / span 2; display: grid; justify-items: start; }
-.landing-measured-number strong { font-size: clamp(140px, 17vw, 260px); line-height: 0.82; font-weight: 780; font-stretch: 125%; letter-spacing: -0.05em; color: var(--l-accent); }
+.landing-measured-number strong { font-size: clamp(140px, 17vw, 260px); line-height: 0.82; font-weight: 780; font-stretch: 125%; letter-spacing: -0.05em; color: var(--l-accent-link); }
 #landing .landing-measured-number span { margin-top: 20px; font-size: 19px; font-weight: 650; color: var(--l-text); }
 #landing .landing-measured h3 { align-self: end; font-size: 26px; font-weight: 720; }
 #landing .landing-measured h3 + p { align-self: start; margin-top: 12px; max-width: 64ch; font-size: 16.5px; }

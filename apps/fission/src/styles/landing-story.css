@@ -32,6 +32,7 @@
 .landing-step-test > .landing-copy > * { max-width: min(430px, 34vw); }
 .landing-step-test .landing-copy a { pointer-events: auto; }
 #landing .landing-step-test :is(h3, .landing-step-lab, .landing-depth-tag) { color: var(--white); }
+.landing-step-test .landing-depth-tag { border-color: color-mix(in srgb, var(--white) 50%, transparent); }
 .landing-step-test .landing-copy > p:not(.landing-step-lab) { font-size: 16px; color: color-mix(in srgb, var(--white) 84%, var(--guide-sink)); }
 #landing .landing-step-test .landing-inline { margin-top: 0; color: color-mix(in srgb, var(--accent-bright) 80%, var(--white)) !important; }
 .landing-pin { position: absolute; translate: -50% 0; }

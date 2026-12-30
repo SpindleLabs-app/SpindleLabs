@@ -158,13 +158,13 @@ test("its words: no prices, no other products, nothing unreleased outside Being 
   assert.match(words(PREVIEW_LIST), /TestLab/);
   assert.match(words(PREVIEW_LIST), /LaserLab/);
   // The break: a strength claim in an untagged card is caught.
-  assert.match(outsidePreview(PAGE.replace("<h3>A real feature history</h3>", "<h3>A real feature history, strength tested</h3>")), /strength tested/);
+  assert.match(outsidePreview(PAGE.replace("Built for real parts.</h2>", "Built for real parts, strength tested.</h2>")), /strength tested/);
   assert.doesNotMatch(all, /open[- ](source|core)/i, "the code is source-available, not open source; licence words belong in the README");
 });
 
 test("its pictures are the app's own screenshots, each with words for a screen reader and a size, and small", () => {
   const imgs = [...PAGE.matchAll(/<img ([^>]+)>/g)].map((m) => m[1]);
-  assert.equal(imgs.length, 3);
+  assert.equal(imgs.length, 8, "the arm, the frame before and after, tested, three print layers, the arm apart");
   for (const img of imgs) {
     assert.match(img, /alt="[^"]{30,}"/, "alt words");
     assert.match(img, /width="\d+" height="\d+"/, "a size, so nothing jumps as it loads");

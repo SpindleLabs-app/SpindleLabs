@@ -122,14 +122,14 @@ try {
   for (const width of [1280, 375])
     await check(`${width} px: each preview card's link opens the tour, with TestLab and LaserLab really there`, async () => {
       const { context, page } = await landing(width);
-      const links = page.locator("#landing .landing-depth-card[data-preview] a");
+      const links = page.locator("#landing .landing-story [data-preview] a");
       assert.deepEqual(await links.allTextContents(), ["See a test in the tour", "Try it in the tour"]);
       for (const l of await links.all()) {
         await l.scrollIntoViewIfNeeded();
         const [a, card] = [await l.boundingBox(), await l.locator("xpath=ancestor::article").boundingBox()];
         assert.ok(a.x >= card.x - 0.5 && a.x + a.width <= card.x + card.width + 0.5 && a.x + a.width <= width, `inside its card: ${JSON.stringify([a, card])}`);
       }
-      if (shots) await page.locator(".landing-depth").screenshot({ path: `${shots}/works-now-cards-${width}.png` });
+      if (shots) await page.locator(".landing-story").screenshot({ path: `${shots}/works-now-cards-${width}.png` });
       if (shots) await page.locator(".landing-status").screenshot({ path: `${shots}/works-now-status-${width}.png` });
       if (width < 640) await links.last().tap();
       else await links.last().click();
