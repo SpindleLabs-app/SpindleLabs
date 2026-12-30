@@ -36,6 +36,10 @@
   .lab-rail .workspace-menu .menu-button-menu:has(.menu-button-folded:not([hidden])) :is(.menu-button-section:not(:has(.menu-button-fold)), .menu-button-folded) { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
   /* One row at the top: the mark over the rail, File and its neighbours, then the open designs. */
 }
+/* Room under the mark for the version number, where it shows (app-version.css). */
+@media (min-width: 1440px) and (min-height: 821px) {
+  .lab-rail:is(:has(.app-version:not([hidden])) *) { padding-top: 60px; }
+}
 /* A shorter window: the names stay, the pictures give way first. */
 @media (min-width: 1000px) and (min-height: 501px) and (max-height: 820px) {
   .lab-rail .lab-rail-lab { padding: 5px 0 4px; gap: 2px; }

@@ -3,3 +3,9 @@
 .app-version:not(#none):hover { color: var(--text-body); text-decoration: underline; }
 /* Under 1440 px it gives its room to the bar; it stays in the name's tooltip and in Settings > About. */
 @media (max-width: 1439px) { .app-version:not(#none) { display: none; } }
+/* Over the labs rail the name is its mark alone: the number goes under it, with room of its own above the first lab. A window too short for that keeps it in the tooltip. */
+@media (min-width: 1440px) and (min-height: 821px) {
+  /* Out of the bar's own sums, so the bar is as low as without it. */
+  .app-version:not(#none):not(#no-such-id):is(.lab-rail-on *) { position: absolute; top: 46px; left: 8px; width: 80px; min-height: 0; padding: 0; font-size: 13px; line-height: 16px; text-align: center; }
+}
+@media (min-width: 1000px) and (max-height: 820px) { .app-version:not(#none):is(.lab-rail-on *) { display: none; } }

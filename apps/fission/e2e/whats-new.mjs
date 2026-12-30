@@ -118,6 +118,28 @@ try {
       await page.context().close();
     });
   }
+  // Live on 31 Dec 2026 the number lay across the DesignLab button. A build made without main's history (CI's, most copies')
+  // has none, so no check saw it: here one is put in where the build has none.
+  for (const [width, height, seen] of [[1440, 900, true], [1920, 1080, true], [1440, 821, true], [1440, 820, false], [1280, 900, false]]) {
+    await check(`${width} x ${height}: the version number ${seen ? "stands clear between the mark and the first lab" : "is left to the name's tooltip"}`, async () => {
+      const page = await fresh(width, height, false);
+      await page.waitForSelector(".lab-rail-lab");
+      await page.evaluate(() => {
+        const number = document.getElementById("version");
+        if (number.hidden) [number.hidden, number.textContent] = [false, "0.41.93"];
+      });
+      assert.equal(await page.isVisible("#version"), seen);
+      if (shots) await page.screenshot({ path: `${shots}/version-${width}x${height}.png` });
+      if (seen) {
+        const [mark, number, lab, rail] = await page.evaluate(() => ["#topbar h1 svg", "#version", ".lab-rail-lab", ".lab-rail"].map((s) => document.querySelector(s).getBoundingClientRect().toJSON()));
+        assert.ok(number.top >= mark.bottom, `the number (from ${number.top}) under the mark (to ${mark.bottom})`);
+        assert.ok(number.bottom <= lab.top, `the number (to ${number.bottom}) over the first lab (from ${lab.top})`);
+        assert.ok(mark.top >= rail.top + 4, `the mark (from ${mark.top}) inside the rail (from ${rail.top})`);
+        assert.ok(number.left >= rail.left && number.right <= rail.right, "within the rail's sides");
+      }
+      await page.context().close();
+    });
+  }
   // Ben, 2026-12-24: the bar said "kernel v0.34.13" while What's new said 0.41.80. The bar's number is What's new's own.
   await check("1600 px: the number beside the name is the one in What's new, which it opens, and never the kernel's", async () => {
     const page = await fresh(1600, 900, false);
