@@ -62,8 +62,8 @@ export interface Footprint {
   strength: number;
 }
 
-/** Where the shadow of a part with these points falls on the ground (z = 0). */
-export function footprint(positions: ArrayLike<number>): Footprint | null {
+/** Where the shadow of a part with these points falls on the ground (at height `ground`). */
+export function footprint(positions: ArrayLike<number>, ground = 0): Footprint | null {
   const lo = [Infinity, Infinity, Infinity];
   const hi = [-Infinity, -Infinity, -Infinity];
   for (let i = 0; i < positions.length; i++) {
@@ -73,7 +73,7 @@ export function footprint(positions: ArrayLike<number>): Footprint | null {
   }
   const half = Math.max(hi[0] - lo[0], hi[1] - lo[1]) / 2;
   if (!(half > 0) || !Number.isFinite(half)) return null;
-  const strength = hi[2] <= 0 ? 0 : Math.min(1, Math.max(0, 1 - Math.max(0, lo[2]) / (2 * half)));
+  const strength = hi[2] <= ground ? 0 : Math.min(1, Math.max(0, 1 - Math.max(0, lo[2] - ground) / (2 * half)));
   return { x: (lo[0] + hi[0]) / 2, y: (lo[1] + hi[1]) / 2, half: half * SHADOW_ROOM, strength };
 }
 /** Room round the part for the shadow's soft edge. */
@@ -168,8 +168,10 @@ export class Stage {
   private shade = 0;
   private strength = 0;
 
-  show(mesh: { positions: ArrayLike<number>; indices: ArrayLike<number> } | null) {
-    const at = mesh ? footprint(mesh.positions) : null;
+  /** `ground`: the height the part stands on, 0 unless a printer's plate is under it (plate.ts). */
+  show(mesh: { positions: ArrayLike<number>; indices: ArrayLike<number> } | null, ground = 0) {
+    this.group.position.z = ground;
+    const at = mesh ? footprint(mesh.positions, ground) : null;
     this.pool.position.set(at?.x ?? 0, at?.y ?? 0, 0);
     this.pool.scale.setScalar(Math.max(140, 3 * (at?.half ?? 0)));
     this.shadow.material.map?.dispose();

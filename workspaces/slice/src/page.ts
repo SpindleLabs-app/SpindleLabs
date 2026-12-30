@@ -100,6 +100,9 @@ export function samePlate(a: readonly PlateBody[], b: readonly PlateBody[]): boo
   return a.length === b.length && a.every((p, i) => p.label === b[i].label && same(p.positions, b[i].positions) && same(p.indices, b[i].indices));
 }
 
+/** Written on the plate shown under the print. */
+export const PLATE_NAME = `P1S  ${P1S_AREA.width} × ${P1S_AREA.depth} mm`;
+
 /** The overlay that shows the printer's plate under bodies too big for it. */
 export const PLATE_OVERLAY = "slice-plate";
 
@@ -265,6 +268,7 @@ export function mountSlicePage(ctx: WorkspaceContext): MountedWorkspace {
   let printerShown = false;
   function showPrinter() {
     const area = awake ? printer() : null;
+    ctx.viewport.showPlate?.(area && { lo: area.lo, hi: area.hi, kept: [area.strip, area.corner], name: PLATE_NAME, outside: area.outside !== null });
     if (area === null || area.outside === null) {
       if (printerShown) ctx.viewport.clearOverlay(PLATE_OVERLAY);
       printerShown = false;
@@ -306,8 +310,8 @@ export function mountSlicePage(ctx: WorkspaceContext): MountedWorkspace {
     nothingNext.textContent = why || EMPTY_NEXT;
     if (awake) {
       ctx.viewport.showBody(plateMesh(bodies));
+      showPrinter(); // the plate first: a fit takes some of it in
       if (frame) ctx.viewport.fit();
-      showPrinter();
       panel.opened({ empty, why, tooBig: (printer()?.outside ?? null) !== null });
     }
   };
@@ -346,6 +350,7 @@ export function mountSlicePage(ctx: WorkspaceContext): MountedWorkspace {
       light(null);
       listen(false);
       if (printerShown) ctx.viewport.clearOverlay(PLATE_OVERLAY);
+      ctx.viewport.showPlate?.(null);
       list.remove();
       nothing.remove();
       panel.destroy();

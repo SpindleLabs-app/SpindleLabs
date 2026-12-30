@@ -4,7 +4,7 @@ import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
 import { LineMaterial } from "three/examples/jsm/lines/LineMaterial.js";
 import { LineSegments2 } from "three/examples/jsm/lines/LineSegments2.js";
 import { LineSegmentsGeometry } from "three/examples/jsm/lines/LineSegmentsGeometry.js";
-import { CANVAS_BLOCKED, canvasReads, NO_HIGHLIGHT, PATTERN_SIDE, legendSwatch, worstSeverity, type AimArrow, type AimPointer, type AnalysisOverlay, type DisplayMesh, type ExtrudePointer, type ExtrudeShow, type Framing, type MoveHandle, type MoveHandlesShow, type MovePointer, type ImageRep, type OriginPlane, type OriginShown, type PickWants, type Plane, type SharedViewport, type SketchDrawing, type SketchPointer, type SketchXY, type ViewPin, type ViewportHighlight, type ViewportPick } from "@fission/core";
+import { CANVAS_BLOCKED, canvasReads, NO_HIGHLIGHT, PATTERN_SIDE, legendSwatch, worstSeverity, type AimArrow, type AimPointer, type AnalysisOverlay, type DisplayMesh, type ExtrudePointer, type ExtrudeShow, type Framing, type MoveHandle, type MoveHandlesShow, type MovePointer, type ImageRep, type OriginPlane, type OriginShown, type PrinterPlate, type PickWants, type Plane, type SharedViewport, type SketchDrawing, type SketchPointer, type SketchXY, type ViewPin, type ViewportHighlight, type ViewportPick } from "@fission/core";
 import { beyondNeeded, clientToNdc, CORNER_PICK_PX, EDGE_PICK_PX, edgeOfSegment, edgeTakesPick, faceForTap, fanRays, faceOfTriangle, facesInDepth, HOLD_MS, isClick, ndcToClient, nearestWithin, planeOrFace, pointsNear, segmentsNear, SKETCH_GRAB_PX, tapsAgain, unhidden, type FaceTap } from "./picking.ts";
 import { fitDistance, keepAngleBasis, orbitSafeOffset, planeViewBasis, refitScale, viewBasis, type ViewName } from "./views.ts";
 import { ViewCube } from "./viewcube.ts";
@@ -32,6 +32,7 @@ import { paintBackdrop } from "./backdrop.ts";
 import { SketchLabels, type PlacedLabel } from "./sketch-labels.ts";
 import { ViewPins } from "./view-pins.ts";
 import { bledWindow, bleedOf, NO_BLEED, type Bleed } from "./bleed.ts";
+import { onPlate, PlateLayer } from "./plate.ts";
 import { groundGrid, Stage, UNDER } from "./stage.ts";
 import { studioRoom } from "./studio.ts";
 import { BUILD_AREA_COLOURS, GROUND_GRID, SKETCH_COLOURS, STAGE_LIGHT, onViewTheme, viewTheme } from "./view-theme.ts";
@@ -1957,6 +1958,8 @@ export class Viewer implements SharedViewport {
   /** The ground grid and the model's axes, hidden while a sketch with its own grid and axes is edited. */
   private grid!: ReturnType<typeof groundGrid>;
   private stage = new Stage(GROUND_ORDER);
+  /** SliceLab's printer plate (showPlate), over the pool of light and under the part's shadow. */
+  private plateLayer = new PlateLayer(GROUND_ORDER - 0.15);
   /** The picked and hovered edges' wider lines (markEdges), and what they were drawn for. */
   private markedEdges = new THREE.Group();
   private marked: { mesh: DisplayMesh | null; key: string } = { mesh: null, key: "" };
@@ -2047,7 +2050,7 @@ export class Viewer implements SharedViewport {
     // The room round it, mirrored faintly (studio.ts): a flat side shades from end to end as a real one does.
     this.scene.environment = studioRoom();
     this.scene.environmentIntensity = 0.62;
-    this.scene.add(this.stage.group, grid, this.axes, this.originPlanes, this.buildArea, new THREE.HemisphereLight(0xf4f8ff, 0x5b6c86, 0.12), key, fill, rim, this.body, this.markedEdges, this.sketches, this.sketchGridGroup, this.planes, this.extrude.group, this.moveLayer.group, this.aimLayer.group, this.placesLayer.group, this.cornerDot);
+    this.scene.add(this.stage.group, this.plateLayer.group, grid, this.axes, this.originPlanes, this.buildArea, new THREE.HemisphereLight(0xf4f8ff, 0x5b6c86, 0.12), key, fill, rim, this.body, this.markedEdges, this.sketches, this.sketchGridGroup, this.planes, this.extrude.group, this.moveLayer.group, this.aimLayer.group, this.placesLayer.group, this.cornerDot);
 
     this.cornerDot.visible = false; // until a corner is under the pointer
     this.scene.add(this.savedShapes.group); // empty until an opened package's saved shapes are shown (showSavedShapes)
@@ -2135,6 +2138,7 @@ export class Viewer implements SharedViewport {
     if (this.lastSketches) this.showSketches(this.lastSketches);
     if (this.lastPlanes) this.showPlanes(this.lastPlanes.planes, this.lastPlanes.faces);
     if (this.lastOrigin) this.showOrigin(this.lastOrigin);
+    if (this.plateLayer.plate) this.plateLayer.show(this.plateLayer.plate, viewTheme());
     for (const view of this.views) view.repaintCube();
   }
 
@@ -2280,7 +2284,7 @@ export class Viewer implements SharedViewport {
     geometry.setAttribute("normal", new THREE.Float32BufferAttribute(mesh.normals, 3));
     geometry.setIndex(mesh.indices);
     this.mesh = mesh;
-    this.stage.show(mesh);
+    this.stage.show(mesh, this.plateLayer.plate?.lo[2]);
     this.faces = geometry;
     const material = new THREE.MeshStandardMaterial({
       vertexColors: true,
@@ -2502,7 +2506,7 @@ export class Viewer implements SharedViewport {
       }
       if (d.editing.snap) segments(d.editing.snap.marks, SKETCH_COLOURS.snap, 7);
     }
-    this.grid.visible = this.stage.group.visible = this.axes.visible = this.originPlanes.visible = this.buildArea.visible = this.editedPlane === null;
+    this.showGround();
     this.gridCamera = this.gridKey = ""; // drawn again on the next frame, for this sketch
     if (!this.gridFor) this.drawGrid(null);
     this.fadeBody();
@@ -2882,6 +2886,23 @@ export class Viewer implements SharedViewport {
     this.paint();
   }
 
+  showPlate(plate: PrinterPlate | null) {
+    const was = this.plateLayer.plate;
+    if (JSON.stringify(was) === JSON.stringify(plate)) return;
+    this.plateLayer.show(plate, viewTheme());
+    if (was?.lo[2] !== plate?.lo[2]) this.stage.show(this.mesh, plate?.lo[2]);
+    if (plate) this.element.dataset.plate = plate.outside ? "outside" : "fits"; // read by the e2e test
+    else delete this.element.dataset.plate;
+    this.showGround();
+  }
+
+  /** What is under the part: nothing while a sketch is edited, a printer's plate where one is shown, else the grid and the axes. */
+  private showGround() {
+    const on = this.editedPlane === null;
+    this.stage.group.visible = this.plateLayer.group.visible = this.originPlanes.visible = this.buildArea.visible = on;
+    this.grid.visible = this.axes.visible = on && this.plateLayer.plate === null;
+  }
+
   clearOverlay(id: string) {
     if (this.overlays.delete(id)) this.paint();
   }
@@ -2974,6 +2995,10 @@ export class Viewer implements SharedViewport {
    * a sketch never moves the camera.
    */
   fitFraming(edited = false): Framing {
+    return onPlate(this.framedByFit(edited), this.plateLayer.plate);
+  }
+
+  private framedByFit(edited: boolean): Framing {
     return partFraming([...this.bodyCorners(), ...this.finishedWorld, ...(edited ? this.editedWorld : []), ...this.areaCorners]);
   }
 

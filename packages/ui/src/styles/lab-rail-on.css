@@ -3,7 +3,7 @@
    in the bar itself. */
 @media (min-width: 1000px) and (min-height: 501px) {
   .lab-rail-on:not(#none) { padding-left: 88px; }
-  .lab-rail-on #topbar:not(#none) { flex-wrap: nowrap; gap: 0 10px; margin-left: -88px; padding: 0 12px 0 0; min-height: 46px; background: none; border: 0; box-shadow: none; position: relative; z-index: 21; }
+  .lab-rail-on #topbar:not(#none) { flex-wrap: nowrap; gap: 0 10px; margin-left: -88px; padding: 0 12px 0 0; min-height: 52px; background: none; border: 0; box-shadow: none; position: relative; z-index: 21; }
   .lab-rail-on #topbar h1 { flex: none; width: 96px; display: grid; place-items: center; font-size: 0; }
   .lab-rail-on #topbar h1 svg { width: 30px; height: 30px; }
   .lab-rail-on #topbar .design-tabs:not([hidden]) { flex: 1 1 0; min-width: 0; align-self: stretch; min-height: 0; padding: 6px 0; background: none; border: 0; gap: 2px; }

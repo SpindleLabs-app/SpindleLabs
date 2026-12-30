@@ -360,6 +360,19 @@ export type CornerView = `${"top" | "bottom"}-${"front" | "back"}-${"left" | "ri
 /** The standard views: "home" (three-quarter, the default), the six faces of the view cube and its eight corners. */
 export type ViewName = "home" | "top" | "bottom" | "front" | "back" | "left" | "right" | CornerView;
 
+/** A 3D printer's plate, shown under what is to be printed (`SharedViewport.showPlate`), in the design's mm. */
+export interface PrinterPlate {
+  /** The printable box's corners: the plate at `lo`'s height, `hi`'s the highest the printer reaches. */
+  lo: readonly [number, number, number];
+  hi: readonly [number, number, number];
+  /** Parts of the plate the printer keeps for its own moves, each [x0, y0, x1, y1]. */
+  kept: readonly (readonly [number, number, number, number])[];
+  /** Written on it: the printer and the plate's size. */
+  name: string;
+  /** What is on it doesn't fit. */
+  outside: boolean;
+}
+
 export interface SharedViewport {
   /** The element the viewport fills. */
   readonly element: HTMLElement;
@@ -454,6 +467,8 @@ export interface SharedViewport {
   /** Paints an analysis overlay on the current body (replaces one with the same id). */
   setOverlay(overlay: AnalysisOverlay): void;
   clearOverlay(id: string): void;
+  /** Shows a printer's plate under the bodies in place of the ground's grid (SliceLab), null for the grid again. */
+  showPlate?(plate: PrinterPlate | null): void;
   /** Draws the selection; it stays (across new bodies) until the next call. The shown workspace sets it and puts back NO_HIGHLIGHT on hide. */
   showSelection(highlight: ViewportHighlight): void;
   /**
