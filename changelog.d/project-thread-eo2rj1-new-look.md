@@ -3,6 +3,7 @@ none
 - A new look for the whole app and the front page: one 3D scene behind floating cards, the labs down the left, the Archivo typeface, pictures of projects on the home screen, and the same cards on phones.
 - On a slow computer the view is drawn with fewer pixels while it moves, and whole again once it stops; a closed split view no longer stays in memory through the light the scene is lit by.
 - A view that hasn't changed isn't drawn again.
+- The camera's glide is seen on its way on a slow computer too, instead of jumping there.
 - A change, then a reload within the second: the undo steps are kept even when the page hears its last save land as it goes, and steps that never fitted a project are never put on it.
 
 public:
