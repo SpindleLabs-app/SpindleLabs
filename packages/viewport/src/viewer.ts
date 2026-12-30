@@ -19,7 +19,7 @@ import { MOUSE_ATTRIBUTE, MOUSE_EVENT, leftDragOf, readMousePreset } from "@fiss
 import { clampZoom, clipRange, cubeDragAngles, FARTHEST_VIEW, NEAREST_VIEW, dragAction, orbitBy, dragZoomFactor, panBy, wheelFactor, zoomAt, type CameraPose, type NavMode, type Vec3 } from "./navigation.ts";
 import { navBar } from "./nav-bar.ts";
 import { faceLook, faceLookPose, placeLook } from "./face-look.ts";
-import { GLIDE_MS, glidePose, lookPose, lookSize, reducedMotion, type GlidePose } from "./glide.ts";
+import { GLIDE_MS, glidePose, glideStep, lookPose, lookSize, reducedMotion, type GlidePose } from "./glide.ts";
 import { ARROW_GRAB_PX, ARROW_PX, arrowDistance, arrowLength } from "./extrude-pick.ts";
 import { ExtrudeLayer } from "./extrude-layer.ts";
 import { gripPoint, handleAxis, handleNear, isRing, MOVE_GRAB_PX, placedLine, placeHandles, ringAngle, turnBetween, type Placed } from "./move-handles.ts";
@@ -195,8 +195,8 @@ export class ViewportView {
   private held: { id: number; end: (e: PointerEvent) => void } | null = null;
   /** A sketch point pressed on (47d3): which (editing.grab), where the press was, whether it has moved past a click yet. */
   private pointDrag: { id: number; grab: number; start: { x: number; y: number }; moved: boolean; touch: boolean } | null = null;
-  /** The camera gliding to a face (lookAtFace): from, to, and when it started (ms); any press, wheel or other framing stops it. */
-  private glide: { from: GlidePose; to: GlidePose; start: number; ms?: number } | null = null;
+  /** The camera gliding to a face (lookAtFace): from, to, how much of its time is done and when that was (ms); any press, wheel or other framing stops it. */
+  private glide: { from: GlidePose; to: GlidePose; done: number; seen: number; ms?: number } | null = null;
 
   constructor(host: ViewHost, container: HTMLElement) {
     this.host = host;
@@ -1533,7 +1533,7 @@ export class ViewportView {
     const framing = framingOrPlate(this.host.fitFraming());
     const to = viewBasis(name, framing, this.camera.fov, this.camera.aspect);
     if (reducedMotion(window)) this.place(to.position, to.target, to.up);
-    else this.glide = { from: this.cameraPose(), to, start: performance.now(), ms };
+    else this.glide = { from: this.cameraPose(), to, done: 0, seen: performance.now(), ms };
     return framing;
   }
 
@@ -1580,7 +1580,7 @@ export class ViewportView {
     const towardNow = this.camera.position.clone().sub(this.controls.target).toArray();
     const to = faceLookPose(look, towardNow, this.camera.fov, this.camera.aspect);
     if (reducedMotion(window)) this.place(to.position, to.target, to.up);
-    else this.glide = { from: this.cameraPose(), to, start: performance.now() };
+    else this.glide = { from: this.cameraPose(), to, done: 0, seen: performance.now() };
     return look.framing;
   }
 
@@ -1597,7 +1597,7 @@ export class ViewportView {
     const towardNow = this.camera.position.clone().sub(this.controls.target).toArray();
     const to = faceLookPose(look, towardNow, this.camera.fov, this.camera.aspect);
     if (reducedMotion(window)) this.place(to.position, to.target, to.up);
-    else this.glide = { from: this.cameraPose(), to, start: performance.now() };
+    else this.glide = { from: this.cameraPose(), to, done: 0, seen: performance.now() };
     return look.framing;
   }
 
@@ -1635,7 +1635,7 @@ export class ViewportView {
 
   private glideOrPlace(to: GlidePose) {
     if (reducedMotion(window)) this.place(to.position, to.target, to.up);
-    else this.glide = { from: this.cameraPose(), to, start: performance.now() };
+    else this.glide = { from: this.cameraPose(), to, done: 0, seen: performance.now() };
   }
 
   /** Whether the camera is gliding now (a glide started by a look, a face looked at, a view on the cube's tour). */
@@ -1679,7 +1679,10 @@ export class ViewportView {
   private stepGlide() {
     const glide = this.glide;
     if (glide === null) return;
-    const t = (performance.now() - glide.start) / (glide.ms ?? GLIDE_MS);
+    const now = performance.now();
+    glide.done += glideStep(now - glide.seen);
+    glide.seen = now;
+    const t = glide.done / (glide.ms ?? GLIDE_MS);
     const at = glidePose(glide.from, glide.to, t);
     this.place(at.position, at.target, at.up); // place stops a glide: put it back until it arrives
     this.glide = t < 1 ? glide : null;

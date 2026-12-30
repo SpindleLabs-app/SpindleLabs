@@ -1809,8 +1809,12 @@ try {
       assert.equal(await wide.$eval("#split-viewport", (el) => el.dataset.drawing), undefined);
       assert.equal(await wide.isVisible("#split-viewport > canvas"), true);
       // Within 0.05 mm: orbit damping may still have been settling its last fraction of a pixel when the pose was read.
-      const back = await splitPose();
-      for (const key of ["position", "target", "up"]) assert.ok(back[key].every((v, i) => Math.abs(v - topPose[key][i]) < 0.05), `the second camera stayed on Top (${key}: ${back[key]} vs ${topPose[key]})`);
+      // The placeholder's pane is wider (no properties column), and the camera stands closer in it (108.5 mm up, not 134) until the
+      // view hears its own width again, a frame after the choice.
+      const near = (pose, key) => pose[key].every((v, i) => Math.abs(v - topPose[key][i]) < 0.05);
+      let back = await splitPose();
+      for (const start = Date.now(); Date.now() - start < 5000 && !near(back, "position"); back = await splitPose()) await wide.waitForTimeout(50);
+      for (const key of ["position", "target", "up"]) assert.ok(near(back, key), `the second camera stayed on Top (${key}: ${back[key]} vs ${topPose[key]})`);
       assert.ok(isBody(await pixelOnceDrawn("#split-viewport", topInSplit.x, topInSplit.y)), "drawn from the top again");
 
       // Back to Design in the first pane and Image beside it.
