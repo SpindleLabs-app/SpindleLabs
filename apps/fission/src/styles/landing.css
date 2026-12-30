@@ -105,7 +105,7 @@ html.landing #landing {
    (.landing-arm-live); with no WebGL the picture stays. */
 .landing-figure { grid-column: 1; grid-row: 2; margin: 0; padding-bottom: 28px; }
 .landing-view { position: absolute; z-index: 0; inset: 92px calc((100% - 100vw) / 2) 118px; pointer-events: none; }
-.landing-view::before { content: ""; position: absolute; inset: 0; background: radial-gradient(44% 40% at 50% 74%, var(--l-glow), transparent 100%); }
+.landing-view::before { content: ""; position: absolute; inset: 0 0 -118px; background: radial-gradient(44% 35% at 50% 64%, var(--l-glow), transparent 100%); }
 .landing-view::after { content: ""; position: absolute; left: 50%; bottom: -40px; width: 1500px; height: 520px; margin-left: -750px; background-image: linear-gradient(var(--l-grid) 1px, transparent 1px), linear-gradient(90deg, var(--l-grid) 1px, transparent 1px); background-size: 50px 50px; transform: perspective(700px) rotateX(64deg); transform-origin: 50% 100%; -webkit-mask-image: radial-gradient(50% 60% at 50% 55%, var(--l-page) 0%, transparent 100%); mask-image: radial-gradient(50% 60% at 50% 55%, var(--l-page) 0%, transparent 100%); }
 .landing-view img { position: absolute; z-index: 1; left: 50%; top: 50%; width: auto; max-width: 92vw; height: 92%; transform: translate(-50%, -50%); transition: opacity 600ms ease; }
 .landing-arm-canvas { position: absolute; z-index: 1; inset: 0; width: 100%; height: 100%; opacity: 0; transition: opacity 700ms ease; }

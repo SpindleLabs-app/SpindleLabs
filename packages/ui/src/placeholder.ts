@@ -38,6 +38,7 @@ export function showPlaceholder(panel: HTMLElement, info: PlaceholderInfo): void
       <h3>What it will do</h3>
       ${list(info.plans)}
       ${sections}
+      <p class="placeholder-go"><a href="#design">Open DesignLab</a> to start the design it will use.</p>
     </div>`;
   const page = panel.querySelector<HTMLElement>(".placeholder")!;
   const mark = info.lab ? labMark(panel.ownerDocument, info.lab, 44) : null;

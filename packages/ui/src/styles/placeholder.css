@@ -8,6 +8,10 @@
 .placeholder ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; line-height: 1.45; }
 .placeholder li { position: relative; padding-left: 22px; color: var(--text-soft); }
 .placeholder li::before { content: ""; position: absolute; left: 2px; top: 0.36em; width: 10px; height: 10px; border-radius: 3px; background: var(--lab); }
+/* What can be done today: the way to where a design starts. */
+.placeholder .placeholder-go { margin: 24px 0 0; padding-top: 18px; border-top: 1px solid var(--look-edge); font-size: 14px; color: var(--text-dim); }
+.placeholder .placeholder-go > a { display: inline-flex; align-items: center; min-height: 44px; margin-right: 10px; padding: 0 20px; font-weight: 600; color: var(--look-on-accent); text-decoration: none; background: var(--look-primary-fill); border-radius: var(--look-radius-m); box-shadow: var(--look-primary-glow); }
+.placeholder .placeholder-go > a:hover { filter: brightness(1.08); }
 .placeholder .coming-soon { display: inline-block; padding: 3px 10px; border: 1px solid color-mix(in srgb, var(--lab) 45%, transparent); border-radius: var(--look-radius-pill); background: color-mix(in srgb, var(--lab) 14%, transparent); color: var(--text-body); font-size: 13px; }
 /* The lab's drawing (placeholder-art.ts): a band across the top of a phone's page, the right side of the card on a wide screen. */
 .placeholder .placeholder-art { display: grid; place-items: center; margin: -16px -18px 16px; background: radial-gradient(80% 90% at 50% 60%, color-mix(in srgb, var(--lab-tile) 26%, transparent), transparent), color-mix(in srgb, var(--lab-tile) 8%, transparent); border-bottom: 1px solid var(--look-edge); }

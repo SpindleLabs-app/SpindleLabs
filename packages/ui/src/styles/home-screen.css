@@ -89,7 +89,7 @@
 }
 /* The status sits straight on the picture: a plate of its own, so a line passing behind never takes its contrast. It is
    kept to the 720 px column's left edge (the screen's grid is the whole window wide). */
-.home-screen .home-status:not(:empty) { justify-self: start; width: fit-content; max-width: 100%; padding: var(--look-space-2) var(--look-space-3); font-size: 14px; background: color-mix(in srgb, var(--surface) 94%, transparent); border: 1px solid var(--look-edge); border-radius: var(--look-radius-m); }
+.home-screen .home-status:not(:empty) { justify-self: start; width: fit-content; max-width: 100%; padding: 2px 0; font-size: 14px; color: var(--text-soft); background: color-mix(in srgb, var(--surface) 94%, transparent); }
 /* Under the list (home-screen.ts): the guide's book and the picture's Pause or Play, small square icon buttons, and the
    gentle motion suggestion where the picture was slowing the computer down, on a plate of its own. */
 .home-screen .home-icon:not(#none) { display: inline-flex; align-items: center; justify-content: center; width: 40px; min-height: 40px; padding: 0; }
@@ -147,11 +147,13 @@
   .home-screen .home-items { grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 14px; }
   .home-screen .home-find { max-width: 520px; }
   .home-screen .home-examples { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; }
-  .home-screen .home-example:not(#none) { flex-direction: row; height: 236px; }
-  .home-screen .home-example img { width: 56%; height: 100%; aspect-ratio: auto; }
-  .home-screen .home-example-words { align-content: center; gap: 6px; padding: 16px 24px; }
-  .home-screen .home-example-name { font-size: 20px; font-weight: 650; }
-  .home-screen .home-example-note { font-size: 14px; }
+  .home-screen .home-example:not(#none) { flex-direction: row; height: clamp(236px, 28vh, 360px); }
+  .home-screen .home-example { position: relative; }
+  .home-screen .home-example img { width: 100%; height: 100%; aspect-ratio: auto; object-position: 50% 34%; }
+  /* The picture fills the card; its name lies along its foot, on the dark the picture is sunk into, in both themes. */
+  .home-screen .home-example-words { position: absolute; inset: auto 0 0; box-sizing: border-box; gap: 2px; padding: 44px 22px 16px; background: linear-gradient(transparent, color-mix(in srgb, var(--guide-sink) 88%, transparent) 46%); }
+  .home-screen .home-example-name { font-size: 20px; font-weight: 650; color: var(--white); }
+  .home-screen .home-example-note { font-size: 14px; color: color-mix(in srgb, var(--white) 86%, var(--guide-sink)); }
   .home-screen .home-heading-labs { position: absolute; width: 1px; height: 1px; margin: 0; padding: 0; overflow: hidden; clip-path: inset(50%); }
   .home-screen .home-labs { position: fixed; z-index: 1; left: 0; top: 0; bottom: 0; width: 84px; box-sizing: border-box; display: flex; flex-direction: column; gap: 4px; padding: 20px 8px 0; background: var(--page); }
   .home-screen .home-labs .home-lab:not(#none) { width: 100%; gap: 5px; padding: 8px 0 7px; font-size: 13px; font-weight: 400; line-height: 16px; background: none; border-color: transparent; box-shadow: none; }

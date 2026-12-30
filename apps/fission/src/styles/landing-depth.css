@@ -15,6 +15,10 @@
 .landing-depth-card p { margin: 12px 0 0 !important; font-size: 15.5px; line-height: 1.55; }
 .landing-depth-tag { display: inline-block; margin-left: 2px; padding: 2px 10px; border: 1px solid color-mix(in srgb, var(--lab) 50%, transparent); border-radius: 999px; color: var(--l-body); font-size: 13px; font-weight: 600; letter-spacing: 0; }
 
+@media (min-width: 621px) {
+  /* In light: framed whole, as the story's scenes are. */
+  :root[data-theme="light"] .landing-depth-shot { inset: 16px auto 16px 16px; width: calc(52% - 16px); height: calc(100% - 32px); border-radius: 18px; -webkit-mask-image: none; mask-image: none; }
+}
 @media (max-width: 1100px) {
   .landing-depth { padding-top: 80px; }
   .landing-depth-cards { grid-template-columns: minmax(0, 1fr); }

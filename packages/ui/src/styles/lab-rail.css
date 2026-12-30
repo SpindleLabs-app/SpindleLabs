@@ -13,7 +13,7 @@
   .lab-rail .lab-rail-lab:not([aria-current]):not(:hover) .lab-mark { background: color-mix(in srgb, var(--lab-tile) 22%, var(--surface-raised)); color: var(--lab); }
   .lab-rail button:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
   /* Every lab, the ones still to come with them: the switcher's own button under the others. */
-  .lab-rail #workspaces:not(#none) { flex: none; display: block; }
+  .lab-rail #workspaces:not(#none) { flex: none; display: block; margin-top: 8px; padding-top: 8px; border-top: 1px solid var(--line); }
   .lab-rail .workspace-menu:not(#none) { display: block; }
   .lab-rail .workspace-menu .menu-button-toggle:not(#none):not(#no-such-id) { display: grid; justify-items: center; width: 100%; max-width: none; min-height: 52px; padding: 0 0 6px; font-family: inherit; font-size: 0; text-align: center; color: var(--text-dim); background: none; border: 0; border-radius: var(--look-radius-m); box-shadow: none; }
   .lab-rail .workspace-menu .menu-button-toggle:not(#none):not(#no-such-id) > * { display: none; }
