@@ -3,7 +3,9 @@
  *
  * A view that drew every page frame of a scene nobody touched cost a computer without a graphics chip nearly all its
  * time (37 ms a frame), and everything else on the page waited behind it. three.js has no word for "this changed", so
- * every shown thing's place, shape and look is read and mixed into one number each frame: a fraction of a millisecond.
+ * every shown thing's place, shape and look is read and mixed into one number each frame: a fraction of a millisecond for
+ * a hundred things, one or two for a thousand. Not read, as nothing here changes them on their own: a texture's offset and
+ * repeat, an object's layers, a spot or point light's reach, fog, morphs.
  * viewer.ts still draws now and then (quiet-frames.ts `quietPause`), so a change this doesn't know of shows late, never never.
  */
 import type * as THREE from "three";
@@ -54,6 +56,21 @@ class Mix {
   }
 }
 
+/** A buffer's own number: one swapped for another of the same length starts at the same version (Measure's corner dot). */
+const numbers = new WeakMap<object, number>();
+let next = 1;
+function numberOf(buffer: object): number {
+  let n = numbers.get(buffer);
+  if (!n) numbers.set(buffer, (n = next++));
+  return n;
+}
+
+type Buffer = { version: number };
+function buffer(mix: Mix, b: Buffer | null | undefined) {
+  mix.number(b ? numberOf(b) : -1);
+  mix.number(b ? b.version : -1);
+}
+
 type Attribute = THREE.BufferAttribute | THREE.InterleavedBufferAttribute;
 
 function shape(mix: Mix, geometry: THREE.BufferGeometry) {
@@ -63,24 +80,25 @@ function shape(mix: Mix, geometry: THREE.BufferGeometry) {
   mix.number((geometry as Partial<THREE.InstancedBufferGeometry>).instanceCount ?? -1);
   if (geometry.index) {
     mix.number(geometry.index.count);
-    mix.number(geometry.index.version);
+    buffer(mix, geometry.index);
   }
   for (const key in geometry.attributes) {
     const at = geometry.attributes[key] as Attribute;
     mix.number(at.count);
-    mix.number("data" in at && !("version" in at) ? (at as THREE.InterleavedBufferAttribute).data.version : (at as THREE.BufferAttribute).version);
+    buffer(mix, "data" in at && !("version" in at) ? (at as THREE.InterleavedBufferAttribute).data : (at as THREE.BufferAttribute));
   }
 }
 
 function look(mix: Mix, material: THREE.Material) {
   for (const key of Object.keys(material)) {
-    if (key === "uniforms") for (const u of Object.values((material as THREE.ShaderMaterial).uniforms)) mix.value(u.value);
+    // A thick line's `resolution` is each view's own size, set as that view draws: no change to the picture, and the view beside it would never rest.
+    if (key === "uniforms") for (const [name, u] of Object.entries((material as THREE.ShaderMaterial).uniforms)) name === "resolution" || mix.value(u.value);
     else mix.value((material as unknown as Record<string, unknown>)[key]);
   }
   mix.number(material.version);
 }
 
-function thing(mix: Mix, object: THREE.Object3D) {
+function thing(mix: Mix, object: THREE.Object3D, looked: Set<THREE.Material>) {
   mix.number(object.visible ? object.id : -object.id);
   if (!object.visible) return;
   mix.number(object.renderOrder);
@@ -92,21 +110,27 @@ function thing(mix: Mix, object: THREE.Object3D) {
   } else mix.value(object.matrix);
   const { geometry, material, count, instanceMatrix, instanceColor } = object as Partial<THREE.InstancedMesh>;
   if (geometry) shape(mix, geometry);
-  if (material) for (const m of Array.isArray(material) ? material : [material]) look(mix, m);
+  if (material) for (const m of Array.isArray(material) ? material : [material]) {
+      mix.number(m.id);
+      if (looked.has(m)) continue; // shared by many: read once
+      looked.add(m);
+      look(mix, m);
+    }
   if (instanceMatrix) {
     mix.number(count!);
-    mix.number(instanceMatrix.version);
-    mix.number(instanceColor?.version ?? -1);
+    buffer(mix, instanceMatrix);
+    buffer(mix, instanceColor);
   }
   const lit = object as Partial<THREE.HemisphereLight> & Partial<THREE.Scene>;
   if (lit.isLight) for (const v of [lit.color, lit.groundColor, lit.intensity]) mix.value(v);
   if (lit.isScene) for (const v of [lit.environment, lit.environmentIntensity, lit.background]) mix.value(v);
-  for (const child of object.children) thing(mix, child);
+  for (const child of object.children) thing(mix, child, looked);
 }
 
 /** What these scenes draw, seen by one camera: the same words for the same picture. */
 export function pictureKey(roots: readonly THREE.Object3D[]): string {
   const mix = new Mix();
-  for (const root of roots) thing(mix, root);
+  const looked = new Set<THREE.Material>();
+  for (const root of roots) thing(mix, root, looked);
   return `${mix.a >>> 0} ${mix.b >>> 0}`;
 }

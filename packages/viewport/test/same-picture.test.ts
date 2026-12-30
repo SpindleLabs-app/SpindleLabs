@@ -33,6 +33,10 @@ const changes: Record<string, (m: Made) => void> = {
   "drawn in another order": (m) => void (m.box.renderOrder = 1),
   "a new shape": (m) => void (m.box.geometry = new THREE.BoxGeometry(1, 2, 3)),
   "points moved in place": (m) => void (m.box.geometry.attributes.position.needsUpdate = true),
+  "points swapped for as many others": (m) => void m.box.geometry.setAttribute("position", new THREE.Float32BufferAttribute(new Float32Array(72), 3)),
+  "the corners' order swapped for another as long": (m) => m.box.geometry.setIndex(new THREE.BufferAttribute(new Uint16Array(36), 1)),
+  "another look with the same values": (m) => void (m.box.material = m.box.material.clone()),
+  "the places of many swapped": (m) => void (m.many.instanceMatrix = m.many.instanceMatrix.clone()),
   "thick lines' points changed in place": (m) => void ((m.lines.geometry.attributes.instanceStart as THREE.InterleavedBufferAttribute).data.needsUpdate = true),
   "fewer triangles": (m) => m.box.geometry.setDrawRange(0, 6),
   "another colour": (m) => void m.box.material.color.setHex(0x8899ab),
@@ -88,6 +92,25 @@ test("what is hidden isn't read: a change to it, or in it, is no change to the p
   assert.equal(pictureKey([m.scene]), key);
   m.group.visible = true;
   assert.notEqual(pictureKey([m.scene]), key);
+});
+
+test("a view's own size, written into thick lines as it draws, is no change to the view beside it", () => {
+  const m = made();
+  const key = pictureKey([m.scene]);
+  m.lines.material.resolution.set(640, 480);
+  assert.equal(pictureKey([m.scene]), key);
+});
+
+test("a look many share is read once, and a change to it still counts", () => {
+  const look = new THREE.MeshBasicMaterial();
+  let reads = 0;
+  Object.defineProperty(look, "opacity", { enumerable: true, get: () => (reads++, 1) });
+  const scene = new THREE.Scene();
+  for (let i = 0; i < 9; i++) scene.add(new THREE.Mesh(undefined, look));
+  const key = pictureKey([scene]);
+  assert.equal(reads, 1);
+  look.color.setHex(1);
+  assert.notEqual(pictureKey([scene]), key);
 });
 
 test("seeded: 20,000 small moves of one thing, no two alike", () => {
