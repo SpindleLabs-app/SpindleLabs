@@ -126,8 +126,8 @@
 .home-screen .home-heading { width: fit-content; margin: var(--look-space-3) 0 0 -8px; padding: 0 8px; font-size: 17px; font-weight: 700; letter-spacing: -0.01em; background: color-mix(in srgb, var(--surface) 90%, transparent); border-radius: var(--look-radius-s); }
 .home-screen .home-examples { display: grid; grid-template-columns: 1fr 1fr; gap: var(--look-space-3); }
 .home-screen .home-example:not(#none) { display: flex; flex-direction: column; padding: 0; overflow: hidden; text-align: left; background: var(--surface-raised); border-radius: var(--look-radius-m); box-shadow: var(--look-shadow-1); }
-.home-screen .home-example img { display: block; width: 100%; height: 132px; object-fit: contain; background: radial-gradient(circle at 50% 60%, var(--fill-1b2332), var(--fill-121824)); }
-.home-screen #home-example-drone img { object-fit: cover; }
+.home-screen .home-example img { display: block; width: 100%; height: auto; aspect-ratio: 2 / 1; object-fit: cover; }
+
 .home-screen .home-example-words { display: grid; gap: 2px; padding: 10px 14px 12px; }
 .home-screen .home-example-name { font-weight: 600; color: var(--text-body); }
 .home-screen .home-example-note { font-size: 13px; color: var(--text-dim); }

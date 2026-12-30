@@ -139,7 +139,7 @@ html.landing #landing {
 .landing-shot { display: block; width: 100%; height: auto; border-radius: var(--look-radius-l); border: 1px solid var(--look-edge); box-shadow: var(--look-shadow-2); }
 
 /* What works and what doesn't yet, said plainly. */
-.landing-status { padding: 120px 0 0; }
+.landing-status { padding: 96px 0 0; }
 .landing-status-cols { display: grid; grid-template-columns: 1fr 1fr; gap: 0; margin-top: 28px; border-top: 1px solid var(--l-line); }
 .landing-status-cols > div { padding: 22px 24px 4px 0; }
 .landing-status-cols > div + div { border-left: 1px solid var(--l-line); padding-left: 24px; }
@@ -158,7 +158,7 @@ html.landing #landing {
 .landing-button { display: inline-flex; align-items: center; justify-content: center; min-height: 48px; padding: 0 20px; border-radius: 10px; border: 1px solid var(--l-line-strong); color: var(--l-text) !important; font-weight: 600; }
 .landing-button:hover { border-color: var(--l-accent-soft); }
 .landing-end .landing-button { color: var(--l-accent-ink) !important; border-color: currentColor; }
-.landing-end .landing-button-main { background: var(--l-page); border-color: transparent; color: var(--l-text) !important; }
+.landing-end .landing-button-main { background: var(--l-accent-ink); border-color: transparent; color: var(--l-accent) !important; }
 .landing-end .landing-button:hover { filter: brightness(1.12); }
 #landing .landing-end a:focus-visible { outline-color: var(--l-accent-ink); }
 .landing-foot { display: flex; flex-wrap: wrap; gap: 8px 22px; padding: 22px 0 32px; border-top: 1px solid var(--l-line); font-size: 13.5px; color: var(--l-muted); }

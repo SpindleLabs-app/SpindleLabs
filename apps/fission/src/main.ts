@@ -1574,8 +1574,8 @@ const home = !HOME_SCREEN ? null : homeScreen(document, {
   showGuide: () => $("guide-open").click(),
   workspaceTitle,
   examples: [
-    { id: "arm", name: "Six-axis robot arm", note: "91 bodies, every step kept", picture: "./landing/robot-arm-600.webp", open: async () => openRobotArmProject(await loadRobotArm()) },
-    { id: "drone", name: "Drone frame", note: "Watch it being built", picture: "./landing/drone-six-arms.webp", open: () => location.assign("./?demo") },
+    { id: "arm", name: "Six-axis robot arm", note: "91 bodies, every step kept", picture: "./landing/arm-apart.webp", open: async () => openRobotArmProject(await loadRobotArm()) },
+    { id: "drone", name: "Drone frame", note: "Watch it being built", picture: "./landing/drone-frame.webp", open: () => location.assign("./?demo") },
   ],
   labs: labs.filter((l) => !l.placeholder).map((l) => ({ id: l.id, title: l.title, detail: LAB_FOR[l.id] })),
   openLab: (id) => show(id as WorkspaceId),
