@@ -61,7 +61,7 @@ for (const [w, h] of [[402, 686], [320, 568], [874, 340], [568, 320]]) {
           if (hit !== row && !pinned.contains(hit)) out.push(`${x},${y}: ${hit?.id || hit?.className}`);
         }
         const ground = getComputedStyle(pinned);
-        return { out, left: r.left - bar.left - row.clientLeft, painted: ground.backgroundImage !== "none", soft: getComputedStyle(pinned, "::after").content !== "none" };
+        return { out, left: r.left - bar.left - row.clientLeft, painted: ground.backgroundImage !== "none" || /^rgb\(/.test(ground.backgroundColor), soft: getComputedStyle(pinned, "::after").content !== "none" };
       });
       assert.deepEqual(stray.out, [], `scrolled ${at}`);
       assert.ok(stray.painted, "Search has a ground of its own, so what passes under it is hidden");

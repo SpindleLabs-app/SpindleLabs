@@ -76,7 +76,7 @@ try {
     const { context, page } = await setUp(1600, false);
     await startWithBox(page);
     await sketchRectangle(page, [0, 0], [40, 30]);
-    await sketchRectangle(page, [-40, 0], [-20, 20]);
+    await sketchRectangle(page, [50, 0], [70, 20]);
     await show(page, "laser");
     await until(page, () => document.querySelector(".laser-page-words")?.textContent?.startsWith("2 parts on the bed."), null, "both parts on the bed");
     const ids = await partIds(page);

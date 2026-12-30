@@ -53,8 +53,12 @@ try {
   }
   // The control: a mouse at the same width keeps the mouse sizes, so the check sees the touch screen, not the width.
   const mouse = await sizes(1024, 768, false);
-  // Mouse-sized: every row's tools under 44 px and the bar one row of them, their words and the names (102 px at tablet sizes).
-  const mouseSized = (z) => z.rows.length > 0 && z.rows.every((h) => h < 44 - 0.5) && z.bar <= 71;
+  // Mouse-sized, in a wide window where the tools stand in a column of tiles: every tool, name and view button measured the
+  // same as with a mouse at that size, and the view bar's under 44 px, which a finger's rule would raise.
+  const sameAsMouse = (z, m, why) => {
+    assert.deepEqual([z.rows, z.bar, ...TARGETS.map((t) => z[t])], [m.rows, m.bar, ...TARGETS.map((t) => m[t])], why);
+    assert.ok(z.rows.length > 0 && z[TARGETS[2]].some(([, , h]) => h < 44 - 0.5), `${why}: the view bar's buttons under a finger's 44 px`);
+  };
   assert.ok(mouse["#toolbar .toolbar-group-tool"].some(([, , h]) => h < 44 - 0.5), "with a mouse the toolbar's tools stay mouse-sized");
   // A touch laptop (Ben, 2026-11-15): the touch screen is the primary pointer but a trackpad is there too, and the window is
   // wide. It must not get the tablet's 44 px targets (the toolbar was 102 px, not 66); the same device in a 1024 px window still does.
@@ -62,7 +66,7 @@ try {
     const laptop = await launch(["--blink-settings=primaryPointerType=2,availablePointerTypes=6,primaryHoverType=1,availableHoverTypes=3"]);
     try {
       const wide = await sizes(1920, 1000, false, laptop, true);
-      assert.ok(mouseSized(wide), "a wide touch laptop keeps the mouse-sized toolbar");
+      sameAsMouse(wide, await sizes(1920, 1000, false), "a wide touch laptop keeps the mouse-sized toolbar");
       const narrow = await sizes(1024, 768, false, laptop, true);
       assert.ok(narrow["#toolbar .toolbar-group-tool"].every(([, , h]) => h >= 44 - 0.5), "the same device in a 1024 px window gets 44 px targets");
     } finally { await laptop.close(); }
@@ -71,7 +75,7 @@ try {
   // (any-pointer: fine is false), so the 2026-11-15 rule never fired. A coarse window of 1200 px or more is a laptop's.
   for (const [width, height] of [[1280, 653], [1920, 980]]) {
     const bare = await sizes(width, height, true);
-    assert.ok(mouseSized(bare), `touch only at ${width} px keeps the mouse-sized toolbar`);
+    sameAsMouse(bare, await sizes(width, height, false), `touch only at ${width} px keeps the mouse-sized toolbar`);
   }
   assert.deepEqual(errors, [], "no page errors");
   console.log("PASS tablet targets: with touch at 768, 820 and 1024 px every toolbar, view bar and eye target is 44 px; a mouse keeps 36");

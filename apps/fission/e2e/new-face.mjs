@@ -47,8 +47,8 @@ function toScreen(cam, box, p) {
 async function at(page, p, tap = false) {
   await closePanels(page, tap);
   const s = toScreen(await camera(page), await canvasBox(page), p);
-  const on = await page.evaluate(([x, y]) => (document.elementFromPoint(x, y)?.closest("#viewport canvas") ? "canvas" : document.elementFromPoint(x, y)?.id || "other"), [s.x, s.y]);
-  if (on !== "canvas") throw new Error(`[${p}] is under ${on} on screen, not the canvas`);
+  const on = await page.evaluate(([x, y]) => (document.elementFromPoint(x, y)?.closest("#viewport canvas") ? "canvas" : document.elementFromPoint(x, y)?.id || String(document.elementFromPoint(x, y)?.className || "other")), [s.x, s.y]);
+  if (on !== "canvas") throw new Error(`[${p}] is under ${on} on screen at ${Math.round(s.x)}, ${Math.round(s.y)}, not the canvas`);
   if (tap) await page.touchscreen.tap(s.x, s.y);
   else await page.mouse.click(s.x, s.y);
 }
@@ -161,6 +161,7 @@ try {
         await until(page, (w) => document.getElementById("sketch-pick-error")?.textContent.startsWith(w), why, "refused in words");
         if (tap) await until(page, (w) => document.querySelector("#phone-float")?.textContent.includes(w), why, "said on the phone bar");
         if (tap) assert.equal(await page.isVisible("#sketch-hint"), false, "said once: not at the finger too, where it covers the face");
+        if (tap) await slideDown(page, -60); // and back, the box's front clear of the view bar again
         await at(page, [30, 0, 10], tap);
         await drawn(page, ON_FRONT, "the peg on the front, before OK");
         await shot(page, `${width}-front`);

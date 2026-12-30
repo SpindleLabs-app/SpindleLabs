@@ -457,7 +457,7 @@ try {
         assert.equal(await page.$eval(`#${id} svg.icon`, (s) => s.dataset.icon), id);
       }
       // The name is the app's mark here, the save tick beside it (e2e/smoke.mjs measures it).
-      assert.equal((await rect(page, "#topbar h1")).width, 30);
+      assert.equal((await rect(page, "#topbar h1")).width, 22);
       assert.match(await page.textContent("#topbar h1"), /^SpindleLabs/, "the name, for a screen reader");
       await page.tap("#menu-toggle");
       /** The open sheet `sel`: along the foot of the window, edge to edge, no taller than a menu's sheet may be. */

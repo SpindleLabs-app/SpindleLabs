@@ -88,7 +88,7 @@
   .tool-dock #workspace:not([data-split="on"]) > :is(#browser, #properties):not(:empty):not(:has(> .placeholder)) { width: 280px; }
 }
 /* A tablet's fingers: the tools with their word beside them are as tall as the others. */
-@media (min-width: 1000px) and (min-height: 501px) and (pointer: coarse) {
+@media (min-width: 1000px) and (min-height: 501px) and (max-width: 1199px) and (pointer: coarse) {
   .tool-dock #workspace:not([data-split="on"]) > #toolbar :is(#command-search-button, #sketch-snap, .toolbar-group-tool, .menu-button-toggle):not(#none):not(#no-such-id):not(#nor-this) { min-height: 44px; }
 }
 /* On a phone too: the scene runs behind the whole window, and the top bar, the tools and the timeline float on it as the
