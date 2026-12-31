@@ -186,6 +186,8 @@ try {
       await until(page, () => document.getElementById("edit-ends")?.value === "through" && document.querySelectorAll("#edit-ends option").length === 5, null, "Through everything chosen in Edit feature");
       assert.equal(await page.isVisible("#edit-height"), false, "no distance to type");
       // The body's tick box drawn as a tick box (bug hunt 2026-11-18 D-9: the size boxes' 6em width made the panel's ticks 80 px wide).
+      // The list of bodies comes in a moment after the panel opens, later on a busy computer.
+      await until(page, () => [...document.querySelectorAll("#feature-edit .tool-tick input[type=checkbox]")].some((t) => t.checkVisibility()), null, "a body's tick box in Edit feature");
       const ticks = await page.$$eval("#feature-edit .tool-tick input[type=checkbox]", (all) => all.filter((t) => t.checkVisibility()).map((t) => `${t.id} ${Math.round(t.getBoundingClientRect().width)}`));
       assert.ok(ticks.length >= 1 && ticks.every((t) => Number(t.split(" ")[1]) <= 30), `tick boxes at most 30 px wide: ${ticks.join(", ")}`);
       if (shots) await page.screenshot({ path: `${shots}/extrude-through-1280-edit.png` });
