@@ -1,29 +1,29 @@
-Fuzzing (the STL reader, the project loader, the sketch-extrude and timeline sessions and the kernel fuzz targets), all runs so far (updated 2026-12-30 00:06 UTC)
-  hours of fuzzing: 200.7
-  timeline rounds 456, inputs 1140000, rounds that found something 29, last: 18305666908092011339 (commit f301cd5 on main)
-  sessions rounds 71550, inputs 143100000, rounds that found something 19, last: 1300073639247023807 (commit 0a2363b on main)
-  packages rounds 7478, inputs 4486800, rounds that found something 0, last: none yet
-  numbers  rounds 700, inputs 35000, rounds that found something 0, last: none yet
-  stack    rounds 13449, inputs 336225, rounds that found something 0, last: none yet
-  presses  rounds 56, inputs 48255, rounds that found something 10, last: 267465265145522 (commit c4256f5 on main)
-  project  rounds 312671, inputs 625342000, rounds that found something 52, last: 7577906762603634227 (commit 910c4c1 on main)
+Fuzzing (the STL reader, the project loader, the sketch-extrude and timeline sessions and the kernel fuzz targets), all runs so far (updated 2026-12-31 00:51 UTC)
+  hours of fuzzing: 205.1
+  timeline rounds 460, inputs 1150000, rounds that found something 29, last: 18305666908092011339 (commit f301cd5 on main)
+  sessions rounds 72240, inputs 144480000, rounds that found something 19, last: 1300073639247023807 (commit 0a2363b on main)
+  packages rounds 7940, inputs 4764000, rounds that found something 0, last: none yet
+  numbers  rounds 750, inputs 37500, rounds that found something 0, last: none yet
+  stack    rounds 13662, inputs 341550, rounds that found something 0, last: none yet
+  presses  rounds 64, inputs 55202, rounds that found something 10, last: 267465265145522 (commit c4256f5 on main)
+  project  rounds 313133, inputs 626266000, rounds that found something 52, last: 7577906762603634227 (commit 910c4c1 on main)
 fuzz/log.csv has one line per round; fuzz/failures/seed-<seed>/ has each failing round's
 fuzz-report.txt and its shrunk failing inputs.
 
-Simulated users (timeline sessions on the real kernel, Tier 3 item 4; fuzz/numbers.jsonl), updated 2026-12-30 00:06 UTC
-  last run (https://github.com/SpindleLabs-app/SpindleLabs/actions/runs/52634124970, commit c4256f5 on main): 20 sessions in 4 rounds
-    rebuilds right:           100% (0 wrong of 9,316)
-    references right:         100% (0 wrong of 61,063)
-    bodies passing validate:  100% (0 failed or crashed of 493,096); 0 inputs refused as the user's
-    rebuilds with a feature failed as the model says (the user's doing, shown in words): 43.4%
-    rebuild from scratch against features built: -51.3 ms + 1.78 ms per feature (fastest at each of 148 counts)
-      by features built: 1-5: 5.21 ms a rebuild, 1.7 per feature (752); 6-10: 15.1 ms a rebuild, 1.95 per feature (712); 11-20: 29.7 ms a rebuild, 1.85 per feature (1,228); 21-40: 60.4 ms a rebuild, 2.04 per feature (2,275); 41-80: 132 ms a rebuild, 2.15 per feature (2,490); 81+: 195 ms a rebuild, 1.89 per feature (1,814)
-      per feature, biggest timelines over smallest: 1.11x (above 1, each feature costs more in a bigger timeline)
-  all runs on main so far: 2,005 sessions in 401 rounds (times as multiples of the calibration workload)
-    rebuilds right:           99.9965% (33 wrong of 945,227)   <- WRONG (see fuzz/failures/ and the issues)
-    references right:         100% (0 wrong of 6,258,265)
-    bodies passing validate:  100% (0 failed or crashed of 47,641,270); 0 inputs refused as the user's
-    rebuilds with a feature failed as the model says (the user's doing, shown in words): 51%
+Simulated users (timeline sessions on the real kernel, Tier 3 item 4; fuzz/numbers.jsonl), updated 2026-12-31 00:51 UTC
+  last run (https://github.com/SpindleLabs-app/SpindleLabs/actions/runs/52860304449, commit 00cbe21 on main): 20 sessions in 4 rounds
+    rebuilds right:           100% (0 wrong of 9,235)
+    references right:         100% (0 wrong of 60,450)
+    bodies passing validate:  100% (0 failed or crashed of 412,141); 0 inputs refused as the user's
+    rebuilds with a feature failed as the model says (the user's doing, shown in words): 34.4%
+    rebuild from scratch against features built: -49.5 ms + 1.7 ms per feature (fastest at each of 142 counts)
+      by features built: 1-5: 7.13 ms a rebuild, 2.3 per feature (725); 6-10: 18.9 ms a rebuild, 2.34 per feature (782); 11-20: 33.8 ms a rebuild, 2.19 per feature (1,416); 21-40: 54.7 ms a rebuild, 1.83 per feature (2,030); 41-80: 117 ms a rebuild, 2.02 per feature (2,886); 81+: 210 ms a rebuild, 2.12 per feature (1,307)
+      per feature, biggest timelines over smallest: 0.92x (above 1, each feature costs more in a bigger timeline)
+  all runs on main so far: 2,025 sessions in 405 rounds (times as multiples of the calibration workload)
+    rebuilds right:           99.9965% (33 wrong of 954,462)   <- WRONG (see fuzz/failures/ and the issues)
+    references right:         100% (0 wrong of 6,318,715)
+    bodies passing validate:  100% (0 failed or crashed of 48,053,411); 0 inputs refused as the user's
+    rebuilds with a feature failed as the model says (the user's doing, shown in words): 50.8%
     rebuild from scratch against features built: -0.358 x + 0.0116 x per feature (fastest at each of 154 counts)
-      by features built: 1-5: 0.0645 x a rebuild, 0.0209 per feature (71,890); 6-10: 0.164 x a rebuild, 0.0206 per feature (76,436); 11-20: 0.328 x a rebuild, 0.0213 per feature (142,135); 21-40: 0.638 x a rebuild, 0.0213 per feature (217,098); 41-80: 1.26 x a rebuild, 0.0214 per feature (287,069); 81+: 2.14 x a rebuild, 0.0219 per feature (143,482)
+      by features built: 1-5: 0.0649 x a rebuild, 0.0211 per feature (72,615); 6-10: 0.166 x a rebuild, 0.0207 per feature (77,218); 11-20: 0.33 x a rebuild, 0.0214 per feature (143,551); 21-40: 0.639 x a rebuild, 0.0214 per feature (219,128); 41-80: 1.27 x a rebuild, 0.0215 per feature (289,955); 81+: 2.15 x a rebuild, 0.022 per feature (144,789)
       per feature, biggest timelines over smallest: 1.05x (above 1, each feature costs more in a bigger timeline)
