@@ -1,0 +1,3653 @@
+{
+  "seed": 202612311,
+  "failure": {
+    "check": "selection agrees",
+    "message": "with Body 17 (Cylinder: ⌀80 × 1 mm) selected the Feature panel says \"Cylinder: ⌀80 × 30 mm\" (in mm); with Body 17 (Cylinder: ⌀80 × 1 mm) selected the Body panel shows 150,796.45 mm³, but that body is 5026.55 mm³"
+  },
+  "shrunk": true,
+  "replayed": true,
+  "outOfTime": true,
+  "actions": [
+    {
+      "do": "click",
+      "sel": "#feedback-kind-praise"
+    },
+    {
+      "do": "click",
+      "sel": "#feedback-close"
+    },
+    {
+      "do": "undo-redo"
+    },
+    {
+      "do": "unstick"
+    },
+    {
+      "do": "key",
+      "key": "p"
+    },
+    {
+      "do": "key",
+      "key": "c"
+    },
+    {
+      "do": "undo-redo"
+    },
+    {
+      "do": "double",
+      "sel": "li[data-item=\"sketch-24\"]"
+    },
+    {
+      "do": "key",
+      "key": "f"
+    },
+    {
+      "do": "double",
+      "sel": "span[data-node=\"sketches/sketch-13\"]"
+    },
+    {
+      "do": "double",
+      "sel": "span[data-node=\"sketches/sketch-40\"]"
+    },
+    {
+      "do": "hover",
+      "x": 0.535,
+      "y": 0.527
+    },
+    {
+      "do": "click",
+      "sel": "li[data-item=\"feature-10\"]"
+    },
+    {
+      "do": "hover",
+      "x": 0.308,
+      "y": 0.781
+    },
+    {
+      "do": "hover",
+      "x": 0.697,
+      "y": 0.109
+    },
+    {
+      "do": "click",
+      "sel": "#sketch-shape-snap"
+    },
+    {
+      "do": "open",
+      "edit": "suppress",
+      "at": 269
+    },
+    {
+      "do": "click",
+      "sel": "li[data-item=\"feature-39\"]"
+    },
+    {
+      "do": "click",
+      "sel": "#undo"
+    },
+    {
+      "do": "key",
+      "key": "Control+z"
+    },
+    {
+      "do": "hover",
+      "x": 0.747,
+      "y": 0.699
+    },
+    {
+      "do": "menu",
+      "sel": "li[data-item=\"feature-37\"]"
+    },
+    {
+      "do": "click",
+      "sel": "#row-menu-suppress"
+    },
+    {
+      "do": "canvas",
+      "x": 0.864,
+      "y": 0.16,
+      "double": false
+    },
+    {
+      "do": "double",
+      "sel": "li[data-item=\"feature-42\"]"
+    },
+    {
+      "do": "type",
+      "sel": "#edit-width",
+      "text": "999999999",
+      "finish": "Enter"
+    },
+    {
+      "do": "menu",
+      "sel": "li[data-item=\"feature-11\"]"
+    },
+    {
+      "do": "unstick"
+    },
+    {
+      "do": "click",
+      "sel": "#create-sketch"
+    },
+    {
+      "do": "click",
+      "sel": "#sketch-cancel"
+    },
+    {
+      "do": "click",
+      "sel": "#create-sketch"
+    },
+    {
+      "do": "click",
+      "sel": "li[data-item=\"feature-23\"]"
+    },
+    {
+      "do": "click",
+      "sel": "#sketch-plane-XZ"
+    },
+    {
+      "do": "canvas",
+      "x": 0.512,
+      "y": 0.635,
+      "double": false
+    },
+    {
+      "do": "canvas",
+      "x": 0.781,
+      "y": 0.84,
+      "double": true
+    },
+    {
+      "do": "canvas",
+      "x": 0.222,
+      "y": 0.716,
+      "double": false
+    },
+    {
+      "do": "unstick"
+    },
+    {
+      "do": "key",
+      "key": "p"
+    },
+    {
+      "do": "drag",
+      "x": 0.068,
+      "y": 0.528,
+      "x2": 0.073,
+      "y2": 0.306,
+      "button": "left",
+      "shift": false
+    },
+    {
+      "do": "drag",
+      "x": 0.844,
+      "y": 0.535,
+      "x2": 0.598,
+      "y2": 0.26,
+      "button": "left",
+      "shift": false
+    },
+    {
+      "do": "undo-redo"
+    },
+    {
+      "do": "click",
+      "sel": "#modify-menu"
+    },
+    {
+      "do": "key",
+      "key": "Control+c"
+    },
+    {
+      "do": "canvas",
+      "x": 0.523,
+      "y": 0.738,
+      "double": false
+    },
+    {
+      "do": "open",
+      "edit": "add-solid",
+      "at": 610
+    },
+    {
+      "do": "canvas",
+      "x": 0.65,
+      "y": 0.682,
+      "double": false
+    },
+    {
+      "do": "click",
+      "sel": "#create-sketch"
+    },
+    {
+      "do": "click",
+      "sel": "#create-sketch"
+    },
+    {
+      "do": "click",
+      "sel": "#sketch-plane-XZ"
+    },
+    {
+      "do": "canvas",
+      "x": 0.482,
+      "y": 0.306,
+      "double": false
+    },
+    {
+      "do": "hover",
+      "x": 0.218,
+      "y": 0.25
+    },
+    {
+      "do": "click",
+      "sel": "#file-menu"
+    },
+    {
+      "do": "undo-redo"
+    },
+    {
+      "do": "menu",
+      "sel": "span[data-node=\"sketches/sketch-46\"]"
+    },
+    {
+      "do": "drag",
+      "x": 0.931,
+      "y": 0.708,
+      "x2": 0.316,
+      "y2": 0.849,
+      "button": "middle",
+      "shift": true
+    },
+    {
+      "do": "undo-redo"
+    },
+    {
+      "do": "menu",
+      "sel": "button[data-node=\"sketches/sketch-16\"]"
+    },
+    {
+      "do": "round-trip"
+    },
+    {
+      "do": "click",
+      "sel": "li[data-item=\"feature-11\"]"
+    },
+    {
+      "do": "unstick"
+    },
+    {
+      "do": "key",
+      "key": "c"
+    },
+    {
+      "do": "click",
+      "sel": "#extrude"
+    },
+    {
+      "do": "undo-redo"
+    },
+    {
+      "do": "click",
+      "sel": "#file-menu"
+    },
+    {
+      "do": "key",
+      "key": "Control+Shift+z"
+    },
+    {
+      "do": "key",
+      "key": "Enter"
+    },
+    {
+      "do": "canvas",
+      "x": 0.725,
+      "y": 0.539,
+      "double": false
+    },
+    {
+      "do": "key",
+      "key": "?"
+    },
+    {
+      "do": "unstick"
+    },
+    {
+      "do": "click",
+      "sel": "#file-menu"
+    },
+    {
+      "do": "open",
+      "edit": "marker-start",
+      "at": 697
+    },
+    {
+      "do": "open",
+      "edit": "marker",
+      "at": 696
+    },
+    {
+      "do": "menu",
+      "sel": "li[data-item=\"sketch-24\"]"
+    },
+    {
+      "do": "unstick"
+    },
+    {
+      "do": "undo-redo"
+    },
+    {
+      "do": "menu",
+      "sel": "li[data-item=\"sketch-27\"]"
+    },
+    {
+      "do": "undo-redo"
+    },
+    {
+      "do": "key",
+      "key": "a"
+    },
+    {
+      "do": "click",
+      "sel": "#row-menu-suppress"
+    },
+    {
+      "do": "canvas",
+      "x": 0.763,
+      "y": 0.698,
+      "double": false
+    },
+    {
+      "do": "round-trip"
+    },
+    {
+      "do": "click",
+      "sel": "button[data-node=\"sketches/sketch-16\"]"
+    },
+    {
+      "do": "canvas",
+      "x": 0.656,
+      "y": 0.681,
+      "double": false
+    },
+    {
+      "do": "drag",
+      "x": 0.9,
+      "y": 0.852,
+      "x2": 0.604,
+      "y2": 0.923,
+      "button": "right",
+      "shift": true
+    },
+    {
+      "do": "click",
+      "sel": "li[data-item=\"feature-39\"]"
+    },
+    {
+      "do": "resize",
+      "size": [
+        375,
+        740
+      ]
+    },
+    {
+      "do": "click",
+      "sel": "button[data-view=\"top\"]"
+    },
+    {
+      "do": "click",
+      "sel": "button[data-view=\"front\"]"
+    },
+    {
+      "do": "click",
+      "sel": "li[data-item=\"feature-37\"]"
+    },
+    {
+      "do": "undo-redo"
+    },
+    {
+      "do": "canvas",
+      "x": 0.736,
+      "y": 0.228,
+      "double": false
+    },
+    {
+      "do": "hover",
+      "x": 0.877,
+      "y": 0.272
+    },
+    {
+      "do": "click",
+      "sel": "#extrude"
+    },
+    {
+      "do": "open",
+      "edit": "marker",
+      "at": 469
+    },
+    {
+      "do": "click",
+      "sel": "li[data-item=\"sketch-1\"]"
+    },
+    {
+      "do": "drag",
+      "x": 0.549,
+      "y": 0.221,
+      "x2": 0.768,
+      "y2": 0.315,
+      "button": "right",
+      "shift": true
+    },
+    {
+      "do": "resize",
+      "size": [
+        820,
+        600
+      ]
+    },
+    {
+      "do": "unstick"
+    },
+    {
+      "do": "menu",
+      "sel": "li[data-item=\"sketch-46\"]"
+    },
+    {
+      "do": "click",
+      "sel": "#row-menu-edit-sketch"
+    },
+    {
+      "do": "canvas",
+      "x": 0.815,
+      "y": 0.842,
+      "double": false
+    },
+    {
+      "do": "resize",
+      "size": [
+        1280,
+        800
+      ]
+    },
+    {
+      "do": "undo-redo"
+    },
+    {
+      "do": "canvas",
+      "x": 0.652,
+      "y": 0.095,
+      "double": false
+    },
+    {
+      "do": "click",
+      "sel": "#sketch-tool-select"
+    },
+    {
+      "do": "click",
+      "sel": "button[data-view=\"top\"]"
+    },
+    {
+      "do": "canvas",
+      "x": 0.814,
+      "y": 0.327,
+      "double": false
+    },
+    {
+      "do": "type",
+      "sel": "#sketch-grid",
+      "text": "NaN",
+      "finish": "Enter"
+    },
+    {
+      "do": "click",
+      "sel": "span[data-node=\"sketches/sketch-40\"]"
+    },
+    {
+      "do": "drag",
+      "x": 0.658,
+      "y": 0.313,
+      "x2": 0.425,
+      "y2": 0.425,
+      "button": "left",
+      "shift": false
+    },
+    {
+      "do": "combine",
+      "a": 0.9808559429366142,
+      "b": 0.6912943788338453,
+      "op": "join",
+      "keep": false,
+      "ok": true
+    },
+    {
+      "do": "canvas",
+      "x": 0.3,
+      "y": 0.394,
+      "double": false
+    },
+    {
+      "do": "click",
+      "sel": "#sketch-tool-circle"
+    },
+    {
+      "do": "canvas",
+      "x": 0.887,
+      "y": 0.509,
+      "double": false
+    },
+    {
+      "do": "round-trip"
+    },
+    {
+      "do": "key",
+      "key": "Delete"
+    },
+    {
+      "do": "type",
+      "sel": "#project-name",
+      "text": "-1e3",
+      "finish": "none"
+    },
+    {
+      "do": "key",
+      "key": "t"
+    },
+    {
+      "do": "type",
+      "sel": "#project-name",
+      "text": "-0",
+      "finish": "Enter"
+    },
+    {
+      "do": "click",
+      "sel": "button[data-node=\"sketches/sketch-16\"]"
+    },
+    {
+      "do": "select-bodies"
+    },
+    {
+      "do": "drag",
+      "x": 0.256,
+      "y": 0.858,
+      "x2": 0.266,
+      "y2": 0.229,
+      "button": "middle",
+      "shift": true
+    },
+    {
+      "do": "click",
+      "sel": "#create-sketch"
+    },
+    {
+      "do": "undo-redo"
+    },
+    {
+      "do": "click",
+      "sel": "span[data-node=\"sketches/sketch-46\"]"
+    },
+    {
+      "do": "click",
+      "sel": "li[data-item=\"sketch-1\"]"
+    },
+    {
+      "do": "open",
+      "edit": "no-marker",
+      "at": 497
+    },
+    {
+      "do": "canvas",
+      "x": 0.862,
+      "y": 0.416,
+      "double": false
+    },
+    {
+      "do": "hover",
+      "x": 0.929,
+      "y": 0.783
+    },
+    {
+      "do": "drag",
+      "x": 0.448,
+      "y": 0.186,
+      "x2": 0.333,
+      "y2": 0.349,
+      "button": "middle",
+      "shift": false
+    },
+    {
+      "do": "click",
+      "sel": "#extrude"
+    },
+    {
+      "do": "round-trip"
+    },
+    {
+      "do": "type",
+      "sel": "#project-name",
+      "text": "-0",
+      "finish": "Enter"
+    },
+    {
+      "do": "click",
+      "sel": "#inspect-measure"
+    },
+    {
+      "do": "click",
+      "sel": "button[data-node=\"sketches/sketch-1\"]"
+    },
+    {
+      "do": "open",
+      "edit": "marker",
+      "at": 992
+    },
+    {
+      "do": "undo-redo"
+    },
+    {
+      "do": "select-bodies"
+    },
+    {
+      "do": "click",
+      "sel": "#extrude"
+    },
+    {
+      "do": "click",
+      "sel": "#extrude-several"
+    },
+    {
+      "do": "type",
+      "sel": "#project-name",
+      "text": "12",
+      "finish": "Tab"
+    },
+    {
+      "do": "undo-redo"
+    },
+    {
+      "do": "click",
+      "sel": "#inspect-menu"
+    },
+    {
+      "do": "click",
+      "sel": "#inspect-menu-facts"
+    },
+    {
+      "do": "type",
+      "sel": "#project-name",
+      "text": "２０",
+      "finish": "Enter"
+    },
+    {
+      "do": "key",
+      "key": "f"
+    },
+    {
+      "do": "key",
+      "key": "l"
+    },
+    {
+      "do": "canvas",
+      "x": 0.217,
+      "y": 0.778,
+      "double": false
+    },
+    {
+      "do": "click",
+      "sel": "#modify-menu"
+    },
+    {
+      "do": "click",
+      "sel": "li[data-item=\"feature-23\"]"
+    },
+    {
+      "do": "canvas",
+      "x": 0.485,
+      "y": 0.849,
+      "double": false
+    },
+    {
+      "do": "canvas",
+      "x": 0.765,
+      "y": 0.271,
+      "double": false
+    },
+    {
+      "do": "click",
+      "sel": "#file-menu"
+    },
+    {
+      "do": "type",
+      "sel": "#project-name",
+      "text": "２０",
+      "finish": "Escape"
+    },
+    {
+      "do": "type",
+      "sel": "#project-name",
+      "text": " ",
+      "finish": "Tab"
+    },
+    {
+      "do": "type",
+      "sel": "#project-name",
+      "text": "3e2",
+      "finish": "Enter"
+    },
+    {
+      "do": "canvas",
+      "x": 0.348,
+      "y": 0.938,
+      "double": false
+    },
+    {
+      "do": "click",
+      "sel": "summary:text-is(\"Sketches\")"
+    },
+    {
+      "do": "type",
+      "sel": "#project-name",
+      "text": "1/2",
+      "finish": "Enter"
+    },
+    {
+      "do": "click",
+      "sel": "#create-sketch"
+    },
+    {
+      "do": "click",
+      "sel": "#sketch-cancel"
+    },
+    {
+      "do": "key",
+      "key": "?"
+    },
+    {
+      "do": "click",
+      "sel": "#shortcuts-close"
+    },
+    {
+      "do": "key",
+      "key": "a"
+    },
+    {
+      "do": "type",
+      "sel": "#project-name",
+      "text": "999999999",
+      "finish": "Enter"
+    },
+    {
+      "do": "canvas",
+      "x": 0.771,
+      "y": 0.661,
+      "double": false
+    },
+    {
+      "do": "type",
+      "sel": "#project-name",
+      "text": "abc",
+      "finish": "Tab"
+    },
+    {
+      "do": "double",
+      "sel": "li[data-item=\"sketch-1\"]"
+    },
+    {
+      "do": "canvas",
+      "x": 0.731,
+      "y": 0.056,
+      "double": false
+    },
+    {
+      "do": "canvas",
+      "x": 0.092,
+      "y": 0.166,
+      "double": false
+    },
+    {
+      "do": "key",
+      "key": "f"
+    },
+    {
+      "do": "hover",
+      "x": 0.446,
+      "y": 0.81
+    },
+    {
+      "do": "click",
+      "sel": "#sketch-tool-line"
+    },
+    {
+      "do": "click",
+      "sel": "#sketch-tool-fix"
+    },
+    {
+      "do": "canvas",
+      "x": 0.569,
+      "y": 0.435,
+      "double": false
+    },
+    {
+      "do": "canvas",
+      "x": 0.717,
+      "y": 0.893,
+      "double": false
+    },
+    {
+      "do": "click",
+      "sel": "#extrude"
+    },
+    {
+      "do": "type",
+      "sel": "#extrude-distance",
+      "text": "1e-9",
+      "finish": "none"
+    },
+    {
+      "do": "open",
+      "edit": "add-solid",
+      "at": 351
+    },
+    {
+      "do": "unstick"
+    },
+    {
+      "do": "key",
+      "key": "Delete"
+    },
+    {
+      "do": "hover",
+      "x": 0.733,
+      "y": 0.925
+    },
+    {
+      "do": "double",
+      "sel": "li[data-item=\"sketch-16\"]"
+    },
+    {
+      "do": "canvas",
+      "x": 0.358,
+      "y": 0.611,
+      "double": false
+    },
+    {
+      "do": "menu",
+      "sel": "button[data-node=\"sketches/sketch-27\"]"
+    },
+    {
+      "do": "open",
+      "edit": "bad-number",
+      "at": 620
+    },
+    {
+      "do": "menu",
+      "sel": "span[data-node=\"sketches/sketch-24\"]"
+    },
+    {
+      "do": "click",
+      "sel": "#row-menu-unsuppress"
+    },
+    {
+      "do": "click",
+      "sel": "#extrude"
+    },
+    {
+      "do": "click",
+      "sel": "#extrude-clear"
+    },
+    {
+      "do": "undo-redo"
+    },
+    {
+      "do": "canvas",
+      "x": 0.704,
+      "y": 0.355,
+      "double": false
+    },
+    {
+      "do": "select-bodies"
+    },
+    {
+      "do": "drag",
+      "x": 0.114,
+      "y": 0.104,
+      "x2": 0.941,
+      "y2": 0.791,
+      "button": "left",
+      "shift": true
+    },
+    {
+      "do": "click",
+      "sel": "#file-menu"
+    },
+    {
+      "do": "open",
+      "edit": "bad-number",
+      "at": 249
+    },
+    {
+      "do": "select-bodies"
+    },
+    {
+      "do": "hover",
+      "x": 0.361,
+      "y": 0.698
+    },
+    {
+      "do": "click",
+      "sel": "#modify-menu"
+    },
+    {
+      "do": "click",
+      "sel": "#create-sketch"
+    },
+    {
+      "do": "type",
+      "sel": "#project-name",
+      "text": "abc",
+      "finish": "none"
+    },
+    {
+      "do": "click",
+      "sel": "#sketch-cancel"
+    },
+    {
+      "do": "click",
+      "sel": "button[data-nav=\"orbit\"]"
+    },
+    {
+      "do": "key",
+      "key": "f"
+    },
+    {
+      "do": "click",
+      "sel": "#feedback-open"
+    },
+    {
+      "do": "click",
+      "sel": "#feedback-kind-problem"
+    },
+    {
+      "do": "click",
+      "sel": "#bug-report-design"
+    },
+    {
+      "do": "click",
+      "sel": "#bug-report-design"
+    },
+    {
+      "do": "click",
+      "sel": "#feedback-kind-idea"
+    },
+    {
+      "do": "hover",
+      "x": 0.257,
+      "y": 0.592
+    },
+    {
+      "do": "hover",
+      "x": 0.166,
+      "y": 0.401
+    },
+    {
+      "do": "key",
+      "key": "r"
+    },
+    {
+      "do": "click",
+      "sel": "#feedback-kind-idea"
+    },
+    {
+      "do": "resize",
+      "size": [
+        375,
+        740
+      ]
+    },
+    {
+      "do": "unstick"
+    },
+    {
+      "do": "click",
+      "sel": "button[data-view=\"fit\"]"
+    },
+    {
+      "do": "click",
+      "sel": "li[data-item=\"sketch-1\"]"
+    },
+    {
+      "do": "click",
+      "sel": "button[data-view=\"top\"]"
+    },
+    {
+      "do": "hover",
+      "x": 0.065,
+      "y": 0.244
+    },
+    {
+      "do": "canvas",
+      "x": 0.091,
+      "y": 0.431,
+      "double": false
+    },
+    {
+      "do": "click",
+      "sel": "#undo"
+    },
+    {
+      "do": "canvas",
+      "x": 0.739,
+      "y": 0.293,
+      "double": false
+    },
+    {
+      "do": "undo-redo"
+    },
+    {
+      "do": "select-bodies"
+    },
+    {
+      "do": "click",
+      "sel": "button[data-view=\"look-at\"]"
+    },
+    {
+      "do": "click",
+      "sel": "li[data-item=\"sketch-1\"]"
+    },
+    {
+      "do": "click",
+      "sel": "#extrude"
+    },
+    {
+      "do": "click",
+      "sel": "#extrude"
+    },
+    {
+      "do": "select-bodies"
+    },
+    {
+      "do": "canvas",
+      "x": 0.514,
+      "y": 0.342,
+      "double": false
+    },
+    {
+      "do": "click",
+      "sel": "#extrude"
+    },
+    {
+      "do": "click",
+      "sel": "#create-sketch"
+    },
+    {
+      "do": "menu",
+      "sel": "li[data-item=\"sketch-13\"]"
+    },
+    {
+      "do": "key",
+      "key": "Delete"
+    },
+    {
+      "do": "unstick"
+    },
+    {
+      "do": "drag",
+      "x": 0.294,
+      "y": 0.084,
+      "x2": 0.2,
+      "y2": 0.729,
+      "button": "right",
+      "shift": true
+    },
+    {
+      "do": "drag",
+      "x": 0.778,
+      "y": 0.87,
+      "x2": 0.2,
+      "y2": 0.16,
+      "button": "right",
+      "shift": false
+    },
+    {
+      "do": "canvas",
+      "x": 0.472,
+      "y": 0.57,
+      "double": false
+    },
+    {
+      "do": "undo-redo"
+    },
+    {
+      "do": "click",
+      "sel": "#extrude"
+    },
+    {
+      "do": "canvas",
+      "x": 0.693,
+      "y": 0.656,
+      "double": false
+    },
+    {
+      "do": "click",
+      "sel": "#extrude-flip"
+    },
+    {
+      "do": "key",
+      "key": "r"
+    },
+    {
+      "do": "type",
+      "sel": "#extrude-distance",
+      "text": "",
+      "finish": "Tab"
+    },
+    {
+      "do": "round-trip"
+    },
+    {
+      "do": "double",
+      "sel": "li[data-item=\"sketch-13\"]"
+    },
+    {
+      "do": "open",
+      "edit": "suppress",
+      "at": 127
+    },
+    {
+      "do": "canvas",
+      "x": 0.122,
+      "y": 0.743,
+      "double": false
+    },
+    {
+      "do": "wheel",
+      "x": 0.208,
+      "y": 0.776,
+      "dy": -400
+    },
+    {
+      "do": "select-bodies"
+    },
+    {
+      "do": "drag",
+      "x": 0.928,
+      "y": 0.321,
+      "x2": 0.744,
+      "y2": 0.718,
+      "button": "left",
+      "shift": false
+    },
+    {
+      "do": "click",
+      "sel": "li[data-item=\"sketch-13\"]"
+    },
+    {
+      "do": "click",
+      "sel": "#workspace-menu"
+    },
+    {
+      "do": "undo-redo"
+    },
+    {
+      "do": "click",
+      "sel": "#workspace-menu"
+    },
+    {
+      "do": "click",
+      "sel": "#extrude"
+    },
+    {
+      "do": "menu",
+      "sel": "li[data-item=\"sketch-13\"]"
+    },
+    {
+      "do": "hover",
+      "x": 0.182,
+      "y": 0.772
+    },
+    {
+      "do": "canvas",
+      "x": 0.735,
+      "y": 0.128,
+      "double": false
+    },
+    {
+      "do": "click",
+      "sel": "#create-menu"
+    },
+    {
+      "do": "undo-redo"
+    },
+    {
+      "do": "click",
+      "sel": "#hidden-steps-go"
+    },
+    {
+      "do": "unstick"
+    },
+    {
+      "do": "key",
+      "key": "?"
+    },
+    {
+      "do": "click",
+      "sel": "#shortcuts-close"
+    },
+    {
+      "do": "canvas",
+      "x": 0.583,
+      "y": 0.866,
+      "double": false
+    },
+    {
+      "do": "click",
+      "sel": "#extrude"
+    },
+    {
+      "do": "click",
+      "sel": "#menu-toggle"
+    },
+    {
+      "do": "click",
+      "sel": "#properties-toggle"
+    },
+    {
+      "do": "select-bodies"
+    },
+    {
+      "do": "click",
+      "sel": "#extrude-several"
+    },
+    {
+      "do": "type",
+      "sel": "#extrude-distance",
+      "text": "1e-9",
+      "finish": "Enter"
+    },
+    {
+      "do": "click",
+      "sel": "#extrude-flip"
+    },
+    {
+      "do": "canvas",
+      "x": 0.218,
+      "y": 0.798,
+      "double": false
+    },
+    {
+      "do": "hover",
+      "x": 0.849,
+      "y": 0.873
+    },
+    {
+      "do": "canvas",
+      "x": 0.372,
+      "y": 0.31,
+      "double": false
+    },
+    {
+      "do": "click",
+      "sel": "#file-menu"
+    },
+    {
+      "do": "select-bodies"
+    },
+    {
+      "do": "combine",
+      "a": 0.9875522942747921,
+      "b": 0.8099922123365104,
+      "op": "join",
+      "keep": false,
+      "ok": true
+    },
+    {
+      "do": "key",
+      "key": "Enter"
+    },
+    {
+      "do": "click",
+      "sel": "#combine"
+    },
+    {
+      "do": "key",
+      "key": "f"
+    },
+    {
+      "do": "open",
+      "edit": "marker-start",
+      "at": 994
+    },
+    {
+      "do": "key",
+      "key": "Enter"
+    },
+    {
+      "do": "click",
+      "sel": "li[data-item=\"sketch-24\"]"
+    },
+    {
+      "do": "click",
+      "sel": "button[data-nav=\"pan\"]"
+    },
+    {
+      "do": "click",
+      "sel": "#create-sketch"
+    },
+    {
+      "do": "click",
+      "sel": "#file-menu"
+    },
+    {
+      "do": "click",
+      "sel": "#start-fresh"
+    },
+    {
+      "do": "click",
+      "sel": "#start-fresh"
+    },
+    {
+      "do": "key",
+      "key": "Control+Shift+z"
+    },
+    {
+      "do": "click",
+      "sel": "#start-fresh"
+    },
+    {
+      "do": "click",
+      "sel": "#file-menu"
+    },
+    {
+      "do": "hover",
+      "x": 0.487,
+      "y": 0.094
+    },
+    {
+      "do": "undo-redo"
+    },
+    {
+      "do": "undo-redo"
+    },
+    {
+      "do": "click",
+      "sel": "#file-menu"
+    },
+    {
+      "do": "resize",
+      "size": [
+        820,
+        600
+      ]
+    },
+    {
+      "do": "wheel",
+      "x": 0.555,
+      "y": 0.34,
+      "dy": -400
+    },
+    {
+      "do": "unstick"
+    },
+    {
+      "do": "drag",
+      "x": 0.902,
+      "y": 0.85,
+      "x2": 0.778,
+      "y2": 0.753,
+      "button": "right",
+      "shift": true
+    },
+    {
+      "do": "menu",
+      "sel": "button[data-node=\"sketches/sketch-16\"]"
+    },
+    {
+      "do": "drag",
+      "x": 0.872,
+      "y": 0.189,
+      "x2": 0.117,
+      "y2": 0.765,
+      "button": "middle",
+      "shift": false
+    },
+    {
+      "do": "click",
+      "sel": "#row-menu-delete"
+    },
+    {
+      "do": "click",
+      "sel": "#delete-ask-cancel"
+    },
+    {
+      "do": "canvas",
+      "x": 0.099,
+      "y": 0.826,
+      "double": false
+    },
+    {
+      "do": "click",
+      "sel": "button:text-is(\"⋯\")"
+    },
+    {
+      "do": "canvas",
+      "x": 0.44,
+      "y": 0.158,
+      "double": false
+    },
+    {
+      "do": "open",
+      "edit": "suppress",
+      "at": 219
+    },
+    {
+      "do": "click",
+      "sel": "#modify-menu"
+    },
+    {
+      "do": "click",
+      "sel": "#modify-menu-rotate"
+    },
+    {
+      "do": "undo-redo"
+    },
+    {
+      "do": "undo-redo"
+    },
+    {
+      "do": "click",
+      "sel": "span[data-node=\"sketches/sketch-40\"]"
+    },
+    {
+      "do": "click",
+      "sel": "li[data-item=\"sketch-24\"]"
+    },
+    {
+      "do": "canvas",
+      "x": 0.3,
+      "y": 0.369,
+      "double": false
+    },
+    {
+      "do": "click",
+      "sel": "li[data-item=\"feature-10\"]"
+    },
+    {
+      "do": "hover",
+      "x": 0.883,
+      "y": 0.433
+    },
+    {
+      "do": "key",
+      "key": "Escape"
+    },
+    {
+      "do": "key",
+      "key": "f"
+    },
+    {
+      "do": "click",
+      "sel": "#tool-export_stl"
+    },
+    {
+      "do": "unstick"
+    },
+    {
+      "do": "click",
+      "sel": "#file-menu"
+    },
+    {
+      "do": "click",
+      "sel": "#file-menu"
+    },
+    {
+      "do": "drag",
+      "x": 0.551,
+      "y": 0.617,
+      "x2": 0.814,
+      "y2": 0.445,
+      "button": "middle",
+      "shift": true
+    },
+    {
+      "do": "canvas",
+      "x": 0.72,
+      "y": 0.204,
+      "double": false
+    },
+    {
+      "do": "resize",
+      "size": [
+        1280,
+        800
+      ]
+    },
+    {
+      "do": "canvas",
+      "x": 0.096,
+      "y": 0.114,
+      "double": false
+    },
+    {
+      "do": "click",
+      "sel": "#combine"
+    },
+    {
+      "do": "click",
+      "sel": "#combine-cancel"
+    },
+    {
+      "do": "type",
+      "sel": "#project-name",
+      "text": "--3",
+      "finish": "none"
+    },
+    {
+      "do": "canvas",
+      "x": 0.806,
+      "y": 0.863,
+      "double": false
+    },
+    {
+      "do": "open",
+      "edit": "suppress",
+      "at": 961
+    },
+    {
+      "do": "drag",
+      "x": 0.826,
+      "y": 0.469,
+      "x2": 0.66,
+      "y2": 0.296,
+      "button": "left",
+      "shift": false
+    },
+    {
+      "do": "key",
+      "key": "Escape"
+    },
+    {
+      "do": "key",
+      "key": "Tab"
+    },
+    {
+      "do": "menu",
+      "sel": "li[data-item=\"sketch-1\"]"
+    },
+    {
+      "do": "key",
+      "key": "c"
+    },
+    {
+      "do": "resize",
+      "size": [
+        1280,
+        800
+      ]
+    },
+    {
+      "do": "hover",
+      "x": 0.13,
+      "y": 0.626
+    },
+    {
+      "do": "canvas",
+      "x": 0.276,
+      "y": 0.117,
+      "double": false
+    },
+    {
+      "do": "click",
+      "sel": "#extrude"
+    },
+    {
+      "do": "double",
+      "sel": "span[data-node=\"sketches/sketch-40\"]"
+    },
+    {
+      "do": "click",
+      "sel": "span[data-node=\"sketches/sketch-24\"]"
+    },
+    {
+      "do": "click",
+      "sel": "#extrude-cancel"
+    },
+    {
+      "do": "open",
+      "edit": "suppress",
+      "at": 8
+    },
+    {
+      "do": "click",
+      "sel": "li[data-item=\"sketch-48\"]"
+    },
+    {
+      "do": "click",
+      "sel": "#construct-menu"
+    },
+    {
+      "do": "key",
+      "key": "Control+Shift+z"
+    },
+    {
+      "do": "key",
+      "key": "Control+Shift+z"
+    },
+    {
+      "do": "canvas",
+      "x": 0.451,
+      "y": 0.555,
+      "double": false
+    },
+    {
+      "do": "key",
+      "key": "Control+c"
+    },
+    {
+      "do": "click",
+      "sel": "#modify-menu"
+    },
+    {
+      "do": "canvas",
+      "x": 0.887,
+      "y": 0.891,
+      "double": false
+    },
+    {
+      "do": "type",
+      "sel": "#project-name",
+      "text": "999999999",
+      "finish": "Tab"
+    },
+    {
+      "do": "round-trip"
+    },
+    {
+      "do": "reload"
+    },
+    {
+      "do": "click",
+      "sel": "#file-menu"
+    },
+    {
+      "do": "click",
+      "sel": "button:text-is(\"⋯\")"
+    },
+    {
+      "do": "undo-redo"
+    },
+    {
+      "do": "click",
+      "sel": "#modify-menu"
+    },
+    {
+      "do": "click",
+      "sel": "#extrude"
+    },
+    {
+      "do": "type",
+      "sel": "#project-name",
+      "text": "12mm",
+      "finish": "none"
+    },
+    {
+      "do": "key",
+      "key": "Control+c"
+    },
+    {
+      "do": "unstick"
+    },
+    {
+      "do": "type",
+      "sel": "#project-name",
+      "text": "",
+      "finish": "Escape"
+    },
+    {
+      "do": "wheel",
+      "x": 0.507,
+      "y": 0.873,
+      "dy": 100
+    },
+    {
+      "do": "key",
+      "key": "h"
+    },
+    {
+      "do": "hover",
+      "x": 0.894,
+      "y": 0.381
+    },
+    {
+      "do": "menu",
+      "sel": "li[data-item=\"sketch-24\"]"
+    },
+    {
+      "do": "key",
+      "key": "l"
+    },
+    {
+      "do": "key",
+      "key": "t"
+    },
+    {
+      "do": "key",
+      "key": "p"
+    },
+    {
+      "do": "click",
+      "sel": "#row-menu-rename"
+    },
+    {
+      "do": "type",
+      "sel": "#rename-input",
+      "text": "abc",
+      "finish": "Tab"
+    },
+    {
+      "do": "open",
+      "edit": "marker",
+      "at": 780
+    },
+    {
+      "do": "wheel",
+      "x": 0.489,
+      "y": 0.641,
+      "dy": 400
+    },
+    {
+      "do": "round-trip"
+    },
+    {
+      "do": "canvas",
+      "x": 0.688,
+      "y": 0.767,
+      "double": false
+    },
+    {
+      "do": "type",
+      "sel": "#depth",
+      "text": "0.5",
+      "finish": "Escape"
+    },
+    {
+      "do": "open",
+      "edit": "bad-number",
+      "at": 742
+    },
+    {
+      "do": "type",
+      "sel": "#project-name",
+      "text": " 7 ",
+      "finish": "Escape"
+    },
+    {
+      "do": "click",
+      "sel": "li[data-item=\"sketch-48\"]"
+    },
+    {
+      "do": "open",
+      "edit": "bad-number",
+      "at": 298
+    },
+    {
+      "do": "double",
+      "sel": "span[data-node=\"sketches/sketch-48\"]"
+    },
+    {
+      "do": "canvas",
+      "x": 0.234,
+      "y": 0.504,
+      "double": false
+    },
+    {
+      "do": "hover",
+      "x": 0.329,
+      "y": 0.785
+    },
+    {
+      "do": "hover",
+      "x": 0.39,
+      "y": 0.513
+    },
+    {
+      "do": "undo-redo"
+    },
+    {
+      "do": "canvas",
+      "x": 0.671,
+      "y": 0.832,
+      "double": true
+    },
+    {
+      "do": "undo-redo"
+    },
+    {
+      "do": "resize",
+      "size": [
+        375,
+        740
+      ]
+    },
+    {
+      "do": "canvas",
+      "x": 0.741,
+      "y": 0.421,
+      "double": false
+    },
+    {
+      "do": "canvas",
+      "x": 0.838,
+      "y": 0.708,
+      "double": false
+    },
+    {
+      "do": "hover",
+      "x": 0.528,
+      "y": 0.248
+    },
+    {
+      "do": "canvas",
+      "x": 0.363,
+      "y": 0.415,
+      "double": false
+    },
+    {
+      "do": "click",
+      "sel": "li[data-item=\"sketch-1\"]"
+    },
+    {
+      "do": "hover",
+      "x": 0.722,
+      "y": 0.698
+    },
+    {
+      "do": "canvas",
+      "x": 0.471,
+      "y": 0.278,
+      "double": false
+    },
+    {
+      "do": "click",
+      "sel": "#sketch-tool-select"
+    },
+    {
+      "do": "canvas",
+      "x": 0.898,
+      "y": 0.52,
+      "double": false
+    },
+    {
+      "do": "unstick"
+    },
+    {
+      "do": "click",
+      "sel": "#create-sketch"
+    },
+    {
+      "do": "undo-redo"
+    },
+    {
+      "do": "click",
+      "sel": "li[data-item=\"sketch-1\"]"
+    },
+    {
+      "do": "resize",
+      "size": [
+        1280,
+        800
+      ]
+    },
+    {
+      "do": "canvas",
+      "x": 0.692,
+      "y": 0.638,
+      "double": false
+    },
+    {
+      "do": "type",
+      "sel": "#project-name",
+      "text": "-1e3",
+      "finish": "Enter"
+    },
+    {
+      "do": "click",
+      "sel": "#file-menu"
+    },
+    {
+      "do": "click",
+      "sel": "#file-versions"
+    },
+    {
+      "do": "click",
+      "sel": "button:text-is(\"Restore\")"
+    },
+    {
+      "do": "open",
+      "edit": "suppress",
+      "at": 509
+    },
+    {
+      "do": "type",
+      "sel": "#project-name",
+      "text": " ",
+      "finish": "Tab"
+    },
+    {
+      "do": "click",
+      "sel": "#extrude"
+    },
+    {
+      "do": "click",
+      "sel": "#extrude-cancel"
+    },
+    {
+      "do": "unstick"
+    },
+    {
+      "do": "type",
+      "sel": "#project-name",
+      "text": "0x10",
+      "finish": "none"
+    },
+    {
+      "do": "canvas",
+      "x": 0.895,
+      "y": 0.276,
+      "double": false
+    },
+    {
+      "do": "canvas",
+      "x": 0.154,
+      "y": 0.234,
+      "double": false
+    },
+    {
+      "do": "click",
+      "sel": "#file-menu"
+    },
+    {
+      "do": "key",
+      "key": "p"
+    },
+    {
+      "do": "resize",
+      "size": [
+        820,
+        600
+      ]
+    },
+    {
+      "do": "menu",
+      "sel": "li[data-item=\"sketch-27\"]"
+    },
+    {
+      "do": "click",
+      "sel": "#row-menu-rename"
+    },
+    {
+      "do": "click",
+      "sel": "#rename-save"
+    },
+    {
+      "do": "key",
+      "key": "Control+z"
+    },
+    {
+      "do": "click",
+      "sel": "button[data-node=\"sketches/sketch-1\"]"
+    },
+    {
+      "do": "select-bodies"
+    },
+    {
+      "do": "click",
+      "sel": "button[data-node=\"body-2\"]"
+    },
+    {
+      "do": "click",
+      "sel": "li[data-item=\"feature-39\"]"
+    },
+    {
+      "do": "undo-redo"
+    },
+    {
+      "do": "undo-redo"
+    },
+    {
+      "do": "undo-redo"
+    },
+    {
+      "do": "open",
+      "edit": "suppress",
+      "at": 710
+    },
+    {
+      "do": "open",
+      "edit": "add-solid",
+      "at": 179
+    },
+    {
+      "do": "click",
+      "sel": "#create-sketch"
+    },
+    {
+      "do": "double",
+      "sel": "li[data-item=\"sketch-40\"]"
+    },
+    {
+      "do": "click",
+      "sel": "button[data-view=\"right\"]"
+    },
+    {
+      "do": "key",
+      "key": "c"
+    },
+    {
+      "do": "click",
+      "sel": "#sketch-plane-XY"
+    },
+    {
+      "do": "menu",
+      "sel": "li[data-item=\"sketch-16\"]"
+    },
+    {
+      "do": "undo-redo"
+    },
+    {
+      "do": "hover",
+      "x": 0.386,
+      "y": 0.263
+    },
+    {
+      "do": "click",
+      "sel": "#modify-menu"
+    },
+    {
+      "do": "click",
+      "sel": "#modify-menu"
+    },
+    {
+      "do": "unstick"
+    },
+    {
+      "do": "undo-redo"
+    },
+    {
+      "do": "key",
+      "key": "p"
+    },
+    {
+      "do": "canvas",
+      "x": 0.272,
+      "y": 0.742,
+      "double": false
+    },
+    {
+      "do": "click",
+      "sel": "#row-menu-edit-sketch"
+    },
+    {
+      "do": "drag",
+      "x": 0.567,
+      "y": 0.69,
+      "x2": 0.123,
+      "y2": 0.485,
+      "button": "right",
+      "shift": true
+    },
+    {
+      "do": "hover",
+      "x": 0.229,
+      "y": 0.781
+    },
+    {
+      "do": "unstick"
+    },
+    {
+      "do": "drag",
+      "x": 0.208,
+      "y": 0.596,
+      "x2": 0.746,
+      "y2": 0.535,
+      "button": "left",
+      "shift": false
+    },
+    {
+      "do": "key",
+      "key": "Control+Shift+z"
+    },
+    {
+      "do": "hover",
+      "x": 0.304,
+      "y": 0.268
+    },
+    {
+      "do": "key",
+      "key": "Escape"
+    },
+    {
+      "do": "click",
+      "sel": "li[data-item=\"feature-10\"]"
+    },
+    {
+      "do": "double",
+      "sel": "li[data-item=\"sketch-16\"]"
+    },
+    {
+      "do": "unstick"
+    },
+    {
+      "do": "type",
+      "sel": "#height",
+      "text": "999999999",
+      "finish": "Escape"
+    },
+    {
+      "do": "click",
+      "sel": "#undo"
+    },
+    {
+      "do": "click",
+      "sel": "#create-sketch"
+    },
+    {
+      "do": "click",
+      "sel": "#file-menu"
+    },
+    {
+      "do": "click",
+      "sel": "#sketch-cancel"
+    },
+    {
+      "do": "double",
+      "sel": "li[data-item=\"feature-44\"]"
+    },
+    {
+      "do": "drag",
+      "x": 0.14,
+      "y": 0.317,
+      "x2": 0.313,
+      "y2": 0.346,
+      "button": "right",
+      "shift": false
+    },
+    {
+      "do": "key",
+      "key": "Control+Shift+z"
+    },
+    {
+      "do": "select-bodies"
+    },
+    {
+      "do": "canvas",
+      "x": 0.943,
+      "y": 0.403,
+      "double": false
+    },
+    {
+      "do": "key",
+      "key": "a"
+    },
+    {
+      "do": "click",
+      "sel": "#create-sketch"
+    },
+    {
+      "do": "unstick"
+    },
+    {
+      "do": "click",
+      "sel": "#create-sketch"
+    },
+    {
+      "do": "canvas",
+      "x": 0.581,
+      "y": 0.056,
+      "double": true
+    },
+    {
+      "do": "click",
+      "sel": "#sketch-plane-XZ"
+    },
+    {
+      "do": "canvas",
+      "x": 0.766,
+      "y": 0.528,
+      "double": false
+    },
+    {
+      "do": "click",
+      "sel": "#sketch-shape-snap"
+    },
+    {
+      "do": "open",
+      "edit": "truncate",
+      "at": 399
+    },
+    {
+      "do": "click",
+      "sel": "#sketch-tool-dimension"
+    },
+    {
+      "do": "undo-redo"
+    },
+    {
+      "do": "key",
+      "key": "Backspace"
+    },
+    {
+      "do": "drag",
+      "x": 0.282,
+      "y": 0.178,
+      "x2": 0.277,
+      "y2": 0.47,
+      "button": "right",
+      "shift": false
+    },
+    {
+      "do": "undo-redo"
+    },
+    {
+      "do": "click",
+      "sel": "#inspect-print-check"
+    },
+    {
+      "do": "canvas",
+      "x": 0.562,
+      "y": 0.695,
+      "double": false
+    },
+    {
+      "do": "click",
+      "sel": "button[data-node=\"body-2\"]"
+    },
+    {
+      "do": "drag",
+      "x": 0.322,
+      "y": 0.152,
+      "x2": 0.057,
+      "y2": 0.061,
+      "button": "right",
+      "shift": false
+    },
+    {
+      "do": "click",
+      "sel": "#account-open"
+    },
+    {
+      "do": "unstick"
+    },
+    {
+      "do": "click",
+      "sel": "#modify-menu"
+    },
+    {
+      "do": "click",
+      "sel": "#extrude"
+    },
+    {
+      "do": "key",
+      "key": "Delete"
+    },
+    {
+      "do": "undo-redo"
+    },
+    {
+      "do": "wheel",
+      "x": 0.078,
+      "y": 0.368,
+      "dy": 400
+    },
+    {
+      "do": "click",
+      "sel": "li[data-item=\"feature-26\"]"
+    },
+    {
+      "do": "click",
+      "sel": "#create-sketch"
+    },
+    {
+      "do": "click",
+      "sel": "#sketch-plane-XZ"
+    },
+    {
+      "do": "click",
+      "sel": "#sketch-tool-line"
+    },
+    {
+      "do": "open",
+      "edit": "suppress",
+      "at": 171
+    },
+    {
+      "do": "canvas",
+      "x": 0.8,
+      "y": 0.285,
+      "double": false
+    },
+    {
+      "do": "open",
+      "edit": "suppress",
+      "at": 561
+    },
+    {
+      "do": "undo-redo"
+    },
+    {
+      "do": "click",
+      "sel": "button[data-node=\"body-2\"]"
+    },
+    {
+      "do": "click",
+      "sel": "summary:text-is(\"Timeline 6 ms\")"
+    },
+    {
+      "do": "undo-redo"
+    },
+    {
+      "do": "type",
+      "sel": "#width",
+      "text": "3.5",
+      "finish": "none"
+    },
+    {
+      "do": "canvas",
+      "x": 0.186,
+      "y": 0.884,
+      "double": false
+    },
+    {
+      "do": "select-bodies"
+    },
+    {
+      "do": "click",
+      "sel": "#extrude"
+    },
+    {
+      "do": "click",
+      "sel": "#extrude-several"
+    },
+    {
+      "do": "resize",
+      "size": [
+        375,
+        740
+      ]
+    },
+    {
+      "do": "canvas",
+      "x": 0.289,
+      "y": 0.844,
+      "double": false
+    },
+    {
+      "do": "click",
+      "sel": "#create-sketch"
+    },
+    {
+      "do": "drag",
+      "x": 0.174,
+      "y": 0.272,
+      "x2": 0.303,
+      "y2": 0.254,
+      "button": "left",
+      "shift": false
+    },
+    {
+      "do": "menu",
+      "sel": "li[data-item=\"sketch-1\"]"
+    },
+    {
+      "do": "key",
+      "key": "Enter"
+    },
+    {
+      "do": "click",
+      "sel": "#create-sketch"
+    },
+    {
+      "do": "open",
+      "edit": "drop",
+      "at": 454
+    },
+    {
+      "do": "click",
+      "sel": "#create-sketch"
+    },
+    {
+      "do": "unstick"
+    },
+    {
+      "do": "double",
+      "sel": "li[data-item=\"sketch-24\"]"
+    },
+    {
+      "do": "menu",
+      "sel": "li[data-item=\"sketch-1\"]"
+    },
+    {
+      "do": "round-trip"
+    },
+    {
+      "do": "click",
+      "sel": "#file-menu"
+    },
+    {
+      "do": "click",
+      "sel": "#extrude"
+    },
+    {
+      "do": "double",
+      "sel": "li[data-item=\"sketch-24\"]"
+    },
+    {
+      "do": "undo-redo"
+    },
+    {
+      "do": "click",
+      "sel": "li[data-item=\"sketch-46\"]"
+    },
+    {
+      "do": "click",
+      "sel": "button[data-view=\"home\"]"
+    },
+    {
+      "do": "click",
+      "sel": "button[data-view=\"front\"]"
+    },
+    {
+      "do": "drag",
+      "x": 0.34,
+      "y": 0.914,
+      "x2": 0.335,
+      "y2": 0.5,
+      "button": "right",
+      "shift": false
+    },
+    {
+      "do": "click",
+      "sel": "#create-sketch"
+    },
+    {
+      "do": "canvas",
+      "x": 0.081,
+      "y": 0.921,
+      "double": false
+    },
+    {
+      "do": "click",
+      "sel": "#create-sketch"
+    },
+    {
+      "do": "click",
+      "sel": "li[data-item=\"sketch-48\"]"
+    },
+    {
+      "do": "round-trip"
+    },
+    {
+      "do": "undo-redo"
+    },
+    {
+      "do": "undo-redo"
+    },
+    {
+      "do": "round-trip"
+    },
+    {
+      "do": "canvas",
+      "x": 0.86,
+      "y": 0.836,
+      "double": false
+    },
+    {
+      "do": "click",
+      "sel": "button[data-nav=\"orbit\"]"
+    },
+    {
+      "do": "drag",
+      "x": 0.602,
+      "y": 0.175,
+      "x2": 0.342,
+      "y2": 0.095,
+      "button": "right",
+      "shift": false
+    },
+    {
+      "do": "key",
+      "key": "Control+z"
+    },
+    {
+      "do": "hover",
+      "x": 0.656,
+      "y": 0.354
+    },
+    {
+      "do": "undo-redo"
+    },
+    {
+      "do": "key",
+      "key": "h"
+    },
+    {
+      "do": "click",
+      "sel": "button[data-view=\"front\"]"
+    },
+    {
+      "do": "click",
+      "sel": "#hidden-steps-go"
+    },
+    {
+      "do": "wheel",
+      "x": 0.742,
+      "y": 0.271,
+      "dy": 100
+    },
+    {
+      "do": "key",
+      "key": "h"
+    },
+    {
+      "do": "unstick"
+    },
+    {
+      "do": "menu",
+      "sel": "li[data-item=\"feature-54\"]"
+    },
+    {
+      "do": "click",
+      "sel": "#row-menu-edit"
+    },
+    {
+      "do": "combine",
+      "a": 0.17896775412373245,
+      "b": 0.273950285743922,
+      "op": "join",
+      "keep": false,
+      "ok": true
+    },
+    {
+      "do": "select-bodies"
+    },
+    {
+      "do": "canvas",
+      "x": 0.335,
+      "y": 0.217,
+      "double": false
+    },
+    {
+      "do": "click",
+      "sel": "button[data-view=\"top\"]"
+    },
+    {
+      "do": "canvas",
+      "x": 0.768,
+      "y": 0.605,
+      "double": false
+    },
+    {
+      "do": "select-bodies"
+    },
+    {
+      "do": "combine",
+      "a": 0.6100346783641726,
+      "b": 0.10772747010923922,
+      "op": "join",
+      "keep": false,
+      "ok": true
+    },
+    {
+      "do": "click",
+      "sel": "li[data-item=\"feature-54\"]"
+    },
+    {
+      "do": "undo-redo"
+    },
+    {
+      "do": "menu",
+      "sel": "li[data-item=\"feature-52\"]"
+    },
+    {
+      "do": "undo-redo"
+    },
+    {
+      "do": "click",
+      "sel": "li[data-item=\"sketch-13\"]"
+    },
+    {
+      "do": "resize",
+      "size": [
+        375,
+        740
+      ]
+    },
+    {
+      "do": "drag",
+      "x": 0.089,
+      "y": 0.463,
+      "x2": 0.477,
+      "y2": 0.495,
+      "button": "middle",
+      "shift": false
+    },
+    {
+      "do": "canvas",
+      "x": 0.919,
+      "y": 0.177,
+      "double": false
+    },
+    {
+      "do": "select-bodies"
+    },
+    {
+      "do": "key",
+      "key": "Escape"
+    },
+    {
+      "do": "canvas",
+      "x": 0.625,
+      "y": 0.81,
+      "double": false
+    },
+    {
+      "do": "key",
+      "key": "Escape"
+    },
+    {
+      "do": "click",
+      "sel": "#extrude"
+    },
+    {
+      "do": "double",
+      "sel": "li[data-item=\"sketch-13\"]"
+    },
+    {
+      "do": "key",
+      "key": "t"
+    },
+    {
+      "do": "canvas",
+      "x": 0.546,
+      "y": 0.673,
+      "double": false
+    },
+    {
+      "do": "click",
+      "sel": "#sketch-tool-dimension"
+    },
+    {
+      "do": "select-bodies"
+    },
+    {
+      "do": "select-bodies"
+    },
+    {
+      "do": "canvas",
+      "x": 0.456,
+      "y": 0.264,
+      "double": false
+    },
+    {
+      "do": "key",
+      "key": "p"
+    },
+    {
+      "do": "double",
+      "sel": "li[data-item=\"sketch-13\"]"
+    },
+    {
+      "do": "canvas",
+      "x": 0.823,
+      "y": 0.855,
+      "double": false
+    },
+    {
+      "do": "click",
+      "sel": "#sketch-tool-rectangle"
+    },
+    {
+      "do": "key",
+      "key": "?"
+    },
+    {
+      "do": "undo-redo"
+    },
+    {
+      "do": "hover",
+      "x": 0.547,
+      "y": 0.791
+    },
+    {
+      "do": "click",
+      "sel": "#shortcuts-close"
+    },
+    {
+      "do": "click",
+      "sel": "#sketch-tool-select"
+    },
+    {
+      "do": "click",
+      "sel": "#sketch-tool-select"
+    },
+    {
+      "do": "canvas",
+      "x": 0.487,
+      "y": 0.843,
+      "double": false
+    },
+    {
+      "do": "key",
+      "key": "c"
+    },
+    {
+      "do": "click",
+      "sel": "#sketch-tool-rectangle"
+    },
+    {
+      "do": "key",
+      "key": "a"
+    },
+    {
+      "do": "canvas",
+      "x": 0.539,
+      "y": 0.484,
+      "double": false
+    },
+    {
+      "do": "canvas",
+      "x": 0.642,
+      "y": 0.914,
+      "double": false
+    },
+    {
+      "do": "click",
+      "sel": "li[data-item=\"sketch-1\"]"
+    },
+    {
+      "do": "hover",
+      "x": 0.824,
+      "y": 0.316
+    },
+    {
+      "do": "canvas",
+      "x": 0.303,
+      "y": 0.653,
+      "double": false
+    },
+    {
+      "do": "canvas",
+      "x": 0.949,
+      "y": 0.261,
+      "double": false
+    },
+    {
+      "do": "click",
+      "sel": "#sketch-tool-dimension"
+    },
+    {
+      "do": "hover",
+      "x": 0.593,
+      "y": 0.636
+    },
+    {
+      "do": "resize",
+      "size": [
+        375,
+        740
+      ]
+    },
+    {
+      "do": "drag",
+      "x": 0.859,
+      "y": 0.307,
+      "x2": 0.883,
+      "y2": 0.415,
+      "button": "right",
+      "shift": false
+    },
+    {
+      "do": "canvas",
+      "x": 0.784,
+      "y": 0.225,
+      "double": false
+    },
+    {
+      "do": "canvas",
+      "x": 0.751,
+      "y": 0.515,
+      "double": false
+    },
+    {
+      "do": "menu",
+      "sel": "li[data-item=\"sketch-1\"]"
+    },
+    {
+      "do": "select-bodies"
+    },
+    {
+      "do": "canvas",
+      "x": 0.054,
+      "y": 0.62,
+      "double": false
+    },
+    {
+      "do": "menu",
+      "sel": "li[data-item=\"sketch-13\"]"
+    },
+    {
+      "do": "undo-redo"
+    },
+    {
+      "do": "canvas",
+      "x": 0.183,
+      "y": 0.171,
+      "double": false
+    },
+    {
+      "do": "key",
+      "key": "Escape"
+    },
+    {
+      "do": "key",
+      "key": "?"
+    },
+    {
+      "do": "key",
+      "key": "Delete"
+    },
+    {
+      "do": "click",
+      "sel": "#shortcuts-close"
+    },
+    {
+      "do": "click",
+      "sel": "button[data-view=\"look-at\"]"
+    },
+    {
+      "do": "unstick"
+    },
+    {
+      "do": "canvas",
+      "x": 0.669,
+      "y": 0.887,
+      "double": false
+    },
+    {
+      "do": "select-bodies"
+    },
+    {
+      "do": "open",
+      "edit": "marker",
+      "at": 707
+    },
+    {
+      "do": "click",
+      "sel": "#undo"
+    },
+    {
+      "do": "unstick"
+    },
+    {
+      "do": "click",
+      "sel": "#file-menu"
+    },
+    {
+      "do": "undo-redo"
+    },
+    {
+      "do": "click",
+      "sel": "#file-menu"
+    },
+    {
+      "do": "select-bodies"
+    },
+    {
+      "do": "canvas",
+      "x": 0.125,
+      "y": 0.221,
+      "double": false
+    },
+    {
+      "do": "canvas",
+      "x": 0.858,
+      "y": 0.564,
+      "double": false
+    },
+    {
+      "do": "menu",
+      "sel": "li[data-item=\"sketch-13\"]"
+    },
+    {
+      "do": "wheel",
+      "x": 0.68,
+      "y": 0.123,
+      "dy": -400
+    },
+    {
+      "do": "unstick"
+    },
+    {
+      "do": "click",
+      "sel": "li[data-item=\"sketch-24\"]"
+    },
+    {
+      "do": "canvas",
+      "x": 0.098,
+      "y": 0.634,
+      "double": false
+    },
+    {
+      "do": "hover",
+      "x": 0.893,
+      "y": 0.686
+    },
+    {
+      "do": "click",
+      "sel": "#undo"
+    },
+    {
+      "do": "click",
+      "sel": "button:text-is(\"Sketch 4⋯\")"
+    },
+    {
+      "do": "drag",
+      "x": 0.539,
+      "y": 0.643,
+      "x2": 0.372,
+      "y2": 0.174,
+      "button": "middle",
+      "shift": true
+    },
+    {
+      "do": "menu",
+      "sel": "li[data-item=\"sketch-46\"]"
+    },
+    {
+      "do": "drag",
+      "x": 0.378,
+      "y": 0.599,
+      "x2": 0.271,
+      "y2": 0.842,
+      "button": "middle",
+      "shift": false
+    },
+    {
+      "do": "click",
+      "sel": "#row-menu-delete"
+    },
+    {
+      "do": "round-trip"
+    },
+    {
+      "do": "key",
+      "key": "Enter"
+    },
+    {
+      "do": "key",
+      "key": "l"
+    },
+    {
+      "do": "click",
+      "sel": "#extrude"
+    },
+    {
+      "do": "key",
+      "key": "Enter"
+    },
+    {
+      "do": "select-bodies"
+    },
+    {
+      "do": "click",
+      "sel": "button[data-nav=\"orbit\"]"
+    },
+    {
+      "do": "undo-redo"
+    },
+    {
+      "do": "double",
+      "sel": "li[data-item=\"sketch-24\"]"
+    },
+    {
+      "do": "canvas",
+      "x": 0.592,
+      "y": 0.463,
+      "double": false
+    },
+    {
+      "do": "key",
+      "key": "t"
+    },
+    {
+      "do": "click",
+      "sel": "#redo"
+    },
+    {
+      "do": "key",
+      "key": "p"
+    },
+    {
+      "do": "click",
+      "sel": "#file-menu"
+    },
+    {
+      "do": "key",
+      "key": "Control+y"
+    },
+    {
+      "do": "click",
+      "sel": "#create-sketch"
+    },
+    {
+      "do": "key",
+      "key": "t"
+    },
+    {
+      "do": "double",
+      "sel": "li[data-item=\"sketch-48\"]"
+    },
+    {
+      "do": "menu",
+      "sel": "li[data-item=\"sketch-24\"]"
+    },
+    {
+      "do": "key",
+      "key": "p"
+    },
+    {
+      "do": "hover",
+      "x": 0.517,
+      "y": 0.175
+    },
+    {
+      "do": "hover",
+      "x": 0.743,
+      "y": 0.739
+    },
+    {
+      "do": "canvas",
+      "x": 0.183,
+      "y": 0.521,
+      "double": false
+    },
+    {
+      "do": "click",
+      "sel": "#sketch-tool-line"
+    },
+    {
+      "do": "canvas",
+      "x": 0.703,
+      "y": 0.741,
+      "double": false
+    },
+    {
+      "do": "menu",
+      "sel": "li[data-item=\"sketch-24\"]"
+    },
+    {
+      "do": "key",
+      "key": "a"
+    },
+    {
+      "do": "canvas",
+      "x": 0.194,
+      "y": 0.734,
+      "double": false
+    },
+    {
+      "do": "resize",
+      "size": [
+        375,
+        740
+      ]
+    },
+    {
+      "do": "hover",
+      "x": 0.453,
+      "y": 0.751
+    },
+    {
+      "do": "canvas",
+      "x": 0.09,
+      "y": 0.944,
+      "double": false
+    },
+    {
+      "do": "click",
+      "sel": "button:text-is(\"Sketch 9⋯\")"
+    },
+    {
+      "do": "round-trip"
+    },
+    {
+      "do": "round-trip"
+    },
+    {
+      "do": "click",
+      "sel": "#file-menu"
+    },
+    {
+      "do": "resize",
+      "size": [
+        820,
+        600
+      ]
+    },
+    {
+      "do": "canvas",
+      "x": 0.768,
+      "y": 0.394,
+      "double": false
+    },
+    {
+      "do": "hover",
+      "x": 0.672,
+      "y": 0.701
+    },
+    {
+      "do": "double",
+      "sel": "li[data-item=\"feature-23\"]"
+    },
+    {
+      "do": "open",
+      "edit": "add-solid",
+      "at": 720
+    },
+    {
+      "do": "unstick"
+    },
+    {
+      "do": "canvas",
+      "x": 0.239,
+      "y": 0.386,
+      "double": false
+    },
+    {
+      "do": "click",
+      "sel": "#file-menu"
+    },
+    {
+      "do": "canvas",
+      "x": 0.171,
+      "y": 0.143,
+      "double": false
+    },
+    {
+      "do": "canvas",
+      "x": 0.613,
+      "y": 0.446,
+      "double": false
+    },
+    {
+      "do": "click",
+      "sel": "#file-menu"
+    },
+    {
+      "do": "menu",
+      "sel": "li[data-item=\"sketch-48\"]"
+    },
+    {
+      "do": "canvas",
+      "x": 0.145,
+      "y": 0.298,
+      "double": false
+    },
+    {
+      "do": "menu",
+      "sel": "li[data-item=\"sketch-55\"]"
+    },
+    {
+      "do": "open",
+      "edit": "suppress",
+      "at": 203
+    },
+    {
+      "do": "click",
+      "sel": "#create-sketch"
+    },
+    {
+      "do": "click",
+      "sel": "#sketch-cancel"
+    },
+    {
+      "do": "click",
+      "sel": "#file-menu"
+    },
+    {
+      "do": "canvas",
+      "x": 0.405,
+      "y": 0.471,
+      "double": false
+    },
+    {
+      "do": "wheel",
+      "x": 0.925,
+      "y": 0.7,
+      "dy": -100
+    },
+    {
+      "do": "key",
+      "key": "l"
+    },
+    {
+      "do": "click",
+      "sel": "#create-sketch"
+    },
+    {
+      "do": "key",
+      "key": "t"
+    },
+    {
+      "do": "click",
+      "sel": "#sketch-plane-XZ"
+    },
+    {
+      "do": "hover",
+      "x": 0.394,
+      "y": 0.491
+    },
+    {
+      "do": "click",
+      "sel": "#sketch-tool-dimension"
+    },
+    {
+      "do": "click",
+      "sel": "button[data-view=\"look-at\"]"
+    },
+    {
+      "do": "open",
+      "edit": "marker",
+      "at": 257
+    },
+    {
+      "do": "canvas",
+      "x": 0.087,
+      "y": 0.568,
+      "double": false
+    },
+    {
+      "do": "double",
+      "sel": "li[data-item=\"sketch-27\"]"
+    },
+    {
+      "do": "key",
+      "key": "Control+z"
+    },
+    {
+      "do": "hover",
+      "x": 0.7,
+      "y": 0.063
+    },
+    {
+      "do": "click",
+      "sel": "li[data-item=\"feature-43\"]"
+    },
+    {
+      "do": "key",
+      "key": "Tab"
+    },
+    {
+      "do": "click",
+      "sel": "li[data-item=\"sketch-1\"]"
+    },
+    {
+      "do": "open",
+      "edit": "add-solid",
+      "at": 112
+    },
+    {
+      "do": "click",
+      "sel": "#file-menu"
+    },
+    {
+      "do": "unstick"
+    },
+    {
+      "do": "key",
+      "key": "Escape"
+    },
+    {
+      "do": "undo-redo"
+    },
+    {
+      "do": "click",
+      "sel": "#properties-handle"
+    },
+    {
+      "do": "drag",
+      "x": 0.61,
+      "y": 0.709,
+      "x2": 0.442,
+      "y2": 0.116,
+      "button": "right",
+      "shift": false
+    },
+    {
+      "do": "open",
+      "edit": "drop",
+      "at": 249
+    },
+    {
+      "do": "open",
+      "edit": "suppress",
+      "at": 422
+    },
+    {
+      "do": "select-bodies"
+    },
+    {
+      "do": "click",
+      "sel": "#extrude"
+    },
+    {
+      "do": "open",
+      "edit": "marker-start",
+      "at": 586
+    },
+    {
+      "do": "resize",
+      "size": [
+        820,
+        600
+      ]
+    },
+    {
+      "do": "drag",
+      "x": 0.29,
+      "y": 0.548,
+      "x2": 0.464,
+      "y2": 0.074,
+      "button": "left",
+      "shift": true
+    },
+    {
+      "do": "click",
+      "sel": "li[data-item=\"feature-26\"]"
+    },
+    {
+      "do": "wheel",
+      "x": 0.848,
+      "y": 0.491,
+      "dy": 400
+    },
+    {
+      "do": "click",
+      "sel": "button[data-view=\"fit\"]"
+    },
+    {
+      "do": "canvas",
+      "x": 0.189,
+      "y": 0.407,
+      "double": false
+    },
+    {
+      "do": "resize",
+      "size": [
+        375,
+        740
+      ]
+    },
+    {
+      "do": "hover",
+      "x": 0.308,
+      "y": 0.433
+    },
+    {
+      "do": "resize",
+      "size": [
+        1280,
+        800
+      ]
+    },
+    {
+      "do": "type",
+      "sel": "#project-name",
+      "text": "-5",
+      "finish": "none"
+    },
+    {
+      "do": "round-trip"
+    },
+    {
+      "do": "click",
+      "sel": "#modify-menu"
+    },
+    {
+      "do": "select-bodies"
+    },
+    {
+      "do": "type",
+      "sel": "#project-name",
+      "text": "",
+      "finish": "none"
+    },
+    {
+      "do": "double",
+      "sel": "li[data-item=\"sketch-56\"]"
+    },
+    {
+      "do": "menu",
+      "sel": "li[data-item=\"sketch-40\"]"
+    },
+    {
+      "do": "undo-redo"
+    },
+    {
+      "do": "type",
+      "sel": "#project-name",
+      "text": "２０",
+      "finish": "Tab"
+    },
+    {
+      "do": "open",
+      "edit": "marker-start",
+      "at": 793
+    },
+    {
+      "do": "canvas",
+      "x": 0.54,
+      "y": 0.725,
+      "double": false
+    },
+    {
+      "do": "key",
+      "key": "Enter"
+    },
+    {
+      "do": "type",
+      "sel": "#project-name",
+      "text": "3e2",
+      "finish": "Tab"
+    },
+    {
+      "do": "click",
+      "sel": "#modify-menu"
+    },
+    {
+      "do": "unstick"
+    },
+    {
+      "do": "click",
+      "sel": "summary:text-is(\"Timeline <1 ms\")"
+    },
+    {
+      "do": "round-trip"
+    },
+    {
+      "do": "round-trip"
+    },
+    {
+      "do": "click",
+      "sel": "li[data-item=\"feature-39\"]"
+    },
+    {
+      "do": "unstick"
+    },
+    {
+      "do": "click",
+      "sel": "#construct-menu"
+    },
+    {
+      "do": "double",
+      "sel": "li[data-item=\"sketch-48\"]"
+    },
+    {
+      "do": "select-bodies"
+    },
+    {
+      "do": "click",
+      "sel": "#file-menu"
+    },
+    {
+      "do": "double",
+      "sel": "li[data-item=\"feature-26\"]"
+    },
+    {
+      "do": "open",
+      "edit": "marker",
+      "at": 689
+    },
+    {
+      "do": "unstick"
+    },
+    {
+      "do": "click",
+      "sel": "#account-open"
+    },
+    {
+      "do": "key",
+      "key": "c"
+    },
+    {
+      "do": "select-bodies"
+    },
+    {
+      "do": "drag",
+      "x": 0.675,
+      "y": 0.914,
+      "x2": 0.159,
+      "y2": 0.761,
+      "button": "right",
+      "shift": false
+    },
+    {
+      "do": "wheel",
+      "x": 0.757,
+      "y": 0.833,
+      "dy": 400
+    },
+    {
+      "do": "click",
+      "sel": "summary:text-is(\"What signing in gives you\")"
+    },
+    {
+      "do": "hover",
+      "x": 0.31,
+      "y": 0.191
+    },
+    {
+      "do": "canvas",
+      "x": 0.32,
+      "y": 0.7,
+      "double": false
+    },
+    {
+      "do": "unstick"
+    },
+    {
+      "do": "reload"
+    },
+    {
+      "do": "type",
+      "sel": "#height",
+      "text": "3.5",
+      "finish": "Escape"
+    },
+    {
+      "do": "click",
+      "sel": "#insert"
+    },
+    {
+      "do": "canvas",
+      "x": 0.282,
+      "y": 0.194,
+      "double": false
+    },
+    {
+      "do": "click",
+      "sel": "button[data-node=\"body-2\"]"
+    },
+    {
+      "do": "round-trip"
+    },
+    {
+      "do": "click",
+      "sel": "#create-sketch"
+    },
+    {
+      "do": "click",
+      "sel": "#sketch-plane-YZ"
+    },
+    {
+      "do": "key",
+      "key": "Delete"
+    },
+    {
+      "do": "hover",
+      "x": 0.547,
+      "y": 0.128
+    },
+    {
+      "do": "hover",
+      "x": 0.112,
+      "y": 0.104
+    },
+    {
+      "do": "key",
+      "key": "t"
+    },
+    {
+      "do": "resize",
+      "size": [
+        820,
+        600
+      ]
+    },
+    {
+      "do": "hover",
+      "x": 0.114,
+      "y": 0.835
+    },
+    {
+      "do": "click",
+      "sel": "#history"
+    },
+    {
+      "do": "double",
+      "sel": "li[data-item=\"feature-14\"]"
+    },
+    {
+      "do": "type",
+      "sel": "#edit-height",
+      "text": "-5",
+      "finish": "Escape"
+    },
+    {
+      "do": "double",
+      "sel": "li[data-item=\"sketch-48\"]"
+    },
+    {
+      "do": "open",
+      "edit": "no-marker",
+      "at": 626
+    },
+    {
+      "do": "type",
+      "sel": "#height",
+      "text": "1e",
+      "finish": "none"
+    },
+    {
+      "do": "select-bodies"
+    }
+  ]
+}

@@ -38,6 +38,7 @@ check TypeScript mutants: survivors no test kills in packages/storage/src/store.
 check TypeScript mutants: survivors no test kills in packages/storage/src/unsaved.ts
 check TypeScript mutants: survivors no test kills in packages/testing/src/boolean-naming-model.ts
 check TypeScript mutants: survivors no test kills in packages/viewport/src/framing.ts
+check TypeScript mutants: survivors no test kills in packages/viewport/src/highlight.ts
 check TypeScript mutants: survivors no test kills in packages/viewport/src/pane.ts
 check TypeScript mutants: survivors no test kills in packages/viewport/src/picking.ts
 check TypeScript mutants: survivors no test kills in packages/viewport/src/views.ts
@@ -85,6 +86,7 @@ monkey selection agrees: with Body # (Box: # × # × # mm) selected the Feature 
 monkey selection agrees: with Body # (Box: # × # × # mm) selected the Feature panel says "Box: # × # × # in" (in in); with Body # (Box: # × # × # mm) selecte
 monkey selection agrees: with Body # (Box: # × # × # mm) selected the Feature panel says "Box: # × # × # in"; with Body # (Box: # × # × # mm) selected the Bo
 monkey selection agrees: with Body # (Cylinder: ⌀# × # mm) selected the Body panel shows # × #¹³ mm³, but that body is # mm³
+monkey selection agrees: with Body # (Cylinder: ⌀# × # mm) selected the Feature panel says "Cylinder: ⌀# × # mm" (in mm); with Body # (Cylinder: ⌀# × # mm) s
 monkey selection agrees: with Body # (Extrude Sketch # by # mm) selected the Body panel shows # in³, but that body is # in³
 monkey selection agrees: with Body # (Extrude: L-bracket profile # × # mm, by # mm) selected the Body panel shows # in³, but that body is # in³
 monkey selection agrees: with Body # (Extrude: Plate with two round holes profile # × # mm, by # mm) selected the Body panel shows # in³, but that body is # 

@@ -1,4 +1,4 @@
-tested commit 00cbe21 on main, 2026-12-30 21:24 UTC (https://github.com/SpindleLabs-app/SpindleLabs/actions/runs/52775742043)
-Monkey, seeds 202612300-202612301: 2 session(s) of 2000 actions in Chromium; 25 Combines made of 43 tried; every check passed after every action
-seed 202612300: pass (2000 actions)
-seed 202612301: pass (2000 actions)
+tested commit f2c9434 on main, 2026-12-31 21:16 UTC (https://github.com/SpindleLabs-app/SpindleLabs/actions/runs/52986441345)
+Monkey, seeds 202612310-202612311: 2 session(s) of 2000 actions in Chromium; 7 Combines made of 8 tried; 1 FAILED
+seed 202612310: pass (2000 actions)
+seed 202612311: FAIL: selection agrees: with Body 17 (Cylinder: ⌀80 × 1 mm) selected the Feature panel says "Cylinder: ⌀80 × 30 mm" (in mm); with Body 17 (Cylinder: ⌀80 × 1 mm) selected the Body panel shows 150,796.45 mm³, but that body is 5026.55 mm³

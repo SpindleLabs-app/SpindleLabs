@@ -1,4 +1,4 @@
-tested commit 00cbe21 on main, 2026-12-30 21:24 UTC (https://github.com/SpindleLabs-app/SpindleLabs/actions/runs/52775742043)
+tested commit f2c9434 on main, 2026-12-31 21:16 UTC (https://github.com/SpindleLabs-app/SpindleLabs/actions/runs/52986441345)
 All files        |  97.70 |   97.70 |     1430 |        99 |         36 |        0 |        0 |
  feature.ts      | 100.00 |  100.00 |       24 |         0 |          0 |        0 |        0 |
  history.ts      |  96.34 |   96.34 |      430 |        18 |         17 |        0 |        0 |
@@ -41,22 +41,40 @@ model: 52 survivors, all explained: true
 All files |  98.21 |   98.21 |      273 |         2 |          5 |        0 |        0 |
  svg.ts   |  98.21 |   98.21 |      273 |         2 |          5 |        0 |        0 |
 svg: 5 survivors, all explained: true
-All files       |  96.78 |   96.78 |     1343 |         9 |         45 |        0 |        0 |
+All files       |  95.62 |   95.62 |     1343 |         9 |         62 |        0 |        0 |
  framing.ts     |  99.13 |   99.13 |      220 |         7 |          2 |        0 |        0 |
- highlight.ts   | 100.00 |  100.00 |       26 |         0 |          0 |        0 |        0 |
+ highlight.ts   |  63.41 |   63.41 |       26 |         0 |         15 |        0 |        0 |
  image-sheet.ts | 100.00 |  100.00 |       40 |         0 |          0 |        0 |        0 |
  navigation.ts  | 100.00 |  100.00 |      131 |         0 |          0 |        0 |        0 |
- pane.ts        |  96.30 |   96.30 |      104 |         0 |          4 |        0 |        0 |
+ pane.ts        |  94.55 |   94.55 |      104 |         0 |          6 |        0 |        0 |
  picking.ts     |  96.50 |   96.50 |      330 |         1 |         12 |        0 |        0 |
  sketch-view.ts |  92.92 |   92.92 |      222 |         1 |         17 |        0 |        0 |
  views.ts       |  96.43 |   96.43 |      270 |         0 |         10 |        0 |        0 |
-viewport: 45 survivors, all explained: true
- features.ts    | 100.00 |  100.00 |       20 |         1 |          0 |        0 |        0 |
- hosted.ts      |  98.99 |   98.99 |      485 |         5 |          5 |        0 |        0 |
+UNEXPLAINED survivor at packages/viewport/src/highlight.ts:37: packages/viewport/src/highlight.ts | ObjectLiteral | { rim: 6, selected: 3.5, hover: 2.5 } => {}
+UNEXPLAINED survivor at packages/viewport/src/highlight.ts:43: packages/viewport/src/highlight.ts | ArrayDeclaration | [] => ["Stryker was here"]
+UNEXPLAINED survivor at packages/viewport/src/highlight.ts:41: packages/viewport/src/highlight.ts | BlockStatement | { const wanted = new Set(edges); const out: number[] = []; for (let s = 0; s < edgeLineEdges.length; s++) if (wanted.has(edgeLineEdges[s])) for (let k = 0; k < 6; k++) out.push(edgeLines[6 * s + k]); return out; } => {}
+UNEXPLAINED survivor at packages/viewport/src/highlight.ts:44: packages/viewport/src/highlight.ts | ConditionalExpression | s < edgeLineEdges.length => false
+UNEXPLAINED survivor at packages/viewport/src/highlight.ts:44: packages/viewport/src/highlight.ts | EqualityOperator | s < edgeLineEdges.length => s <= edgeLineEdges.length
+UNEXPLAINED survivor at packages/viewport/src/highlight.ts:44: packages/viewport/src/highlight.ts | EqualityOperator | s < edgeLineEdges.length => s >= edgeLineEdges.length
+UNEXPLAINED survivor at packages/viewport/src/highlight.ts:44: packages/viewport/src/highlight.ts | UpdateOperator | s++ => s--
+UNEXPLAINED survivor at packages/viewport/src/highlight.ts:44: packages/viewport/src/highlight.ts | ConditionalExpression | wanted.has(edgeLineEdges[s]) => true
+UNEXPLAINED survivor at packages/viewport/src/highlight.ts:44: packages/viewport/src/highlight.ts | ConditionalExpression | wanted.has(edgeLineEdges[s]) => false
+UNEXPLAINED survivor at packages/viewport/src/highlight.ts:44: packages/viewport/src/highlight.ts | ConditionalExpression | k < 6 => false
+UNEXPLAINED survivor at packages/viewport/src/highlight.ts:44: packages/viewport/src/highlight.ts | EqualityOperator | k < 6 => k <= 6
+UNEXPLAINED survivor at packages/viewport/src/highlight.ts:44: packages/viewport/src/highlight.ts | EqualityOperator | k < 6 => k >= 6
+UNEXPLAINED survivor at packages/viewport/src/highlight.ts:44: packages/viewport/src/highlight.ts | ArithmeticOperator | 6 * s + k => 6 * s - k
+UNEXPLAINED survivor at packages/viewport/src/highlight.ts:44: packages/viewport/src/highlight.ts | UpdateOperator | k++ => k--
+UNEXPLAINED survivor at packages/viewport/src/highlight.ts:44: packages/viewport/src/highlight.ts | ArithmeticOperator | 6 * s => 6 / s
+UNEXPLAINED survivor at packages/viewport/src/pane.ts:96: packages/viewport/src/pane.ts | OptionalChaining | scene.showPlate?.(plate) => scene.showPlate(plate)
+UNEXPLAINED survivor at packages/viewport/src/pane.ts:96: packages/viewport/src/pane.ts | ArrowFunction | (plate: PrinterPlate | null) => scene.showPlate?.(plate) => () => undefined
+viewport: 62 survivors, all explained: false
+17 problem(s): kill each survivor with a test, or explain in explained.json why no caller can tell
+ features.ts    | 100.00 |  100.00 |       21 |         0 |          0 |        0 |        0 |
+ hosted.ts      |  98.99 |   98.99 |      489 |         1 |          5 |        0 |        0 |
  http.ts        |  97.20 |   97.20 |       90 |        14 |          3 |        0 |        0 |
  keys.ts        | 100.00 |  100.00 |       51 |         0 |          0 |        0 |        0 |
  local.ts       |  97.63 |   97.63 |      288 |         0 |          7 |        0 |        0 |
- ollama.ts      |  97.70 |   97.70 |      167 |         3 |          4 |        0 |        0 |
+ ollama.ts      |  97.70 |   97.70 |      170 |         0 |          4 |        0 |        0 |
  prompt.ts      | 100.00 |  100.00 |       48 |         0 |          0 |        0 |        0 |
  providers.ts   |  98.51 |   98.51 |      199 |         0 |          3 |        0 |        0 |
  specialists.ts | 100.00 |  100.00 |       35 |         0 |          0 |        0 |        0 |
