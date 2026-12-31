@@ -146,13 +146,10 @@ try {
     // Projects in this browser: open the other one
     await page.waitForFunction(() => document.querySelector("#save-status")?.dataset.state === "saved");
     await chooseFile(page, "file-projects");
-    await page.waitForSelector("dialog[open] .project-open, dialog[open] [data-action=open], dialog[open] button");
-    const opened = await page.evaluate(() => {
-      const btn = [...document.querySelectorAll("dialog[open] button")].find((x) => /^open/i.test(x.textContent.trim()));
-      btn?.click();
-      return Boolean(btn);
-    });
-    assert.ok(opened, "a project to open in the list");
+    // The dialog opens with its Close alone and lists the projects once the browser's storage has answered: a project's own Open.
+    const open = page.locator("dialog[open] button").filter({ hasText: /^\s*open/i }).first();
+    await open.waitFor({ timeout: 15000 });
+    await open.click();
     await page.waitForFunction(() => document.querySelector("#volume")?.textContent === "24,000 mm³", null, { timeout: 15000 });
     const m = await picks(page);
     await page.evaluate(() => (window.__chosen = "afterList.spindle"));
