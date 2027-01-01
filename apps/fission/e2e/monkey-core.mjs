@@ -84,7 +84,8 @@ export function nextAction(random, page) {
     // "phone" (the plant hunts): the window goes to phone width more often, and only there, and every mode is left as often
     // as with "timeline", so a sketch open at phone width meets the check that it has a way out.
     resize: page.focus === "phone" ? 10 : 3,
-    open: page.haveSave ? (page.focus === "timeline" ? 18 : 6) : 0,
+    // "refused": a file edit that gives a solid a size the kernel refuses, as often as one that adds a solid, and opened as often as with "timeline".
+    open: page.haveSave ? (page.focus === "timeline" || page.focus === "refused" ? 18 : 6) : 0,
     reload: 1,
     "undo-redo": 7,
     "select-bodies": 4,
@@ -145,7 +146,7 @@ export function nextAction(random, page) {
     case "resize":
       return { do: "resize", size: page.focus === "phone" ? PHONE : pick(random, SIZES) };
     case "open":
-      return { do: "open", edit: page.focus === "ask" ? "add-sketch-extrude" : pick(random, page.focus === "timeline" ? TIMELINE_EDITS : FILE_EDITS), at: Math.floor(random() * 1000) };
+      return { do: "open", edit: page.focus === "ask" ? "add-sketch-extrude" : pick(random, page.focus === "timeline" ? TIMELINE_EDITS : page.focus === "refused" ? REFUSED_EDITS : FILE_EDITS), at: Math.floor(random() * 1000) };
     case "combine":
       return { do: "combine", a: random(), b: random(), op: pick(random, ["join", "cut", "intersect"]), keep: random() < 0.25, ok: random() < 0.85 };
     default:
@@ -171,6 +172,9 @@ export function kernelShare(calls, now) {
 
 /** The file edits `focus` "timeline" makes: solids (one in four a sketch and its extrude) to have items, then suppressing and moving the marker. */
 export const TIMELINE_EDITS = ["add-solid", "add-solid", "suppress", "suppress", "marker"];
+
+/** The file edits `focus` "refused" makes: a solid added, and as often a size no solid can have (private bug-reports #116). */
+export const REFUSED_EDITS = ["add-solid", "bad-number"];
 
 /**
  * The solids "add-solid" appends: a body of its own each (24d1), as the app

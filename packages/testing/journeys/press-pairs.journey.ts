@@ -3,7 +3,7 @@
 // On the app of 22 Dec 2026 every row below went wrong. All pairs, and longer rows by seed: fuzz/press-pairs.ts, nightly.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { build, callsOffAnOk, check, judge, planted, readRow, type Result } from "./press-pairs.ts";
+import { B1, build, callsOffAnOk, check, judge, pickedElsewhere, planted, readRow, type Result } from "./press-pairs.ts";
 
 await build();
 
@@ -52,6 +52,18 @@ const ROWS: [why: string, rows: string[]][] = [
   ["Copy pressed as the sketch is left, and Escape after coming back", [
     "sketch 0 shape extrude-key suppress copy-paste", "sketch 0 typed-line restore copy-paste", "sketch 3 move-edit-ok away escape eye-origin width", "model 3 copy-paste away save copy-paste escape",
   ]],
+  // Found by the seeded rows on 31 Dec 2026 (private bug-reports #120): the new body's Move opens once Design is back, and what was pressed before Design was left found no Move to add its body to.
+  ["what was pressed before Design was left, while a new body was still being made, finds its Move as if it were open", [
+    "model 1 eye-origin copy-paste copy-paste away", "model 1 copy-paste copy-paste copy-paste away", "model 1 copy-paste view-empty duplicate-key away", "model 1 copy-paste colour away",
+    // What that Move holds: moved, or the next copy made of it.
+    "model 1 copy-paste save click-body away duplicate", "model 1 eye-origin copy-paste click-body click-body click-body away duplicate", "model 1 copy-paste click-body select-all away duplicate",
+    "model 1 copy-paste view-empty click-body away open-move-ok", "model 1 copy-paste click-body view-empty away open-move-ok", "model 1 copy-paste save view-click away open-move-ok", "model 1 insert-box save click-body away open-move-ok",
+    // Escape cancels it, a copy with it.
+    "model 1 copy-paste click-body escape away", "model 1 copy-paste escape click-body away duplicate",
+    // Nothing picked while away goes along into another project, whose bodies can have the same ids; an Undo keeps it.
+    "model 1 copy-paste click-body leave open back duplicate-key", "model 1 copy-paste click-body leave restore back duplicate-key", "model 1 copy-paste click-body leave undo back duplicate-key",
+  ]],
+  ["a body brought back by Restore is clicked once its row takes a click", ["model 1 eye delete-box restore delete-key"]],
   // Extrude up to a face (24 Dec 2026): straight after an Undo Edit feature offered no face to pick, and of two extrudes in a row the second had none.
   ["the flat face an extrude stops at, picked while others wait", [
     "model 0 undo edit-to-ok", "model 0 height undo edit-to-ok", "model 0 extrude-to-ok extrude-to-ok", "model 0 extrude-ok extrude-to-ok", "model 0 suppress undo extrude-to-ok",
@@ -79,6 +91,12 @@ test("the table can fail: with the line taken out, rows of every kind go wrong a
   } finally {
     planted.noLine = false;
   }
+});
+
+test("what is picked in another workspace stays picked while a copy made just before Design was left is drawn (private bug-reports #120)", async () => {
+  const seen = await pickedElsewhere();
+  assert.deepEqual(seen.away, [seen.pick], "only the other workspace's pick while away");
+  assert.deepEqual(seen.back, [seen.copy, `body:${B1}`].sort(), "the copy and the body clicked before leaving, back in Design");
 });
 
 test("the judge says what differs, each kind on its own", () => {

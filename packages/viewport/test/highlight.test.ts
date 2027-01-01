@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { NO_HIGHLIGHT, SEVERITY_COLOURS } from "@fission/core";
-import { BASE_COLOUR, EDGE_COLOUR, HOVER_MIX, SELECTED_MIX, SELECTION_COLOUR, faceMixes, segmentColours, tint } from "../src/highlight.ts";
+import { BASE_COLOUR, EDGE_COLOUR, EDGE_WIDTH_PX, HOVER_MIX, MARKED_EDGE_PX, SELECTED_MIX, SELECTION_COLOUR, edgeSegments, faceMixes, segmentColours, tint } from "../src/highlight.ts";
 
 const near = (a: number[], b: number[]) => a.every((x, i) => Math.abs(x - b[i]) < 1e-12);
 
@@ -50,4 +50,27 @@ test("a selected face under an overlay still shows the overlay", () => {
   // the nearest, info's violet: √(0.37² + 0.16² + 0.05²) ≈ 0.41).
   for (const c of Object.values(SEVERITY_COLOURS)) assert.ok(Math.hypot(...c.map((x, i) => x - SELECTION_COLOUR[i])) > 0.25, `overlay ${c} too near the selection`);
   assert.ok(Math.abs(Math.hypot(...SEVERITY_COLOURS.info.map((x, i) => x - SELECTION_COLOUR[i])) - 0.405) < 0.01);
+});
+
+test("a picked edge's segments are its own six numbers each, in the order the body lists them", () => {
+  // Four segments from (10s, …) to (10s + 3, …), so segment s is the numbers 10s to 10s + 5: edge 7 has segments 0 and 2, edge 3 segment 1, edge 5 segment 3.
+  const lines = [0, 1, 2, 3, 4, 5, 10, 11, 12, 13, 14, 15, 20, 21, 22, 23, 24, 25, 30, 31, 32, 33, 34, 35];
+  const edges = [7, 3, 7, 5];
+  assert.deepEqual(edgeSegments(lines, edges, [3]), [10, 11, 12, 13, 14, 15]);
+  // An edge in two pieces: both, and nothing of the edge between them.
+  assert.deepEqual(edgeSegments(lines, edges, [7]), [0, 1, 2, 3, 4, 5, 20, 21, 22, 23, 24, 25]);
+  // Two edges picked, in either order; the last segment is taken whole and nothing after it is read.
+  assert.deepEqual(edgeSegments(lines, edges, [5, 3]), [10, 11, 12, 13, 14, 15, 30, 31, 32, 33, 34, 35]);
+  assert.deepEqual(edgeSegments(lines, edges, []), []);
+  // An edge the body no longer has (a pick from before an edit) draws nothing.
+  assert.deepEqual(edgeSegments(lines, edges, [9]), []);
+  // The body's numbers come as typed arrays; what is given back is a plain list.
+  assert.deepEqual(edgeSegments(Float32Array.from(lines), Uint32Array.from(edges), [3]), [10, 11, 12, 13, 14, 15]);
+});
+
+test("a picked edge stands out from a plain one: a hovered one wider, a selected one wider still, its dark rim showing on both sides", () => {
+  const { rim, selected, hover } = MARKED_EDGE_PX;
+  assert.ok(EDGE_WIDTH_PX < hover && hover < selected, `${EDGE_WIDTH_PX} < ${hover} < ${selected}`);
+  // The rim is drawn under the blue, so what shows of it is half the difference on each side: at least one whole pixel.
+  assert.ok((rim - selected) / 2 >= 1, `${rim} against ${selected}`);
 });

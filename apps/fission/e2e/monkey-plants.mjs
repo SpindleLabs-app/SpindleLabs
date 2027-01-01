@@ -85,6 +85,9 @@ export const MONKEY_PLANTS = {
   "failed-body-rows": {
     what: "a feature the kernel refused still gets a Body row (bug hunt 2026-10-19, finding 5)",
     expect: "Bodies group matches the file",
+    // Missed in 6 seeds (nightly 30 Dec, private bug-reports #116): a file edit gave a solid a size the kernel refuses once in
+    // 15, and the sessions had moved on from the one seed that got there. `focus` "refused" makes it every other file edit.
+    focus: "refused",
     edits: [{ file: "workspaces/design/src/browser.ts", find: "if (!building.has(f) || failed.has(f.id)) continue;", replace: "if (!building.has(f)) continue;" }],
   },
   "sketch-extrudes-fail": {

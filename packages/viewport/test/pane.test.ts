@@ -349,3 +349,17 @@ test("the body shown (Move's preview draws from it) is the one viewer's, from ei
   assert.equal(pane(fakeView("a", [])).bodyShown!(), mesh);
   assert.equal(pane(fakeView("b", [])).bodyShown!(), mesh);
 });
+
+test("the printer's plate shown or taken away by a pane reaches the one viewer as it is; a viewer that draws none is left alone", () => {
+  const { scene } = fakeScene();
+  // A Bambu Lab P1S's plate by its printed size: 256 × 256, 256 high.
+  const plate = { lo: [0, 0, 0], hi: [256, 256, 256], kept: [] } as never;
+  const got: unknown[] = [];
+  const pane = paneViewports({ ...scene, showPlate: (p) => void got.push(p) })(fakeView("a", []));
+  pane.showPlate!(plate);
+  pane.showPlate!(null);
+  assert.equal(got.length, 2);
+  assert.equal(got[0], plate);
+  assert.equal(got[1], null);
+  assert.doesNotThrow(() => paneViewports(scene)(fakeView("b", [])).showPlate!(plate));
+});

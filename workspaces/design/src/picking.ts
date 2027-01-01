@@ -49,7 +49,7 @@ export function pickChange(pick: ViewportPick, scene: Scene | null): SelectionCh
 }
 
 /** Makes the change `pickChange` gave on `selection`. */
-export function applyChange(selection: Selection, c: SelectionChange): void {
+export function applyChange(selection: Omit<Selection, "onChange">, c: SelectionChange): void {
   if (c.change === "set") selection.set([c.item]);
   else if (c.change === "toggle") selection.toggle(c.item);
   else if (c.change === "clear") selection.clear();

@@ -123,8 +123,18 @@ const file = (id: string): Press => (a) => {
   if (!e || e.off !== undefined && e.off !== null) return false;
   e.run(); return true;
 };
-/** Body `n`'s row in the browser clicked. */
-const select = (n: number): Press => (a) => { const row = a.$(`.tree-row[data-node="body-${n}"]`); if (!row || !noDialog(a)) return false; row.click(); return true; };
+/**
+ * Body `n`'s row in the browser clicked. A hidden body's row is no button and selects nothing (browser.ts, rowReferences), so
+ * while anything is still being worked out, which may show the body again (a Restore), it is waited for; still hidden once
+ * all is done, it is clicked as it is, as slowly.
+ */
+const select = (n: number): Press => (a) => {
+  const row = a.$(`.tree-row[data-node="body-${n}"]`); if (!row || !noDialog(a)) return false;
+  if (row.tagName !== "BUTTON" && (a.gate.waiting.length > 0 || a.history.busy() || a.ctx.viewport.element.dataset.rebuilding === "true")) return false;
+  row.click(); return true;
+};
+/** A click in the view outside a sketch, on face `face` of what is drawn (0: Body 1's first) or on nothing. */
+const inView = (face: number | null): Press => (a) => { const on = a.ctx.viewport.onPick; if (!on || inSketch(a) || !noDialog(a)) return false; on({ face, shift: false } as never); return true; };
 const inSketch = (a: App) => a.sketching();
 const click = (x: number, y: number): Press => (a) => { if (!inSketch(a) || !noDialog(a)) return false; a.pointer("click", [x, y]); return true; };
 const shell = (f: (s: Shell) => unknown): Press => (a) => { if (!noDialog(a)) return false; const r = f(a.shell); if (r instanceof Promise) void a.shell.note(r); return true; };
@@ -181,7 +191,8 @@ export async function build() {
 }
 
 /** The presses of each action; as the first of a pair all but the last are made slowly, so the last one's work is what is held. */
-type Action = { press: Press[]; scene?: "model" | "sketch"; preview?: boolean };
+/** `byHand`: only for rows written by hand (fuzz/press-pairs.ts draws none). */
+type Action = { press: Press[]; scene?: "model" | "sketch"; preview?: boolean; byHand?: boolean };
 export function actions(): Record<string, Action> {
   const { MOVE, SK, EX, S2, SHELL, PATTERN } = ids;
   const all: Record<string, Action> = {
@@ -236,6 +247,14 @@ export function actions(): Record<string, Action> {
     "insert-box": { press: [btn("#insert"), btn("#insert-box")] },
     "insert-cylinder": { press: [btn("#insert"), btn("#insert-cylinder")] },
     "copy-paste": { press: [select(1), (a) => a.view().shortcut?.("copy-svg", a.clip.event) === true, (a) => a.view().shortcut?.("paste-bodies", a.clip.event) === true] },
+    "click-body": { press: [select(1)] },
+    "select-all": { press: [key("select-all-bodies", (a) => !inSketch(a))] },
+    // By hand: pressed while the bodies are being drawn again with a tool open, it is refused in words on purpose (DRAWN_AGAIN), which slowly it never is.
+    "view-click": { byHand: true, press: [inView(0)] },
+    "view-empty": { press: [inView(null)] },
+    // By hand until private bug-reports #121 item 3 is fixed: pressed while Move's OK is being checked they duplicate what slowly is no longer picked.
+    "duplicate-key": { byHand: true, press: [key("duplicate-bodies", (a) => !inSketch(a))] },
+    "open-move-ok": { byHand: true, press: [(a) => !a.$("#move-title")?.closest("[hidden]") && type("#move-y", "-62")(a), btn("#move-ok")] },
     duplicate: { press: [select(1), key("duplicate-bodies", (a) => !inSketch(a))] },
     // The Properties boxes.
     width: { press: [select(1), type("#width", "44"), type("#width", "44", "change")] },
@@ -252,6 +271,9 @@ export function actions(): Record<string, Action> {
     open: { press: [shell((s) => s.open(otherText))] },
     restore: { press: [shell((s) => s.restore(versionText))] },
     away: { press: [(a) => (noDialog(a) ? (a.view().sleep?.(), true) : false), (a) => (a.view().wake?.(), true)] },
+    // By hand: Design left and come back to in two presses, so others can stand between.
+    leave: { byHand: true, press: [(a) => (noDialog(a) ? (a.view().sleep?.(), true) : false)] },
+    back: { byHand: true, press: [(a) => (noDialog(a) ? (a.view().wake?.(), true) : false)] },
     // Behind switches.
     "combine-ok": { preview: true, press: [btn("#modify-menu"), btn("#modify-menu-combine"), select(1), select(4), btn("#combine-ok")] },
     "shell-ok": { preview: true, press: [menu(SHELL, "edit"), type("#shell-thickness", "3"), btn("#shell-ok")] },
@@ -387,6 +409,29 @@ export function judge(f: Result, s: Result): { what: string; told: string[]; fla
   return { what: what.filter(Boolean).join("+"), told, flashed };
 }
 
+
+/**
+ * Body 1 pasted and its row clicked, Design left before either was done, and a sketch picked in the workspace then on
+ * screen: what the app's selection was after each change while away, and once Design was back.
+ */
+export async function pickedElsewhere(): Promise<{ pick: string; copy: string; away: string[]; back: string[] }> {
+  const a = await make("model"), acts = actions(), ids$ = () => a.ctx.selection.items.map((r) => String(r.id));
+  const press = (p: Press) => { if (!p(a)) throw new Error("not there to press"); };
+  const [click, copy, paste] = acts["copy-paste"].press;
+  press(click); await quiet(a); press(copy); await quiet(a);
+  a.gate.held = true;
+  press(paste); await ticks(); press(click); await ticks();
+  a.view().sleep?.();
+  a.ctx.selection.set([{ kind: "sketch", id: ids.S2 } as never]);
+  const away = [ids$().join()];
+  const stop = a.ctx.selection.onChange(() => void away.push(ids$().join()));
+  await quiet(a);
+  stop();
+  a.view().wake?.(); await quiet(a);
+  const made = a.doc().timeline.features.at(-1)!.id, back = ids$().sort();
+  await a.close(); await (a.window as any).happyDOM?.close?.();
+  return { pick: ids.S2, copy: `body:${made}`, away, back };
+}
 
 /** A row of presses: "<scene> [answers let through] <action> <action> …". */
 export interface Row { scene: Scene; through: number; names: string[] }

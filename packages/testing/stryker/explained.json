@@ -3689,13 +3689,6 @@
     "why": "checkMove (issue #220): byId.get(null) is undefined, as the real code gives for a maker of null, since byId's keys are the timeline's ids, all text. The same holds in checkOperation's loop (version 10): byId.get(null) is undefined, so the body is refused as no body made before it either way."
   },
   {
-    "file": "workspaces/design/src/document.ts",
-    "mutator": "ConditionalExpression",
-    "original": "maker === null",
-    "replacement": "false",
-    "why": "isBodyOf (issue #220): with no maker, byId.get(null) is undefined and isPiece(id) is false (it asks bodyItem, which gave null), so the function still returns false."
-  },
-  {
     "file": "packages/storage/src/autosave.ts",
     "mutator": "OptionalChaining",
     "original": "journal?.getItem",
@@ -6725,5 +6718,26 @@
     "original": "positions.length / 3",
     "replacement": "positions.length * 3",
     "why": "The indices past the last corner read no numbers, and the build area compares each with < only (keepOutMoves), which no such corner passes, so the extra triangles touch nothing."
+  },
+  {
+    "file": "packages/viewport/src/highlight.ts",
+    "mutator": "EqualityOperator",
+    "original": "s < edgeLineEdges.length",
+    "replacement": "s <= edgeLineEdges.length",
+    "why": "edgeSegments (private bug-reports #118): one past the last segment the list gives undefined, which is no edge picked (they are numbers), so nothing more is pushed."
+  },
+  {
+    "file": "workspaces/design/src/document.ts",
+    "mutator": "ArrayDeclaration",
+    "original": "[]",
+    "replacement": "[\"Stryker was here\"]",
+    "why": "The counter's check, a split naming a body no item made (private bug-reports #27): a text in place of no id has no number at its end, so idNumber gives null for it and it is passed over."
+  },
+  {
+    "file": "workspaces/design/src/document.ts",
+    "mutator": "ArrayDeclaration",
+    "original": "[]",
+    "replacement": "[\"Stryker was here\"]",
+    "why": "The counter's check, a split that is no record or names no piece (private bug-reports #27): a text in place of no id has no number at its end, so idNumber gives null for it and it is passed over."
   }
 ]
