@@ -1,29 +1,29 @@
-Fuzzing (the STL reader, the project loader, the sketch-extrude and timeline sessions and the kernel fuzz targets), all runs so far (updated 2026-12-31 00:51 UTC)
-  hours of fuzzing: 205.1
-  timeline rounds 460, inputs 1150000, rounds that found something 29, last: 18305666908092011339 (commit f301cd5 on main)
-  sessions rounds 72240, inputs 144480000, rounds that found something 19, last: 1300073639247023807 (commit 0a2363b on main)
-  packages rounds 7940, inputs 4764000, rounds that found something 0, last: none yet
-  numbers  rounds 750, inputs 37500, rounds that found something 0, last: none yet
-  stack    rounds 13662, inputs 341550, rounds that found something 0, last: none yet
-  presses  rounds 64, inputs 55202, rounds that found something 10, last: 267465265145522 (commit c4256f5 on main)
-  project  rounds 313133, inputs 626266000, rounds that found something 52, last: 7577906762603634227 (commit 910c4c1 on main)
+Fuzzing (the STL reader, the project loader, the sketch-extrude and timeline sessions and the kernel fuzz targets), all runs so far (updated 2027-01-01 00:06 UTC)
+  hours of fuzzing: 210.0
+  timeline rounds 465, inputs 1162500, rounds that found something 29, last: 18305666908092011339 (commit f301cd5 on main)
+  sessions rounds 72924, inputs 145848000, rounds that found something 19, last: 1300073639247023807 (commit 0a2363b on main)
+  packages rounds 8400, inputs 5040000, rounds that found something 0, last: none yet
+  numbers  rounds 800, inputs 40000, rounds that found something 0, last: none yet
+  stack    rounds 13867, inputs 346675, rounds that found something 0, last: none yet
+  presses  rounds 72, inputs 61383, rounds that found something 12, last: 278297196368684 (commit f2c9434 on main)
+  project  rounds 313593, inputs 627186000, rounds that found something 52, last: 7577906762603634227 (commit 910c4c1 on main)
 fuzz/log.csv has one line per round; fuzz/failures/seed-<seed>/ has each failing round's
 fuzz-report.txt and its shrunk failing inputs.
 
-Simulated users (timeline sessions on the real kernel, Tier 3 item 4; fuzz/numbers.jsonl), updated 2026-12-31 00:51 UTC
-  last run (https://github.com/SpindleLabs-app/SpindleLabs/actions/runs/52860304449, commit 00cbe21 on main): 20 sessions in 4 rounds
-    rebuilds right:           100% (0 wrong of 9,235)
-    references right:         100% (0 wrong of 60,450)
-    bodies passing validate:  100% (0 failed or crashed of 412,141); 0 inputs refused as the user's
-    rebuilds with a feature failed as the model says (the user's doing, shown in words): 34.4%
-    rebuild from scratch against features built: -49.5 ms + 1.7 ms per feature (fastest at each of 142 counts)
-      by features built: 1-5: 7.13 ms a rebuild, 2.3 per feature (725); 6-10: 18.9 ms a rebuild, 2.34 per feature (782); 11-20: 33.8 ms a rebuild, 2.19 per feature (1,416); 21-40: 54.7 ms a rebuild, 1.83 per feature (2,030); 41-80: 117 ms a rebuild, 2.02 per feature (2,886); 81+: 210 ms a rebuild, 2.12 per feature (1,307)
-      per feature, biggest timelines over smallest: 0.92x (above 1, each feature costs more in a bigger timeline)
-  all runs on main so far: 2,025 sessions in 405 rounds (times as multiples of the calibration workload)
-    rebuilds right:           99.9965% (33 wrong of 954,462)   <- WRONG (see fuzz/failures/ and the issues)
-    references right:         100% (0 wrong of 6,318,715)
-    bodies passing validate:  100% (0 failed or crashed of 48,053,411); 0 inputs refused as the user's
-    rebuilds with a feature failed as the model says (the user's doing, shown in words): 50.8%
+Simulated users (timeline sessions on the real kernel, Tier 3 item 4; fuzz/numbers.jsonl), updated 2027-01-01 00:06 UTC
+  last run (https://github.com/SpindleLabs-app/SpindleLabs/actions/runs/53053408400, commit f2c9434 on main): 25 sessions in 5 rounds
+    rebuilds right:           100% (0 wrong of 11,629)
+    references right:         100% (0 wrong of 79,239)
+    bodies passing validate:  100% (0 failed or crashed of 574,597); 0 inputs refused as the user's
+    rebuilds with a feature failed as the model says (the user's doing, shown in words): 52.8%
+    rebuild from scratch against features built: -15.6 ms + 0.879 ms per feature (fastest at each of 141 counts)
+      by features built: 1-5: 3.79 ms a rebuild, 1.21 per feature (1,003); 6-10: 13.1 ms a rebuild, 1.65 per feature (845); 11-20: 24.2 ms a rebuild, 1.56 per feature (1,768); 21-40: 50 ms a rebuild, 1.72 per feature (2,468); 41-80: 93.2 ms a rebuild, 1.52 per feature (3,318); 81+: 141 ms a rebuild, 1.46 per feature (2,126)
+      per feature, biggest timelines over smallest: 1.20x (above 1, each feature costs more in a bigger timeline)
+  all runs on main so far: 2,050 sessions in 410 rounds (times as multiples of the calibration workload)
+    rebuilds right:           99.9966% (33 wrong of 966,091)   <- WRONG (see fuzz/failures/ and the issues)
+    references right:         100% (0 wrong of 6,397,954)
+    bodies passing validate:  100% (0 failed or crashed of 48,628,008); 0 inputs refused as the user's
+    rebuilds with a feature failed as the model says (the user's doing, shown in words): 50.9%
     rebuild from scratch against features built: -0.358 x + 0.0116 x per feature (fastest at each of 154 counts)
-      by features built: 1-5: 0.0649 x a rebuild, 0.0211 per feature (72,615); 6-10: 0.166 x a rebuild, 0.0207 per feature (77,218); 11-20: 0.33 x a rebuild, 0.0214 per feature (143,551); 21-40: 0.639 x a rebuild, 0.0214 per feature (219,128); 41-80: 1.27 x a rebuild, 0.0215 per feature (289,955); 81+: 2.15 x a rebuild, 0.022 per feature (144,789)
+      by features built: 1-5: 0.0651 x a rebuild, 0.0211 per feature (73,618); 6-10: 0.167 x a rebuild, 0.0209 per feature (78,063); 11-20: 0.332 x a rebuild, 0.0216 per feature (145,319); 21-40: 0.644 x a rebuild, 0.0215 per feature (221,596); 41-80: 1.27 x a rebuild, 0.0216 per feature (293,273); 81+: 2.16 x a rebuild, 0.0221 per feature (146,915)
       per feature, biggest timelines over smallest: 1.05x (above 1, each feature costs more in a bigger timeline)
