@@ -271,6 +271,9 @@ export function actions(): Record<string, Action> {
     open: { press: [shell((s) => s.open(otherText))] },
     restore: { press: [shell((s) => s.restore(versionText))] },
     away: { press: [(a) => (noDialog(a) ? (a.view().sleep?.(), true) : false), (a) => (a.view().wake?.(), true)] },
+    // By hand: Design left and come back to in two presses, so others can stand between.
+    leave: { byHand: true, press: [(a) => (noDialog(a) ? (a.view().sleep?.(), true) : false)] },
+    back: { byHand: true, press: [(a) => (noDialog(a) ? (a.view().wake?.(), true) : false)] },
     // Behind switches.
     "combine-ok": { preview: true, press: [btn("#modify-menu"), btn("#modify-menu-combine"), select(1), select(4), btn("#combine-ok")] },
     "shell-ok": { preview: true, press: [menu(SHELL, "edit"), type("#shell-thickness", "3"), btn("#shell-ok")] },

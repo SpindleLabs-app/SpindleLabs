@@ -38,6 +38,21 @@ test("what Design's waiting presses pick while LaserLab is on screen leaves Lase
   assert.deepEqual(ids(mine.items), ["sketch-1"]);
 });
 
+test("an Undo while away takes the pick along only when no other workspace picked anything since Design was left", () => {
+  for (const [picksInLaser, want] of [[false, "body:feature-3"], [true, "sketch-1"]] as const) {
+    const shared = createSelection();
+    let shown = true;
+    const mine = awaySelection(shared, () => shown);
+    mine.set([body(1)]);
+    shown = false;
+    mine.leave();
+    if (picksInLaser) shared.set([sketch]);
+    mine.set([body(3)]);
+    mine.landUntouched();
+    assert.deepEqual(ids(shared.items), [want]);
+  }
+});
+
 test("nothing picked while away leaves the app's selection as another workspace left it; a clear made while away counts as a pick", () => {
   const shared = createSelection();
   let shown = false;

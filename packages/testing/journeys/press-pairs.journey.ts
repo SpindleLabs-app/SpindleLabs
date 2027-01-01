@@ -60,6 +60,8 @@ const ROWS: [why: string, rows: string[]][] = [
     "model 1 copy-paste view-empty click-body away open-move-ok", "model 1 copy-paste click-body view-empty away open-move-ok", "model 1 copy-paste save view-click away open-move-ok", "model 1 insert-box save click-body away open-move-ok",
     // Escape cancels it, a copy with it.
     "model 1 copy-paste click-body escape away", "model 1 copy-paste escape click-body away duplicate",
+    // Nothing picked while away goes along into another project, whose bodies can have the same ids; an Undo keeps it.
+    "model 1 copy-paste click-body leave open back duplicate-key", "model 1 copy-paste click-body leave restore back duplicate-key", "model 1 copy-paste click-body leave undo back duplicate-key",
   ]],
   ["a body brought back by Restore is clicked once its row takes a click", ["model 1 eye delete-box restore delete-key"]],
   // Extrude up to a face (24 Dec 2026): straight after an Undo Edit feature offered no face to pick, and of two extrudes in a row the second had none.

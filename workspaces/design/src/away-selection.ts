@@ -6,8 +6,12 @@
 import type { GeometryReference, Selection } from "@fission/core";
 
 export interface AwaySelection extends Omit<Selection, "onChange"> {
-  /** What was picked while away, if anything was, becomes the app's selection: on coming back, or as Design is put away. */
+  /** Design is left: what the app has selected now is what nobody has changed since (`landUntouched`). */
+  leave(): void;
+  /** What was picked while away, if anything was, becomes the app's selection: Design is back. */
   land(): void;
+  /** The same for an Undo that mounts Design afresh while it is away, unless another workspace has picked something since. */
+  landUntouched(): void;
 }
 
 const same = (a: GeometryReference) => (b: GeometryReference) => a.kind === b.kind && a.id === b.id;
@@ -15,6 +19,7 @@ const same = (a: GeometryReference) => (b: GeometryReference) => a.kind === b.ki
 /** The selection as Design reads and changes it: the app's own while `shown()`, and its own copy of it once changed while not. */
 export function awaySelection(shared: Selection, shown: () => boolean): AwaySelection {
   let away: readonly GeometryReference[] | null = null;
+  let left: readonly GeometryReference[] | null = null; // the app's list itself: a change of selection makes a new one
   const api: AwaySelection = {
     get items() {
       return away ?? shared.items;
@@ -29,6 +34,12 @@ export function awaySelection(shared: Selection, shown: () => boolean): AwaySele
     },
     clear() {
       api.set([]);
+    },
+    leave() {
+      left = shared.items;
+    },
+    landUntouched() {
+      if (left === shared.items) api.land();
     },
     land() {
       if (away === null) return;

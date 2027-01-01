@@ -8736,6 +8736,7 @@ function mount(ctx: WorkspaceContext): MountedWorkspace {
   function sleep() {
     if (!shown) return;
     shown = false;
+    selection.leave();
     toolsChanged(); // a tool open here is off screen: Undo is the project's again
     // Design's own overlay goes with it: another workspace's view says nothing about a Combine (36d).
     viewport.clearOverlay(REFUSAL_OVERLAY);
@@ -9132,7 +9133,8 @@ function mount(ctx: WorkspaceContext): MountedWorkspace {
     },
     unmount() {
       putAway = true;
-      selection.land();
+      // Never into another project (New, Open, Restore a project): its bodies can have the same ids.
+      if (ctx.history.restoring()) selection.landUntouched();
       presses.shut("design", handlers);
       stopQuieting();
       // A Cut or Join question still up goes as a Cancel with the design it was about: taken off the page unanswered,

@@ -610,7 +610,7 @@ async function act(s, a) {
       const left = await page.evaluate(() => {
         const box = document.activeElement;
         if (!box?.matches("input, select, textarea")) return null;
-        const of = /^body:([^/]+)$/.exec(document.body.dataset.selection ?? "")?.[1] ?? null;
+        const of = /^body:([^/ ]+)$/.exec(document.body.dataset.selection ?? "")?.[1] ?? null;
         box.blur();
         return { of };
       });
