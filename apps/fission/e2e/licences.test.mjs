@@ -2,9 +2,10 @@
 // plus the repository's own dependencies held to the list: this file is the
 // CI licence check. Run by `npm test`.
 import assert from "node:assert/strict";
-import { mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import { copyFileSync, mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { pathToFileURL } from "node:url";
 import { after, test } from "node:test";
 import { ALLOWED, ALLOWED_DEV_ONLY, ALLOWED_FOR_TOOLS, chooseLicences, cratesAll, cratesInBuild, cratesShipped, EMBEDDED, FONTS, licencesPlugin, noticesFile, noticeTexts, npmAll, npmShipped, packageDir, parseLicence, refused, unlistedHolders } from "../licences.mjs";
 import { rng } from "./monkey-core.mjs";
@@ -231,6 +232,19 @@ test("this repository: the notices name what ships and leave out the tools", () 
   assert.equal(text.split("TERMS AND CONDITIONS FOR USE, REPRODUCTION, AND DISTRIBUTION").length - 1, 2);
   assert.ok(!text.includes("LICENSE-APACHE"));
   assert.ok(text.includes("UNICODE LICENSE V3"));
+});
+
+test("the rules load from a copy of this file alone, as other tools use them", async () => {
+  // Nothing beside it: no packages/, no font licence. Reading any other file
+  // while loading would throw here.
+  const alone = join(scratch, "alone", "apps", "fission");
+  mkdirSync(alone, { recursive: true });
+  copyFileSync(new URL("../licences.mjs", import.meta.url), join(alone, "licences.mjs"));
+  const rules = await import(pathToFileURL(join(alone, "licences.mjs")).href);
+  assert.deepEqual(rules.parseLicence("MIT"), { id: "MIT" });
+  // The font's text is still missing there, and asking for it says so rather
+  // than printing a notice without it.
+  assert.throws(() => rules.FONTS[0].text, { code: "ENOENT" });
 });
 
 test("the build plugin refuses an unlisted package or holder, and writes the file", () => {
