@@ -374,6 +374,12 @@ export interface StressTestResult {
   triangleFaces: number[];
   displacement: number[];
   vonMises: number[];
+  /**
+   * Each point's largest principal stress σ1 (MPa, same order and length as `vonMises`): the raw value, negative where
+   * the point is only squeezed (only `maxPrincipal` is raised to 0). Sent by kernels with TestLab's per-point tension;
+   * absent from older ones, so whatever reads it says so when it is missing instead of guessing.
+   */
+  principal?: number[];
   maxDisplacement: number;
   maxDisplacementAt: [number, number, number];
   maxVonMises: number;

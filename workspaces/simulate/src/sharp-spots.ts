@@ -106,7 +106,7 @@ export const BIG_BOX = 64;
 
 /** The biggest stress away from the sharp spots, and where it is. */
 export interface AwayPeak {
-  /** von Mises, MPa. */
+  /** The value read there: von Mises unless awayPeakOf was given other per-point values (away-factor.ts), MPa. */
   stress: number;
   at: Vec;
   /** How many surface points were more than the distance from every sharp spot, of how many. */
@@ -122,7 +122,7 @@ export interface AwayPeak {
  * cell or a neighbour; a triangle whose box meets more than BIG_BOX cells is checked one by one instead, as the corner
  * sides are, after a box test): answers carry thousands of held points and triangles and few corner sides.
  */
-export function awayPeakOf(r: Answer, distance: number, spots: SharpSpots = sharpSpotsOf(r)): AwayPeak | null {
+export function awayPeakOf(r: Answer, distance: number, spots: SharpSpots = sharpSpotsOf(r), values: readonly number[] = r.vonMises): AwayPeak | null {
   if (!(distance > 0) || !Number.isFinite(distance)) return null;
   const cell = (x: number) => Math.floor(x / distance);
   // Cells by a number made from their three indices; two cells sharing one only add shapes to measure, never lose one.
@@ -167,7 +167,7 @@ export function awayPeakOf(r: Answer, distance: number, spots: SharpSpots = shar
     const q: Vec = [r.points[3 * i], r.points[3 * i + 1], r.points[3 * i + 2]];
     if (nearFiled(q) || nearLoose(q)) continue;
     kept++;
-    const s = r.vonMises[i];
+    const s = values[i];
     if (best === null || s > best.stress) best = { stress: s, at: q, kept: 0, of };
   }
   return best === null ? null : { ...best, kept };
@@ -269,9 +269,10 @@ export const weighted = (n: Pick<Nearest, "corners" | "weights">, values: readon
 
 /**
  * The stress an answer shows at the surface point nearest to p: the colour map's own reading, the points' stresses
- * weighted across the nearest triangle (the first, where two are as near). Null on an answer with no triangle.
+ * weighted across the nearest triangle (the first, where two are as near); `values` (one per point) read the same way
+ * in their place. Null on an answer with no triangle.
  */
-export function stressAt(r: Pick<StressTestResult, "points" | "triangles" | "vonMises">, p: readonly number[]): number | null {
+export function stressAt(r: Pick<StressTestResult, "points" | "triangles" | "vonMises">, p: readonly number[], values: readonly number[] = r.vonMises): number | null {
   const n = nearestOnSurface(r.points, r.triangles, p);
-  return n === null ? null : weighted(n, r.vonMises);
+  return n === null ? null : weighted(n, values);
 }
