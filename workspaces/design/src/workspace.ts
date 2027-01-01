@@ -103,6 +103,7 @@ import { sketchPlaceScene } from "./sketch-place.ts";
 import { BuildTimes, ItemTiming } from "./build-times.ts";
 import { showBuildTimes, buildTimeTip } from "./build-time-rows.ts";
 import { BodyCache, keptUnsettled, missesMessage, placedOnBodies, rebuildTimeline, settleKept, takenInDoc, SlowItems, tookTooLong, unitedViews, type BuiltBody, type CurveIds, type TimelineBuild } from "./rebuild.ts";
+import { awaySelection } from "./away-selection.ts";
 import { droppedNote, followedNote, highlightOf, panelFocus, panelPart, pickedFeature, survivors } from "./selection.ts";
 import { pickedRows, pickedTitle } from "./picked-words.ts";
 import { measureView } from "./measure-view.ts";
@@ -910,7 +911,7 @@ function mount(ctx: WorkspaceContext): MountedWorkspace {
     showFrom,
     toggleHidden,
     /** Picked while a click on a body was still in line (null): for the bodies it brings. */
-    colour: (bodies: readonly string[] | null, colour: string | null, running: boolean) => (bodies === null ? onPicked(() => colourBody(coloured, colour, running)) : colourBody(bodies, colour, running)),
+    colour: (bodies: readonly string[] | null, colour: string | null, running: boolean) => (bodies === null ? onPicked(() => colourBody(moveComing() ? pickedBodies(selection.items, sceneNow()) : coloured, colour, running)) : colourBody(bodies, colour, running)),
     showColours: () => typedFirst(() => onPicked(showColours)),
     barAction: (a: Exclude<BarAction, { kind: "menu" }>) =>
       typedFirst(() => {
@@ -920,8 +921,8 @@ function mount(ctx: WorkspaceContext): MountedWorkspace {
         showBar(designDoc());
       }),
     select: (ref: GeometryReference, kind: ClickKind, rows: readonly GeometryReference[]) => choosing(() => selectRow(ref, kind, rows)),
-    selectOnly: (item: GeometryReference) => choosing(() => ctx.selection.set([item])),
-    selectNone: () => choosing(() => ctx.selection.clear()),
+    selectOnly: (item: GeometryReference) => choosing(() => selection.set([item])),
+    selectNone: () => choosing(() => selection.clear()),
     pick: (pick: ViewportPick, drawn: Scene | null, result: ResultDrawn, faces: Scene | null) => choosing(() => pickAt(pick, drawn, result, faces)),
     // `scene`: the bodies on screen when it was clicked. A face to stop at (version 37) is measured from the bodies as they are now, so it waits for those.
     extrudePick: (pointer: ExtrudePointer, scene: Scene | null) => {
@@ -984,11 +985,11 @@ function mount(ctx: WorkspaceContext): MountedWorkspace {
     },
     copyLater: (token: string) =>
       whenDrawn(() => {
-        if (designShortcut("copy-svg", ctx.selection.items) !== null) return void press.action(COPY_SVG);
-        const bodies = mode.kind === "none" ? pickedBodies(ctx.selection.items, lastScene) : [];
+        if (designShortcut("copy-svg", selection.items) !== null) return void press.action(COPY_SVG);
+        const bodies = mode.kind === "none" ? pickedBodies(selection.items, sceneNow()) : [];
         copiedLater = bodies.length === 0 ? null : { token, text: copiedText(designToken, bodies, designDoc()) };
       }),
-    action: (id: string) => actionRead(id, () => ctx.selection.items),
+    action: (id: string) => actionRead(id, () => selection.items),
     exportStl: () => new Promise<void>((read) => void exportShown(read).finally(read)),
     askMesh: () => meshChoice.ask(), // in its turn: an Undo still waiting puts this mount away, and its dialog with it
     exportMesh: (action: string, name: string) => actionRead(action, bodiesShown, () => hiddenStlNote(designDoc(), failedNow).replace(/\bSTL\b/g, name)),
@@ -1117,6 +1118,8 @@ function mount(ctx: WorkspaceContext): MountedWorkspace {
   const { kernel, viewport } = ctx;
   /** On screen (awake); false while asleep (X7) and after unmount. */
   let shown = true;
+  /** The app's selection; what a press from before Design was left picks while it is away is kept apart until it is back (away-selection.ts). */
+  const selection = awaySelection(ctx.selection, () => shown);
   /** Says words to a screen reader (@fission/ui announcer.ts). */
   const say = announcer(ctx.properties.ownerDocument);
   /** A build finished while asleep and was not drawn: wake builds again. */
@@ -1283,13 +1286,13 @@ function mount(ctx: WorkspaceContext): MountedWorkspace {
     const hide = !n.hidden;
     // A selected body's eye (or the view menu's Hide on it) with two or more bodies selected hides them all, one undo
     // step (many-bodies.ts, 2026-12-10).
-    const many = selectedBodies(ctx.selection.items);
+    const many = selectedBodies(selection.items);
     if (hide && many.length >= 2 && many.includes(id)) {
-      ctx.selection.clear();
+      selection.clear();
       void update(TIMELINE_STEPS.hide(bodiesName(many.length, n.label)), undefined, hideBodies(doc, many, true));
       return;
     }
-    if (hide) ctx.selection.clear();
+    if (hide) selection.clear();
     void update(hide ? TIMELINE_STEPS.hide(n.label) : TIMELINE_STEPS.show(n.label), undefined, hideRow(doc, id, hide));
   }
 
@@ -1315,10 +1318,10 @@ function mount(ctx: WorkspaceContext): MountedWorkspace {
   const selectPressed = (ref: GeometryReference, kind: ClickKind, rows: readonly GeometryReference[]) => pressPick(press.select(ref, kind, rows));
   function selectRow(ref: GeometryReference, kind: ClickKind, rows: readonly GeometryReference[]) {
     // A new Move picks its bodies one click at a time, as Fusion's selection box does (35e2b).
-    const how = kind === "only" && picksBodies() && ref.kind === "body" ? "toggle" : kind;
-    const next = clickedSelection(ctx.selection.items, ref, how, rows, liveAnchor(rowAnchor, rowLeft, ctx.selection.items));
+    const how = kind === "only" && (picksBodies() || moveComing()) && ref.kind === "body" ? "toggle" : kind;
+    const next = clickedSelection(selection.items, ref, how, rows, liveAnchor(rowAnchor, rowLeft, selection.items));
     rowAnchor = next.anchor;
-    ctx.selection.set((rowLeft = next.items));
+    selection.set((rowLeft = next.items));
   }
 
   /**
@@ -1335,7 +1338,7 @@ function mount(ctx: WorkspaceContext): MountedWorkspace {
       return false;
     }
     rowAnchor = bodies[0];
-    ctx.selection.set((rowLeft = bodies));
+    selection.set((rowLeft = bodies));
     return true;
   }
 
@@ -1365,7 +1368,7 @@ function mount(ctx: WorkspaceContext): MountedWorkspace {
   function showSelection() {
     const doc = ctx.project.workspaces.design as DesignDocument | undefined;
     if (!doc) return;
-    const items = ctx.selection.items;
+    const items = selection.items;
     // Which selected outlines are sketches', for the note when a rebuild drops one (25c1); one already
     // gone from `doc` (shown again before the rebuild that drops it) keeps what it was.
     selectedSketches = new Set(
@@ -1814,7 +1817,7 @@ function mount(ctx: WorkspaceContext): MountedWorkspace {
    * (bug hunt 2026-11-01). Only when that body changes, so a size being typed is never written over.
    */
   function followSelection(doc: DesignDocument) {
-    const part = panelPart(ctx.selection.items, lastScene, doc);
+    const part = panelPart(selection.items, lastScene, doc);
     if (part !== null && part.id !== boxesPart) showPartSizes(doc, part);
   }
 
@@ -1982,7 +1985,7 @@ function mount(ctx: WorkspaceContext): MountedWorkspace {
     leaveMove();
     leaveCombine();
     if (mode.kind !== "none") leaveSketch(false); // update() below shows the fresh design
-    ctx.selection.clear();
+    selection.clear();
     shape = "box";
     inputs.forEach((_, i) => putSize(i, DEFAULT_SIZES[SIZE_KEYS[i]]));
     boxesPart = null;
@@ -2010,7 +2013,7 @@ function mount(ctx: WorkspaceContext): MountedWorkspace {
     leaveCombine();
     if (mode.kind !== "none") leaveSketch(false);
     const doc = designDoc();
-    ctx.selection.clear();
+    selection.clear();
     shape = kind;
     inputs.forEach((_, i) => putSize(i, String(INSERT_SIZES[SIZE_KEYS[i]])));
     if (partFeature(doc) === null) framedKind = null;
@@ -2023,11 +2026,11 @@ function mount(ctx: WorkspaceContext): MountedWorkspace {
     // A restart cut the box's first build off: the heal builds it again on the fresh kernel, and the Move opens once
     // it is drawn (issue #627 item 13: the box was inserted and saved but its Move never opened).
     while (restarts !== seen && healing) await healRun.catch(() => {});
-    await onceDrawn(() => {
+    await onceDrawn((picked) => {
       const body = bodyIdOf(added.id);
       const built = (lastScene?.bodies ?? []).some((b) => b.body === body);
       if (!built || designDoc() !== added.doc || mode.kind !== "none" || extruding || extrudeBox.shown || editBox.editing !== null || moveBox.shown || combineBox.shown || chamferBox.shown || patternBox.shown || shellBox.shown || copyBox.shown || deleting.open !== null) return;
-      ctx.selection.set([bodyReference(body)]);
+      if (!picked) selection.set([bodyReference(body)]);
       startMove();
       // Beside what is there, never inside it: the Move starts that far along X.
       const boxOf = (b: { view: BodyView }) => b.view.bounds;
@@ -2040,7 +2043,7 @@ function mount(ctx: WorkspaceContext): MountedWorkspace {
       }
       moveFromInsert = true;
       moveAfterStep = true;
-    });
+    }, { doc: added.doc, bodies: [bodyIdOf(added.id)], copies: false });
   }
 
   /** The example being fetched for Insert, null when none is. */
@@ -2061,7 +2064,7 @@ function mount(ctx: WorkspaceContext): MountedWorkspace {
     leaveMove();
     leaveCombine();
     if (mode.kind !== "none") leaveSketch(false);
-    ctx.selection.clear();
+    selection.clear();
     try {
       exampleComing = example;
       panel.showActionNote(comingWords(example), false);
@@ -2163,7 +2166,7 @@ function mount(ctx: WorkspaceContext): MountedWorkspace {
   /** The bodies from the selection, as it changes (a click in the view or a browser row adds a body or takes it out). */
   function pickCopyBodies() {
     if (!copyBox.shown) return;
-    const picked = pickedBodies(ctx.selection.items, lastScene);
+    const picked = pickedBodies(selection.items, lastScene);
     if (copyBox.kind === "duplicate") {
       if (picked.length === 0) return showCopyHint();
       leaveCopy();
@@ -2172,8 +2175,8 @@ function mount(ctx: WorkspaceContext): MountedWorkspace {
     const kept = copyBodies.filter((b) => picked.includes(b));
     const bodies = [...kept, ...picked.filter((b) => !kept.includes(b))]; // in the order picked
     const refs = bodies.map(bodyReference);
-    const items = ctx.selection.items;
-    if (items.length !== refs.length || items.some((r, i) => r.kind !== "body" || r.id !== refs[i].id)) return ctx.selection.set(refs); // comes back here
+    const items = selection.items;
+    if (items.length !== refs.length || items.some((r, i) => r.kind !== "body" || r.id !== refs[i].id)) return selection.set(refs); // comes back here
     copyBodies = bodies;
     copyBox.setBodies(bodies.map((b) => bodyLabel(designDoc(), b, failedNow)));
     showCopyHint();
@@ -2238,7 +2241,7 @@ function mount(ctx: WorkspaceContext): MountedWorkspace {
    * plane, already away from its body, so the copies are only picked.
    */
   async function duplicateBodies(bodies?: readonly string[], mirror?: MirrorPlane) {
-    let picked = bodies ?? pickedBodies(ctx.selection.items, lastScene);
+    let picked = bodies ?? pickedBodies(selection.items, sceneNow());
     if (bodies !== undefined) {
       // SL #820 B-4: a pasted body a later Combine used up is no longer built, so it pastes nothing, as a deleted one
       // (`pastedBodies`); read from the design as built now (`whenBuilt`).
@@ -2257,31 +2260,63 @@ function mount(ctx: WorkspaceContext): MountedWorkspace {
     } catch (err) {
       return panel.showError(err instanceof Error ? err.message : String(err));
     }
-    ctx.selection.clear();
+    selection.clear();
     await update(mirror === undefined ? DUPLICATE_STEP : MIRROR_STEP, undefined, added.doc);
-    await onceDrawn(() => {
+    await onceDrawn((picked) => {
       const shownNow = new Set((lastScene?.bodies ?? []).map((b) => b.body));
       const copies = copiesOf(added.ids).filter((b) => shownNow.has(b));
       if (copies.length === 0 || designDoc() !== added.doc || mode.kind !== "none" || extruding || extrudeBox.shown || editBox.editing !== null || moveBox.shown || combineBox.shown || chamferBox.shown || patternBox.shown || shellBox.shown || copyBox.shown || deleting.open !== null) return;
-      ctx.selection.set(copies.map(bodyReference));
+      if (!picked) selection.set(copies.map(bodyReference));
       if (mirror === undefined) {
         startMove();
         moveAfterStep = true;
         moveOfCopy = true;
       }
-    });
+    }, mirror === undefined ? { doc: added.doc, bodies: copiesOf(added.ids), copies: true } : undefined);
   }
 
   /** What `onceDrawn` kept for when Design is back on screen. */
   let whenBack: (() => void) | null = null;
+  /** A step's new bodies and the design they were made in, whose Move opens on them; `copies`: a Duplicate's, which Cancel takes away again. */
+  interface NewBodies { doc: DesignDocument; bodies: readonly string[]; copies: boolean }
+  /**
+   * The Move that opens once Design is back on screen. What was pressed before Design was left still has its turn
+   * meanwhile, and goes as if that Move were open already: its bodies are picked, a body clicked is added to them or taken
+   * out, Copy takes them all and Escape cancels it (private bug-reports #120: the second of two quick pastes copied one
+   * body where the same presses made slowly copy two).
+   */
+  let comingMove: NewBodies | null = null;
+  /** Whether it is still to open: not once the design has changed again. */
+  const moveComing = () => comingMove !== null && comingMove.doc === designDoc();
+  /** Escape before it opened, as `cancelMove`. */
+  function cancelComing() {
+    const copied = comingMove!.copies && ctx.history.undoLabel() === DUPLICATE_STEP;
+    comingMove = null;
+    if (copied) ctx.undo?.();
+    else selection.clear(); // an Insert's new body was picked for its Move, not by the user
+  }
+  /** The bodies as last built: the ones drawn, or the ones still to draw because Design is off screen. */
+  const sceneNow = () => (missed && builtFor === designDoc() ? builtScene : lastScene);
   /**
    * `run` once the bodies are drawn. Design left meanwhile draws them when it is back, so `run` waits for that (`wake`),
-   * holding nothing: a Duplicate made just before leaving still comes back picked, in its Move.
+   * holding nothing: a Duplicate made just before leaving still comes back picked, in its Move. `opens`: the bodies that
+   * Move opens on, picked already while it waits (`comingMove`); `run` is told so, as more may have been picked since.
    */
-  async function onceDrawn(run: () => void) {
+  async function onceDrawn(run: (picked: boolean) => void, opens?: NewBodies) {
     await builtNow();
-    if (!shown && missed && !putAway) whenBack = run;
-    else run();
+    if (shown || !missed || putAway) return run(false);
+    const built = new Set((sceneNow()?.bodies ?? []).map((b) => b.body));
+    const bodies = opens?.doc === designDoc() ? opens.bodies.filter((b) => built.has(b)) : [];
+    const coming = bodies.length > 0 ? opens! : null;
+    comingMove = coming;
+    if (coming !== null) selection.set(bodies.map(bodyReference));
+    whenBack = () => {
+      if (coming === null) return run(false);
+      if (comingMove !== coming) return; // called off, or another step's since
+      const picked = moveComing();
+      comingMove = null;
+      run(picked);
+    };
   }
 
   /** The sketches whose plane the last rebuild found lost (26e): drawn red where they stay. */
@@ -2370,7 +2405,7 @@ function mount(ctx: WorkspaceContext): MountedWorkspace {
   let picked: string | null = null;
   /** The body the last clicked timeline step selected, or null. */
   let stepBody: string | null = null;
-  const onlyStepBody = () => stepBody !== null && ctx.selection.items.length === 1 && ctx.selection.items[0]!.kind === "body" && ctx.selection.items[0]!.id === stepBody;
+  const onlyStepBody = () => stepBody !== null && selection.items.length === 1 && selection.items[0]!.kind === "body" && selection.items[0]!.id === stepBody;
   /** The sketch being edited, whose own Suppress and Delete are off. */
   const editingId = () => (mode.kind === "edit" && editingSketch ? editingSketch.id : null);
 
@@ -2379,7 +2414,7 @@ function mount(ctx: WorkspaceContext): MountedWorkspace {
    * else the selected feature, else, with nothing selected, the first that failed (the folded panel's ⚠ opened onto no words).
    */
   function showFailureNote(selected: string | null = null) {
-    const first = ctx.selection.items.length === 0 ? (designDoc().timeline.features.find((f) => failedNow.has(f.id))?.id ?? null) : null;
+    const first = selection.items.length === 0 ? (designDoc().timeline.features.find((f) => failedNow.has(f.id))?.id ?? null) : null;
     const id = [picked, selected, first].find((i) => i !== null && failedNow.has(i)) ?? null;
     const item = id === null ? undefined : designDoc().timeline.features.find((f) => f.id === id);
     panel.showFeatureFailure(id === null ? "" : (reasonsNow.get(id) ?? ""), item && itemName(item));
@@ -2419,7 +2454,7 @@ function mount(ctx: WorkspaceContext): MountedWorkspace {
         // A second click puts the step's ⋯ away and lets its body go with it.
         if (picked === id) {
           // A face or edge already picked on this body stays: Properties shows the body's sizes for it too.
-          const on = pickedBodies(ctx.selection.items, lastScene);
+          const on = pickedBodies(selection.items, lastScene);
           if (on.length === 1 && on[0] === body.id) return;
           stepBody = body.id;
           pressPick(press.selectOnly(body));
@@ -2526,7 +2561,7 @@ function mount(ctx: WorkspaceContext): MountedWorkspace {
   }
   /** Entry `action` of item `id`'s menu, chosen; a Delete with `many`, the items of every body selected, deletes them all. */
   function menuEntry(id: string, action: MenuEntry["action"], many: readonly string[] | null = null): Promise<void> {
-    if (action === "delete" && many !== null) return deleteBodies(selectedBodies(ctx.selection.items).length, many);
+    if (action === "delete" && many !== null) return deleteBodies(selectedBodies(selection.items).length, many);
     return chooseEntry(menuHost, id, action, editingId()).catch((err) => panel.showError(err instanceof Error ? err.message : String(err)));
   }
 
@@ -2565,7 +2600,7 @@ function mount(ctx: WorkspaceContext): MountedWorkspace {
     // A Body row's menu starts with Show only this body and Show all bodies (its eye is the row's Hide).
     const shows = row === undefined ? [] : showEntries(doc, row, failedNow).map((e) => ({ ...e, run: () => void press.showFrom(e.action as "show-only" | "show-all", row) }));
     // A Body row's Delete with it among two or more bodies selected deletes them all, asked once (many-bodies.ts).
-    const many = row === undefined ? null : deleteManyTarget(doc, ctx.selection.items, id, failedNow);
+    const many = row === undefined ? null : deleteManyTarget(doc, selection.items, id, failedNow);
     const entries = [...shows, ...menuEntries(doc, id, editing).map((e) => switchedOff(id, e)).map((e) => ({ ...e, run: () => entryPressed(id, e.action, e.off === null ? many : null) }))];
     menuAt = at;
     deleting.menu(itemName(item), at, entries);
@@ -2586,10 +2621,10 @@ function mount(ctx: WorkspaceContext): MountedWorkspace {
     const target = viewMenuTarget(doc, lastScene, pick, failedNow);
     const item = doc.timeline.features.find((f) => f.id === target?.feature);
     if (!target || !item) return false;
-    const selected = ctx.selection.items.some((r) => r.kind === target.item.kind && r.id === target.item.id);
+    const selected = selection.items.some((r) => r.kind === target.item.kind && r.id === target.item.id);
     if (!selected) pressPick(press.selectOnly(target.item));
     // Its Delete with two or more bodies selected deletes them all, asked once (many-bodies.ts); its Hide hides them all (toggleHidden).
-    const many = deleteManyTarget(doc, selected ? ctx.selection.items : [target.item], target.feature, failedNow);
+    const many = deleteManyTarget(doc, selected ? selection.items : [target.item], target.feature, failedNow);
     // Each job goes in as its toolbar button's press does, on the bodies selected; one on the face has the face alone picked first.
     const spot = target.item.kind === "face" ? sketchSpot(pick, lastScene) : null;
     const made = spot?.kind === "face" ? faceProfile(doc, lastScene, pick.face!) : null;
@@ -2626,9 +2661,9 @@ function mount(ctx: WorkspaceContext): MountedWorkspace {
     // A row that takes no click any more by this key's turn (its body hidden meanwhile) was not there to press Delete on.
     if (focus !== null && "row" in focus && !rowPressable(focus.node)) focus = null;
     // Two or more bodies selected, and the focus on none of anything else: one Delete of them all, asked once (many-bodies.ts).
-    const items = deleteManyTarget(doc, ctx.selection.items, focus === null ? undefined : "item" in focus ? focus.item : rowItem(focus.node, doc, failedNow), failedNow);
-    if (items !== null) return deleteBodies(selectedBodies(ctx.selection.items).length, items), true;
-    const target = deleteKeyTarget(doc, lastScene, ctx.selection.items, focus, failedNow);
+    const items = deleteManyTarget(doc, selection.items, focus === null ? undefined : "item" in focus ? focus.item : rowItem(focus.node, doc, failedNow), failedNow);
+    if (items !== null) return deleteBodies(selectedBodies(selection.items).length, items), true;
+    const target = deleteKeyTarget(doc, lastScene, selection.items, focus, failedNow);
     if (target === null) return false;
     void menuEntry(target, "delete");
     return true;
@@ -2977,7 +3012,7 @@ function mount(ctx: WorkspaceContext): MountedWorkspace {
       // the rest follow their names, however the kernel numbers them now.
       const outlines = [...doc.profiles.map((p) => p.id), ...doc.sketches.flatMap((s) => (s.curves.length > 0 ? [s.id] : []))];
       // A step's body no longer built (suppressed, rolled back) is let go, so the panel shows the part again rather than a dash.
-      const chosen = onlyStepBody() && !scene.bodies.some((b) => b.body === stepBody) ? [] : ctx.selection.items;
+      const chosen = onlyStepBody() && !scene.bodies.some((b) => b.body === stepBody) ? [] : selection.items;
       const { kept, dropped, shared, followed } = survivors(chosen, scene, outlines, (id) => doc.timeline.features.some((f) => f.id === id), (b) => bodyHidden(doc, b));
       lastScene = scene;
       lastSceneFor = taken ? value.followed : doc;
@@ -3009,9 +3044,9 @@ function mount(ctx: WorkspaceContext): MountedWorkspace {
       const part = partFeature(doc);
       partShown = scene.bodies.find((b) => b.feature === part?.id) ?? (failure === undefined ? null : partShown);
       note = [droppedNote(dropped, shared, selectedSketches), followedNote(followed)].filter((x) => x !== "").join(" ");
-      if (kept.length < ctx.selection.items.length) {
+      if (kept.length < selection.items.length) {
         settling = true;
-        ctx.selection.set(kept);
+        selection.set(kept);
         settling = false;
       }
       panel.showSelectionNote(note);
@@ -4683,9 +4718,9 @@ function mount(ctx: WorkspaceContext): MountedWorkspace {
     // Only sketches an extrude put in at the marker can use: before it, and not suppressed (hunt 2026-10-21).
     const sketches = doc ? doc.timeline.features.filter(isSketchItem) : [];
     const items = doc ? sketches.filter((f) => !f.suppressed && doc.timeline.features.indexOf(f) < insertAt(doc)) : [];
-    const selected = ctx.selection.items.length === 1 ? readProfileReference(ctx.selection.items[0]) : null;
+    const selected = selection.items.length === 1 ? readProfileReference(selection.items[0]) : null;
     // A flat face selected first is chosen once it is offered (UX1c); meanwhile nothing is.
-    const wanted = editing === null && ctx.selection.items.length === 1 && ctx.selection.items[0].kind === "face" ? String(ctx.selection.items[0].id) : null;
+    const wanted = editing === null && selection.items.length === 1 && selection.items[0].kind === "face" ? String(selection.items[0].id) : null;
     const chosen = items.find((f) => f.id === editing)?.id ?? items.find((f) => f.id === selected)?.id ?? (wanted ? undefined : items.at(-1)?.id) ?? null;
     extruding = { usable: new Set(items.map((f) => f.id)), faces: new Map(), refusedFaces: new Map(), wanted, sketch: chosen, closed: false, checked: null, offered: [], regions: new Map(), offer: null, region: null, distance: DEFAULT_DISTANCE, base: null, preview: null, reach: [], arrow: null, operation: "new", choices: [], unticked: new Set(), byHand: null, auto: null, reached: null, ticked: new Set(), more: [], moreBases: new Map(), pickMany: false, to: null, picking: false };
     leaveExplode(); // a tool works on the bodies where they are
@@ -5978,7 +6013,7 @@ function mount(ctx: WorkspaceContext): MountedWorkspace {
   function selectedEdges(): PickedEdge[] {
     const scene = lastScene;
     if (scene === null) return [];
-    return ctx.selection.items.flatMap((ref) => {
+    return selection.items.flatMap((ref) => {
       if (ref.kind !== "edge") return [];
       const found = findInScene(ref, scene);
       const hit = found.status === "found" ? sceneHit(scene, "edge", found.index) : null;
@@ -5992,8 +6027,8 @@ function mount(ctx: WorkspaceContext): MountedWorkspace {
       chamferBox.showError(NO_NAME);
       return false;
     }
-    const items = ctx.selection.items;
-    if (items.length !== refs.length || items.some((r, i) => r.kind !== refs[i].kind || r.id !== refs[i].id)) ctx.selection.set(refs); // comes back through syncChamferPicks
+    const items = selection.items;
+    if (items.length !== refs.length || items.some((r, i) => r.kind !== refs[i].kind || r.id !== refs[i].id)) selection.set(refs); // comes back through syncChamferPicks
     return true;
   }
   /**
@@ -6057,7 +6092,7 @@ function mount(ctx: WorkspaceContext): MountedWorkspace {
     if (id !== null) {
       const edit = editableChamfer(designDoc(), id);
       chamferPicks = [];
-      ctx.selection.clear();
+      selection.clear();
       chamferBox.show(edit.edges, edit);
       if (failedNow.has(id)) chamferBox.showError(reasonsNow.get(id) ?? "");
     } else {
@@ -6083,7 +6118,7 @@ function mount(ctx: WorkspaceContext): MountedWorkspace {
     drawChamferPreview(null); // the body drawn as it is again
     showChamferHint();
     toolsChanged();
-    if (ctx.selection.items.length > 0) ctx.selection.clear();
+    if (selection.items.length > 0) selection.clear();
   }
   /** What OK was pressed on: the picks and the boxes. */
   const chamferAsked = () => JSON.stringify([chamferPicks, chamferBox.typed]);
@@ -6279,15 +6314,15 @@ function mount(ctx: WorkspaceContext): MountedWorkspace {
       shellBox.showError(SHELL_NO_NAME);
       return false;
     }
-    const items = ctx.selection.items;
-    if (items.length !== refs.length || items.some((r, i) => r.kind !== refs[i].kind || r.id !== refs[i].id)) ctx.selection.set(refs); // comes back through syncShellPicks
+    const items = selection.items;
+    if (items.length !== refs.length || items.some((r, i) => r.kind !== refs[i].kind || r.id !== refs[i].id)) selection.set(refs); // comes back through syncShellPicks
     return true;
   }
   /** The selection's bodies and faces as picks on the scene now, in the order selected (edges and anything gone left out). */
   function selectedShellItems(): ({ body: string; face: number } | { body: string })[] {
     const scene = lastScene;
     if (scene === null) return [];
-    return ctx.selection.items.flatMap((ref) => {
+    return selection.items.flatMap((ref) => {
       if (ref.kind === "body") {
         const b = bodyOf(scene, ref);
         return b < 0 ? [] : [{ body: scene.bodies[b].body }];
@@ -6351,7 +6386,7 @@ function mount(ctx: WorkspaceContext): MountedWorkspace {
     if (id !== null) {
       const edit = editableShell(designDoc(), id);
       shellPicks = NO_PICKS;
-      ctx.selection.clear();
+      selection.clear();
       shellBox.show(NO_PICKS, edit);
       if (failedNow.has(id)) shellBox.showError(reasonsNow.get(id) ?? "");
     } else {
@@ -6375,7 +6410,7 @@ function mount(ctx: WorkspaceContext): MountedWorkspace {
     drawShellPreview(null);
     showShellHint();
     toolsChanged();
-    if (ctx.selection.items.length > 0) ctx.selection.clear();
+    if (selection.items.length > 0) selection.clear();
   }
   /** Shell's words: the design or picks changed while the kernel checked. */
   const SHELL_CHANGED = "The design changed while the Shell was checked: nothing was changed. Press OK again.";
@@ -6491,7 +6526,7 @@ function mount(ctx: WorkspaceContext): MountedWorkspace {
     leaveMove();
     if (mode.kind !== "none") leaveSketch();
     leaveCombine(); // which puts an open Chamfer, Measure and Construct away too
-    ctx.selection.clear();
+    selection.clear();
     constructBox.open(kind);
   }
   /** Inspect ▾ Measure: every other tool put away first, and the selection let go (a click now picks for Measure). */
@@ -6501,7 +6536,7 @@ function mount(ctx: WorkspaceContext): MountedWorkspace {
     leaveMove();
     if (mode.kind !== "none") leaveSketch();
     leaveCombine();
-    ctx.selection.clear();
+    selection.clear();
     measureBox.open();
   }
   const onUnitChange = () => (measureBox.unitChanged(), showPrintCheck()); // the print check's words in the new unit (issue #519)
@@ -6626,11 +6661,11 @@ function mount(ctx: WorkspaceContext): MountedWorkspace {
       toolsChanged();
       const label = (b: string) => bodyLabel(doc, b, failedNow, f);
       combineBox.show({ id, name: itemName(f), target: label(c.target), tools: c.tools.map(label), operation: c.operation, keepTools: c.keepTools, failed: failedNow.has(id) ? reasonsNow.get(id) : undefined });
-      ctx.selection.clear();
+      selection.clear();
       drawCombineGhost();
       return showCombineHint();
     }
-    const picked = pickedBodies(ctx.selection.items, lastScene);
+    const picked = pickedBodies(selection.items, lastScene);
     combineTarget = picked[0] ?? null;
     combineTools = picked.slice(1);
     toolsChanged();
@@ -6649,7 +6684,7 @@ function mount(ctx: WorkspaceContext): MountedWorkspace {
    */
   function pickCombineBodies() {
     if (!combineBox.shown || combineBox.editing !== null) return;
-    const picked = pickedBodies(ctx.selection.items, lastScene);
+    const picked = pickedBodies(selection.items, lastScene);
     const now = new Set(picked);
     const was = new Set([combineTarget, ...combineTools]);
     let target = combineTarget !== null && now.has(combineTarget) ? combineTarget : null;
@@ -6665,8 +6700,8 @@ function mount(ctx: WorkspaceContext): MountedWorkspace {
     combineTarget = target;
     combineTools = tools.filter((b) => b !== target);
     const refs = [...(target === null ? [] : [target]), ...combineTools].map(bodyReference);
-    const items = ctx.selection.items;
-    if (items.length !== refs.length || items.some((r, i) => r.kind !== "body" || r.id !== refs[i].id)) return ctx.selection.set(refs); // comes back here
+    const items = selection.items;
+    if (items.length !== refs.length || items.some((r, i) => r.kind !== "body" || r.id !== refs[i].id)) return selection.set(refs); // comes back here
     combineBox.setBodies(target && combineLabel(target), combineTools.map(combineLabel));
     drawCombineGhost();
     showCombineHint();
@@ -7119,7 +7154,7 @@ function mount(ctx: WorkspaceContext): MountedWorkspace {
     combineTarget = null;
     combineTools = [];
     showCombineHint();
-    if (edited) ctx.selection.clear();
+    if (edited) selection.clear();
   }
 
   // Pattern (step 61c, behind ?pattern and ?all): bodies picked one click at a time (the selection is the bodies while a
@@ -7333,11 +7368,11 @@ function mount(ctx: WorkspaceContext): MountedWorkspace {
     if (id !== null) {
       const edit = editablePattern(doc, id);
       patternBodies = edit.bodies;
-      ctx.selection.clear();
+      selection.clear();
       patternBox.show(edit.bodies.map(patternLabel), undefined, edit);
       if (failedNow.has(id)) patternBox.showError(reasonsNow.get(id) ?? "");
     } else {
-      patternBodies = pickedBodies(ctx.selection.items, lastScene);
+      patternBodies = pickedBodies(selection.items, lastScene);
       patternBox.show(patternBodies.map(patternLabel)); // its spacings follow the bodies (refreshPatternPreview)
     }
     toolsChanged();
@@ -7355,12 +7390,12 @@ function mount(ctx: WorkspaceContext): MountedWorkspace {
   function pickPatternBodies() {
     if (!patternBox.shown) return;
     if (patternBox.editing === null) {
-      const picked = pickedBodies(ctx.selection.items, lastScene);
+      const picked = pickedBodies(selection.items, lastScene);
       const kept = patternBodies.filter((b) => picked.includes(b));
       const bodies = [...kept, ...picked.filter((b) => !kept.includes(b))]; // in the order picked
       const refs = bodies.map(bodyReference);
-      const items = ctx.selection.items;
-      if (items.length !== refs.length || items.some((r, i) => r.kind !== "body" || r.id !== refs[i].id)) return ctx.selection.set(refs); // comes back here
+      const items = selection.items;
+      if (items.length !== refs.length || items.some((r, i) => r.kind !== "body" || r.id !== refs[i].id)) return selection.set(refs); // comes back here
       patternBodies = bodies;
       patternBox.setBodies(bodies.map(patternLabel));
     }
@@ -7385,7 +7420,7 @@ function mount(ctx: WorkspaceContext): MountedWorkspace {
     }
     showPatternHint();
     toolsChanged();
-    if (edited) ctx.selection.clear();
+    if (edited) selection.clear();
   }
 
   /** OK's words when the design, or the panel, changed while the kernel checked the Pattern: nothing was recorded. */
@@ -7441,7 +7476,7 @@ function mount(ctx: WorkspaceContext): MountedWorkspace {
     }
     // A Join whose copies meet nothing records without a question: they stay bodies of their own, as a Combine Join of
     // bodies that don't meet does (Ben's Fusion answer F2; the rebuild gives such a Join no misses).
-    if (id === null) ctx.selection.clear();
+    if (id === null) selection.clear();
     leavePattern();
     // Its copies numbered as the check built them, in this step (SL #622 item 7).
     menuHost.record(id === null ? PATTERN_STEP : editStep(before, id), checked.numbered ?? next);
@@ -7533,7 +7568,7 @@ function mount(ctx: WorkspaceContext): MountedWorkspace {
     }
     // Named as the panel named them, before the Combine uses them up and the selection lets them go.
     const words = combineDoneWords(next.timeline.features.find((f) => f.id === made)?.provenance.self.label ?? "Combine", op, combineLabel(combineTarget), combineTools.map(combineLabel), combineBox.keepTools, checked.pieces);
-    if (id === null) ctx.selection.clear();
+    if (id === null) selection.clear();
     // Its pieces numbered as the check built them, in this step (SL #622 item 7).
     menuHost.record(id === null ? COMBINE_STEP : editStep(before, id), checked.numbered ?? next);
     sayCombineDone(words);
@@ -7543,7 +7578,7 @@ function mount(ctx: WorkspaceContext): MountedWorkspace {
   function leaveOutTool(body: string) {
     if (!combineBox.shown || combineBox.editing !== null || !combineTools.includes(body)) return;
     combineTools = combineTools.filter((b) => b !== body);
-    ctx.selection.set([combineTarget!, ...combineTools].map(bodyReference));
+    selection.set([combineTarget!, ...combineTools].map(bodyReference));
     press.okCombine();
   }
 
@@ -7553,7 +7588,7 @@ function mount(ctx: WorkspaceContext): MountedWorkspace {
     ["sketch-panel", "extrude-panel", "feature-edit", "move-panel", "combine-panel", "chamfer-panel", "shell-panel", "pattern-panel", "copy-panel", "construct-panel", "measure-panel"].map((id) => ctx.properties.querySelector<HTMLElement>(`#${id}`)!),
     foldKept ?? { ...FOLDED_AT_START, pinned: readPinned() },
   );
-  fold.update({ selected: ctx.selection.items.length > 0 });
+  fold.update({ selected: selection.items.length > 0 });
   // Body facts goes out once the panel it opened folds some other way or a tool's box comes or goes, or the sheet it opened shuts.
   fold.onChange((state) => {
     // A tool's box coming or going is the user moving on (Body facts must never fold a tool's box away); a selection that
@@ -7861,10 +7896,10 @@ function mount(ctx: WorkspaceContext): MountedWorkspace {
       moveBox.show({ id, kind: moveKindOf(f), name: itemName(f), bodies: moveBodies.map((b) => bodyLabel(doc, b, failedNow, f)), values: moveValues(f) });
       // Its bodies picked as a new Move's are (35e2i), so a click adds one or takes one out; this comes back through pickMoveBodies.
       const shownNow = new Set((lastScene?.bodies ?? []).map((b) => b.body));
-      ctx.selection.set(moveBodies.filter((b) => shownNow.has(b)).map(bodyReference));
+      selection.set(moveBodies.filter((b) => shownNow.has(b)).map(bodyReference));
       return pickMoveBodies();
     }
-    moveBodies = pickedBodies(ctx.selection.items, lastScene);
+    moveBodies = pickedBodies(selection.items, lastScene);
     const [pivotX, pivotY, pivotZ] = startPivot(moveBodies, lastScene);
     toolsChanged();
     moveBox.show({ id: null, kind, name: MOVE_VERBS[kind], bodies: bodyLabels(moveBodies), values: { ...NO_MOVE, pivotX, pivotY, pivotZ } });
@@ -7879,7 +7914,7 @@ function mount(ctx: WorkspaceContext): MountedWorkspace {
    */
   function pickMoveBodies() {
     const id = moveBox.editing;
-    let picked = pickedBodies(ctx.selection.items, lastScene);
+    let picked = pickedBodies(selection.items, lastScene);
     // An edited Move (35e2i) can't move a body made after it: the pick is let go, saying why.
     const edited = id === null ? null : editedBodies(designDoc(), id, moveBodies, picked, lastScene);
     if (edited?.refused) {
@@ -7887,8 +7922,8 @@ function mount(ctx: WorkspaceContext): MountedWorkspace {
       picked = picked.filter((b) => edited.bodies.includes(b));
     }
     const refs = picked.map(bodyReference);
-    const items = ctx.selection.items;
-    if (items.length !== refs.length || items.some((r, i) => r.kind !== "body" || r.id !== refs[i].id)) return ctx.selection.set(refs); // comes back here
+    const items = selection.items;
+    if (items.length !== refs.length || items.some((r, i) => r.kind !== "body" || r.id !== refs[i].id)) return selection.set(refs); // comes back here
     moveBodies = edited ? edited.bodies : picked;
     if (snapping?.from && !picked.includes(snapping.from.body)) snapping.from = null;
     if (snapping && picked.length === 0) snapping = null;
@@ -8027,7 +8062,7 @@ function mount(ctx: WorkspaceContext): MountedWorkspace {
   }
   /** The bodies picked lit on the bodies drawn now: the result's faces are numbered apart from the scene's. */
   function lightDrawn() {
-    viewport.showSelection(highlightOf(ctx.selection.items, moveDrawnNow()?.scene ?? lastScene));
+    viewport.showSelection(highlightOf(selection.items, moveDrawnNow()?.scene ?? lastScene));
   }
 
   /**
@@ -8179,7 +8214,7 @@ function mount(ctx: WorkspaceContext): MountedWorkspace {
     askMoveResult(null, null); // nothing more asked, and its result put away
     if (helperIdle() && combineResultDrawn === null) closePreviewHelper();
     if (lastScene) showBodies(lastScene);
-    if (edited) ctx.selection.clear();
+    if (edited) selection.clear();
     // And the panel stays open at the new body's sizes, as Insert left it (U0d): the fold sees the Move's box go in a
     // microtask (properties-fold.ts), queued as it hid above, so it is opened again in the one after.
     if (fromInsert) queueMicrotask(() => fold?.reveal(true));
@@ -8230,7 +8265,7 @@ function mount(ctx: WorkspaceContext): MountedWorkspace {
     moveBox.busy(false);
     if (designDoc() !== before) return moveBox.showError(MOVE_CHANGED);
     if (refused !== null) return moveBox.showError(refused);
-    if (id === null) ctx.selection.clear();
+    if (id === null) selection.clear();
     menuHost.record(id === null ? { move: MOVE_STEP, rotate: ROTATE_STEP, scale: SCALE_STEP }[moveBox.kind] : editStep(before, id), next);
   }
 
@@ -8632,17 +8667,23 @@ function mount(ctx: WorkspaceContext): MountedWorkspace {
       const scene = lastScene;
       const used = [combineTarget, ...combineTools].flatMap((id) => scene.bodies.filter((x) => x.body === id).map((x) => ({ body: id!, mesh: x.view.mesh })));
       const picked = picksBodies() && b >= 0 ? pickOnResult(drawnResult.scene.bodies[b].body, new Set(scene.bodies.map((x) => x.body)), used, pick.hit) : null;
-      if (picked !== null) ctx.selection.toggle(bodyReference(picked));
+      if (picked !== null) selection.toggle(bodyReference(picked));
+      return;
+    }
+    if (moveComing()) {
+      const c = pickChange({ ...pick, shift: true, double: undefined }, drawn);
+      const b = c.change === "toggle" && drawn ? bodyOf(drawn, c.item) : -1;
+      if (b >= 0) selection.toggle(bodyReference(drawn!.bodies[b].body));
       return;
     }
     if (moveBox.shown || combineBox.shown || patternBox.shown || copyBox.shown) {
       const on = moveBox.shown && drawnResult !== null ? drawnResult.scene : lastScene;
       const c = pickChange({ ...pick, shift: true, double: undefined }, on); // every click toggles a body here, a quick second one too
       const b = c.change === "toggle" && on ? bodyOf(on, c.item) : -1;
-      if (picksBodies() && b >= 0 && lastScene?.bodies.some((x) => x.body === on!.bodies[b].body)) ctx.selection.toggle(bodyReference(on!.bodies[b].body));
+      if (picksBodies() && b >= 0 && lastScene?.bodies.some((x) => x.body === on!.bodies[b].body)) selection.toggle(bodyReference(on!.bodies[b].body));
       return;
     }
-    applyChange(ctx.selection, pickChange(pick, drawn)); // a double-click picks the whole body (picking.ts)
+    applyChange(selection, pickChange(pick, drawn)); // a double-click picks the whole body (picking.ts)
   };
   // Shell opens faces: no edge or corner takes a click on a thin one (Ben, 2026-11-19); every other click can pick anything.
   const pickWants = (): PickWants => (shellBox.shown ? "faces" : "any");
@@ -8681,7 +8722,7 @@ function mount(ctx: WorkspaceContext): MountedWorkspace {
     showMoveHint();
     stopWatching = ctx.selection.onChange(() => {
       // Extrude (UX1b): a sketch's row clicked in the browser chooses it, as a click on its outline in the view does.
-      const items = ctx.selection.items;
+      const items = selection.items;
       const sketch = extruding && items.length === 1 ? readProfileReference(items[0]) : null;
       if (sketch !== null) chooseProfile(sketch);
       if (picksBodies()) pickBodies();
@@ -8862,8 +8903,8 @@ function mount(ctx: WorkspaceContext): MountedWorkspace {
     // Ctrl+A selects every body (select-all.ts) outside a sketch; in a sketch the key does what it would. Taken even when
     // it says why it selects nothing, so the page's words are never all highlighted instead.
     if (id === "select-all-bodies") return mode.kind === "edit" ? false : (selectAllBodies(), true);
-    if (id === "copy-svg" && mode.kind === "none" && designShortcut(id, ctx.selection.items) === null) {
-      const picked = pickedBodies(ctx.selection.items, lastScene);
+    if (id === "copy-svg" && mode.kind === "none" && designShortcut(id, selection.items) === null) {
+      const picked = pickedBodies(selection.items, lastScene);
       const data = (e as ClipboardEvent | undefined)?.clipboardData;
       if (picked.length === 0 || !data) return false;
       data.setData("text/plain", copiedText(designToken, picked, designDoc()));
@@ -8941,6 +8982,7 @@ function mount(ctx: WorkspaceContext): MountedWorkspace {
     if (id === "clear-selection" && moveBox.shown && snapping) return stopSnap(), true;
     // Escape while a Move handle is held calls off the drag, and only that: its box back to its number at the press (E6).
     if (id === "clear-selection" && moveBox.shown && dragFrom !== null) return callOffMoveDrag(), true;
+    if (id === "clear-selection" && moveComing()) return cancelComing(), true;
     if (id === "clear-selection" && moveBox.shown) return cancelMove(), true;
     if (id === "clear-selection" && combineBox.shown) return leaveCombine(), true;
     if (id === "clear-selection" && chamferBox.shown) return leaveChamfer(), true;
@@ -8989,9 +9031,9 @@ function mount(ctx: WorkspaceContext): MountedWorkspace {
     if (kind) return mode.kind === "edit" ? (void press.chooseTool(kind), true) : false;
     // Delete or Backspace outside a sketch (round 2 hunt E5): the focused row's or the selected body's item, the menu's way.
     if ((id === "delete-selection" || id === "delete-selection-back") && mode.kind === "none") return deleteKey(focus);
-    const items = ctx.selection.items;
+    const items = selection.items;
     const what = designShortcut(id, items);
-    if (what === "clear") ctx.selection.clear();
+    if (what === "clear") selection.clear();
     else if (what === "copy") press.action(COPY_SVG);
     return what !== null;
   }
@@ -9063,6 +9105,7 @@ function mount(ctx: WorkspaceContext): MountedWorkspace {
       shown = true;
       explodeBar.hidden = explodeSpread === null; // its bar back with DesignLab (A6-9)
       toolsChanged();
+      selection.land();
       listen();
       showStart();
       // The Slice page may have ticked or unticked the warm-up loop or Better grip meanwhile: what is remembered counts again.
@@ -9089,6 +9132,7 @@ function mount(ctx: WorkspaceContext): MountedWorkspace {
     },
     unmount() {
       putAway = true;
+      selection.land();
       presses.shut("design", handlers);
       stopQuieting();
       // A Cut or Join question still up goes as a Cancel with the design it was about: taken off the page unanswered,

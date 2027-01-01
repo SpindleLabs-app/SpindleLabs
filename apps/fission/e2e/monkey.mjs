@@ -601,9 +601,29 @@ async function act(s, a) {
     }
     case "select-bodies": {
       // Each body in turn, by its Bodies row: the selection, the Feature panel, the Body panel's volume and the highlighted faces must all be that body's.
+      const can = (view) => view.design && !view.sketching && !view.dialogs.length && !view.extruding && !view.moving;
+      if (!can(await settle(page)) || !s.saved) return false;
+      // A box still being typed in is left first and the file saved after it, as the first row's click would leave it: "1e" in
+      // Height is 1 while it is typed, and the size before it once left (private bug-reports #119: a cylinder rightly shown
+      // 30 mm high was judged by the file saved at 1 mm).
+      // With no box being typed in, the file saved by the last check stands. Leaving the box may change the selected body's size alone.
+      const left = await page.evaluate(() => {
+        const box = document.activeElement;
+        if (!box?.matches("input, select, textarea")) return null;
+        const of = /^body:([^/]+)$/.exec(document.body.dataset.selection ?? "")?.[1] ?? null;
+        box.blur();
+        return { of };
+      });
       const view = await settle(page);
-      if (!view.design || view.sketching || view.dialogs.length || view.extruding || view.moving || !s.saved) return false;
-      const design = JSON.parse(s.saved).workspaces.design;
+      if (!can(view)) return false;
+      const before = JSON.parse(s.saved).workspaces.design;
+      const design = left === null ? before : JSON.parse(await save(s)).workspaces.design;
+      if (left?.of != null) {
+        const sizes = new Map(before.timeline.features.map((f) => [f.id, JSON.stringify(f.intent.parameters)]));
+        for (const f of design.timeline.features)
+          if (f.id !== left.of && ["box", "cylinder", "sphere"].includes(f.intent.type) && sizes.has(f.id) && sizes.get(f.id) !== JSON.stringify(f.intent.parameters))
+            fail("selection agrees", `leaving the box typed in for ${left.of} changed ${f.id} from ${sizes.get(f.id)} to ${JSON.stringify(f.intent.parameters)}`);
+      }
       const model = expectedView(design, new Set(view.failed));
       // A Combine's piece counts when the app shows it (as in the per-step check).
       const rows = model.rows.filter((r) => !r.piece || view.rows.includes(`${r.row} Body ${r.place}`));
@@ -965,6 +985,40 @@ async function main() {
       } catch (e) {
         failed++;
         console.log(`self-test no key leaves the app: FAIL: ${e.detail ?? e.message}`);
+      } finally {
+        await s.context.close();
+      }
+    }
+    // And a size left half typed is judged as the panel shows it once the box is left (private bug-reports #119), while a
+    // panel that goes on showing the half-typed size is still caught: one that says 1 for the height of 20 is planted on the page.
+    {
+      const s = await open(browser);
+      try {
+        await openFile(s, JSON.stringify(apartBoxes), "apart.spindle");
+        await s.page.locator('#timeline li[data-item="feature-3"]').waitFor({ timeout: 20000 });
+        await check(s);
+        await s.page.click('#browser .tree-row[data-node="body-1"]');
+        await settle(s.page);
+        if (!(await act(s, { do: "type", sel: "#height", text: "1e", finish: "none" }))) throw new Error("the Height box took no typing");
+        await check(s);
+        const typed = JSON.parse(s.saved).workspaces.design.timeline.features[0].intent.parameters.height;
+        if (typed !== 1) throw new Error(`the file saved while typing has height ${typed}, not 1, so this tests nothing`);
+        if (!(await act(s, { do: "select-bodies" }))) throw new Error("the bodies were not selected");
+        await s.page.evaluate(() => {
+          const intent = document.getElementById("intent");
+          const lie = () => intent.textContent.includes("× 20 mm") && (intent.textContent = intent.textContent.replace("× 20 mm", "× 1 mm"));
+          new MutationObserver(lie).observe(intent, { childList: true, characterData: true, subtree: true });
+        });
+        await s.page.click('#browser .tree-row[data-node="body-1"]');
+        await settle(s.page);
+        if (!(await act(s, { do: "type", sel: "#height", text: "1e", finish: "none" }))) throw new Error("the Height box took no typing again");
+        await check(s);
+        const said = await act(s, { do: "select-bodies" }).then(() => "nothing", (e) => `${e.check}: ${e.detail ?? e.message}`);
+        if (!/selection agrees.*Feature panel says "Box: 40 × 30 × 1 mm"/.test(said)) throw new Error(`a wrong panel was not caught; it said: ${said}`);
+        console.log("self-test a half-typed size is judged once left: pass");
+      } catch (e) {
+        failed++;
+        console.log(`self-test a half-typed size is judged once left: FAIL: ${e.detail ?? e.message}`);
       } finally {
         await s.context.close();
       }

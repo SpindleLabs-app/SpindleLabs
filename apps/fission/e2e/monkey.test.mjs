@@ -482,7 +482,7 @@ test("MONKEY_FOCUS=edit opens item menus and double-clicks about four times as o
   assert.ok(Math.abs(share("edit") - 36 / 133) < 0.02, `with focus ${share("edit")}`);
 });
 
-test("MONKEY_FOCUS=timeline, ask and phone steer the plant hunts (issue sweep 11 Dec, #112)", async () => {
+test("MONKEY_FOCUS=timeline, ask, refused and phone steer the plant hunts (issue sweep 11 Dec, #112, #116)", async () => {
   const page = { prompt: false, targets: [{ sel: "#extrude", hot: true }], inputs: [], rows: [{ sel: "li[data-item=\"sketch-2\"]", sketch: true }], sketching: false, haveSave: true };
   const draws = (focus) => {
     const random = rng(7);
@@ -519,10 +519,18 @@ test("MONKEY_FOCUS=timeline, ask and phone steer the plant hunts (issue sweep 11
   assert.ok(deleted > 0.67 && deleted < 0.81, `the menu's Delete ${deleted}`);
   assert.ok(asks([]).filter((a) => a.do === "open").every((a) => a.edit === "add-sketch-extrude"), "its files add a sketch and the extrude built from it");
   assert.ok(share(asks([]), (a) => a.do === "menu") > share(timeline, (a) => a.do === "menu"), "a menu more often than timeline's");
-  // The three plants random seeds stopped reaching carry their focus to the hunt.
+  // "refused" (private bug-reports #116): files opened as often as with "timeline", 18 of 106 + 12 = 118, each adding a solid
+  // or giving one a size no solid can have, half and half.
+  const refused = draws("refused");
+  assert.ok(Math.abs(share(refused, (a) => a.do === "open") - 18 / 118) < 0.02, `open ${share(refused, (a) => a.do === "open")}`);
+  const sizes = refused.filter((a) => a.do === "open").map((a) => a.edit);
+  assert.ok(sizes.every((e) => e === "add-solid" || e === "bad-number"), sizes.join());
+  assert.ok(Math.abs(sizes.filter((e) => e === "bad-number").length / sizes.length - 1 / 2) < 0.06);
+  // The four plants random seeds stopped reaching carry their focus to the hunt.
   assert.equal(MONKEY_PLANTS["bar-forgets-suppressed"].focus, "timeline");
   assert.equal(MONKEY_PLANTS["escape-keeps-delete-ask"].focus, "ask");
   assert.equal(MONKEY_PLANTS["no-finish-on-phone"].focus, "phone");
+  assert.equal(MONKEY_PLANTS["failed-body-rows"].focus, "refused");
   // And so does a model plant, with its seeds and its check.
   const reuse = (await allPlants())["reuse-ids"];
   assert.deepEqual([reuse.focus, reuse.seeds, reuse.expect, reuse.edits.length > 0], ["edit", 12, "ids come from the counter", true]);

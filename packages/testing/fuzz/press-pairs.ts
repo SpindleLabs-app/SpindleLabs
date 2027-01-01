@@ -27,7 +27,7 @@ async function slowly({ scene, names }: Row): Promise<Result> {
   writeFileSync(at, JSON.stringify(r));
   return r;
 }
-const names = Object.keys(actions());
+const names = Object.entries(actions()).flatMap(([name, a]) => (a.byHand ? [] : [name]));
 let failed = 0;
 let judged = 0;
 /** What went wrong with `row`, or null when nothing did; a run that threw is a failure. */
