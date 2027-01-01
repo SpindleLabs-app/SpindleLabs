@@ -20,15 +20,17 @@
 // (`nameBody`) with the kernel's area and centroid, each edge by its two
 // faces with its length and centroid measured on the display mesh (so
 // compared with `edgeMatches`, within EDGE_SLACK). `builds` counts the
-// body_build calls the rebuild's cache makes (step 24e), so the session
-// checks an edit rebuilds only what it changed. A held reference resolves
+// body_build calls the rebuild's cache makes (step 24e) for the design's
+// bodies, not the tiny balls a refusal's place is measured with
+// (`isTouchProbe`), so the session checks an edit rebuilds only what it changed. A held reference resolves
 // as the app's selection does (step 24e3): Design's reference for the
 // name, found by `findInScene` (25a4: one face, none, or two or more) on the scene `shownBodies` and
 // `joinBodies` draw. `faults` plants bugs in
 // Design's side to prove the checks catch them.
 
-import { emptyProject, projectFromJson, projectToJson, type BodyView, type KernelCalls, type StableId } from "@fission/core";
+import { emptyProject, projectFromJson, projectToJson, type BodySpec, type BodyView, type KernelCalls, type StableId } from "@fission/core";
 import {
+  isTouchProbe,
   addFaceSketch,
   addSketch,
   BodyCache,
@@ -204,7 +206,7 @@ export function designSubject(kernel: KernelCalls, faults: Iterable<DesignFault>
   let built = 0;
   const counted: KernelCalls = {
     call: ((op: string, ...args: unknown[]) => {
-      if (op === "body_build") built++;
+      if (op === "body_build" && !isTouchProbe(args[0] as BodySpec)) built++;
       return (kernel.call as (op: string, ...a: unknown[]) => Promise<unknown>)(op, ...args);
     }) as KernelCalls["call"],
   };

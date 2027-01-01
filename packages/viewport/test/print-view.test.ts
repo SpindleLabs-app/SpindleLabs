@@ -4,7 +4,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { playback } from "@fission/core";
-import { beadGeometry, travelPieces } from "../src/print-view.ts";
+import { beadGeometry, boxEdges, LOOK_RADIUS_MM, lookFraming, travelPieces } from "../src/print-view.ts";
 
 const A = Math.PI * 0.875 * 0.875;
 const line = 0.8 / A;
@@ -22,6 +22,33 @@ test("hand-worked: travel pieces are the moves laying nothing that go somewhere,
   assert.deepEqual([...t.positions], [0, 0, 0, 0, 0, 0.2, 10, 0, 0.2, 10, 10, 0.2].map(Math.fround));
   // Before piece 0 none; the lift (piece 0) is done before piece 1; the hop is piece 3, done before piece 4.
   assert.deepEqual([...t.before], [0, 1, 1, 1, 2, 2]);
+});
+
+test("hand-worked: a box's outline is its 12 edges, 4 along each axis, each once", () => {
+  // A 1 × 2 × 4 box at (10, 20, 30): four edges of each length, 4 × (1 + 2 + 4) = 28 mm in all.
+  const e = boxEdges({ min: [10, 20, 30], max: [11, 22, 34] });
+  const edges = Array.from({ length: e.length / 6 }, (_, i) => e.slice(6 * i, 6 * i + 6));
+  assert.deepEqual(edges.map((p) => Math.hypot(p[3] - p[0], p[4] - p[1], p[5] - p[2])).sort(), [1, 1, 1, 1, 2, 2, 2, 2, 4, 4, 4, 4]);
+  assert.equal(new Set(edges.map(String)).size, 12);
+  for (const p of edges) for (let k = 0; k < 6; k++) assert.ok([[10, 11], [20, 22], [30, 34]][k % 3].includes(p[k]));
+});
+
+test("hand-worked: looking at a box frames it in the part of the view no card covers", () => {
+  // A 90° field of view: the view's half height is its distance, so a sphere of radius r just fits at r / sin 45° = r√2.
+  const near = (got: number, want: number) => assert.ok(Math.abs(got - want) < 1e-9, `${got} for ${want}`);
+  const view = { width: 800, height: 600 };
+  // 24 × 32 × 0 has the diagonal 40, r = 20; its middle is (12, 16, 5).
+  const box = { min: [0, 0, 5] as [number, number, number], max: [24, 32, 5] as [number, number, number] };
+  const whole = lookFraming(box, view, 90);
+  assert.deepEqual([whole.centre, whole.shift], [[12, 16, 5], [0, 0]]);
+  near(whole.distance, 20 * Math.SQRT2);
+  // Free: x 200 to 800, y 100 to 400, 300 px high, half the view: slope ½, sin(atan ½) = 1/√5, so 20√5 off. Its middle (500, 250) is 100 right of and 50 above the view's (400, 300).
+  const part = lookFraming(box, view, 90, { left: 200, top: 100, width: 600, height: 300 });
+  near(part.distance, 20 * Math.sqrt(5));
+  assert.deepEqual(part.shift, [100, -50]);
+  // A tiny support is seen with the part round it: LOOK_RADIUS_MM (12). A free part too thin to use: the whole view.
+  assert.equal(LOOK_RADIUS_MM, 12);
+  near(lookFraming({ min: [0, 0, 0], max: [0.5, 0.5, 1] }, view, 90, { left: 0, top: 0, width: 800, height: 39 }).distance, 12 * Math.SQRT2);
 });
 
 test("a file with no moves has no travel", () => {

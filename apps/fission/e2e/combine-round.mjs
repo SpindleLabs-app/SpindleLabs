@@ -7,10 +7,9 @@
 //    out 50π · 3.5 = 175π and the slab is 40·40·3.5 − 175π = 5,600 − 175π = 5,050.221286 mm³. Both rods used up: two
 //    Bodies rows. The timeline bar stays whole along the bottom.
 // 2. 1280 px and 375 px with taps, `round-refused.spindle`: the drilled box made by Combine 1 (built), and Combine 2
-//    intersecting a 20 mm cube with a ball Ø10 resting on its top, touching it at one point (a ball meeting a box that
-//    way is a case the kernel still refuses, 0.33.102): Combine 2's row is red, its reason the app's words ("a tool
-//    body has a sphere face that meets the other body in a way not taken yet ..."), never the kernel's ("part of a
-//    sphere"), the same in the Edit Combine panel, which fits the screen; Combine 1's row is not red.
+//    intersecting a 20 mm cube with a ball Ø10 resting on its top, touching it at one point, so
+//    they have nothing in common: Combine 2's row is red and says just that (it said the ball was a case still to
+//    come), the same in the Edit Combine panel, which fits the screen; Combine 1's row is not red.
 // Screenshots go to E2E_SHOTS when set. Run with `npm run e2e` (after `npm run build`).
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
@@ -24,7 +23,7 @@ const browser = await launch();
 const errors = [];
 const shots = process.env.E2E_SHOTS;
 const T = 30000;
-const SPHERE_WORDS = "a tool body has a sphere face that meets the other body in a way not taken yet. Cut, Join and Intersect take a ball crossing flat faces, a rod through its centre or another ball for now; the other cases are coming.";
+const NOTHING_SHARED = "the bodies don't overlap, so they have nothing in common";
 
 const until = (page, fn, arg, what, timeout = T) => page.waitForFunction(fn, arg, { timeout }).catch(() => assert.fail(`${what}: timed out`));
 async function rebuilt(page) {
@@ -100,14 +99,14 @@ try {
     if (shots) await page.screenshot({ path: `${shots}/combine-round-cuts-1280.png` });
     await page.context().close();
   }
-  // 2. A ball refused in the app's words, at both widths.
+  // 2. A refusal with a ball said for what it is, at both widths.
   for (const [width, height, tap] of [[1280, 800, false], [375, 812, true]]) {
     const page = await fresh("round-refused.spindle", width, height, tap);
     const rows = await page.$$eval("#timeline li[data-item]", (l) => Object.fromEntries(l.map((li) => [li.dataset.item, { failed: li.dataset.failed, title: li.title }])));
     assert.notEqual(rows["feature-4"].failed, "true", `${width}: Combine 1 (the drilled box) builds`);
     assert.equal(rows["feature-9"].failed, "true", `${width}: Combine 2 (the ball) is red`);
     const why = rows["feature-9"].title.match(/\(failed: (.+)\)/)?.[1];
-    assert.equal(why, `Combine 2 can't be made: ${SPHERE_WORDS}`, `${width}: the row's reason (${rows["feature-9"].title})`);
+    assert.equal(why, `Combine 2 can't be made: ${NOTHING_SHARED}`, `${width}: the row's reason (${rows["feature-9"].title})`);
     await barWhole(page, `${width} opened`);
     await closePanels(page, tap);
     await page.evaluate(() => document.querySelector('#timeline li[data-item="feature-9"]').click());
@@ -122,8 +121,8 @@ try {
       const r = el.getBoundingClientRect();
       return { text: el.textContent, left: r.left, right: r.right, w: innerWidth, spill: document.documentElement.scrollWidth > innerWidth };
     });
-    assert.equal(said.text, `Couldn't be made: Combine 2 can't be made: ${SPHERE_WORDS}`, `${width}: the Edit panel's words`);
-    assert.doesNotMatch(said.text, /part of a sphere|facts of a boolean|step \d/, `${width}: never the kernel's words`);
+    assert.equal(said.text, `Couldn't be made: Combine 2 can't be made: ${NOTHING_SHARED}`, `${width}: the Edit panel's words`);
+    assert.doesNotMatch(said.text, /part of a sphere|facts of a boolean|step \d/, `${width}: no kernel jargon`);
     assert.ok(said.left >= 0 && said.right <= said.w + 0.5 && !said.spill, `${width}: the words fit the screen (${JSON.stringify(said)})`);
     await page.locator("#combine-why").scrollIntoViewIfNeeded();
     if (shots) await page.screenshot({ path: `${shots}/combine-round-refused-${width}.png` });

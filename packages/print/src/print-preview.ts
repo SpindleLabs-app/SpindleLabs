@@ -6,7 +6,8 @@
 // with supports also has "All", "No supports" and "Only supports" one tap away. Hiding a kind never changes the
 // clock. Nothing is saved into the project. Styles: src/styles/print-preview.css.
 
-import { layerDone, momentAt, PRINT_KINDS, type Playback, type PrintKind } from "@fission/core";
+import { layerDone, type LeftOutSupport, momentAt, PRINT_KINDS, type Playback, type PrintKind } from "@fission/core";
+import { layerNearest, leftOutPreviewWords } from "./left-out-supports.ts";
 
 /** The 3D view the preview draws into (the viewport's printView; tests pass a stand-in). */
 export interface PreviewView {
@@ -14,8 +15,20 @@ export interface PreviewView {
   /** Draws only the plastic of `kinds`, and the travel moves when `travel`. */
   setShown(kinds: ReadonlySet<PrintKind>, travel: boolean): void;
   frame(): void;
+  /** Outlines each box, over everything (where supports were left out), number `current` thicker. */
+  outline(boxes: readonly LeftOutSupport[], current?: number): void;
+  /** Moves the camera to one of them, from the side it already looks from, in the middle of `free`, the part of the view (px) no card covers. */
+  lookAt(box: LeftOutSupport, free?: FreeArea): void;
   resize(): void;
   dispose(): void;
+}
+
+/** A part of the view, in CSS pixels from its top left corner. */
+export interface FreeArea {
+  left: number;
+  top: number;
+  width: number;
+  height: number;
 }
 
 /** The time-lapse speeds offered: times the clock. */
@@ -99,9 +112,10 @@ export interface PrintPreview {
  * showing the finished print; Play starts the time-lapse from the first
  * layer (or carries on from where the scrubber is). Close or Escape close
  * it and free the view. `short` is the time and the plastic alone ("14 min, 8.3 g"): on a phone it stands in the heading,
- * and a tap on it shows `words`.
+ * and a tap on it shows `words`. `leftOut` is where supports were left out: each is outlined, and a line of its own over
+ * the time-lapse says so, with a button that goes to the layer at the top of each in turn.
  */
-export function openPrintPreview(slot: HTMLElement, p: Playback, words: string, makeView: (host: HTMLElement, p: Playback) => PreviewView, warning?: string, returnTo?: () => HTMLElement | null, short?: string): PrintPreview {
+export function openPrintPreview(slot: HTMLElement, p: Playback, words: string, makeView: (host: HTMLElement, p: Playback) => PreviewView, warning?: string, returnTo?: () => HTMLElement | null, short?: string, leftOut: readonly LeftOutSupport[] = []): PrintPreview {
   const document = slot.ownerDocument;
   const window = document.defaultView!;
   const el = <K extends keyof HTMLElementTagNameMap>(tag: K, id: string, text = "") => {
@@ -208,6 +222,17 @@ export function openPrintPreview(slot: HTMLElement, p: Playback, words: string, 
     bar.classList.add("print-preview-noted");
     bar.prepend(note);
   }
+  const where = el("button", "print-preview-left-out-show", "Show where");
+  where.type = "button";
+  const leftOutSays = el("p", "print-preview-left-out-words");
+  if (leftOut.length > 0) {
+    const note = el("div", "print-preview-left-out");
+    leftOutSays.setAttribute("role", "status");
+    where.setAttribute("aria-describedby", leftOutSays.id);
+    note.append(leftOutSays, where);
+    bar.classList.add("print-preview-bare");
+    bar.insertBefore(note, play); // after the other warning, as it stands on screen
+  }
   dialog.append(host, head, card, bar);
   slot.append(dialog);
   dialog.showModal();
@@ -312,7 +337,35 @@ export function openPrintPreview(slot: HTMLElement, p: Playback, words: string, 
     // Back to what opened it: `returnTo` names SliceLab's Preview button.
     (returnTo?.() ?? slot.ownerDocument.getElementById("file-menu"))?.focus();
   });
+  /** The view between the heading, the Show card (a column on the left, or a strip across a small screen) and the dock. */
+  const freeArea = (): FreeArea => {
+    const [all, top, show, dock] = [host, head, card, bar].map((e) => e.getBoundingClientRect());
+    const column = show.height > show.width;
+    const left = column ? show.right - all.left : 0;
+    const from = (column ? top.bottom : show.bottom) - all.top;
+    return { left, top: from, width: all.width - left, height: dock.top - all.top - from };
+  };
+  // Each place in turn, on the layer its support would have ended at: what it should have held isn't printed over it yet.
+  let next = 0;
+  where.addEventListener("click", () => {
+    const at = next;
+    const box = leftOut[at];
+    next = (next + 1) % leftOut.length;
+    stop();
+    time = layerDone(p, layerNearest(p, box.max[2]));
+    show();
+    view?.outline(leftOut, at);
+    if (leftOut.length > 1) {
+      leftOutSays.textContent = leftOutPreviewWords(leftOut.length, view !== null, at);
+      where.textContent = "Show next";
+    }
+    view?.lookAt(box, freeArea());
+  });
   window.addEventListener("resize", onResize);
+  if (leftOut.length > 0) {
+    leftOutSays.textContent = leftOutPreviewWords(leftOut.length, view !== null);
+    view?.outline(leftOut);
+  }
   showKinds();
   show();
 

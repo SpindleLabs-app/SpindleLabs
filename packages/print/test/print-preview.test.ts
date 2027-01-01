@@ -3,7 +3,7 @@
 // played through the replayer stays in Design's test/print-preview-cube.test.ts (it needs Design's slicer calls).
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { momentAt, playback, type Playback } from "@fission/core";
+import { type LeftOutSupport, momentAt, playback, type Playback } from "@fission/core";
 import { defaultSpeed, kindsIn, layerWords, MAX_FRAME_MS, openPrintPreview, presetKinds, type PreviewView } from "../src/print-preview.ts";
 
 const A = Math.PI * 0.875 * 0.875;
@@ -40,22 +40,24 @@ test("hand-worked: the Show card's choices, of the kinds a print has", () => {
 
 const { Window } = await import("happy-dom");
 
-function panel(gcode: string, broken = false, warning?: string, short?: string) {
+function panel(gcode: string, broken = false, warning?: string, short?: string, leftOut?: readonly LeftOutSupport[]) {
   const window = new Window();
   const doc = window.document as unknown as Document;
   const slot = doc.createElement("div");
   doc.body.append(slot);
   const times: number[] = [];
   const shown: { kinds: string[]; travel: boolean }[] = [];
+  const outlined: [readonly LeftOutSupport[], number | undefined][] = [];
+  const looked: LeftOutSupport[] = [];
   let disposed = 0;
   const p = playback(gcode);
   const make = (_host: HTMLElement, _p: Playback): PreviewView => {
     if (broken) throw new Error("no WebGL");
-    return { setTime: (t) => times.push(t), setShown: (k, travel) => shown.push({ kinds: [...k].sort(), travel }), frame() {}, resize() {}, dispose: () => void disposed++ };
+    return { setTime: (t) => times.push(t), setShown: (k, travel) => shown.push({ kinds: [...k].sort(), travel }), frame() {}, outline: (b, at) => outlined.push([b, at]), lookAt: (b) => looked.push(b), resize() {}, dispose: () => void disposed++ };
   };
-  const preview = openPrintPreview(slot, p, "2 layers, 0.0 g of PLA (0.00 m of filament).", make, warning, undefined, short);
+  const preview = openPrintPreview(slot, p, "2 layers, 0.0 g of PLA (0.00 m of filament).", make, warning, undefined, short, leftOut);
   const $ = <T extends HTMLElement>(id: string) => doc.getElementById(id) as T;
-  return { preview, times, shown, disposed: () => disposed, $, window, p };
+  return { preview, times, shown, outlined, looked, disposed: () => disposed, $, window, p };
 }
 
 test("a warning is a line of its own over the time-lapse, first in its dock; none without one (slicer hunt 11-04 leftover)", async () => {
@@ -72,6 +74,46 @@ test("a warning is a line of its own over the time-lapse, first in its dock; non
   assert.equal(u.$("print-preview-play").parentElement?.classList.contains("print-preview-noted"), false);
   await t.window.happyDOM.close();
   await u.window.happyDOM.close();
+});
+
+test("supports left out: each place is outlined, and the button goes to the layer at the top of each in turn, round and round", async () => {
+  // Two layers, tops at 0.2 and 0.4 mm; the first ends at 1.52 s and the second at 2.04 s of the clock.
+  const low: LeftOutSupport = { min: [1, 1, 0.1], max: [2, 3, 0.2] };
+  const high: LeftOutSupport = { min: [5, 1, 0.2], max: [6, 3, 0.4] };
+  const t = panel(TWO_LAYERS, false, "A choice was changed while it sliced.", undefined, [low, high]);
+  assert.deepEqual(t.outlined, [[[low, high], undefined]]);
+  assert.match(t.$("print-preview-left-out-words").textContent!, /^2 supports were left out around the white outlines/);
+  assert.equal(t.$("print-preview-warning").textContent, "A choice was changed while it sliced.", "the other warning keeps its own line");
+  assert.equal(t.preview.time, 2.04, "it opens on the finished print all the same");
+  const where = t.$("print-preview-left-out-show");
+  assert.equal(where.textContent, "Show where");
+  t.$("print-preview-play").click();
+  where.click();
+  assert.equal(t.preview.playing, false, "it stops there");
+  assert.ok(Math.abs(t.preview.time - 1.52) < 1e-12);
+  assert.equal(where.textContent, "Show next");
+  assert.match(t.$("print-preview-left-out-words").textContent!, /^Place 1 of 2\. /);
+  where.click();
+  assert.ok(Math.abs(t.preview.time - 2.04) < 1e-12);
+  assert.match(t.$("print-preview-left-out-words").textContent!, /^Place 2 of 2\. /);
+  where.click();
+  assert.deepEqual(t.looked, [low, high, low]);
+  assert.deepEqual(t.outlined.map((o) => o[1]), [undefined, 0, 1, 0], "the one shown is the one drawn thicker");
+  const one = panel(TWO_LAYERS, false, undefined, undefined, [low]);
+  one.$("print-preview-left-out-show").click();
+  assert.equal(one.$("print-preview-left-out-show").textContent, "Show where", "one place: nothing next");
+  const none = panel(TWO_LAYERS);
+  assert.deepEqual(none.outlined, []);
+  assert.equal(none.$("print-preview-left-out"), null);
+  for (const w of [t, one, none]) await w.window.happyDOM.close();
+});
+
+test("supports left out with no 3D drawing: no outline is spoken of, and the button still goes to the layer", async () => {
+  const t = panel(TWO_LAYERS, true, undefined, undefined, [{ min: [1, 1, 0.1], max: [2, 3, 0.2] }]);
+  assert.equal(t.$("print-preview-left-out-words").textContent, "One support was left out. The overhang above it may sag.");
+  t.$("print-preview-left-out-show").click();
+  assert.equal(t.$("print-preview-layer-words").textContent, "Layer 1 of 2 · 0.20 mm");
+  await t.window.happyDOM.close();
 });
 
 test("the preview opens on the finished print; the layer slider shows the print up to a layer", async () => {
@@ -247,7 +289,7 @@ test("closing the preview puts focus where the caller says (the Slice page's Pre
     const previewButton = doc.createElement("button");
     previewButton.id = "slice-page-preview";
     doc.body.append(fileMenu, previewButton, slot);
-    const make = (): PreviewView => ({ setTime() {}, setShown() {}, frame() {}, resize() {}, dispose() {} });
+    const make = (): PreviewView => ({ setTime() {}, setShown() {}, frame() {}, outline() {}, lookAt() {}, resize() {}, dispose() {} });
     openPrintPreview(slot, playback(TWO_LAYERS), "words", make, undefined, named ? () => doc.getElementById("slice-page-preview") : undefined);
     (doc.getElementById("print-preview-close") as HTMLElement).click();
     assert.equal(doc.activeElement?.id, named ? "slice-page-preview" : "file-menu");

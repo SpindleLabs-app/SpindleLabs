@@ -20,7 +20,10 @@
 
 import * as THREE from "three";
 import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
-import { momentAt, type Playback, type PrintKind } from "@fission/core";
+import { LineMaterial } from "three/examples/jsm/lines/LineMaterial.js";
+import { LineSegments2 } from "three/examples/jsm/lines/LineSegments2.js";
+import { LineSegmentsGeometry } from "three/examples/jsm/lines/LineSegmentsGeometry.js";
+import { type LeftOutSupport, momentAt, type Playback, type PrintKind } from "@fission/core";
 import { EMPTY_PLATE_MM } from "./framing.ts";
 import { fitDistance } from "./views.ts";
 
@@ -46,6 +49,10 @@ export interface PrintView {
   setShown(kinds: ReadonlySet<PrintKind>, travel: boolean): void;
   /** Frames the part from the front, a little above. */
   frame(): void;
+  /** Outlines each box in white, over everything, in place of those before (where supports were left out); number `current` thicker. */
+  outline(boxes: readonly LeftOutSupport[], current?: number): void;
+  /** Moves the camera to a box from the side it already looks from, with some of the part round it, in the middle of `free` (px of the view; all of it when left out). */
+  lookAt(box: LeftOutSupport, free?: Rect): void;
   /** Call when the host changes size. */
   resize(): void;
   dispose(): void;
@@ -266,6 +273,38 @@ function backdrop(): THREE.Texture | THREE.Color {
   return t;
 }
 
+/** A box's twelve edges as line pieces, six numbers each: from every corner to the three beside it along x, y and z, each edge once. */
+export function boxEdges(box: LeftOutSupport): number[] {
+  const at = (corner: number) => [0, 1, 2].map((a) => ((corner >> a) & 1 ? box.max[a] : box.min[a]));
+  const out: number[] = [];
+  for (let corner = 0; corner < 8; corner++) for (let a = 0; a < 3; a++) if (!((corner >> a) & 1)) out.push(...at(corner), ...at(corner | (1 << a)));
+  return out;
+}
+
+type Rect = { left: number; top: number; width: number; height: number };
+
+/** The least radius (mm) `lookAt` frames: a support half a millimetre wide is seen with the part round it. */
+export const LOOK_RADIUS_MM = 12;
+
+/**
+ * How `lookAt` frames a box in `free`, a part of a `width` × `height` px view with a vertical field of view `fovDeg`: the
+ * box's centre, how far off the camera stands for the box's sphere (LOOK_RADIUS_MM at least) just to fit `free`, and how
+ * far (px) the picture is shifted so that the centre, drawn in the middle of the view, lands in the middle of `free`. A
+ * free part under 40 px either way is no place to put anything: the whole view is used.
+ */
+export function lookFraming(box: LeftOutSupport, view: { width: number; height: number }, fovDeg: number, free?: Rect): { centre: [number, number, number]; distance: number; shift: [number, number] } {
+  const f = free && free.width >= 40 && free.height >= 40 ? free : { left: 0, top: 0, ...view };
+  const size = [0, 1, 2].map((a) => box.max[a] - box.min[a]);
+  const radius = Math.max(Math.hypot(...size) / 2, LOOK_RADIUS_MM);
+  // The view is height px tall at 2·tan(fov / 2) for each mm off, so half the smaller side of `free` is this slope.
+  const slope = (Math.tan((fovDeg * Math.PI) / 360) * Math.min(f.width, f.height)) / view.height;
+  return {
+    centre: [0, 1, 2].map((a) => (box.min[a] + box.max[a]) / 2) as [number, number, number],
+    distance: radius / Math.sin(Math.atan(slope)),
+    shift: [f.left + f.width / 2 - view.width / 2, f.top + f.height / 2 - view.height / 2],
+  };
+}
+
 /** The preview's view of `p`, drawn into a new canvas in `host`. Needs WebGL; throws when the browser has none. */
 export function printView(host: HTMLElement, p: Playback): PrintView {
   const renderer = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true });
@@ -369,6 +408,16 @@ export function printView(host: HTMLElement, p: Playback): PrintView {
     redraw();
   });
 
+  let outlines: LineSegments2[] = [];
+  const dropOutlines = () => {
+    for (const o of outlines) {
+      scene.remove(o);
+      o.geometry.dispose();
+      o.material.dispose();
+    }
+    outlines = [];
+  };
+
   const m = new THREE.Matrix4();
   let time = p.seconds;
   const view: PrintView = {
@@ -424,11 +473,37 @@ export function printView(host: HTMLElement, p: Playback): PrintView {
       controls.update();
       redraw();
     },
+    outline(boxes, current) {
+      dropOutlines();
+      const others = boxes.filter((_, i) => i !== current);
+      for (const [some, linewidth] of [[others, 2.5], [boxes.filter((_, i) => i === current), 5]] as const) {
+        if (some.length === 0) continue;
+        const geometry = new LineSegmentsGeometry();
+        geometry.setPositions(some.flatMap(boxEdges));
+        const lines = new LineSegments2(geometry, new LineMaterial({ color: 0xffffff, linewidth, depthTest: false, depthWrite: false, transparent: true }));
+        lines.renderOrder = 1; // after the travel lines, the other see-through thing
+        lines.frustumCulled = false;
+        scene.add(lines);
+        outlines.push(lines);
+      }
+      redraw();
+    },
+    lookAt(box, free) {
+      const view = { width: Math.max(1, host.clientWidth), height: Math.max(1, host.clientHeight) };
+      const { centre, distance, shift } = lookFraming(box, view, camera.fov, free);
+      const to = camera.position.clone().sub(controls.target).normalize().multiplyScalar(distance);
+      controls.target.set(...centre);
+      camera.position.copy(controls.target).add(to);
+      camera.setViewOffset(view.width, view.height, -shift[0], -shift[1], view.width, view.height);
+      controls.update();
+      redraw();
+    },
     resize() {
       const w = Math.max(1, host.clientWidth);
       const h = Math.max(1, host.clientHeight);
       renderer.setSize(w, h, false);
       camera.aspect = w / h;
+      camera.clearViewOffset(); // lookAt's shift was for the cards as they stood
       camera.updateProjectionMatrix();
       redraw();
     },
@@ -439,6 +514,7 @@ export function printView(host: HTMLElement, p: Playback): PrintView {
       (partial.material as THREE.Material).dispose();
       mesh.dispose();
       travelGeometry.dispose();
+      dropOutlines();
       (travelLines.material as THREE.Material).dispose();
       scene.traverse((o) => {
         if (o instanceof THREE.Mesh && o !== mesh && o !== partial) {

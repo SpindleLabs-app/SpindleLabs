@@ -95,6 +95,24 @@
   grid-area: note; margin: 0 0 6px; padding: 6px 10px; font-size: 13px; line-height: 1.35; color: var(--text-f3b77a);
   background: var(--fill-240-163-94-008); border: 1px solid var(--line-240-163-94-022); border-left: 3px solid var(--text-f0a35e); border-radius: 8px;
 }
+/* Where supports were left out: the words, and a button that goes to each place (an empty note row above it has no height). */
+.print-preview .print-preview-bar.print-preview-bare { grid-template-areas: "note note note note" "bare bare bare bare" "play time scrub speed" "play layer layers says"; }
+.print-preview #print-preview-left-out {
+  grid-area: bare; display: flex; align-items: center; gap: 12px; margin: 0 0 6px; padding: 6px 6px 6px 10px; font-size: 13px; line-height: 1.35; color: var(--text-f3b77a);
+  background: var(--fill-240-163-94-008); border: 1px solid var(--line-240-163-94-022); border-left: 3px solid var(--text-f0a35e); border-radius: 8px;
+}
+.print-preview #print-preview-left-out-words { margin: 0; flex: 1; min-width: 0; }
+.print-preview #print-preview-left-out-show:not(#none) {
+  flex: none; min-height: 40px; padding: 0 14px; border: 1px solid var(--pp-glass-edge); border-radius: 999px; background: var(--fill-white-013);
+  color: var(--pp-text); font-size: 13px; font-weight: 600; white-space: nowrap; cursor: pointer; box-shadow: none;
+}
+@media (max-width: 640px), (max-height: 500px) {
+  .print-preview #print-preview-left-out-show:not(#none) { min-height: 44px; }
+  .print-preview #print-preview-left-out { margin-bottom: 2px; padding: 1px 2px 1px 8px; gap: 8px; line-height: 1.25; }
+  /* With both, the first is two lines (one on a phone held sideways) that scroll, so the picture keeps its place. */
+  .print-preview .print-preview-bare #print-preview-warning { max-height: 36px; margin-bottom: 2px; padding: 3px 8px; overflow-y: auto; overscroll-behavior-y: contain; }
+}
+@media (max-height: 500px) { .print-preview .print-preview-bare #print-preview-warning { max-height: 18px; } }
 .print-preview #print-preview-play:not(#none) {
   grid-area: play; width: 48px; height: 48px; min-width: 48px; padding: 0; border: 0; border-radius: 50%;
   background: var(--pp-accent); color: transparent; font-size: 0; cursor: pointer; position: relative;
@@ -173,6 +191,7 @@
   /* Too narrow for the layer's words beside its slider: they go under it. */
   .print-preview .print-preview-bar { grid-template-areas: "play time scrub speed" "layer layers layers layers" "says says says says"; }
   .print-preview .print-preview-bar.print-preview-noted { grid-template-areas: "note note note note" "play time scrub speed" "layer layers layers layers" "says says says says"; }
+  .print-preview .print-preview-bar.print-preview-bare { grid-template-areas: "note note note note" "bare bare bare bare" "play time scrub speed" "layer layers layers layers" "says says says says"; }
   .print-preview input[type="range"]:not(#none) { height: 44px; }
   .print-preview #print-preview-layer-words { margin-top: -4px; padding-bottom: 4px; }
 }

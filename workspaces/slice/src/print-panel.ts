@@ -6,7 +6,7 @@
 // Styles: src/styles/slice-page.css, src/styles/slice-result.css.
 
 import { announcer, dialogShell, GCODE_KIND, repeatGuard } from "@fission/ui";
-import type { BuildPlate, FilamentType, KernelCalls, SliceProgress, SupportStyle, ListedObject, RepresentationRegistry } from "@fission/core";
+import type { BuildPlate, FilamentType, KernelCalls, LeftOutSupport, SliceProgress, SupportStyle, ListedObject, RepresentationRegistry } from "@fission/core";
 import {
   fileCrawl,
   fitCalibration,
@@ -51,6 +51,7 @@ import {
   stopSlices,
   timeWords,
   SUPPORT_OPTIONS,
+  leftOutSupportsOf,
   unprintedWords,
   WALL_OPTIONS,
   printWords,
@@ -118,8 +119,8 @@ export interface PrintPanelParts {
   keep?(state: PanelKept): void;
   /** Saves the print file the way the app saves files (the page passes `saveFile`): where the user picks, or a download. */
   save?(request: { suggestedName: string; kind: { description: string; mime: string; extension: string }; bytes: Uint8Array<ArrayBuffer> }): Promise<{ status: "saved"; name: string } | { status: "cancelled" } | { status: "failed"; message: string }>;
-  /** Shows the print preview of a slice: its G-code and the words about it (the page passes the shared preview, over the view). */
-  openPreview?(gcode: string, words: string, warning?: string, short?: string): void;
+  /** Shows the print preview of a slice: its G-code, the words about it and where supports were left out (the page passes the shared preview, over the view). */
+  openPreview?(gcode: string, words: string, warning?: string, short?: string, leftOut?: readonly LeftOutSupport[]): void;
   /** Adds a saved print file to the print log; true when it is kept (the page passes `logPrint`). */
   log?(made: PrintMade): boolean;
   /** Makes and saves the printer-fit test piece's print file for the choices (the page passes `testPieceFile` and `saveFile`); saved false when the save box was closed. `alive()` turns false once the panel is closed. */
@@ -772,7 +773,7 @@ export function printPanel(doc: Document, parts: PrintPanelParts): PrintPanel {
       kept = { key, done: file ?? done, filament: asked.filament };
       const said = previewWords(done, asked.filament);
       try {
-        parts.openPreview(done.gcode, said.words, said.warning, said.short);
+        parts.openPreview(done.gcode, said.words, said.warning, said.short, leftOutSupportsOf(done));
       } catch (e) {
         tell(`The preview didn't open: ${e instanceof Error ? e.message : String(e)}`, true); // the print itself is as good as it was
       }

@@ -8,7 +8,7 @@
 // `checkAction` turns that into the queue's own check action. Nothing here touches the network or a person's data.
 
 import type { KernelCalls } from "@fission/core";
-import { buildArea, NO_EXTRAS, leastWall, overhangArea, P1S_AREA, P1S_RULES, PRINT_DEFAULTS, printCheck, refusalOf, sliceStls, supportsHint, timeWords, unprintedWords, type PrintChoices } from "@fission/print";
+import { buildArea, NO_EXTRAS, leastWall, leftOutSupportsWords, overhangArea, P1S_AREA, P1S_RULES, PRINT_DEFAULTS, printCheck, refusalOf, sliceStls, supportsHint, timeWords, unprintedWords, type PrintChoices } from "@fission/print";
 import { readDxf } from "./dxf.ts";
 import { QUEUE_LIMITS, type Action, type JobKind, type Use } from "./queue.ts";
 import { binaryStlOf, isBinaryStl, readStl } from "./stl.ts";
@@ -143,6 +143,8 @@ export async function checkPrintFile(fileName: string, bytes: Uint8Array, setup:
   if (grams > QUEUE_LIMITS.amount.g) return refused(`It would use about ${Math.round(grams)} g of filament, more than the queue takes (5 kg). Make it smaller or split it.`, notes);
   const unprinted = unprintedWords(sliced);
   if (unprinted) notes.push(unprinted);
+  const leftOut = leftOutSupportsWords(sliced);
+  if (leftOut) notes.push(leftOut);
   if (sliced.levelNote) notes.push(sliced.levelNote);
   if (setup.material !== undefined && !/\bpla\b/i.test(setup.material)) notes.push(`The filament weight is worked out for PLA; ${setup.material} weighs a little more or less.`);
   const facts = [`About ${timeWords(sliced.printTimeS) ?? "an unknown time"} of printing, plus heating and levelling.`, `About ${grams} g of filament (${sliced.layers} layers).`, `${mm1(size[0] as number)} × ${mm1(size[1] as number)} × ${mm1(size[2] as number)} mm.`];

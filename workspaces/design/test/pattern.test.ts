@@ -7,7 +7,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { insertPreset, partDocument, type DesignDocument } from "../src/document.ts";
 import { insertMove, NO_MOVE } from "../src/move.ts";
-import { copyIds, CURVED_JOIN, insertPattern, instanceCount, KERNEL_INPUT_WORDS, MAX_INSTANCES, MAX_SPACING, MIN_SPACING, PATTERN_STEP, patternProblem, patternRequest, patternSummary, type PatternValues } from "../src/pattern.ts";
+import { copyIds, insertPattern, instanceCount, KERNEL_INPUT_WORDS, MAX_INSTANCES, MAX_SPACING, MIN_SPACING, PATTERN_STEP, patternProblem, patternRequest, patternSummary, type PatternValues } from "../src/pattern.ts";
 
 const row = (over: Partial<PatternValues & { kind: "linear" }> = {}): PatternValues => ({ kind: "linear", direction: "X", spacing: 10, count: 3, join: false, ...over }) as PatternValues;
 const round = (over: Partial<PatternValues & { kind: "circular" }> = {}): PatternValues => ({ kind: "circular", axis: "Z", centre: [0, 0, 0], count: 6, angle: 360, join: false, ...over }) as PatternValues;
@@ -70,9 +70,8 @@ test("summaries in words", () => {
   assert.equal(patternSummary(["Box 1", "Cylinder 1"], row({ direction2: "Z", spacing2: 2.5, count2: 2, join: true })), "3 × 2 of Box 1 and Cylinder 1 in a grid along X and Z, 10 mm and 2.5 mm apart, joined");
   assert.equal(patternSummary(["Box 1"], round()), "6 of Box 1 round the Z axis");
   assert.equal(patternSummary(["Box 1", "Box 2", "Box 3"], round({ angle: 90, count: 3 })), "3 of Box 1, Box 2 and Box 3 over 90° round the Z axis");
-  // The kernel's input names all have words, and the curved Join says what to do instead.
+  // The kernel's input names all have words.
   assert.deepEqual(Object.keys(KERNEL_INPUT_WORDS).sort(), ["across", "along", "angle", "axis", "count", "count2", "pivot", "spacing", "spacing2"]);
-  assert.match(CURVED_JOIN, /Turn Join off/);
 });
 
 test("copies are pieces of the Pattern, numbered from 1, each source's in turn", () => {

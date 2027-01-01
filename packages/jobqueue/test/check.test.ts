@@ -154,6 +154,23 @@ function mulberry(seed: number) {
   };
 }
 
+test("a support the slicer had to leave out is noted for the teacher: a lidded slot with a step in it, not without the step", async () => {
+  // The same slot as packages/testing journeys/left-out-supports: 1.2 mm wide under a lid 4.9 mm up, a step 2 mm high along one side; its walls run 1 mm into its ends, so no edge is shared by two boxes.
+  const parts: [number, number, number, [number, number, number]][] = [[3, 12, 5, [-3, -1, 0]], [3, 12, 5, [1.2, -1, 0]], [7.2, 3, 5, [-3, -3, 0]], [7.2, 3, 5, [-3, 10, 0]], [7.2, 16, 1.1, [-3, -3, 4.9]], [1.2, 12, 2, [-1, -1, 0]]];
+  const whole = (n: number) => {
+    const all = { positions: [] as number[], indices: [] as number[] };
+    for (const [w, d, h, at] of parts.slice(0, n)) {
+      const b = boxMesh(w, d, h, at);
+      all.indices.push(...b.indices.map((i) => i + all.positions.length / 3));
+      all.positions.push(...b.positions);
+    }
+    return binaryStlOf(all);
+  };
+  const left = async (n: number) => passed(await checkPrintFile("slot.stl", whole(n), { kernel, choices: { ...PRINT_DEFAULTS, supports: "normal" } })).notes.filter((x) => /left out because/.test(x));
+  assert.deepEqual((await left(6)).map((x) => x.slice(0, 27)), ["One support was left out be"]);
+  assert.deepEqual(await left(5), []);
+});
+
 test("seeded random boxes near the plate's limits: the check agrees with the model of the P1S's rules", async () => {
   let fits = 0;
   for (let seed = 1; seed <= 24; seed++) {

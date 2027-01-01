@@ -187,11 +187,37 @@ test("Slice asks the engine for the stacked files with the choices and says what
   assert.equal(calls[0][2], PRINT_DEFAULTS.layerHeight);
   assert.equal((calls[0][1] as Uint8Array).length, 3 * 134, "three bodies' files back to back");
   // 600 s is 10 min, 1000 mm is 1.00 m, and 3 g at the default A$25 per kg is 3 / 1000 × 25 = A$0.075, to the cent A$0.08.
-  assert.deepEqual(cardOf(doc), { state: "result", main: "10 min 3.0 g of PLA", said: "", layers: 12, metres: "1.00 m", filament: "Bambu PLA Basic", cost: "A$0.08", unprinted: null, level: "Body 2 starts 1 mm above the lowest body. The lowest point goes on the plate, so it hangs in the air and only prints with supports on: set the bodies on one level to print them together.", supports: "Supports not needed: nothing hangs out more than 45°.", offers: null });
+  assert.deepEqual(cardOf(doc), { state: "result", main: "10 min 3.0 g of PLA", said: "", layers: 12, metres: "1.00 m", filament: "Bambu PLA Basic", cost: "A$0.08", unprinted: null, leftOut: null, level: "Body 2 starts 1 mm above the lowest body. The lowest point goes on the plate, so it hangs in the air and only prints with supports on: set the bodies on one level to print them together.", supports: "Supports not needed: nothing hangs out more than 45°.", offers: null });
   const empty = panelIn(async (...a) => (calls.push(a), {}), []);
   await empty.panel.slice();
   assert.equal(calls.length, 1, "no body, no engine call");
   saysEmpty(empty.doc);
+});
+
+test("supports left out: warned of on the card beside the rest, handed to the preview, and saving is not held up", async () => {
+  const leftOutSupports = [{ min: [127.75, 123.35, 2.2], max: [128.25, 132.65, 4.8] }];
+  const slice = { layers: 12, filamentMm: 1000, filamentG: 3, printTimeS: 600, unprintedVolume: 0, leftOutSupports, gcode: "G1 X1", package: new Uint8Array(0) };
+  const shown: unknown[] = [];
+  const saved: unknown[] = [];
+  const { doc, panel } = panelIn(async () => slice, objects, { openPreview: (_g, _w, warning, _s, leftOut) => void shown.push([warning, leftOut]), save: async (r) => (saved.push(r), { status: "saved", name: "x.gcode.3mf" }) });
+  await panel.slice();
+  assert.equal(cardOf(doc).state, "result");
+  assert.equal(cardOf(doc).leftOut, "One support was left out because there was nothing for it to stand on. The overhang above it, about 4.8 mm up, may sag. Try turning the part over, or leave more room under it. Preview shows where.");
+  await panel.preview();
+  assert.deepEqual(shown, [[undefined, leftOutSupports]], "its own line in the preview, not the thin walls' warning");
+  await panel.download();
+  assert.equal(saved.length, 1);
+  assert.notEqual(cardOf(doc).leftOut, null, "still said once the file is saved");
+});
+
+test("with a support left out the supports line is quiet: it would say not needed, or recommend what is on", async () => {
+  const slice = (more: object) => async () => ({ layers: 12, filamentMm: 1000, filamentG: 3, printTimeS: 600, unprintedVolume: 0, package: new Uint8Array(0), ...more });
+  const out = panelIn(slice({ leftOutSupports: [{ min: [1, 1, 1], max: [2, 2, 2] }] }));
+  await out.panel.slice();
+  assert.equal(cardOf(out.doc).supports, null);
+  const none = panelIn(slice({ leftOutSupports: [] }));
+  await none.panel.slice();
+  assert.match(cardOf(none.doc).supports!, /^Supports not needed/);
 });
 
 test("a refusal from the engine is said on the card in its own words, and the buttons work again afterwards", async () => {
@@ -639,7 +665,7 @@ test("a changed choice or tick clears the last result's words, cost line and hin
       grip.checked = !grip.checked;
       change(grip as unknown as HTMLElement);
     }
-    assert.deepEqual(cardOf(doc), { state: "working", main: WORKING_WORDS, said: "", layers: null, metres: null, filament: null, cost: null, unprinted: null, level: null, supports: null, offers: null }, `${how}: the old numbers go`);
+    assert.deepEqual(cardOf(doc), { state: "working", main: WORKING_WORDS, said: "", layers: null, metres: null, filament: null, cost: null, unprinted: null, leftOut: null, level: null, supports: null, offers: null }, `${how}: the old numbers go`);
     assert.equal(cost.hidden, true, `${how}: the cost line goes`);
   }
 });

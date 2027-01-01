@@ -60,7 +60,8 @@ import { changedMove, movedBodies, moveMotions, movedSpec, moveValues } from "./
 import { mirrorMotion, mirrorOf } from "./duplicate.ts";
 import { splitParameters, splitsFrom, splitsOf, withSplits, type Split } from "./splits.ts";
 import { bodiesGiven, bodiesUsed } from "./body-uses.ts";
-import { copyIds, CURVED_JOIN, KERNEL_INPUT_WORDS, patternRequest, patternValuesOf, turnAxisItem, type PatternRequest } from "./pattern-values.ts";
+import { SAME_PLACE } from "./snap.ts";
+import { copyIds, KERNEL_INPUT_WORDS, patternRequest, patternValuesOf, turnAxisItem, type PatternRequest } from "./pattern-values.ts";
 import { readDesignReference, resolveReference, sharedBy } from "./references.ts";
 import { planeOf, plainOutline, sketchCurves } from "./sketch.ts";
 import { carriedAlong } from "./follow-start.ts";
@@ -577,6 +578,13 @@ export class BodyCache {
       this.moves.set(key, { from: handle, to });
       return to;
     });
+  }
+
+  /** Whether the surfaces of two kept bodies meet, within the kernel's LINEAR tolerance (`body_measure`; not kept). */
+  async touching(a: BodyHandle, b: BodyHandle): Promise<boolean> {
+    if (this.closed) throw new Error(CLOSED);
+    const { distance } = await this.kernel.call("body_measure", { body: a }, { body: b });
+    return distance !== undefined && distance.distance <= SAME_PLACE;
   }
 
   /**
@@ -2271,9 +2279,8 @@ async function copyBody(doc: DesignDocument, f: Feature, done: Record<string, Fe
  * `body:<the Pattern>/piece:<k>` (`copyIds`). The bodies themselves are
  * left as they were. With Join, each body's copies are joined to it by
  * Combine's booleans (`booleanSteps`: the joined body keeps the body's id,
- * a copy meeting nothing stays a piece of the Pattern, all or none); a body
- * with a sphere face whose Join the kernel refuses is said in `CURVED_JOIN`'s
- * words (balls crossing each other or flat faces it joins since 0.33.102). A copy put out past model space fails the Pattern in
+ * a copy meeting nothing stays a piece of the Pattern, all or none), a
+ * refusal said in `patternJoinWords`. A copy put out past model space fails the Pattern in
  * the kernel's words, as a Move's would.
  */
 async function patternRun(doc: DesignDocument, f: Feature, done: Record<string, FeatureResult>, bodies: Bodies, cache: BodyCache): Promise<FeatureResult> {
@@ -2381,10 +2388,6 @@ async function patternBuilt(f: Feature, given: string[], splits: { all: Split[];
   const r = await booleanSteps(doc, f, steps, "join", "join", done, bodies, cache);
   for (const id of temp.flat()) delete bodies[id];
   if (r.status !== "built") {
-    // A sphere face anywhere among the inputs: the kernel's booleans join balls only in some ways yet (kernel 0.33.102:
-    // crossing flat faces, a rod through the centre, another ball crossing), said in the Pattern's words.
-    const round = await Promise.all(sources.map(async (b) => (await cache.view(bodies[b].handle)).face_types.includes("sphere")));
-    if (r.status === "failed" && r.cause === "error" && round.some(Boolean)) return { ...r, message: `${label} can't be made: ${CURVED_JOIN}` };
     return r.status === "failed" ? { ...r, message: patternJoinWords(r.message) } : r;
   }
   // A copy is no piece split from its body: a Move holding the body never takes it (`moveBodies`' `from`).
@@ -3043,23 +3046,29 @@ async function booleanSteps(doc: DesignDocument, f: Feature, steps: readonly Boo
       else if (e instanceof KernelError && (e.kind === "invalid-input" || e.kind === "non-manifold-result" || e.kind === "thin-result")) {
         // Refused, it still holds the bodies it made for an equal pick, so the next rebuild needn't build them again
         // (a body cut by its own Duplicate, then joined with it: SL #360's seed 11).
-        // SL #677 item 1, as curved booleans grew (37df: flat faces and cylinders): a body with a sphere face is refused
-        // whatever else is asked, so with one among the inputs the item says so in the app's words; with a cylinder among
-        // them, a refusal naming two faces is two faces meeting side on or coming too close, said in the app's words too.
+        // SL #677 item 1: a refusal naming faces, with a round body among the inputs, is faces meeting side on or coming
+        // too close, said in the app's words; one naming none (nothing in common, a result that touches itself, too thin)
+        // is said in the kernel's, unless those are about its own plans (`KERNEL_PLANS`).
         // Told by the bodies' own face types and the refusal's named faces, never by the kernel's sentence (whose words
         // are the kernel's: "face 1 of the tool is curved (part of a sphere) ..."). Asked of the cache only here, on a
         // refusal (a step that builds never meshes its inputs for this).
         const types = e.kind !== "invalid-input" ? [] : await Promise.all(pending.map(async (x) => (await cache.view(x.handle)).face_types));
-        const who = refusedRound(types, e.inputs.flatMap((x) => (x.input === "face" ? [{ body: x.body, face: x.face }] : [])));
+        const who = refusedRound(types, e.inputs.flatMap((x) => (x.input === "face" ? [{ body: x.body, face: x.face }] : [])), e.message);
         // The bodies the refusal names, by their place in the call (0 the target, k tool k, as the kernel names them
         // through every tool), so a Combine of many tools says which ones (Ben's robot arm,
         // 2026-12-11: 90 tools and "Combine one tool at a time to see which").
         // Only bodies told apart in words are named (an extrude's own prisms are all said as the extrude); only a
         // Combine's are handed on, for its panel to offer leaving a tool out.
-        const named = refusedBodies(e.inputs, pending.map((x) => x.id));
+        // A result that would touch itself names places, not faces: the bodies are those whose surface passes through the
+        // first of them (`touchedBodies`), the place the words give. A Pattern says its touches in its own words
+        // (`patternJoinWords`: "copy 1 only touches the rest").
+        const touching = e.kind === "non-manifold-result" && e.touches.length > 0 && !isPatternItem(f);
+        const named = touching ? await touchedBodies(cache, pending, e.touches[0]) : refusedBodies(e.inputs, pending.map((x) => x.id));
         const words = [...new Set(named.map((b) => bodyWords(doc, f, b)))];
-        const where = who !== null && words.length >= 2 ? `where ${listWords(words)} meet, ` : "";
-        return { status: "failed", cause: "error", message: `${label} can't be made: ${who === null ? e.message : where + roundWords(who, where !== "")}`, ...(isCombineItem(f) && named.length > 0 ? { bodies: named } : {}), ...(e.touches.length > 0 ? { touches: e.touches } : {}), ...(e.thin.length > 0 ? { thin: e.thin } : {}), ...(made.length > 0 ? { holds: made } : {}) };
+        const where = (who !== null || touching) && words.length >= 2 ? `where ${listWords(words)} meet, ` : "";
+        // With the bodies named, the kernel's own "tool 2: " (a count the person never sees) says nothing more.
+        const kernels = where === "" ? e.message : e.message.replace(/^tool \d+: /, "");
+        return { status: "failed", cause: "error", message: `${label} can't be made: ${where}${who === null ? kernels : roundWords(who, where !== "")}`, ...(isCombineItem(f) && named.length > 0 ? { bodies: named } : {}), ...(e.touches.length > 0 ? { touches: e.touches } : {}), ...(e.thin.length > 0 ? { thin: e.thin } : {}), ...(made.length > 0 ? { holds: made } : {}) };
       }
       else throw e;
     }
@@ -3449,7 +3458,7 @@ export async function unitedViews(kernel: KernelCalls, prisms: readonly { spec: 
         // In the same words as OK's refusal (`unitedRun`, through `booleanSteps`): a round refusal in the app's words.
         if (!(err instanceof KernelError) || err.kind !== "invalid-input") throw err;
         const types = await Promise.all(group.map(async (i) => (await cache.view(joined[i].handle)).face_types));
-        const who = refusedRound(types, err.inputs.flatMap((x) => (x.input === "face" ? [{ body: x.body, face: x.face }] : [])));
+        const who = refusedRound(types, err.inputs.flatMap((x) => (x.input === "face" ? [{ body: x.body, face: x.face }] : [])), err.message);
         if (who !== null) throw new Error(`These profiles can't be extruded together: ${roundWords(who)}`);
         throw err;
       });
@@ -3470,14 +3479,16 @@ export type RoundRefusal = "target" | "tool" | "flat-side-on" | "round-pair" | "
  * on or comes too close to it, two round faces meet, or (`round-meets`, when the refusal can't be told apart) either.
  */
 export function roundWords(who: RoundRefusal, named = false): string {
-  // Kernel 0.33.102 takes a ball crossing flat faces, a rod through its centre and another ball; other meetings are refused.
-  const later = "Cut, Join and Intersect take a ball crossing flat faces, a rod through its centre or another ball for now; the other cases are coming.";
-  if (who === "target") return `the body it changes has a sphere face that meets the other body in a way not taken yet. ${later}`;
-  if (who === "tool") return `a tool body has a sphere face that meets the other body in a way not taken yet. ${later}`;
-  if (who === "flat-side-on") return "a round face touches a flat face side on, or comes very close to it without crossing it. Move or resize one a little so they cross clearly or stay apart; this case is coming.";
-  if (who === "round-pair") return "two round faces meet or come very close. Cut, Join and Intersect take round faces meeting flat ones for now; round faces meeting each other are coming.";
+  // Round faces of every kind the app makes cross each other since the kernel after 0.34.27. What is left: cuts shallower
+  // than the kernel's smallest size (0.001 mm), parts a hair off a shared axis, middle or width, and now and then a case it can't settle.
+  const why = "in a way that can't be made, most often because they are almost, but not exactly, lined up or touching";
+  const fix = "Line them up exactly, or move or resize one by at least 0.001 mm so they clearly cross or stay apart";
+  if (who === "target") return `the body it changes has a ball-shaped face that meets the other body ${why}. ${fix}.`;
+  if (who === "tool") return `a tool body has a ball-shaped face that meets the other body ${why}. ${fix}.`;
+  if (who === "flat-side-on") return "a round face only just cuts into a flat one, side on. Move or resize one by at least 0.001 mm, so it cuts deeper or stays clear.";
+  if (who === "round-pair") return `two round faces meet ${why}. ${fix}.`;
   // With the bodies named (`where`), the person needn't Combine one tool at a time to find them.
-  return `a round face meets another face in a way not taken yet (two round faces meeting, or a round face touching a flat one side on). ${named ? "This" : "Combine one tool at a time to see which; this"} case is coming.`;
+  return `a round face meets another face ${why}. ${fix}${named ? "" : "; Combine one tool at a time to see which"}.`;
 }
 
 /**
@@ -3494,6 +3505,49 @@ export function refusedBodies(inputs: readonly KernelInput[], ids: readonly stri
   return out;
 }
 
+/**
+ * How far (mm) a body's surface may be from a place the kernel says a result would touch itself, to count as there: the
+ * smallest gap the kernel tells apart from a touch (its MIN_FEATURE, 0.001 mm, which its refusal asks to be moved by). Also
+ * the smallest ball the kernel builds, so it can't be made smaller.
+ */
+const TOUCH_REACH = 1e-3;
+
+/** The ball a refusal's place is measured with (`touchedBodies`): no body of the design. */
+const touchProbe = (at: [number, number, number]): BodySpec => ({ moved: { body: { sphere: { radius: TOUCH_REACH } }, moves: [{ move: at }] } });
+
+/** Whether `spec` is a `touchProbe`, so a count of the design's bodies built leaves it out. */
+export const isTouchProbe = (spec: BodySpec): boolean => "moved" in spec && "sphere" in spec.moved.body && spec.moved.body.sphere.radius === TOUCH_REACH;
+
+/**
+ * The bodies of a refused boolean whose surfaces meet at `touch`, a place its result would touch itself, by body id in
+ * the call's order (the target first). With one tool it is always the target and that tool; with more, the kernel tells
+ * the place but not whose surfaces are there, so each body is measured against a ball of radius TOUCH_REACH at the
+ * touch's ends (exactly, surface to surface, so a body the place lies deep inside is not one; a body whose box doesn't
+ * reach the place is not asked). None when fewer than two are found or the kernel can't measure them: the refusal then
+ * says the place alone.
+ */
+async function touchedBodies(cache: BodyCache, pending: readonly StepInput[], touch: KernelTouch): Promise<string[]> {
+  if (pending.length === 2) return pending.map((x) => x.id);
+  const ends = touch.at === "corner" ? [touch.point] : [touch.from, touch.to];
+  try {
+    let there = pending;
+    for (const p of ends) {
+      const probe = await cache.body(touchProbe(p));
+      const near: StepInput[] = [];
+      for (const x of there) {
+        const [low, high] = (await cache.view(x.handle)).bounds;
+        if (p.some((v, i) => v < low[i] - TOUCH_REACH || v > high[i] + TOUCH_REACH)) continue;
+        if (await cache.touching(probe, x.handle)) near.push(x);
+      }
+      there = near;
+    }
+    return there.length >= 2 ? there.map((x) => x.id) : [];
+  } catch (e) {
+    if (timedOut(e) || stoppedKernel(e) || !(e instanceof KernelError)) throw e;
+    return [];
+  }
+}
+
 /** Body `b` of item `f`'s inputs in words: its item's name and its number as the browser shows it ("Upper arm (Body 66)"). */
 function bodyWords(doc: DesignDocument, f: Feature, b: string): string {
   const maker = bodyItem(b);
@@ -3505,23 +3559,26 @@ function bodyWords(doc: DesignDocument, f: Feature, b: string): string {
   return number === undefined ? name : `${name} (Body ${number})`;
 }
 
+/** The kernel's words about what it has still to learn ("not supported yet (step 41d)"): never shown. */
+const KERNEL_PLANS = /not supported yet|can't be shown yet|\(step /;
+
 /**
- * Which of `roundWords` a refusal is said in, from each input's face types (the target's first, then the tools', as
- * the kernel was given them; none when the refusal is not of the input) and the faces the refusal names (`body` 0 the
- * target, 1 the tool, by kernel face index): a sphere face on the target, then on a tool; else two faces named with a
- * cylinder among the inputs, told apart by the named faces' own types when there is one tool (with more, the kernel
- * works through them and its tool is not one of ours, so `round-meets`); null otherwise, when the kernel's own words
- * are said.
+ * Which of `roundWords` a refusal is said in, from the types of the faces it names (`body` 0 the target, k tool k, by
+ * kernel face index; `types` each input's face types, the target's first; none when the refusal is not of the input).
+ * A named ball face: the target's, else a tool's. Two named faces, round and flat or both round: those. Never from a
+ * round face the refusal doesn't name: a dimple at one end of a body has nothing to do with a rod at the other. Else
+ * null, the kernel's own words, unless a body is round and they speak of the kernel's plans (`KERNEL_PLANS`).
  */
-export function refusedRound(types: readonly (readonly string[])[], faces: readonly { body: number; face: number }[]): RoundRefusal | null {
-  const has = (k: number, type: string) => types[k]?.includes(type) ?? false;
-  if (has(0, "sphere")) return "target";
-  if (types.some((_, k) => k > 0 && has(k, "sphere"))) return "tool";
-  if (faces.length !== 2 || !types.some((_, k) => has(k, "cylinder"))) return null;
-  const [x, y] = faces.map((n) => types[n.body]?.[n.face]);
-  if (x === "cylinder" && y === "cylinder") return "round-pair";
-  if ((x === "cylinder" && y === "plane") || (x === "plane" && y === "cylinder")) return "flat-side-on";
-  return null;
+export function refusedRound(types: readonly (readonly string[])[], faces: readonly { body: number; face: number }[], kernels = ""): RoundRefusal | null {
+  const named = faces.map((n) => types[n.body]?.[n.face]);
+  const ball = faces.filter((_, i) => named[i] === "sphere");
+  if (ball.length > 0) return ball.some((n) => n.body === 0) ? "target" : "tool";
+  if (named.length === 2) {
+    const [x, y] = named;
+    if (x === "cylinder" && y === "cylinder") return "round-pair";
+    if ((x === "cylinder" && y === "plane") || (x === "plane" && y === "cylinder")) return "flat-side-on";
+  }
+  return KERNEL_PLANS.test(kernels) && types.some((t) => t.some((x) => x !== "plane")) ? "round-meets" : null;
 }
 
 /** Whether an extrude's spec has a curved side (a circle or an arc in its profile). */
@@ -3534,8 +3591,7 @@ function curvedSpec(spec: BodySpec | null): boolean {
 /**
  * The prisms with each group that may share a face, is of one sketch
  * extruded alike (the same distance, frame, way and curves) and has a
- * curved side (whose side by side round faces the kernel's booleans can't
- * join yet: two round faces meeting) made as the one
+ * curved side (joined in the sketch, exactly, rather than as solids) made as the one
  * region its regions tile, where they do (`mergedOutline`); in order, a
  * joined prism where its first was.
  */
@@ -3700,6 +3756,7 @@ export function patternJoinWords(message: string): string {
     return Number.isFinite(n) ? String(n === 0 ? 0 : n) : v;
   };
   return message
+    .replace("a tool body has a ball-shaped face that meets the other body", "a copy has a ball-shaped face that meets the rest")
     .replace(/tool (\d+): the parts only touch/, "copy $1 only touches the rest")
     .replace(/tool (\d+): /, "copy $1: ")
     .replace(/\[(-?[\d.e+-]+), (-?[\d.e+-]+), (-?[\d.e+-]+)\]/g, (_m, x: string, y: string, z: string) => `[${round(x)}, ${round(y)}, ${round(z)}]`);
