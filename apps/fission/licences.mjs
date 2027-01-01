@@ -312,8 +312,8 @@ export function noticeTexts(pkg) {
  * The notices file: every shipped package with the licence it ships under
  * and that licence's text, each distinct text printed once.
  */
-/** Fonts shipped as files beside the app, by hand like EMBEDDED: the SIL Open Font Licence asks only that its text goes with every copy (Ben said yes to Archivo, 2026-12-30). Not in ALLOWED, which is for code. */
-export const FONTS = [{ name: "Archivo", licence: "OFL-1.1", text: readFileSync(new URL("../../packages/ui/src/fonts/OFL.txt", import.meta.url), "utf8").trimEnd() }];
+/** Fonts shipped as files beside the app, by hand like EMBEDDED: the SIL Open Font Licence asks only that its text goes with every copy (Ben said yes to Archivo, 2026-12-30). Not in ALLOWED, which is for code. The text is read when it is asked for, never as this file loads: other tools load this file on its own, with the rest of the repository missing. */
+export const FONTS = [{ name: "Archivo", licence: "OFL-1.1", get text() { return readFileSync(new URL("../../packages/ui/src/fonts/OFL.txt", import.meta.url), "utf8").trimEnd(); } }];
 
 export function noticesFile({ npm, crates, embedded = EMBEDDED, fonts = FONTS, app = "SpindleLabs" }) {
   const printed = new Map();
