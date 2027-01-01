@@ -1,4 +1,4 @@
-tested commit f2c9434 on main, 2026-12-31 21:16 UTC (https://github.com/SpindleLabs-app/SpindleLabs/actions/runs/52986441345)
+tested commit 6add1f8 on main, 2027-01-01 20:58 UTC (https://github.com/SpindleLabs-app/SpindleLabs/actions/runs/53155462480)
 All files        |  97.70 |   97.70 |     1430 |        99 |         36 |        0 |        0 |
  feature.ts      | 100.00 |  100.00 |       24 |         0 |          0 |        0 |        0 |
  history.ts      |  96.34 |   96.34 |      430 |        18 |         17 |        0 |        0 |
@@ -8,11 +8,7 @@ All files        |  97.70 |   97.70 |     1430 |        99 |         36 |       
  project.ts      |  99.05 |   99.05 |      204 |         4 |          2 |        0 |        0 |
 core: 36 survivors, all explained: true
  document.ts | 4723 mutants in 4 legs | 4610 killed | 3 timed out | 110 survived
-UNEXPLAINED survivor at workspaces/design/src/document.ts:2950: workspaces/design/src/document.ts | ArrayDeclaration | [] => ["Stryker was here"]
-UNEXPLAINED survivor at workspaces/design/src/document.ts:2950: workspaces/design/src/document.ts | ArrayDeclaration | [] => ["Stryker was here"]
-explained.json lists a mutant that no longer survives (remove it): workspaces/design/src/document.ts | ConditionalExpression | maker === null => false
-design: 110 survivors, all explained: false
-3 problem(s): kill each survivor with a test, or explain in explained.json why no caller can tell
+design: 110 survivors, all explained: true
 All files     |  93.29 |   93.29 |     1378 |        53 |        103 |        0 |        0 |
  autosave.ts  |  90.62 |   90.62 |      565 |         5 |         59 |        0 |        0 |
  key-value.ts | 100.00 |  100.00 |       13 |         2 |          0 |        0 |        0 |
@@ -41,36 +37,18 @@ model: 52 survivors, all explained: true
 All files |  98.21 |   98.21 |      273 |         2 |          5 |        0 |        0 |
  svg.ts   |  98.21 |   98.21 |      273 |         2 |          5 |        0 |        0 |
 svg: 5 survivors, all explained: true
-All files       |  95.62 |   95.62 |     1343 |         9 |         62 |        0 |        0 |
+All files       |  96.75 |   96.75 |     1357 |        11 |         46 |        0 |        0 |
  framing.ts     |  99.13 |   99.13 |      220 |         7 |          2 |        0 |        0 |
- highlight.ts   |  63.41 |   63.41 |       26 |         0 |         15 |        0 |        0 |
+ highlight.ts   |  97.56 |   97.56 |       38 |         2 |          1 |        0 |        0 |
  image-sheet.ts | 100.00 |  100.00 |       40 |         0 |          0 |        0 |        0 |
  navigation.ts  | 100.00 |  100.00 |      131 |         0 |          0 |        0 |        0 |
- pane.ts        |  94.55 |   94.55 |      104 |         0 |          6 |        0 |        0 |
+ pane.ts        |  96.36 |   96.36 |      106 |         0 |          4 |        0 |        0 |
  picking.ts     |  96.50 |   96.50 |      330 |         1 |         12 |        0 |        0 |
  sketch-view.ts |  92.92 |   92.92 |      222 |         1 |         17 |        0 |        0 |
  views.ts       |  96.43 |   96.43 |      270 |         0 |         10 |        0 |        0 |
-UNEXPLAINED survivor at packages/viewport/src/highlight.ts:37: packages/viewport/src/highlight.ts | ObjectLiteral | { rim: 6, selected: 3.5, hover: 2.5 } => {}
-UNEXPLAINED survivor at packages/viewport/src/highlight.ts:43: packages/viewport/src/highlight.ts | ArrayDeclaration | [] => ["Stryker was here"]
-UNEXPLAINED survivor at packages/viewport/src/highlight.ts:41: packages/viewport/src/highlight.ts | BlockStatement | { const wanted = new Set(edges); const out: number[] = []; for (let s = 0; s < edgeLineEdges.length; s++) if (wanted.has(edgeLineEdges[s])) for (let k = 0; k < 6; k++) out.push(edgeLines[6 * s + k]); return out; } => {}
-UNEXPLAINED survivor at packages/viewport/src/highlight.ts:44: packages/viewport/src/highlight.ts | ConditionalExpression | s < edgeLineEdges.length => false
-UNEXPLAINED survivor at packages/viewport/src/highlight.ts:44: packages/viewport/src/highlight.ts | EqualityOperator | s < edgeLineEdges.length => s <= edgeLineEdges.length
-UNEXPLAINED survivor at packages/viewport/src/highlight.ts:44: packages/viewport/src/highlight.ts | EqualityOperator | s < edgeLineEdges.length => s >= edgeLineEdges.length
-UNEXPLAINED survivor at packages/viewport/src/highlight.ts:44: packages/viewport/src/highlight.ts | UpdateOperator | s++ => s--
-UNEXPLAINED survivor at packages/viewport/src/highlight.ts:44: packages/viewport/src/highlight.ts | ConditionalExpression | wanted.has(edgeLineEdges[s]) => true
-UNEXPLAINED survivor at packages/viewport/src/highlight.ts:44: packages/viewport/src/highlight.ts | ConditionalExpression | wanted.has(edgeLineEdges[s]) => false
-UNEXPLAINED survivor at packages/viewport/src/highlight.ts:44: packages/viewport/src/highlight.ts | ConditionalExpression | k < 6 => false
-UNEXPLAINED survivor at packages/viewport/src/highlight.ts:44: packages/viewport/src/highlight.ts | EqualityOperator | k < 6 => k <= 6
-UNEXPLAINED survivor at packages/viewport/src/highlight.ts:44: packages/viewport/src/highlight.ts | EqualityOperator | k < 6 => k >= 6
-UNEXPLAINED survivor at packages/viewport/src/highlight.ts:44: packages/viewport/src/highlight.ts | ArithmeticOperator | 6 * s + k => 6 * s - k
-UNEXPLAINED survivor at packages/viewport/src/highlight.ts:44: packages/viewport/src/highlight.ts | UpdateOperator | k++ => k--
-UNEXPLAINED survivor at packages/viewport/src/highlight.ts:44: packages/viewport/src/highlight.ts | ArithmeticOperator | 6 * s => 6 / s
-UNEXPLAINED survivor at packages/viewport/src/pane.ts:96: packages/viewport/src/pane.ts | OptionalChaining | scene.showPlate?.(plate) => scene.showPlate(plate)
-UNEXPLAINED survivor at packages/viewport/src/pane.ts:96: packages/viewport/src/pane.ts | ArrowFunction | (plate: PrinterPlate | null) => scene.showPlate?.(plate) => () => undefined
-viewport: 62 survivors, all explained: false
-17 problem(s): kill each survivor with a test, or explain in explained.json why no caller can tell
+viewport: 46 survivors, all explained: true
  features.ts    | 100.00 |  100.00 |       21 |         0 |          0 |        0 |        0 |
- hosted.ts      |  98.99 |   98.99 |      489 |         1 |          5 |        0 |        0 |
+ hosted.ts      |  98.99 |   98.99 |      490 |         0 |          5 |        0 |        0 |
  http.ts        |  97.20 |   97.20 |       90 |        14 |          3 |        0 |        0 |
  keys.ts        | 100.00 |  100.00 |       51 |         0 |          0 |        0 |        0 |
  local.ts       |  97.63 |   97.63 |      288 |         0 |          7 |        0 |        0 |

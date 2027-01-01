@@ -65,6 +65,7 @@ check the monkey job failed with nothing more specific reported
 check the ts-mutants job failed with nothing more specific reported
 golden model ball-notch: step volume
 golden model the oracle: oracle crashed before writing its findings (details in kernel-results)
+monkey Bodies group matches the file: rows ["body# Body #","body# Body #","body# Body #","body# Body #","body# Body #","body# Body #","body# Body #","body# B
 monkey Bodies group matches the file: rows ["body# Body #","body# Body #","body# Body #","body# Body #","body# Body #"], the file builds ["body# Body #","bod
 monkey Bodies group matches the file: rows ["body# Body #","body# Body #","body# Body #","body# Body #"], the file builds ["body# Body #","body# Body #","bod
 monkey Bodies group matches the file: rows ["body# Body #"], the file builds ["body# Body #","body# Body #"]
