@@ -252,7 +252,7 @@ export function actions(): Record<string, Action> {
     // By hand: pressed while the bodies are being drawn again with a tool open, it is refused in words on purpose (DRAWN_AGAIN), which slowly it never is.
     "view-click": { byHand: true, press: [inView(0)] },
     "view-empty": { press: [inView(null)] },
-    // By hand until private bug-reports of 1 Jan 2027 is fixed: pressed while Move's OK is being checked they duplicate what slowly is no longer picked.
+    // By hand until private bug-reports #121 item 3 is fixed: pressed while Move's OK is being checked they duplicate what slowly is no longer picked.
     "duplicate-key": { byHand: true, press: [key("duplicate-bodies", (a) => !inSketch(a))] },
     "open-move-ok": { byHand: true, press: [(a) => !a.$("#move-title")?.closest("[hidden]") && type("#move-y", "-62")(a), btn("#move-ok")] },
     duplicate: { press: [select(1), key("duplicate-bodies", (a) => !inSketch(a))] },
